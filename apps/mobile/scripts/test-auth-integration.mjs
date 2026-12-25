@@ -41,7 +41,7 @@ function destinationFixture() {
   return compile("src/native/pendingDestination.ts", name => name === "./deepLinks.ts" ? nativeLinks() : linkDependency(name));
 }
 const theme = { foreground: "#191820", radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, navigationTitle:{fontFamily:"HoopCheckDisplay",fontSize:24}, caption:{} } };
-function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), resumeStorage = new Map(), captchaToken, captchaError = false, darkTheme = false, showGuestWelcome = true, now } = {}) {
+function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), resumeStorage = new Map(), captchaToken, captchaError = false, darkTheme = false, showGuestWelcome = true, appearanceReady = true, appearanceError = "", now } = {}) {
   const calls = { push: [], replace: [], reset: [], foregroundReturns: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], stateWrites: [], splashHold: 0, splashHide: 0 };
   const effects = [];
   const stateListeners = new Set();
@@ -147,7 +147,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name === "expo-splash-screen") return { preventAutoHideAsync: async () => { calls.splashHold++; }, setOptions: () => {}, hideAsync: async () => { calls.splashHide++; } };
     if (name.endsWith("/native/storekit")) return { StoreKitProvider: "StoreKitProvider" };
     if (name.endsWith("/native/mfa")) return { MfaSessionProvider: "MfaSessionProvider" };
-    if (name.endsWith("/native/preferences")) return { DevicePreferences: "DevicePreferences" };
+    if (name.endsWith("/native/preferences")) return { DevicePreferences: "DevicePreferences", useDevicePreferences: () => ({ ready: appearanceReady, restoreError: appearanceError }) };
     if (name.endsWith("/native/drafts")) return { NativeDraftProvider: "NativeDraftProvider" };
     if (name.endsWith("/native/HomeCourtCache")) return { HomeCourtCacheProvider: "HomeCourtCacheProvider" };
     if (name.endsWith("/native/NativeAlertsBadge")) return { NativeAlertsBadgeProvider: "NativeAlertsBadgeProvider" };
@@ -360,6 +360,18 @@ test("the actual entry lays out before fonts and hands off without opening the a
     f.effects.at(-1)();
     assert.deepEqual(f.calls.replace, [], "an unresolved session does not navigate");
     await Promise.resolve();
+  }
+});
+
+test("native appearance restore waits for themed frame but never opens unresolved auth", () => {
+  for (const [appearanceReady, appearanceError, expectedHide] of [[false, "", 0], [true, "", 1], [false, "unavailable", 1]]) {
+    const f=screen("app/_layout.tsx",{platform:"ios",fontsLoaded:false,appearanceReady,appearanceError,segments:["account"],pathname:"/account",state:[{ready:false,userId:null,error:null},true]});
+    assert.equal(f.nodes.find(node=>node.type==="AppLock").props.authReady,false);
+    f.effects[0]();
+    f.advanceFrame();f.advanceFrame();
+    assert.equal(f.calls.splashHide,expectedHide);
+    f.effects.at(-1)();
+    assert.deepEqual(f.calls.replace,[]);
   }
 });
 
