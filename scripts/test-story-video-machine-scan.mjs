@@ -55,8 +55,8 @@ test("worker target pin: isolated default, production only behind the exact appr
  assert.throws(()=>resolveStoryWorkerTarget({NEXT_PUBLIC_SUPABASE_URL:"https://example.supabase.co",HOOPCHECK_APPROVED_ISOLATED_MEDIA_PROJECT_URL:"https://example.supabase.co"}),/Unapproved worker project/);
 });
 test("machine database URL is pinned to the target project host like the ops broker",()=>{
- assert.equal(validateMachineScanDbUrl("postgres://postgres:secret@db.ucbdceaieyenljcwlhnj.supabase.co:5432/postgres","ucbdceaieyenljcwlhnj").hostname,"db.ucbdceaieyenljcwlhnj.supabase.co");
- for(const bad of ["postgres://postgres:secret@db.oibsppyngtbfaitlxlvl.supabase.co:5432/postgres","postgres://admin:secret@db.ucbdceaieyenljcwlhnj.supabase.co:5432/postgres","postgres://postgres:secret@db.ucbdceaieyenljcwlhnj.supabase.co:5432/other","https://db.ucbdceaieyenljcwlhnj.supabase.co/postgres"])assert.throws(()=>validateMachineScanDbUrl(bad,"ucbdceaieyenljcwlhnj"),/Unapproved machine scan database/);
+ assert.equal(validateMachineScanDbUrl("postgres://hoopcheck_story_scan_login:secret@db.ucbdceaieyenljcwlhnj.supabase.co:5432/postgres","ucbdceaieyenljcwlhnj").hostname,"db.ucbdceaieyenljcwlhnj.supabase.co");
+ for(const bad of ["postgres://postgres:secret@db.oibsppyngtbfaitlxlvl.supabase.co:5432/postgres","postgres://postgres:secret@db.ucbdceaieyenljcwlhnj.supabase.co:5432/postgres","postgres://admin:secret@db.ucbdceaieyenljcwlhnj.supabase.co:5432/postgres","postgres://postgres:secret@db.ucbdceaieyenljcwlhnj.supabase.co:5432/other","https://db.ucbdceaieyenljcwlhnj.supabase.co/postgres"])assert.throws(()=>validateMachineScanDbUrl(bad,"ucbdceaieyenljcwlhnj"),/Unapproved machine scan database/);
 });
 test("real local analysis of a generated clip produces signals and finishes held with bound evidence",async()=>{
  const {video,thumbnail}=await fixture(true),claim=claimFor(video,thumbnail);
