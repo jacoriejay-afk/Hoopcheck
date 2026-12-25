@@ -10,7 +10,8 @@ test("native Posts/Following read edge to edge by default with genuine route bac
  assert.match(feed,/timelineFullScreen=Platform.OS!=="web"&&canRead&&!reels&&!linkedId/);
  assert.match(feed,/timelineFullScreen\?<FeedReadingHeader[\s\S]{0,220}if\(router\.canGoBack\(\)\)router\.back\(\);else router\.replace\("\/dashboard"\);/);
  assert.match(feed,/\{reels && Platform.OS!=="web" \? null : focusedPost \|\| immersive \?[\s\S]{0,1600}timelineFullScreen\?<FeedReadingHeader/);
- assert.match(feed,/key=\{scope\}[\s\S]{0,250}data=\{visibleTimelineRows\} extraData=\{now\}/);
+ assert.match(feed,/key=\{scope\}[\s\S]{0,250}data=\{visibleTimelineRows\} keyExtractor=/);
+ assert.doesNotMatch(feed,/extraData=\{now\}/);
  assert.match(feed,/params:\{post:menuPost.id,focus:"1"\}/);
  assert.match(feed,/marginHorizontal:edgeToEdge\?-8:-14/);
 });

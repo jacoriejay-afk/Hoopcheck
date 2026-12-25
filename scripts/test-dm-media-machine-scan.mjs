@@ -48,8 +48,8 @@ test("worker target pin: isolated default, production only behind the exact DM a
  assert.throws(()=>resolveDmMediaScanTarget({NEXT_PUBLIC_SUPABASE_URL:"https://abcdefghijklmnopqrst.supabase.co",HOOPCHECK_APPROVED_ISOLATED_MEDIA_PROJECT_URL:"https://abcdefghijklmnopqrst.supabase.co"}),/Unapproved worker project/);
 });
 test("machine database URL is pinned to the target project host",()=>{
- assert.equal(validateDmMediaScanDbUrl("postgres://postgres:secret@db.oibsppyngtbfaitlxlvl.supabase.co:5432/postgres","oibsppyngtbfaitlxlvl").hostname,"db.oibsppyngtbfaitlxlvl.supabase.co");
- for(const bad of ["postgres://postgres:secret@db.ucbdceaieyenljcwlhnj.supabase.co:5432/postgres","postgres://admin:secret@db.oibsppyngtbfaitlxlvl.supabase.co:5432/postgres","postgres://postgres:secret@db.oibsppyngtbfaitlxlvl.supabase.co:5432/other","https://db.oibsppyngtbfaitlxlvl.supabase.co/postgres"])
+ assert.equal(validateDmMediaScanDbUrl("postgres://hoopcheck_dm_scan_login:secret@db.oibsppyngtbfaitlxlvl.supabase.co:5432/postgres","oibsppyngtbfaitlxlvl").hostname,"db.oibsppyngtbfaitlxlvl.supabase.co");
+ for(const bad of ["postgres://postgres:secret@db.ucbdceaieyenljcwlhnj.supabase.co:5432/postgres","postgres://postgres:secret@db.oibsppyngtbfaitlxlvl.supabase.co:5432/postgres","postgres://admin:secret@db.oibsppyngtbfaitlxlvl.supabase.co:5432/postgres","postgres://postgres:secret@db.oibsppyngtbfaitlxlvl.supabase.co:5432/other","https://db.oibsppyngtbfaitlxlvl.supabase.co/postgres"])
   assert.throws(()=>validateDmMediaScanDbUrl(bad,"oibsppyngtbfaitlxlvl"),/Unapproved DM media scan database/);
 });
 test("evidence digest is canonical, stable and decision-sensitive",()=>{

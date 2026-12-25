@@ -1,7 +1,8 @@
 import {Pressable,View} from "react-native";
 import {FlashList} from "@shopify/flash-list";
 import {Swipeable} from "react-native-gesture-handler";
-import Animated,{useAnimatedStyle,useSharedValue,withSpring} from "react-native-reanimated";
+import Animated,{useAnimatedStyle,useSharedValue,withSequence,withSpring,withTiming} from "react-native-reanimated";
+import {motion} from "../../src/motion/config";
 import {Ionicons} from "@expo/vector-icons";
 import type {DirectThread} from "../../../../lib/hoopchat/dm1-contract";
 import {deliveryState,previewLabel} from "../../../../lib/hoopchat/dm-presentation";
@@ -25,7 +26,7 @@ function SwipeActions({theme,onPin,onMute,onArchive,onHide,pinned,muted}:{theme:
  const scale=useSharedValue(1);
  const style=useAnimatedStyle(()=>({transform:[{scale:withSpring(scale.value,DM_SPRING)}]}));
  const action=(label:string,icon:React.ComponentProps<typeof Ionicons>["name"],fn:()=>void)=>(
-  <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} onPress={()=>{scale.value=1.04;scale.value=1;fn();}} style={{width:64,alignItems:"center",justifyContent:"center",backgroundColor:theme.surface,borderLeftWidth:1,borderLeftColor:theme.border}}>
+  <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} onPress={()=>{scale.value=withSequence(withTiming(1.04,{duration:motion.pressFeedback}),withSpring(1,DM_SPRING));fn();}} style={{width:64,alignItems:"center",justifyContent:"center",backgroundColor:theme.surface,borderLeftWidth:1,borderLeftColor:theme.border}}>
    <Animated.View style={style}><Ionicons name={icon} size={20} color={theme.foreground}/></Animated.View>
    <Text style={{color:theme.muted,fontSize:11}}>{label}</Text>
   </Pressable>);

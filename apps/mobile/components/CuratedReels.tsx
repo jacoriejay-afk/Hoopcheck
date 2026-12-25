@@ -122,8 +122,8 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure, onStep, sele
   };
   return <View style={[StyleSheet.absoluteFill,{backgroundColor:"#0A0A0A"}]}>
     <VideoView surfaceType={Platform.OS==="android"?"textureView":undefined} accessibilityLabel={socialAccessText(language,"videoPlayer")} player={player}
-      style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} onFirstFrameRender={()=>setFirstFrame(true)}/>
-    {!firstFrame&&!signal?.aborted?<Image accessible={false} pointerEvents="none" source={{uri:reel.source.posterUrl}} cachePolicy="none" contentFit="cover" style={StyleSheet.absoluteFill}/>:null}
+      style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} allowsFullscreen={false} allowsPictureInPicture={false} onFirstFrameRender={()=>setFirstFrame(true)}/>
+    {!firstFrame&&!signal?.aborted?<Image accessible={false} pointerEvents="none" source={{uri:reel.source.posterUrl}} cachePolicy="none" contentFit="contain" style={StyleSheet.absoluteFill}/>:null}
     {Platform.OS==="web" ? <Pressable {...playbackAccess} style={StyleSheet.absoluteFill} onPress={togglePlayback} onAccessibilityTap={togglePlayback}/> :
       <GestureDetector gesture={gesture}><View collapsable={false} accessible {...playbackAccess} style={StyleSheet.absoluteFill} onAccessibilityTap={togglePlayback}/></GestureDetector>}
     {!playing?<View pointerEvents="none" style={[StyleSheet.absoluteFill,{alignItems:"center",justifyContent:"center"}]}><Ionicons name="play" size={52} color="#FFFFFF"/></View>:null}
