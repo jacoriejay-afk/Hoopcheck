@@ -910,7 +910,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           </Pressable>
         </View>
         {selected.description?<Text style={{color:theme.muted}}>{selected.description}</Text>:null}
-        {member&&postSnapshot?.channelId===channel?.id&&postSnapshot?.activity?<Text style={{color:theme.muted}}>{groupActivityCountText(language,"visible",formatNativeNumber(language,postSnapshot.activity.memberCount))}{postSnapshot.activity.recentMembers!==null&&postSnapshot.activity.coverage!=="unavailable"?` · ${groupActivityCountText(language,postSnapshot.activity.coverage,formatNativeNumber(language,postSnapshot.activity.recentMembers))}`:""}</Text>:null}
+        {member&&postSnapshot?.channelId===channel?.id&&postSnapshot?.activity?<Text style={{color:theme.muted,minHeight:18}}>{groupActivityCountText(language,"visible",formatNativeNumber(language,postSnapshot.activity.memberCount))}{postSnapshot.activity.recentMembers!==null&&postSnapshot.activity.coverage!=="unavailable"?` · ${groupActivityCountText(language,postSnapshot.activity.coverage,formatNativeNumber(language,postSnapshot.activity.recentMembers))}`:""}</Text>:member&&channel&&!offline&&process.env.EXPO_PUBLIC_HOOPGROUPS_MEMBER_COUNT_ENABLED==="true"?<View accessible={false} style={{minHeight:18}}/>:null}
         {accessPanel}
         {selected?.owner_id===userId?<Pressable accessibilityRole="button"
           accessibilityLabel={managing?"Close group settings":"Manage group appearance"}

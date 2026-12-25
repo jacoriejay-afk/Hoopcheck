@@ -19,15 +19,16 @@ export function CreatorReelDraftShelf({owner,openEarlierDraft}:{owner:string;ope
  const ready=security.phase==="ready"&&security.owner===owner;
  const [shelf,setShelf]=useState<Shelf|null>(null);
  const [earlier,setEarlier]=useState(false);
+ const [earlierStatus,setEarlierStatus]=useState<"pending"|"ready"|"failed">("pending");
  const [covers,setCovers]=useState<Record<string,VideoThumbnail>>({});
  const [busy,setBusy]=useState(false),[refresh,setRefresh]=useState(0),[error,setError]=useState("");
  const currentScope=useRef<Scope|null>(null);
  useFocusEffect(useCallback(()=>{
-  setShelf(null);setCovers({});setEarlier(false);setBusy(false);setError("");
+  setShelf(null);setCovers({});setEarlier(false);setEarlierStatus("pending");setBusy(false);setError("");
   if(!ready)return;
   const scope:Scope={owner,active:true,busy:false};currentScope.current=scope;
   const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
-   if(session?.user.id!==owner){scope.active=false;setShelf(null);setCovers({});setEarlier(false);}
+   if(session?.user.id!==owner){scope.active=false;setShelf(null);setCovers({});setEarlier(false);setEarlierStatus("pending");}
   });
   const current=()=>scope.active&&currentScope.current===scope;
   void readPrivateHoopCamDraftSummaries(owner,current).then(
@@ -54,7 +55,8 @@ export function CreatorReelDraftShelf({owner,openEarlierDraft}:{owner:string;ope
    },
    ()=>{if(current())setShelf({owner,drafts:[],unavailable:true});}
   );
-  if(Platform.OS!=="web")void loadPrivateReelDraft(owner,current).then(draft=>{if(current())setEarlier(Boolean(draft));},()=>{if(current())console.warn("An earlier Reel draft could not be checked.");});
+  if(Platform.OS!=="web")void loadPrivateReelDraft(owner,current).then(draft=>{if(current()){setEarlier(Boolean(draft));setEarlierStatus("ready");}},()=>{if(current()){setEarlierStatus("failed");console.warn("An earlier Reel draft could not be checked.");}});
+  else if(current())setEarlierStatus("ready");
   return()=>{scope.active=false;if(currentScope.current===scope)currentScope.current=null;subscription.unsubscribe();};
  },[owner,ready,refresh]));
  function confirmDelete(id:string){
@@ -93,7 +95,7 @@ export function CreatorReelDraftShelf({owner,openEarlierDraft}:{owner:string;ope
      </View>;
    })}
   </View>
-  {!earlier&&!local?.drafts.length?<Text accessibilityLiveRegion="polite" style={{...t.type.body,color:t.muted}}>{!local?"Opening saved drafts…":local.unavailable?"Saved drafts couldn’t be read.":"No drafts yet."}</Text>:null}
+  {!earlier&&!local?.drafts.length?<Text accessibilityLiveRegion="polite" style={{...t.type.body,color:t.muted}}>{!local||earlierStatus==="pending"?"Opening saved drafts…":local.unavailable||earlierStatus==="failed"?"Saved drafts couldn’t be read.":"No drafts yet."}</Text>:null}
   {error?<Text accessibilityRole="alert" style={{...t.type.body,color:t.foreground}}>{error}</Text>:null}
  </View>;
 }

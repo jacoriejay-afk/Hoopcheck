@@ -28,6 +28,7 @@ export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pi
  const t=useEntryTheme(),router=useRouter();
  const [cache,setCache]=useState<Shelf|null>(null),[shelf,setShelf]=useState<Shelf|null>(null);
  const [notice,setNotice]=useState(""),[refresh,setRefresh]=useState(0);
+ const [settledScope,setSettledScope]=useState<string|null>(null);
  const pending=useRef<AbortController|null>(null);
  const latestOwner=useRef(owner);useLayoutEffect(()=>{latestOwner.current=owner;},[owner]);
  const [now,setNow]=useState(()=>Date.now());
@@ -42,14 +43,15 @@ export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pi
   return()=>clearTimeout(timer);
  },[active,offline,shelf,nextExpiry]);
  const allowed=active&&!offline&&canEnterNativeReels(canRead);
+ const readScope=JSON.stringify([owner,active,allowed,canManage,pilot,refresh]);
  useEffect(()=>{
-  setCache(null);setShelf(null);setNotice("");
+  setCache(null);setShelf(null);setNotice("");setSettledScope(null);
   if(!owner||!active)return;
   let live=true;
   const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
    if(event==="INITIAL_SESSION")return;
    if(session?.user.id!==owner||event==="USER_UPDATED"){
-    live=false;pending.current?.abort();setShelf(null);setCache(null);
+    live=false;pending.current?.abort();setShelf(null);setCache(null);setSettledScope(null);
    }else if(event==="TOKEN_REFRESHED"){pending.current?.abort();setShelf(null);setRefresh(v=>v+1);}
   });
   if(Platform.OS!=="web"&&reelSubmissionId(owner)){
@@ -66,7 +68,7 @@ export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pi
   if(!owner||!active||(!allowed&&!canManage))return;
   const controller=new AbortController();
   pending.current=controller;
-  setNotice("");
+  setNotice("");setSettledScope(null);
   const current=()=>pending.current===controller&&!controller.signal.aborted&&latestOwner.current===owner;
   const deadline=setTimeout(()=>controller.abort(),12000);
   void (async()=>{
@@ -83,29 +85,31 @@ export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pi
     const own=catalog?studioPublishedReels(catalog,owner):[];
     const checks=own.length?await readFeedChecks(supabase,own.map(row=>row.id),owner,controller.signal).catch(()=>[]):[];
     const latest=await bound();
-    if(latest.error||latest.data.session?.user.id!==owner||latest.data.session.access_token!==token||!current())return;
+    if(!current())return;
+    if(latest.error||latest.data.session?.user.id!==owner||latest.data.session.access_token!==token)throw Error("Session changed");
     const receiptRows:StudioReceipt[]=receiptRead.status==="fulfilled"?receiptRead.value.flatMap(r=>{const item=studioReceipt(r);return item?[item]:[]}):[];
     const posters=new Map(catalog?.posts.filter(r=>r.authorId===owner).map(r=>[r.id,r.source]));
     const published:Tile[]=catalog?studioPublishedReels(catalog,owner,checks).map(r=>({id:r.id,status:"Published",caption:r.caption,poster:posters.get(r.id)?.posterUrl,posterExpiresAt:posters.get(r.id)?.expiresAt,checks:r.checks})):[];
     if(catalogRead.status==="rejected"||receiptRead.status==="rejected")setNotice("Some Reel statuses couldn’t refresh.");
     if(published.length||receiptRead.status==="fulfilled")setShelf({owner,sources:receiptRead.status==="fulfilled"?receiptRead.value.filter(r=>r.state==="eligible"&&!posters.has(r.post_id)).map(r=>({id:r.post_id,caption:r.caption||"Video"})):[],rows:[...published,...receiptRows.filter(r=>!posters.has(r.id))]});
+    if(catalogRead.status==="fulfilled"&&receiptRead.status==="fulfilled")setSettledScope(readScope);
     if(Platform.OS!=="web"&&reelSubmissionId(owner)&&catalogRead.status==="fulfilled"&&receiptRead.status==="fulfilled"){
      const rows=[...published,...receiptRows.filter(r=>!posters.has(r.id))].slice(0,studioStatusLimit).map(({id,status})=>({id,status}));
      try{await SecureStore.setItemAsync(statusKey(owner),JSON.stringify({owner,time:Date.now(),rows}),{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY});}
      catch{if(current())console.warn("Creator Studio could not save Reel status for offline use.");}
     }
    }catch{if(pending.current===controller)setNotice("Couldn’t refresh your Reels.");}
-   finally{clearTimeout(deadline);if(pending.current===controller)pending.current=null;}
+   finally{clearTimeout(deadline);if(pending.current===controller){if(controller.signal.aborted)setNotice("Couldn’t refresh your Reels.");pending.current=null;}}
   })();
   return()=>{controller.abort();clearTimeout(deadline);if(pending.current===controller)pending.current=null;};
- },[owner,active,allowed,canManage,pilot,refresh]);
+ },[owner,active,allowed,canManage,pilot,refresh,readScope]);
  const fresh=shelf?.owner===owner&&!offline;
  const visible=active&&owner?(fresh?shelf.rows:cache?.owner===owner?cache.rows:[]).filter(r=>offline||(r.status==="Published"?allowed:canManage)):[];
  return <View style={{gap:t.spacing.sm}}>
   <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Your Reels</Text>
   {notice&&!offline&&(allowed||canManage)?<View style={{gap:t.spacing.xs}}><Text accessibilityRole="alert" style={{color:t.muted}}>{notice}</Text><Button secondary onPress={()=>setRefresh(v=>v+1)}>Retry</Button></View>:null}
   {active&&fresh&&canManage&&shelf.sources?.map(source=><Button key={source.id} secondary onPress={()=>onDetails(source.id)}>{"Submit to Reels · "+source.caption}</Button>)}
-  {visible.length===0?<Text style={{color:t.muted}}>{offline?"No saved Reel statuses.":"No Reels to show yet."}</Text>:null}
+  {visible.length===0?<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{offline?"No saved Reel statuses.":!(allowed||canManage)?"Reel statuses are unavailable.":settledScope===readScope?"No Reels to show yet.":notice?"Reel statuses couldn’t be checked.":"Loading Reel statuses…"}</Text>:null}
   <View style={{flexDirection:"row",flexWrap:"wrap",gap:t.spacing.sm}}>
    {visible.map(row=>{
     const playback=fresh&&row.status==="Published"&&allowed;

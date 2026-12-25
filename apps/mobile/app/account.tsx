@@ -136,6 +136,8 @@ export default function AccountScreen() {
   const [appearanceRevision,setAppearanceRevision]=useState(0);
   const [openPostsFor,setOpenPostsFor]=useState<string|null>(null);
   const [appearance,setAppearance]=useState<{owner:string;value:ProfileAppearance}|null>(null);
+  const [statsSettled,setStatsSettled]=useState<string|null>(null);
+  const statsScope=JSON.stringify([account?.user.id,account?.user.accountType,Boolean(account?.features.canReadHoopFeed),appearanceRevision]);
   const [stats,setStats]=useState<{owner:string;role:string;canRead:boolean;people:number|null;teams:number|null;posts:number|null;reviews:number|null;followers:number|null}|null>(null);
   const [identity, setIdentity] = useState<{ owner: string; avatarUrl: string | null; username: string | null; verified: boolean; available: boolean } | null>(null);
   const [privateBrief,setPrivateBrief]=useState<OwnProfile|null>(null);
@@ -179,8 +181,9 @@ export default function AccountScreen() {
   }, [account?.user.id, activeScreen, appearanceRevision]);
   useEffect(()=>{
     const uid=account?.user.id,role=account?.user.accountType,canRead=account?.features.canReadHoopFeed;
-    if(!uid||!role){setStats(null);return;}
+    if(!uid||!role){setStats(null);setStatsSettled(null);return;}
     if(!activeScreen)return;
+    setStatsSettled(null);
     // Keep same-owner counts while the refresh is in flight; never retain them
     // when the refresh fails or the owner/role changes.
     setStats(previous=>previous?.owner===uid&&previous.role===role&&previous.canRead===Boolean(canRead)?previous:null);
@@ -208,7 +211,7 @@ export default function AccountScreen() {
         const reviewCount=reviewData&&reviewData.owner_id===uid&&typeof reviewData.count==="number"&&Number.isSafeInteger(reviewData.count)&&reviewData.count>=0?reviewData.count:null;
         const followerCount=followers.status==="fulfilled"&&followers.value&&!followers.value.error?verifiedSocialCount(followers.value.data):null;
         setStats({owner:uid!,role:role!,canRead:Boolean(canRead),people,teams,posts:count(posts),reviews:reviewCount,followers:followerCount});
-      }catch{if(live)setStats(null);}finally{clearTimeout(deadline);}
+      }catch{if(live)setStats(null);}finally{clearTimeout(deadline);if(live)setStatsSettled(statsScope);}
     }
     // Counts do not compete with the visible identity and account tools.
     const start = () => { void load(); };
@@ -220,7 +223,7 @@ export default function AccountScreen() {
       controller.abort();
       clearTimeout(deadline);
     };
-  },[account?.user.id,account?.user.accountType,account?.features.canReadHoopFeed,activeScreen,appearanceRevision]);
+  },[account?.user.id,account?.user.accountType,account?.features.canReadHoopFeed,activeScreen,appearanceRevision,statsScope]);
   const role=account?.user.accountType.replaceAll("_"," ")||"Member";
   const ownIdentity = identity?.owner === account?.user.id ? identity : null;
   const ownAppearance=appearance?.owner===account?.user.id?appearance?.value:undefined;
@@ -311,6 +314,10 @@ export default function AccountScreen() {
                     borderTopWidth:index>=statLayout.columns?StyleSheet.hairlineWidth:0,borderTopColor:theme.border};
                   return item.open&&item.value!==null?<CourtCardPress key={item.label} accessibilityRole="link" accessibilityLabel={announced} onPress={item.open} style={style}>{content}</CourtCardPress>:<View key={item.label} accessible accessibilityLabel={announced} style={style}>{content}</View>;
                 })}
+              </View>:activeScreen?<View accessibilityLabel={statsSettled===statsScope?"Account activity unavailable":ft("Loading…")} accessibilityState={{busy:statsSettled!==statsScope}} style={{flexDirection:"row",flexWrap:"wrap",paddingVertical:6,borderRadius:theme.radius.card,borderCurve:"continuous",backgroundColor:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
+                {[0,1,2,3].map(index=><View key={index} accessible={false} style={{flexGrow:1,flexBasis:statLayout.basis as "100%"|"50%"|"25%",minWidth:0,minHeight:52,alignItems:"center",justifyContent:"center",gap:theme.spacing.xs,paddingVertical:theme.spacing.sm,paddingHorizontal:theme.spacing.xs,borderEndWidth:(index+1)%statLayout.columns===0?0:StyleSheet.hairlineWidth,borderEndColor:theme.border,borderTopWidth:index>=statLayout.columns?StyleSheet.hairlineWidth:0,borderTopColor:theme.border}}>
+                  {statsSettled===statsScope?<><Text style={{...type("numbers","—"),color:theme.muted}}>—</Text><Text style={{...type("label",ft(["Posts","Followers","Following","Reviews"][index])),color:theme.muted,textAlign:"center"}}>{ft(["Posts","Followers","Following","Reviews"][index])}</Text></>:<><View style={{height:28,width:32,borderRadius:6,backgroundColor:theme.elevatedSurface}}/><View style={{height:12,width:"64%",borderRadius:6,backgroundColor:theme.elevatedSurface}}/></>}
+                </View>)}
               </View>:null}
             {stats?.owner===account.user.id&&activeScreen&&stats.role===account.user.accountType&&stats.teams!==null?<AccountRow icon="basketball-outline" title="Teams followed" onPress={()=>router.push({pathname:"/connections",params:{collection:"teams"}})}/>:null}
             {ownIdentity?.available && !ownIdentity.username ? <AccountRow icon="at-outline" title="Choose a unique username" onPress={() => router.push("/choose-username")} /> : null}
