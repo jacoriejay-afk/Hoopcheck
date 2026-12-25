@@ -454,7 +454,13 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
           </GlassSurface></View>
           <View pointerEvents="box-none" style={{alignItems:"center",gap:shortViewport?5:12,paddingHorizontal:16,paddingBottom:shortViewport?6:16}}>
             {combined&&showHint&&!busy&&!pendingVideo?<Text style={{color:"#fff",textAlign:"center",backgroundColor:"#0009",borderRadius:12,paddingHorizontal:8,paddingVertical:4}}>{nativeFeatureText(language,"Tap for photo · Hold for video · Slide right to lock")}</Text>:null}
-            {combined?<Pressable accessibilityRole="button" accessibilityLabel={hoopCamTighteningText(language,"zoomReset")} accessibilityState={{selected:zoom===0,disabled:busy||pendingVideo}} disabled={busy||pendingVideo} onPress={()=>{cancelZoom();feedback();setZoom(0);}} style={{minWidth:52,minHeight:44,borderRadius:22,backgroundColor:zoom===0?"#FFFFFFE8":"#1010109C",alignItems:"center",justifyContent:"center"}}><Text style={{fontWeight:"700",color:zoom===0?"#121212":"#fff"}}>1×</Text></Pressable>:null}
+            {combined?<View style={{flexDirection:"row",gap:4}}>
+              {/* Expo Camera exposes a normalized zoom fraction, not physical focal lengths. */}
+              {([0,.15,.30] as const).map((stop,index)=>{
+                const selected=Math.abs(zoom-stop)<.005,disabled=!ready||busy||pendingVideo||audioPending;
+                return <Pressable key={stop} accessibilityRole="button" accessibilityLabel={index===0?hoopCamTighteningText(language,"zoomReset"):ct("zoomIn")+" · "+index} accessibilityState={{selected,disabled}} disabled={disabled} onPress={()=>{if(!ready||AppState.currentState!=="active"||captureLock.current.isLocked()||audioRequest.current||closing.current||shutter.current.pending)return;cancelZoom();feedback();setZoom(stop);}} style={{minWidth:48,minHeight:44,borderRadius:22,backgroundColor:selected?"#FFFFFFE8":"#1010109C",alignItems:"center",justifyContent:"center",opacity:disabled?.45:1}}><View accessible={false} style={{width:7+index*4,height:7+index*4,borderRadius:8,backgroundColor:selected?"#121212":"#fff"}}/></Pressable>;
+              })}
+            </View>:null}
             <View style={{flexDirection:"row",alignItems:"center",justifyContent:"center",gap:shortViewport?4:8}}>
             <View style={{flexDirection:"row",width:96,justifyContent:"flex-end"}}>
             {combined&&onOpenDrafts?<IconControl name="folder-open-outline" label={ct("resumeDraft")} disabled={busy||pendingVideo} onPress={onOpenDrafts}/>:null}

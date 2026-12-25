@@ -184,3 +184,21 @@ test("actual camera pinch coalesces high-frequency changes and preserves final z
   f.change("background");f.runFrames();f.change("active");assert.equal(f.camera().props.zoom,final);
  }finally{f.unmount();}
 });
+
+
+test("actual zoom pills use bounded normalized stops without remount or stale pinch updates",()=>{
+ const f=native();
+ const pinch=distance=>({nativeEvent:{pageX:0,pageY:0,touches:[{pageX:0,pageY:0},{pageX:distance,pageY:0}]}});
+ try{
+  assert.equal(f.button("zoomIn · 1").props.disabled,true);
+  act(()=>f.camera().props.onCameraReady());
+  f.press("zoomIn · 1");assert.equal(f.camera().props.zoom,.15);
+  f.press("zoomIn · 2");assert.equal(f.camera().props.zoom,.30);
+  act(()=>{f.gesture().props.onResponderGrant(pinch(100));f.gesture().props.onResponderMove(pinch(200));});
+  assert.equal(f.frameCount(),1);
+  f.press("zoomReset");f.runFrames();assert.equal(f.camera().props.zoom,0);
+  assert.equal(f.counts().version,1);
+  f.change("background");
+  assert.equal(f.camera(),undefined);
+ }finally{f.unmount();}
+});
