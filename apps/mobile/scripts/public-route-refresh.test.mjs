@@ -47,7 +47,7 @@ test("league families retain public exact-entity detail and avoid replacing rows
   assert.match(men,/receipt\?\.scope===scope/);
   assert.match(men,/after.data.session\?\.access_token!==token/);
   assert.match(women,/if \(resultsId.current!==id\)/);
-  assert.match(women,/data=\{visible && resultsId.current===id \? teams : \[\]\}/);
-  assert.match(women,/resultsId.current=undefined;setFailed\(true\);setLeague\(null\);setTeams\(\[\]\);setMore\(false\)/);
+  assert.match(women,/data=\{visible && resolvedId===id \? teams : \[\]\}/);
+  assert.match(women,/resultsId.current=undefined;setResolvedId\(undefined\);setFailed\(true\);setLeague\(null\);setTeams\(\[\]\);setMore\(false\)/);
   assert.match(women,/Promise.all\(\[/);
 });

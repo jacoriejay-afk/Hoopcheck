@@ -44,13 +44,14 @@ export default function WomensLeagueScreen() {
   const generation = useRef(0);
   const pageRequest = useRef<number | null>(null);
   const resultsId = useRef<string | undefined>(undefined);
+  const [resolvedId,setResolvedId]=useState<string|undefined>(undefined);
   useEffect(() => {
     const current = ++generation.current;
     pageRequest.current = null;
     // Exact same public league keeps its mounted list while the new first
     // page is being checked. Route changes still invalidate everything.
     if (resultsId.current!==id) {
-      resultsId.current=undefined;setMore(false);setTeams([]);setLeague(null);
+      resultsId.current=undefined;setResolvedId(undefined);setMore(false);setTeams([]);setLeague(null);
     }
     setLoading(true); setFailed(false);
     const load = async () => {
@@ -63,10 +64,10 @@ export default function WomensLeagueScreen() {
         ]);
         if (current !== generation.current) return;
         if (details.error || rows.error || !details.data || (details.data as unknown as League).id!==id) throw new Error("Unavailable");
-        setLeague(details.data as League); resultsId.current = id;
+        setLeague(details.data as League); resultsId.current = id;setResolvedId(id);
         const data = (rows.data ?? []) as WomensLeagueClub[];
         setTeams(data.slice(0, 40)); setMore(data.length > 40); setPage(0);
-      } catch { if (current === generation.current) { resultsId.current=undefined;setFailed(true);setLeague(null);setTeams([]);setMore(false); } }
+      } catch { if (current === generation.current) { resultsId.current=undefined;setResolvedId(undefined);setFailed(true);setLeague(null);setTeams([]);setMore(false); } }
       finally { if (current === generation.current) setLoading(false); }
     };
     void load();
@@ -93,7 +94,7 @@ export default function WomensLeagueScreen() {
   const visible = visibleDirectoryDetail(id, league);
   const website=directoryWebsite(visible?.website);
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, direction, backgroundColor: theme.background }}>
-    <FlatList contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} data={visible && resultsId.current===id ? teams : []} keyExtractor={item => item.id} contentContainerStyle={{ width:"100%",maxWidth:680,alignSelf:"center",padding: 12, paddingTop: 12 + headerInset, paddingBottom: 24, gap: 8 }}
+    <FlatList contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} data={visible && resolvedId===id ? teams : []} keyExtractor={item => item.id} contentContainerStyle={{ width:"100%",maxWidth:680,alignSelf:"center",padding: 12, paddingTop: 12 + headerInset, paddingBottom: 24, gap: 8 }}
       refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}
       ListHeaderComponent={<View style={{ gap: 8, marginBottom: 8 }}>
         <OfflineBanner savedAt={savedAt} />
