@@ -1,3 +1,5 @@
+import { readReviewSession } from "../../../lib/auth/apple-review-context";
+import { nativeEnvironment } from "../src/lib/runtimeEnvironment";
 import { BrandHeading } from "../components/BrandHeading";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { LanguagePicker } from "../components/LanguagePicker";
@@ -6,7 +8,7 @@ import { useNativeCaptcha } from "../components/NativeCaptcha";
 import AppleSignIn from "../components/AppleSignIn";
 import { consumeSignupMembership, signupMembershipRoute } from "../src/native/signup-membership";
 import { consumeCareerSignup } from "../src/native/careerSignup";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../src/lib/scopedAsyncStorage";
 import { recordFreshSignIn } from "../src/native/lockPolicy";
 import { rememberRecoveryEmail, takeSwitchEmail } from "../src/native/recoveryEmail";
 import { takeDestination } from "../src/native/pendingDestination";
@@ -62,6 +64,16 @@ export default function SignInScreen() {
       if (error) throw error;
       if (!data.user) throw new Error("Sign-in did not return an account. Please try again.");
       const owner=data.user.id;
+      const runtime=nativeEnvironment();
+      if(runtime.review){
+        const current=await readWithDeadline(()=>supabase.auth.getSession(),2000);
+        const token=current.data.session?.access_token;
+        if(current.error||!token||current.data.session?.user.id!==owner||readReviewSession(runtime.review,token).owner!==owner)throw Error("Isolated sign-in could not be verified.");
+        // Protected bootstrap and MFA remain authoritative; do not fetch raw profile or consume cross-route navigation hints.
+        recordFreshSignIn(owner);
+        router.replace("/dashboard");
+        return;
+      }
       // Remembering an email is opt-in convenience, not a navigation gate.
       // The shared write queue preserves ordering with a later Forget action.
       if(remember)void rememberedEmailWrites.remember(AsyncStorage,signInEmail).catch(()=>{});
@@ -100,6 +112,7 @@ export default function SignInScreen() {
   }
 
   async function signInWithGoogle() {
+    if(nativeEnvironment().mode!=="ordinary")return;
     if (inFlight.current) return;
     if (supabaseConfigurationError) { Alert.alert("Setup required", supabaseConfigurationError); return; }
     updateBusy(true);

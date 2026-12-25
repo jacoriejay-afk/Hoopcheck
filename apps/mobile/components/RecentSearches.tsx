@@ -1,6 +1,6 @@
 import {searchSurfaceText} from "../../../lib/mobile-copy/search-surface-copy";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../src/lib/scopedAsyncStorage";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useEntryTheme } from "../src/theme";
