@@ -186,6 +186,9 @@ export default function Notifications() {
   }), [flushPushRefresh]);
   useEffect(() => { if (!loading && !refreshing) flushPushRefresh(); }, [loading, refreshing, flushPushRefresh]);
   useFocusEffect(useCallback(() => {
+    // Embedded HoopChat owns its own reads. Keep Activity network work and
+    // private receipts scoped to the actual Activity tab as well as route focus.
+    if(section!=="activity")return;
     focused.current = true; void load();
     let previousAppState=AppState.currentState;
     const foreground = AppState.addEventListener("change", state => {
@@ -195,8 +198,8 @@ export default function Notifications() {
       queuedPushRefresh.current = owner.current;
       flushPushRefresh();
     });
-    return () => { foreground.remove(); focused.current = false; generation.current++; queuedPushRefresh.current=null;owner.current = null;setTotalUnread(null);setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); };
-  }, [flushPushRefresh, load, setFilter, setQuery, setPushMessage]));
+    return () => { foreground.remove(); focused.current = false; generation.current++; queuedPushRefresh.current=null;owner.current = null;setTotalUnread(null);setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); setLoading(true);setRefreshing(false);setHasMore(false);setFailed(false);setError(""); };
+  }, [section,flushPushRefresh, load, setFilter, setQuery, setPushMessage]));
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
@@ -353,7 +356,7 @@ export default function Notifications() {
         <View accessible={false} importantForAccessibility="no-hide-descendants" style={{minWidth:49,minHeight:48,paddingHorizontal:5,justifyContent:"center",alignItems:"center",borderBottomWidth:2,borderBottomColor:theme.accent}}>
           <Ionicons accessible={false} name="notifications-outline" size={22} color={theme.accentText}/>
         </View>
-        <Text accessibilityLiveRegion="polite" style={{color:theme.foreground,...theme.type.body,flex:stackActivityAction?undefined:1,flexGrow:1,flexBasis:stackActivityAction?"70%":undefined,minWidth:0,fontWeight:"700"}}>{loading ? "" : `${totalUnread===null||offline?`${loadedAlertLabel(language)} · `:""}${copy.unread}: ${count(unreadCount)} · ${loadedAlertLabel(language)}: ${count(items.length)}`}</Text>
+        <Text accessibilityLiveRegion="polite" style={{color:theme.foreground,...theme.type.body,flex:stackActivityAction?undefined:1,flexGrow:1,flexBasis:stackActivityAction?"70%":undefined,minWidth:0,minHeight:24,fontWeight:"700"}}>{loading ? copy.checking : failed ? settingsAlertText(language,"alertsUnavailable") : `${totalUnread===null||offline?`${loadedAlertLabel(language)} · `:""}${copy.unread}: ${count(unreadCount)} · ${loadedAlertLabel(language)}: ${count(items.length)}`}</Text>
         <Pressable accessibilityRole="button" disabled={!canMarkAll} accessibilityState={{disabled:!canMarkAll}} onPress={()=>void markAll()} style={{minHeight:44,minWidth:44,maxWidth:stackActivityAction?"100%":"35%",flexBasis:stackActivityAction?"100%":undefined,justifyContent:"center",paddingHorizontal:6}}><Text style={{color:canMarkAll?theme.accentText:theme.muted,fontSize:12,fontWeight:"700",textAlign:"center"}}>{busy?ft("Loading…"):ft("Mark all as read")}</Text></Pressable>
       </View>
       {identityTagsEnabled&&mentionLookupEnabled&&!loading&&!failed&&!offline&&tagAlert&&tagAlert.count>0?<View style={{gap:6,borderWidth:1,borderColor:theme.border,borderRadius:12,padding:10}}><Text style={{color:theme.foreground,fontWeight:"800"}}>HoopFeed tag and collaboration requests</Text><Text style={{color:theme.muted}}>{tagAlert.count} pending {tagAlert.count===1?"request":"requests"} in the loaded list. Review them before accepting.</Text><Button secondary onPress={()=>{if(focused.current&&tagAlert.owner===owner.current)router.push({pathname:"/feed",params:{tags:"requests"}});}}>Review requests</Button></View>:null}

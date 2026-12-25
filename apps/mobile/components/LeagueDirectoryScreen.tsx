@@ -14,6 +14,8 @@ import { OfflineBanner } from "./OfflineBanner";
 import { ContentLoadingPlaceholder } from "./ContentLoadingPlaceholder";
 import { RecentSearches, useRecentSearches } from "./RecentSearches";
 import { motion } from "../src/motion/config";
+import { useActiveScreen } from "../src/native/useActiveScreen";
+import { directoryBrowseDelay, visibleScopedDirectoryRows } from "../src/native/directoryRouteLoading";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, ActivityIndicator, Alert, Pressable, RefreshControl, Share, StyleSheet, View } from "react-native";
@@ -34,7 +36,8 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
   const styles = createStyles(theme);
   const router = useRouter();
   const { read, savedAt } = useCachedRead();
-  const { revision } = useNetwork();
+  const { revision,directoryRevision } = useNetwork();
+  const focused=useActiveScreen();
   const profileRoute = women ? "/womens/leagues/[id]" : "/leagues/[id]";
   const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   const requestId = useRef(0);
@@ -51,8 +54,12 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
   const [country, setCountry] = useState("");
   const [countryOpen,setCountryOpen] = useState(false);
   const [hasMore, setHasMore] = useState(false);
+  const [loadedScope,setLoadedScope]=useState<string|null>(null);
+  const currentScope=JSON.stringify([directoryRevision,leagueDirectoryScope(women,cleanTeamSearch(term),country)]);
+  const visibleItems=visibleScopedDirectoryRows(currentScope,loadedScope,items);
 
   const load = useCallback(async (search: string, start = 0, append = false) => {
+    if(!focused||loadingRequest.current!==null)return;
     const currentRequest = ++requestId.current;
     loadingRequest.current=currentRequest;
     setLoading(true);
@@ -70,24 +77,26 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
     setHasMore(rows.length > PAGE_SIZE);
     const page = rows.slice(0, PAGE_SIZE);
     setItems(current=>mergeTeamDirectoryRows(append?current:[],page));
-    pageOffset.current=start;appliedScope.current=scope;
+    pageOffset.current=start;appliedScope.current=scope;setLoadedScope(JSON.stringify([directoryRevision,scope]));
     setLoading(false); setRefreshing(false);
-  }, [read,country,women]);
+  }, [read,country,women,focused,directoryRevision]);
 
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setAppliedTerm(term.trim());
-      void load(term, 0, false);
-    }, motion.searchDelay);
-    return () => { clearTimeout(timer); requestId.current += 1; loadingRequest.current=null; appliedScope.current=null; };
-  }, [term, revision, load]);
+    if(!focused)return;
+    const first=()=>{setAppliedTerm(term.trim());void load(term,0,false);};
+    const delay=directoryBrowseDelay(cleanTeamSearch(term),motion.searchDelay);
+    const timer=delay?setTimeout(first,delay):undefined;
+    if(!delay)first();
+    return () => { clearTimeout(timer);requestId.current++;loadingRequest.current=null;appliedScope.current=null; };
+  }, [term,revision,directoryRevision,load,focused]);
 
-  async function nextPage() { if (loadingRequest.current!==null || loading || refreshing || !hasMore || cleanTeamSearch(term)!==cleanTeamSearch(appliedTerm) || appliedScope.current!==leagueDirectoryScope(women,appliedTerm,country)) return; await load(appliedTerm,pageOffset.current+PAGE_SIZE,true); }
-  const refresh=()=>{if(loadingRequest.current!==null||cleanTeamSearch(term)!==cleanTeamSearch(appliedTerm))return;setRefreshing(true);void load(appliedTerm,0,false);};
-  function invalidate(){requestId.current++;loadingRequest.current=null;appliedScope.current=null;pageOffset.current=0;setLoading(true);setRefreshing(false);setItems([]);setHasMore(false);setError("");}
+  async function nextPage() { if (!focused || loadedScope!==currentScope || loadingRequest.current!==null || loading || refreshing || !hasMore || cleanTeamSearch(term)!==cleanTeamSearch(appliedTerm) || appliedScope.current!==leagueDirectoryScope(women,appliedTerm,country)) return; await load(appliedTerm,pageOffset.current+PAGE_SIZE,true); }
+  const refresh=()=>{if(!focused||loadingRequest.current!==null||cleanTeamSearch(term)!==cleanTeamSearch(appliedTerm))return;setRefreshing(true);void load(appliedTerm,0,false);};
+  function invalidate(){requestId.current++;loadingRequest.current=null;appliedScope.current=null;pageOffset.current=0;setLoading(true);setRefreshing(false);setItems([]);setLoadedScope(null);setHasMore(false);setError("");setPreview(null);}
   function updateTerm(value:string){if(value===term)return;invalidate();setTerm(value);}
   function updateCountry(value:string){setCountryOpen(false);if(value===country)return;invalidate();setCountry(value);}
+  useEffect(()=>{if(!focused){setCountryOpen(false);setPreview(null);}},[focused]);
 
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={[styles.safe,{direction}]}>
@@ -113,11 +122,11 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
         </View>
         <View style={{flexDirection:"row",alignItems:"center",gap:8}}><Pressable accessibilityRole="button" accessibilityLabel="Filter leagues by country" onPress={()=>setCountryOpen(true)} style={{flex:1,minWidth:0,minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{country||"All countries"} ▾</Text></Pressable>{country?<Button secondary onPress={()=>updateCountry("")}>{ft("Clear")}</Button>:null}</View>
         {!term ? <RecentSearches items={recents} onSelect={updateTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
-        <Text style={styles.count}>{loading ? "Loading leagues…" : error && !items.length ? "League results unavailable" : `${items.length}${hasMore ? "+" : ""} ${items.length === 1 && !hasMore ? "result" : "results"} shown`}</Text>
+        <Text style={styles.count}>{(loading||loadedScope!==currentScope&&!error)&&!visibleItems.length ? "Loading leagues…" : error && !visibleItems.length ? "League results unavailable" : `${visibleItems.length}${hasMore ? "+" : ""} ${visibleItems.length === 1 && !hasMore ? "result" : "results"} shown`}</Text>
       </View>
       {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={refresh}><Text style={styles.retry}>{ft("Try again")}</Text></Pressable></View> : null}
           </>}
-          data={items}
+          data={visibleItems}
           keyExtractor={item => item.id}
           contentContainerStyle={[styles.list,Platform.OS==="ios"?{paddingBottom:100}:null]}
           ItemSeparatorComponent={DirectoryListSeparator}
@@ -135,8 +144,8 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
               </View>
             </CourtCardPress>
           )}
-          ListEmptyComponent={loading ? <ContentLoadingPlaceholder variant="leagues" label={ft("Loading…")} /> : (error ? null : <View style={styles.empty}><Text style={styles.emptyTitle}>{ft("No matching results.")}</Text><Text style={styles.emptyText}>Try a shorter name or another country.</Text></View>)}
-          ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>Confirm league rules, payment terms and contract details independently before signing.</Text>}
+          ListEmptyComponent={(loading||loadedScope!==currentScope&&!error) ? <ContentLoadingPlaceholder variant="leagues" label={ft("Loading…")} /> : (error ? null : <View style={styles.empty}><Text style={styles.emptyTitle}>{ft("No matching results.")}</Text><Text style={styles.emptyText}>Try a shorter name or another country.</Text></View>)}
+          ListFooterComponent={(loadedScope!==currentScope||loading&&!visibleItems.length) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>Confirm league rules, payment terms and contract details independently before signing.</Text>}
           onEndReachedThreshold={0.5}
           onEndReached={() => { if (hasMore && !loading && !refreshing) void nextPage(); }}
         />
@@ -145,7 +154,7 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
         {preview ? <><Pressable accessibilityRole="button" onPress={()=>{const id=preview.id;setPreview(null);router.push({pathname:profileRoute,params:{id}});}} style={{minHeight:48,justifyContent:"center"}}><Text style={{color:theme.accent}}>Open league profile</Text></Pressable>
         <Pressable accessibilityRole="button" onPress={()=>{const payload=publicDirectoryShare(women ? "womens/leagues" : "leagues",preview.id,preview.name);if(!payload){Alert.alert("Link unavailable");return;}void Share.share(payload).catch(()=>Alert.alert("Unable to share","Try again."));}} style={{minHeight:48,justifyContent:"center"}}><Text style={{color:theme.accent}}>Share league profile</Text></Pressable></> : null}
       </Sheet>
-      <LeagueCountryPicker open={countryOpen} women={women} selected={country} onSelect={updateCountry} onClose={()=>setCountryOpen(false)}/>
+      <LeagueCountryPicker open={focused&&countryOpen} women={women} selected={country} onSelect={updateCountry} onClose={()=>setCountryOpen(false)}/>
     </SafeAreaView>
   );
 }
