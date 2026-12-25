@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { assuranceForVerifiedUser } from "../../auth/mfa-core";
 import { APPLE_PRODUCTS, appleProduct, canPurchaseAppleMembership } from "../../billing/apple-products";
 import { appleServices, AppleBillingError, type AppleServices } from "./proofs";
-import { reviewAdmission, reviewRequestSession, confirmReviewRequest, reviewWriteOwner } from "./review-admission";
+import { reviewAdmission, reviewRequestSession, confirmReviewRequest, reviewWriteOwner, requireReviewRequestProof, reviewCohortFor, requireReviewDatabaseKey } from "./review-admission";
 export async function appleRequest(request: Request, requireConfirmedEmail=true) {
   const token=request.headers.get("authorization")?.match(/^Bearer ([^\s]{1,16384})$/i)?.[1];
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,secret=process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -18,7 +18,7 @@ export async function appleRequest(request: Request, requireConfirmedEmail=true)
   let anchor: ReturnType<typeof reviewRequestSession> | null=null;
   try {
     review=reviewAdmission(process.env);
-    if(review) anchor=reviewRequestSession(review,request.url,token);
+    if(review) { anchor=reviewRequestSession(review,request.url,token);requireReviewRequestProof(review,request,anchor);requireReviewDatabaseKey(review,key,"publishable");requireReviewDatabaseKey(review,secret,"service"); }
   } catch { throw new AppleBillingError("apple_review_unavailable",403,"The isolated review account is unavailable."); }
   const scoped=createClient(url,key,{global:{headers:{Authorization:`Bearer ${token}`}},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
   const {data,error}=await scoped.auth.getUser(token);
@@ -32,7 +32,9 @@ export async function appleRequest(request: Request, requireConfirmedEmail=true)
   const active=await scoped.rpc("confirm_active_account_session");
   if(active.error || active.data!==true) throw new AppleBillingError("account_unverified",403,"Your account session is unavailable. Sign in again or contact support.");
   if(review && anchor) {
-    try { confirmReviewRequest(review,anchor,data.user.id,token); }
+    const role=await scoped.rpc("get_current_user_admin_role");
+    if(role.error||role.data!==null) throw new AppleBillingError("apple_review_unavailable",403,"The isolated review account is unavailable.");
+    try { confirmReviewRequest(review,anchor,data.user.id,token); requireReviewRequestProof(review,request,anchor); }
     catch { throw new AppleBillingError("apple_review_unavailable",403,"The isolated review account is unavailable."); }
   }
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
@@ -176,7 +178,7 @@ async function saveAppleStatus(db:SupabaseClient,user:string,current:Awaited<Ret
   return{acknowledged:true,transactionId:observed.transactionId,status:result.data.status};
 }
 export async function appleNotification(db:SupabaseClient,signed:string,services:AppleServices=appleServices()) {
-  try { reviewAdmission(process.env); }
+  try { const review=reviewAdmission(process.env);if(review)reviewCohortFor(review,process.env); }
   catch { throw new AppleBillingError("apple_review_unavailable",403,"The isolated review account is unavailable."); }
   await configuredApple(db,services);
   const notification=await services.verifyNotification(signed);

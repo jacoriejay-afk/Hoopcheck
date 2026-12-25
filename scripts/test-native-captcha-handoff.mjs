@@ -10,6 +10,7 @@ function load(path) {
   const exports = {};
   new Function("exports", "require", outputText)(exports, name=>{
     if(name==="../../../lib/server/apple/review-admission")return load("lib/server/apple/review-admission.ts");
+    if(name==="./review-cohort-proof")return load("lib/server/apple/review-cohort-proof.ts");
     if(name==="../../auth/apple-review-context")return load("lib/auth/apple-review-context.ts");
     return require(name);
   });

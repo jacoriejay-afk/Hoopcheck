@@ -4,7 +4,7 @@ const require=createRequire(import.meta.url);
 function compile(path,imports=require){const compiled={exports:{}};const source=ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','exports','module',source)(imports,compiled.exports,compiled);return compiled.exports;}
 const products=compile('../lib/billing/apple-products.ts');const stripeMode=compile('../lib/stripe-key-mode.ts');const core=compile('../lib/auth/mfa-core.ts');
 const reviewContext=compile('../lib/auth/apple-review-context.ts');
-const reviewAdmission=compile('../lib/server/apple/review-admission.ts',name=>name==='../../auth/apple-review-context'?reviewContext:require(name));
+const reviewAdmission=compile('../lib/server/apple/review-admission.ts',name=>name==='../../auth/apple-review-context'?reviewContext:name==='./review-cohort-proof'?compile('../lib/server/apple/review-cohort-proof.ts',require):require(name));
 const proofs=compile('../lib/server/apple/proofs.ts',name=>name==='server-only'?{}:name==='../../billing/apple-products'?products:require(name));
 const service=compile('../lib/server/apple/service.ts',name=>name==='server-only'?{}:name==='../../auth/mfa-core'?core:name==='../../stripe-key-mode'?stripeMode:name==='../../billing/apple-products'?products:name==='./review-admission'?reviewAdmission:name==='./proofs'?proofs:require(name));
 const http=compile('../lib/server/apple/http.ts',name=>name==='./review-admission'?reviewAdmission:name==='./proofs'?proofs:require(name));

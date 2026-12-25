@@ -28,7 +28,7 @@ test('HTML, empty and truncated JSON responses fail closed and allow a fresh ret
 // Legacy API preservation: validate the server projection, not only its consumer.
 class FixtureAppleError extends Error { constructor(code,status,message){super(message);this.code=code;this.status=status;} }
 const context=compile('../lib/auth/apple-review-context.ts');
-const reviewAdmission=compile('../lib/server/apple/review-admission.ts',name=>name==='../../auth/apple-review-context'?context:null);
+const reviewAdmission=compile('../lib/server/apple/review-admission.ts',name=>name==='../../auth/apple-review-context'?context:name==='./review-cohort-proof'?compile('../lib/server/apple/review-cohort-proof.ts',n=>n==='node:crypto'?crypto:null):name==='node:crypto'?crypto:null);
 const serverMembership=compile('../lib/server/apple/membership.ts',name=>{
  if(name==='server-only')return {};
  if(name==='../../billing/membership')return membership;

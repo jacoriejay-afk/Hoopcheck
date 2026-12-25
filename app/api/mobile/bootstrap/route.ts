@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { mobileWorkspaceAccess } from "../../../../lib/ambassador/mobile-access";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
-import { reviewAdmission, reviewRequestSession, confirmReviewRequest } from "../../../../lib/server/apple/review-admission";
+import { reviewAdmission, reviewRequestSession, confirmReviewRequest, requireReviewRequestProof, requireReviewDatabaseKey } from "../../../../lib/server/apple/review-admission";
 export const dynamic = "force-dynamic";
 // Leave room for the native client's 15-second deadline and final session read.
 const REQUIRED_READ_LIMIT_MS = 9_000;
@@ -103,6 +103,8 @@ export async function GET(request: Request) {
     if(review) {
       // No foreign issuer, owner or alternate API host can reach Auth.
       reviewAnchor=reviewRequestSession(review,request.url,match[1]);
+      requireReviewRequestProof(review,request,reviewAnchor);
+      requireReviewDatabaseKey(review,key,"publishable");
       if(url!==review.context.database && url!==review.context.database+"/")throw Error("Wrong review database");
     }
   } catch { return failure(reference,"review-admission","AUTH_INVALID",403); }
@@ -161,6 +163,7 @@ export async function GET(request: Request) {
       stage="review-session-verification";
       try {
         confirmReviewRequest(review,reviewAnchor,auth.user.id,match[1]);
+        requireReviewRequestProof(review,request,reviewAnchor);
         if(!auth.user.email_confirmed_at || auth.user.is_anonymous===true ||
             assuranceForVerifiedUser(match[1],auth.user).required) throw Error("Review account unverified");
         const active=await Promise.race([scoped.rpc("confirm_active_account_session"),requiredDeadline]);
@@ -168,6 +171,7 @@ export async function GET(request: Request) {
         const billing=await Promise.race([scoped.from("apple_billing_config").select("enabled,environment").eq("singleton",true).maybeSingle(),requiredDeadline]);
         if(billing.error || billing.data?.enabled!==true || billing.data.environment!=="Sandbox")throw Error("Review billing environment unavailable");
         confirmReviewRequest(review,reviewAnchor,auth.user.id,match[1]);
+        requireReviewRequestProof(review,request,reviewAnchor);
       } catch { return failure(reference,"review-session","AUTH_INVALID",403); }
     }
     stage = "entitlement-reads-timeout";
@@ -203,6 +207,7 @@ export async function GET(request: Request) {
       // privilege or fabricated paid tier is available in the isolated entry.
       try {
         confirmReviewRequest(review,reviewAnchor,auth.user.id,match[1]);
+        requireReviewRequestProof(review,request,reviewAnchor);
         if(role.data!==null || ["suspended","banned","removed"].includes(profile.data.moderation_status||"") || (subscription.data && (!("provider" in subscription.data) || subscription.data.provider!=="apple")))throw Error("Review account restricted");
       } catch { return failure(reference,"review-entitlements","AUTH_INVALID",403); }
     }

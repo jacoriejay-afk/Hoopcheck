@@ -381,7 +381,8 @@
       "fix/build32-feed-media-withdrawal": false,
       "release/build32-ios-final-config-20261223": false,
       "draft/apple-review-admission-20261224": false,
-      "review/apple-review-isolation-reconciled-20261225": false
+      "review/apple-review-isolation-reconciled-20261225": false,
+      "review/apple-review-cohort-proof-20261225": false
     }
   }
 }

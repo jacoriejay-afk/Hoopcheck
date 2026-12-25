@@ -2,13 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
+import * as crypto from 'node:crypto';
 
 function compile(path, imports=()=>{throw Error('unexpected import')}) {
   const code=ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
   const out={exports:{}};new Function('require','exports','module',code)(imports,out.exports,out);return out.exports;
 }
 const core=compile('../lib/auth/apple-review-context.ts');
-const admission=compile('../lib/server/apple/review-admission.ts',name=>{assert.equal(name,'../../auth/apple-review-context');return core;});
+const proof=compile('../lib/server/apple/review-cohort-proof.ts',name=>{assert.equal(name,'node:crypto');return crypto;});
+const admission=compile('../lib/server/apple/review-admission.ts',name=>name==='../../auth/apple-review-context'?core:name==='./review-cohort-proof'?proof:name==='node:crypto'?crypto:(()=>{throw Error(name)})());
 const owner='11111111-1111-4111-8111-111111111111';
 const other='22222222-2222-4222-8222-222222222222';
 const session='33333333-3333-4333-8333-333333333333';
@@ -18,7 +20,8 @@ const context=core.createAppleReviewContext({enabled:true,database:core.REVIEW_S
 const config={HOOPCHECK_APP_REVIEW_BILLING_ENABLED:'true',HOOPCHECK_APP_REVIEW_ACCOUNT_ID:owner,
   HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now+86400000).toISOString(),HOOPCHECK_APP_REVIEW_API_ORIGIN:api,
   HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:api,NEXT_PUBLIC_SUPABASE_URL:context.database,
-  APPLE_IAP_ENABLED:'true',APPLE_IAP_ENVIRONMENT:'Sandbox',VERCEL_ENV:'preview'};
+  APPLE_IAP_ENABLED:'true',APPLE_IAP_ENVIRONMENT:'Sandbox',VERCEL_ENV:'preview',
+  HOOPCHECK_APP_REVIEW_COHORT_READY:'true',HOOPCHECK_APP_REVIEW_COHORT_GENERATION:'fixture-generation-001',HOOPCHECK_APP_REVIEW_COHORT_HMAC_KEY:Buffer.alloc(32,7).toString('base64'), HOOPCHECK_APP_REVIEW_PUBLIC_KEY_SHA256:crypto.createHash('sha256').update('sb_publishable_fixture').digest('hex'), HOOPCHECK_APP_REVIEW_SERVICE_KEY_SHA256:crypto.createHash('sha256').update('sb_secret_fixture').digest('hex')};
 // Synthetic shape-only tokens prove routing constraints, never cryptographic
 // authorization. In production the isolated Supabase Auth verifies exact JWTs.
 const claims={iss:context.issuer,aud:'authenticated',role:'authenticated',is_anonymous:false,sub:owner,session_id:session,
@@ -93,32 +96,37 @@ test('actual appleRequest fails before Auth on wrong issuer/owner/host and befor
   const keys=['NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY','SUPABASE_SERVICE_ROLE_KEY'];
   const keysBefore=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
   delete process.env.VERCEL_TARGET_ENV;
-  Object.assign(process.env,config,{NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'fixture-publishable',SUPABASE_SERVICE_ROLE_KEY:'fixture-service'});
+  Object.assign(process.env,config,{NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture',SUPABASE_SERVICE_ROLE_KEY:'sb_secret_fixture'});
   try {
     let calls=[], verify=true, verifiedOwner=owner, confirmed=true, active=true, mfa=false;
     class Err extends Error { constructor(code,status,message){super(message);this.code=code;this.status=status;}}
     const service=compile('../lib/server/apple/service.ts',name=>({
       'server-only':{},'@supabase/supabase-js':{createClient:(url,key)=>{
         calls.push([url,key]);
-        if(key==='fixture-service')return {service:true};
+        if(key==='sb_secret_fixture')return {service:true};
         return {auth:{getUser:async token=>({data:{user:verify?{id:verifiedOwner,email_confirmed_at:confirmed?'present':null}:null},error:null})},
-          rpc:async name=>({data:name==='confirm_active_account_session'&&active,error:null})};
+          rpc:async name=>({data:name==='confirm_active_account_session'?active:null,error:null})};
       }},stripe:{},'../../stripe-key-mode':{},'node:crypto':{},
       '../../auth/mfa-core':{assuranceForVerifiedUser:()=>({required:mfa})},'../../billing/apple-products':{},
       './proofs':{AppleBillingError:Err},'./review-admission':admission,
     })[name]??(()=>{throw Error(name);})());
-    const request=(token=jwt(),url=api+'/api/mobile/purchases/config')=>new Request(url,{headers:{Authorization:'Bearer '+token}});
+    const issued=proof.issueVerifiedReviewCohort(admission.reviewCohortFor(admission.reviewAdmission(config,now),config),core.readReviewSession(context,jwt(),now),now);
+    const request=(token=jwt(),url=api+'/api/mobile/purchases/config',cohort=issued)=>new Request(url,{headers:{Authorization:'Bearer '+token,...(cohort?{'x-hoopcheck-review-cohort':cohort}:{})}});
+    for(const absent of [null,'wrong']){calls=[];await assert.rejects(service.appleRequest(request(jwt(),api+'/api/mobile/purchases/config',absent)),{code:'apple_review_unavailable'});assert.deepEqual(calls,[]);}
+    for (const key of ['NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY','SUPABASE_SERVICE_ROLE_KEY']) {
+      const original=process.env[key];try{process.env[key]='sb_secret_foreign';calls=[];await assert.rejects(service.appleRequest(request()),{code:'apple_review_unavailable'});assert.deepEqual(calls,[]);}finally{process.env[key]=original;}
+    }
     for(const req of [request(jwt({iss:core.PRODUCTION_SUPABASE_ORIGIN+'/auth/v1'})),request(jwt({sub:other})),request(jwt(),'https://hoopcheck.online/api/membership')]){
       calls=[];await assert.rejects(service.appleRequest(req),{code:'apple_review_unavailable'});assert.deepEqual(calls,[]);
     }
     for(const change of [()=>{verify=false},()=>{confirmed=false},()=>{mfa=true},()=>{active=false},()=>{verifiedOwner=other}]){
       verify=true;confirmed=true;mfa=false;active=true;verifiedOwner=owner;change();calls=[];
       await assert.rejects(service.appleRequest(request(),false));
-      assert.deepEqual(calls,[[context.database,'fixture-publishable']]);
+      assert.deepEqual(calls,[[context.database,'sb_publishable_fixture']]);
     }
     verify=true;confirmed=true;mfa=false;active=true;verifiedOwner=owner;calls=[];
     assert.equal((await service.appleRequest(request())).user.id,owner);
-    assert.deepEqual(calls,[[context.database,'fixture-publishable'],[context.database,'fixture-service']]);
+    assert.deepEqual(calls,[[context.database,'sb_publishable_fixture'],[context.database,'sb_secret_fixture']]);
   } finally {
     for(const [k,v] of Object.entries({...old,...keysBefore}))v===undefined?delete process.env[k]:process.env[k]=v;
   }
@@ -150,5 +158,16 @@ test('actual synchronization refuses wrong signed owner before provider and expi
     assert.deepEqual(calls,[['provider',owner]]);
   } finally {
     for(const [k,v] of Object.entries(old))v===undefined?delete process.env[k]:process.env[k]=v;
+  }
+});
+
+test('review database credentials require exact independent pin and legacy project/role binding',()=>{
+  const a=admission.reviewAdmission(config,now),p=(key)=>crypto.createHash('sha256').update(key).digest('hex');
+  const legacy=(ref,role)=>'fixture.'+Buffer.from(JSON.stringify({ref,role})).toString('base64url')+'.fixture';
+  const ref=new URL(context.database).hostname.split('.')[0],prodRef=new URL(core.PRODUCTION_SUPABASE_ORIGIN).hostname.split('.')[0];
+  for(const [kind,role,pin] of [['publishable','anon','HOOPCHECK_APP_REVIEW_PUBLIC_KEY_SHA256'],['service','service_role','HOOPCHECK_APP_REVIEW_SERVICE_KEY_SHA256']]){
+    const key=legacy(ref,role);assert.doesNotThrow(()=>admission.requireReviewDatabaseKey(a,key,kind,{...config,[pin]:p(key)}));
+    for(const invalid of [legacy(prodRef,role),legacy(ref,'authenticated'),'not-a-key'])assert.throws(()=>admission.requireReviewDatabaseKey(a,invalid,kind,{...config,[pin]:p(invalid)}));
+    assert.throws(()=>admission.requireReviewDatabaseKey(a,key,kind,{...config,[pin]:'0'.repeat(64)}));
   }
 });

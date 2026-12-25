@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
+import * as crypto from 'node:crypto';
 function compile(path, imports, schedule = setTimeout) {
   const source = ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const compiled = { exports: {} };
@@ -10,7 +11,8 @@ function compile(path, imports, schedule = setTimeout) {
 }
 const membership = compile('../lib/membership-tier.ts', () => { throw new Error('Unexpected import'); });
 const reviewContext=compile('../lib/auth/apple-review-context.ts',()=>{throw Error('Unexpected import')});
-const reviewAdmission=compile('../lib/server/apple/review-admission.ts',name=>{assert.equal(name,'../../auth/apple-review-context');return reviewContext});
+const cohortProof=compile('../lib/server/apple/review-cohort-proof.ts',name=>{assert.equal(name,'node:crypto');return crypto});
+const reviewAdmission=compile('../lib/server/apple/review-admission.ts',name=>name==='../../auth/apple-review-context'?reviewContext:name==='./review-cohort-proof'?cohortProof:name==='node:crypto'?crypto:(()=>{throw Error(name)})());
 const mfaCore=compile('../lib/auth/mfa-core.ts',()=>{throw Error('Unexpected import')});
 const id = '11111111-1111-4111-8111-111111111111';
 function fixture(options = {}) {
@@ -39,9 +41,9 @@ function fixture(options = {}) {
     throw new Error(`Unexpected import ${name}`);
   }, options.schedule);
   process.env.NEXT_PUBLIC_SUPABASE_URL = options.database || 'https://fixture.supabase.co';
-  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'fixture-publishable';
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = options.reviewProof || options.api ? 'sb_publishable_fixture' : 'fixture-publishable';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'never-use-this-secret';
-  return { calls, get: authorization => GET(new Request((options.api||'https://fixture.example')+'/api/mobile/bootstrap', { headers: authorization ? { authorization } : {} })) };
+  return { calls, get: authorization => GET(new Request((options.api||'https://fixture.example')+'/api/mobile/bootstrap', { headers: authorization ? { authorization,...(options.reviewProof?{'x-hoopcheck-review-cohort':options.reviewProof}:{}) } : {} })) };
 }
 test('anonymous and malformed auth cannot start database reads', async () => {
   for (const header of [undefined, 'Basic fixture', 'Bearer token extra', 'Bearer ' + 'x'.repeat(16385)]) {
@@ -237,7 +239,7 @@ test("isolated review bootstrap enforces genuine account admission and returns a
   const now=Date.now(),api="https://review.example.test";
   const config={HOOPCHECK_APP_REVIEW_BILLING_ENABLED:"true",HOOPCHECK_APP_REVIEW_ACCOUNT_ID:id,
     HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now+3600000).toISOString(),HOOPCHECK_APP_REVIEW_API_ORIGIN:api,
-    HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:api,APPLE_IAP_ENABLED:"true",APPLE_IAP_ENVIRONMENT:"Sandbox",VERCEL_ENV:"preview"};
+    HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:api,APPLE_IAP_ENABLED:"true",APPLE_IAP_ENVIRONMENT:"Sandbox",VERCEL_ENV:"preview",HOOPCHECK_APP_REVIEW_COHORT_READY:"true",HOOPCHECK_APP_REVIEW_COHORT_GENERATION:"fixture-generation-001",HOOPCHECK_APP_REVIEW_COHORT_HMAC_KEY:Buffer.alloc(32,7).toString("base64"),HOOPCHECK_APP_REVIEW_PUBLIC_KEY_SHA256:crypto.createHash("sha256").update("sb_publishable_fixture").digest("hex")};
   const previous=Object.fromEntries([...Object.keys(config),'VERCEL_TARGET_ENV'].map(k=>[k,process.env[k]]));
   delete process.env.VERCEL_TARGET_ENV;Object.assign(process.env,config);
   const fixtureOptions={database:reviewContext.REVIEW_SUPABASE_ORIGIN,api};
@@ -245,6 +247,9 @@ test("isolated review bootstrap enforces genuine account admission and returns a
     aud:"authenticated",role:"authenticated",is_anonymous:false,aal:"aal1",iat:Math.floor(now/1000)-1,exp:Math.floor(now/1000)+1000};
   const token=(extra={})=>"Bearer head."+Buffer.from(JSON.stringify({...claims,...extra})).toString("base64url")+".signature";
   try {
+    const missing=fixture(fixtureOptions);assert.equal((await missing.get(token())).status,403);assert.deepEqual(missing.calls,[]);
+    const a=reviewAdmission.reviewAdmission(process.env,now);
+    fixtureOptions.reviewProof=cohortProof.issueVerifiedReviewCohort(reviewAdmission.reviewCohortFor(a,process.env),reviewContext.readReviewSession(a.context,token().slice(7),now),now);
     for(const bad of [token({iss:reviewContext.PRODUCTION_SUPABASE_ORIGIN+"/auth/v1"}),token({sub:"33333333-3333-4333-8333-333333333333"})]){
       const f=fixture(fixtureOptions);assert.equal((await f.get(bad)).status,403);assert.deepEqual(f.calls,[]);
     }
