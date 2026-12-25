@@ -159,6 +159,11 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const feedCopy=(key:FeedInteractionKey)=>feedInteractionText(language,key);
   const pollOrdinal=(key:"answer"|"removeAnswer",index:number)=>feedCopy(key).replace("{n}",formatNativeNumber(language,index+1));
   const type=useEditorialType();
+  // Render-time derivations (post expiry filters, draft-expiry warning) read this
+  // clock value instead of calling Date.now() during render (react-hooks/purity).
+  // Focused minute granularity: values re-evaluate on focus and every minute while
+  // focused. Post cells keep their own clocks via FeedPostAge (WS53 C-1).
+  const renderNow=useFocusedMinuteClock(true);
   const router = useRouter();
   const params = useLocalSearchParams<{ post?: string; comment?: string; comments?: string; collection?: string; tags?: string; compose?: string; focus?: string; q?: string; stories?: string }>();
   const linkedId = (!initialReels || !requestedReel) && typeof params.post === "string" && isFeedId(params.post) ? params.post : undefined;
@@ -708,7 +713,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const preserveCoveredTimeline = canRead && !reels && !savedOnly && !exploring && !linkedId && !blocksVerified && blockedCreators.owner===uid && blockedCreators.version>=0 && !blockedCreators.failed && rows.scope===scope && rows.posts.length>0;
   const posts = canRead && blocksVerified && rows.scope === scope ? rows.posts.filter(post =>
     post.post_kind !== "story" &&
-    (!post.expires_at || Date.parse(post.expires_at) > Date.now()) &&
+    (!post.expires_at || Date.parse(post.expires_at) > renderNow) &&
     !blockedCreators.ids.includes(post.author_id) &&
     (!savedOnly || saved[post.id] === true) &&
     (!reels || (
@@ -759,7 +764,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   const caughtUp=mayShowFeedEnd(observedEnd,scope,tailId,feedEndEligible);
   const menuPost=uid&&focused&&canRead&&blocksVerified&&!reels&&postMenu?.scope===scope?displayPosts.find(item=>item.id===postMenu.id):undefined;
   const noticeDockClearance=!edgeToEdge&&usesFloatingMainDock("/feed",Platform.OS)?mainDockScrollClearance+16:8;
-  const visibleTimelineRows = preserveCoveredTimeline ? rows.posts.filter(post=>post.post_kind!=="story"&&(!post.expires_at||Date.parse(post.expires_at)>Date.now())&&!blockedCreators.ids.includes(post.author_id)) : displayPosts;
+  const visibleTimelineRows = preserveCoveredTimeline ? rows.posts.filter(post=>post.post_kind!=="story"&&(!post.expires_at||Date.parse(post.expires_at)>renderNow)&&!blockedCreators.ids.includes(post.author_id)) : displayPosts;
   useEffect(()=>{
     if(!uid||!canRead||!blocksVerified||loading||rows.scope!==scope||reels||savedOnly||exploring||linkedId)return;
     const receipt=peekFeedCameraReceipt(uid);
@@ -1062,7 +1067,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
             {replyTarget ? <Pressable accessibilityRole="button" onPress={() => setReply(null)} style={touch}><Text style={linkStyle}>{replyTarget.name} · {feedCopy("cancelReply")}</Text></Pressable> : null}
             {canWrite&&(draftStorageStatus==="read-error"||draftStorageStatus==="write-error")?<View accessibilityLiveRegion="polite"><Text style={textStyle}>{ft("Draft could not be saved on this device. Try again.")}</Text><Button secondary onPress={retryDraftStorage}>{ft("Retry")}</Button></View>:null}
             {draftLimitReached&&canWrite?<Text accessibilityLiveRegion="polite" style={textStyle}>{ft("You have 12 comment drafts. Finish or discard one before starting another.")}</Text>:null}
-            {draftEntry&&canWrite?<View><Button secondary onPress={()=>editDraft(post.id,Date.now(),()=>"")}>{ft("Discard draft")}</Button>{draftEntry.expiresAt-Date.now()<=COMMENT_DRAFT_WARNING_MS?<Text accessibilityLiveRegion="polite" style={textStyle}>{ft("This draft expires in 3 days or less.")}</Text>:null}</View>:null}
+            {draftEntry&&canWrite?<View><Button secondary onPress={()=>editDraft(post.id,Date.now(),()=>"")}>{ft("Discard draft")}</Button>{draftEntry.expiresAt-renderNow<=COMMENT_DRAFT_WARNING_MS?<Text accessibilityLiveRegion="polite" style={textStyle}>{ft("This draft expires in 3 days or less.")}</Text>:null}</View>:null}
             <View accessibilityLabel="Quick emoji replies" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
               {([["🔥","Fire"],["🏀","Basketball"],["👏","Applause"],["💯","One hundred"]] as const).map(([emoji,label])=><Pressable key={label} accessibilityRole="button" accessibilityLabel={`Add ${label} emoji to comment`} disabled={!commentDraftWritable||Boolean(pending[`comment:${post.id}`])} onPress={()=>editDraft(post.id,Date.now(),current=>current+(current&&!current.endsWith(" ")?" ":"")+emoji)} style={{minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:theme.elevatedSurface,opacity:canWrite?1:.45}}><Text style={{fontSize:19}}>{emoji}</Text></Pressable>)}
             </View>
