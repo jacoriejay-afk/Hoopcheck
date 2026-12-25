@@ -1,3 +1,4 @@
+import { nativeEnvironment } from "../src/lib/runtimeEnvironment";
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import * as AppleAuthentication from "expo-apple-authentication";
@@ -24,14 +25,14 @@ export default function AppleSignIn({ disabled, onBusyChange }: Props) {
     active.current = true;
     // Keep the feature disabled until the backend onboarding and revocation
     // contracts, credentials and signed device tests have been approved.
-    if (process.env.EXPO_PUBLIC_APPLE_SIGN_IN_ENABLED === "true") {
+    if (nativeEnvironment().mode === "ordinary" && process.env.EXPO_PUBLIC_APPLE_SIGN_IN_ENABLED === "true") {
       void AppleAuthentication.isAvailableAsync().then(value => { if (active.current) setAvailable(value); }).catch(() => {});
     }
     return () => { active.current = false; handoff.current?.abort(); };
   }, []);
 
   async function signIn() {
-    if (disabled || busy.current || !available) return;
+    if (nativeEnvironment().mode !== "ordinary" || disabled || busy.current || !available) return;
     if (supabaseConfigurationError) { Alert.alert("Setup required", supabaseConfigurationError); return; }
     const begin = (supabase.auth as unknown as Record<symbol, unknown>)[Symbol.for("hoopcheck.id-token-prompt")];
     if (typeof begin !== "function") { Alert.alert("Apple sign-in unavailable", "Please sign in using another method."); return; }

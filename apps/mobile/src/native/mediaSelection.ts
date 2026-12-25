@@ -1,3 +1,5 @@
+import { nativeEnvironment } from "../lib/runtimeEnvironment.ts";
+import { requireNativeCapability } from "../lib/reviewCapabilityBoundary";
 import { Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
@@ -188,6 +190,7 @@ export async function expoPhotoBody(photo: Photo): Promise<Blob> {
   return file;
 }
 export async function uploadVideoFile(url: string, headers: Record<string, string>, video: Video, signal: AbortSignal, onProgress?: (fraction: number) => void): Promise<{ status: number }> {
+  requireNativeCapability(nativeEnvironment(),"direct-storage");
   localUri(video.uri);
   const cancelled = "Media upload was cancelled. Your draft is unchanged.";
   if (signal.aborted) throw new Error(cancelled);

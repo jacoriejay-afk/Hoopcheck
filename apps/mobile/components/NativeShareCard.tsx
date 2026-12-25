@@ -1,3 +1,4 @@
+import { nativeEnvironment } from "../src/lib/runtimeEnvironment";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Image,Platform,Text,View} from "react-native";
 import {File,Paths} from "expo-file-system";
@@ -15,6 +16,7 @@ import {useEntryTheme} from "../src/theme";
 import {Sheet} from "./Sheet";
 
 function endpoint(subject:ShareCardSubject,format:ShareCardFormat,availability=false){
+ if(nativeEnvironment().mode!=="ordinary")throw Error("Isolated share cards are unavailable.");
  const base=new URL(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online");
  if(base.protocol!=="https:"||base.pathname!=="/"||base.username||base.password||base.search||base.hash)throw Error("Card service unavailable");
  return new URL(shareCardRequest(subject,format,availability),base).href;
@@ -41,7 +43,7 @@ export function NativeShareCard({kind,id}:ShareCardSubject){
  const allowed=useRef(false);
  useEffect(()=>{
   const c=new AbortController();
-  allowed.current=Boolean(owner&&active&&!offline&&Platform.OS!=="web");
+  allowed.current=Boolean(nativeEnvironment().mode==="ordinary"&&owner&&active&&!offline&&Platform.OS!=="web");
   if(!allowed.current)return ()=>c.abort();
   const timer=setTimeout(()=>c.abort(),6000);
   void (async()=>{

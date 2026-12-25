@@ -36,7 +36,7 @@ function native(options={}){
   function mocked(key){
    if(key==="react"||key==="react/jsx-runtime")return require(key);
    if(key==="react-native")return rn;
-   if(key==="@react-native-async-storage/async-storage")return {getItem:async()=>null,setItem:async()=>{}};
+   if(key==="../src/lib/scopedAsyncStorage")return {getItem:async()=>null,setItem:async()=>{}};
    if(key.endsWith("/hoopCamHintPolicy"))return local("src/native/hoopCamHintPolicy.ts");
    if(key.endsWith("/hoopcam-tightening-copy"))return {hoopCamTighteningText:(_,id)=>id};
    if(key==="expo-camera")return {CameraView:Camera,useCameraPermissions:()=>[grant,getPermission,getPermission],useMicrophonePermissions:()=>[grant,getMicrophone,getMicrophone]};

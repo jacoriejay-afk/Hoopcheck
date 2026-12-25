@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode, type SetStateAction } from "react";
 import { AppState, Platform } from "react-native";
-import * as SecureStore from "expo-secure-store";
+import * as SecureStore from "../lib/scopedSecureStore";
 import { supabase } from "../lib/supabase";
 import { createDraftStore, type DraftStorage } from "./draftStore";
 const Context = createContext<ReturnType<typeof createDraftStore> | null>(null);

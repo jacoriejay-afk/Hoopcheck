@@ -27,16 +27,19 @@ test('HTML, empty and truncated JSON responses fail closed and allow a fresh ret
 
 // Legacy API preservation: validate the server projection, not only its consumer.
 class FixtureAppleError extends Error { constructor(code,status,message){super(message);this.code=code;this.status=status;} }
+const context=compile('../lib/auth/apple-review-context.ts');
+const reviewAdmission=compile('../lib/server/apple/review-admission.ts',name=>name==='../../auth/apple-review-context'?context:name==='./review-cohort-proof'?compile('../lib/server/apple/review-cohort-proof.ts',n=>n==='node:crypto'?crypto:null):name==='node:crypto'?crypto:null);
 const serverMembership=compile('../lib/server/apple/membership.ts',name=>{
  if(name==='server-only')return {};
  if(name==='../../billing/membership')return membership;
  if(name==='./proofs')return {AppleBillingError:FixtureAppleError,appleServices:()=>{throw Error('Disabled provider must not be called');}};
+ if(name==='./review-admission')return reviewAdmission;
  if(name==='./service')return {refreshAppleMemberships:()=>{throw Error('Disabled provider must not refresh');}};
  throw Error(name);
 });
 function membershipServerFixture(row,options={}){
  const calls=[];
- const db={from(table){assert.equal(table,'apple_billing_config');return {select(){return this;},eq(){return this;},async maybeSingle(){return {data:options.missingConfig?null:options.config??{enabled:false,environment:null},error:null};}};}};
+ const db={from(table){if(table==='apple_memberships'&&options.review){return{select(){return this},eq(){return this},order(){return this},async limit(){return{data:[],error:null}}}}assert.equal(table,'apple_billing_config');return {select(){return this;},eq(){return this;},async maybeSingle(){return {data:options.missingConfig?null:options.config??{enabled:false,environment:null},error:null};}};}};
  const scoped={from(table){assert.equal(table,'membership_entitlements');calls.push(table);return {select(){return this;},eq(key,value){assert.equal(key,'user_id');assert.equal(value,owner);return this;},async maybeSingle(){return {data:row,error:options.readError?Error('PRIVATE'):null};}};}};
  return {calls,read:()=>serverMembership.readEffectiveMembership(scoped,db,owner)};
 }
@@ -61,4 +64,21 @@ test('malformed billing activation settings never permit an entitlement read',as
   await assert.rejects(f.read(),error=>error.status===503);
   assert.deepEqual(f.calls,[]);
  }
+});
+
+test('isolated reviewer membership read is Apple Sandbox sourced and cannot reveal other providers',async()=>{
+ const now=Date.now(),api='https://review.example.test';
+ const config={HOOPCHECK_APP_REVIEW_BILLING_ENABLED:'true',HOOPCHECK_APP_REVIEW_ACCOUNT_ID:owner,
+   HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now+3600000).toISOString(),HOOPCHECK_APP_REVIEW_API_ORIGIN:api,
+   HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:api,APPLE_IAP_ENABLED:'true',APPLE_IAP_ENVIRONMENT:'Sandbox',
+   NEXT_PUBLIC_SUPABASE_URL:context.REVIEW_SUPABASE_ORIGIN,VERCEL_ENV:'preview'};
+ const previous=Object.fromEntries([...Object.keys(config),'VERCEL_TARGET_ENV'].map(k=>[k,process.env[k]]));
+ delete process.env.VERCEL_TARGET_ENV;Object.assign(process.env,config);
+ try{
+  const options={config:{enabled:true,environment:'Sandbox'},review:true};
+  assert.equal((await membershipServerFixture(subscription,options).read()).provider,'apple');
+  assert.equal(await membershipServerFixture(null,options).read(),null);
+  for(const provider of ['manual','stripe','google_play'])await assert.rejects(membershipServerFixture({...subscription,provider},options).read());
+  await assert.rejects(membershipServerFixture(subscription,{...options,config:{enabled:true,environment:'Production'}}).read());
+ }finally{for(const[k,v]of Object.entries(previous))v===undefined?delete process.env[k]:process.env[k]=v;}
 });
