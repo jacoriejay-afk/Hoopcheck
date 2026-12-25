@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import { CourtCardPress } from "./CourtCardPress";
 import { AppText as Text } from "./AppText";
 import { DirectoryListSeparator } from "./DirectoryListSeparator";
@@ -152,7 +153,7 @@ export function LeagueDirectoryScreen({ women = false }: { women?: boolean }) {
       <Sheet open={Boolean(preview)} onClose={()=>setPreview(null)} title={preview?.name ?? "League actions"}>
         <Text style={{color:theme.muted}}>{[preview?.country,preview?.level,preview?.season].filter(Boolean).join(" · ") || "League details not listed"}</Text>
         {preview ? <><Pressable accessibilityRole="button" onPress={()=>{const id=preview.id;setPreview(null);router.push({pathname:profileRoute,params:{id}});}} style={{minHeight:48,justifyContent:"center"}}><Text style={{color:theme.accent}}>Open league profile</Text></Pressable>
-        <Pressable accessibilityRole="button" onPress={()=>{const payload=publicDirectoryShare(women ? "womens/leagues" : "leagues",preview.id,preview.name);if(!payload){Alert.alert("Link unavailable");return;}void Share.share(payload).catch(()=>Alert.alert("Unable to share","Try again."));}} style={{minHeight:48,justifyContent:"center"}}><Text style={{color:theme.accent}}>Share league profile</Text></Pressable></> : null}
+        <Pressable accessibilityRole="button" onPress={()=>{const payload=publicDirectoryShare(women ? "womens/leagues" : "leagues",preview.id,preview.name);if(!payload){Alert.alert("Link unavailable");return;}void guardNativeExternalAction(()=>Share.share(payload)).catch(()=>Alert.alert("Unable to share","Try again."));}} style={{minHeight:48,justifyContent:"center"}}><Text style={{color:theme.accent}}>Share league profile</Text></Pressable></> : null}
       </Sheet>
       <LeagueCountryPicker open={focused&&countryOpen} women={women} selected={country} onSelect={updateCountry} onClose={()=>setCountryOpen(false)}/>
     </SafeAreaView>

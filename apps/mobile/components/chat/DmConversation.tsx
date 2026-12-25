@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../../src/native/reviewRawEffects";
 import {useForegroundHomeResetProtection} from "../../src/native/useForegroundHomeResetProtection";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
 import {KeyboardAvoidingView,Linking,Platform,Pressable,TextInput,View} from "react-native";
@@ -166,7 +167,7 @@ function ScopedDmConversation({dm,owner,theme,client}:DmConversationProps){
         <Text style={{...muted,fontSize:11,fontWeight:"700"}}>{quoted.sender_id===owner?"You":thread.peer.display_name}</Text>
         <Text numberOfLines={1} style={muted}>{quoted.body}</Text>
        </Pressable>:null}
-      <Text style={line}>{dmLinkParts(message.body).map((part,i)=>part.url?<Text key={i} accessibilityRole="link" style={{color:theme.accentText,textDecorationLine:"underline"}} onPress={()=>{if(part.url)void Linking.openURL(part.url).catch(()=>{});}}>{part.text}</Text>:<Text key={i}>{part.text}</Text>)}</Text>
+      <Text style={line}>{dmLinkParts(message.body).map((part,i)=>part.url?<Text key={i} accessibilityRole="link" style={{color:theme.accentText,textDecorationLine:"underline"}} onPress={()=>{if(part.url)void guardNativeExternalAction(()=>Linking.openURL(part.url)).catch(()=>{});}}>{part.text}</Text>:<Text key={i}>{part.text}</Text>)}</Text>
       {parseDmAttachments(message.attachments).map(attachment=><DmAttachmentBubble key={attachment.id??attachment.storage_path} attachment={attachment} messageId={message.id} client={client} theme={theme} onOpen={opened=>setViewer({items:conversationMedia,index:Math.max(0,conversationMedia.findIndex(item=>item.storage_path===opened.storage_path))})}/>)}
       {(message.check_count??0)>0?<Text style={{...muted,fontSize:11}}>↑ Check · {message.check_count}</Text>:null}
       {isLast?<Text style={{...muted,fontSize:11}}>{new Date(message.created_at).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}</Text>:null}

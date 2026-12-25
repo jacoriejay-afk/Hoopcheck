@@ -1,3 +1,4 @@
+import { guardNativeDeviceAction } from "../src/native/reviewRawEffects";
 import AsyncStorage from "../src/lib/scopedAsyncStorage";
 import {HOOPCAM_HINT_CAPTURES,readHoopCamHintCount,recordHoopCamHintCapture} from "../src/native/hoopCamHintPolicy";
 import {hoopCamTighteningText} from "../../../lib/mobile-copy/hoopcam-tightening-copy";
@@ -255,7 +256,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
     photoOperation.current=operation;
     let raw:string|undefined,prepared:string|undefined,accepted=false;
     try {
-      const picture=await view.takePictureAsync({quality:1,exif:false,base64:false,skipProcessing:false});
+      const picture=await guardNativeDeviceAction(()=>view.takePictureAsync({quality:1,exif:false,base64:false,skipProcessing:false}));
       raw=picture?.uri;
       const stillCurrent=()=>alive.current&&!closing.current&&operation.canAdopt()&&AppState.currentState==="active"&&camera.current===view&&cameraCycle.current.canCapture(previewRevision);
       if(!raw||!isCameraCacheFile(raw)||!stillCurrent())throw Error("Photo capture was interrupted.");
@@ -318,7 +319,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
     const limit=setTimeout(()=>{if(recordingLease.current===lease)stop();},(CAMERA_MAX_SECONDS+2)*1000);
     let raw:string|undefined,accepted=false;
     try {
-      const result=await view.recordAsync({maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES});
+      const result=await guardNativeDeviceAction(()=>view.recordAsync({maxDuration:CAMERA_MAX_SECONDS,maxFileSize:CAMERA_MAX_BYTES}));
       raw=result?.uri;
       if(!raw||!alive.current||closing.current||interrupted.current||!operation.canAdopt()||AppState.currentState!=="active"||camera.current!==view||recordingLease.current!==lease)throw Error("Recording was interrupted.");
       const video=prepareCameraVideo(raw);
@@ -395,13 +396,13 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
   }
   function flip(){if(captureLock.current.isLocked()||audioRequest.current||closing.current||shutter.current.pending)return;resetPreview();setZoom(0);setFlash("off");setTorch(false);setFacing(f=>f==="back"?"front":"back");}
   async function openPermissionSettings(){
-    try {await Linking.openSettings();}
+    try {await guardNativeDeviceAction(()=>Linking.openSettings());}
     catch {if(alive.current&&!closing.current)setMessage(ct("cameraSettingsFailed"));}
   }
   async function allowCamera(){
     if(!alive.current||closing.current||cameraPermissionRequest.current||AppState.currentState!=="active"||cameraPermissionAction!=="request")return;
     cameraPermissionRequest.current=true;setCameraPermissionPending(true);
-    try {await requestPermission();}
+    try {await guardNativeDeviceAction(()=>requestPermission());}
     catch {if(alive.current&&!closing.current)setMessage(ct("cameraPermissionFailed"));}
     finally {cameraPermissionRequest.current=false;if(alive.current&&!closing.current)setCameraPermissionPending(false);}
   }
@@ -411,7 +412,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
     if(micPermissionAction==="settings"){setMessage(ct("microphoneDenied"));return;}
     if(micPermissionAction==="wait")return;
     audioRequest.current=true;setAudioPending(true);
-    try {const allowed=microphone?.granted?microphone:await requestMicrophone();if(!alive.current||closing.current)return;setAudio(allowed.granted);if(!allowed.granted)setMessage(ct("microphoneDenied"));else setMessage("");}
+    try {const allowed=microphone?.granted?microphone:await guardNativeDeviceAction(()=>requestMicrophone());if(!alive.current||closing.current)return;setAudio(allowed.granted);if(!allowed.granted)setMessage(ct("microphoneDenied"));else setMessage("");}
     catch {if(alive.current&&!closing.current)setMessage(ct("microphoneUnavailable"));}
     finally {audioRequest.current=false;if(alive.current&&!closing.current){setAudioPending(false);resumePreview();}}
   }

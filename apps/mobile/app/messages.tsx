@@ -1,3 +1,4 @@
+import { guardNativeDeviceAction, guardNativeRawHttp, guardNativeFileAccess } from "../src/native/reviewRawEffects";
 import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
 import {NativeDirectMessages,nativeBasicDmEnabled} from "../components/NativeDirectMessages";
 import {offerChatPushAfterFirstValue} from "../src/native/nativeChatPush";
@@ -601,12 +602,12 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
     mutationLocked.current=true;setSending(true);setError("");
     const actionGeneration=generation.current;
     try{
-      const picked=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],quality:1,allowsMultipleSelection:false});
+      const picked=await guardNativeDeviceAction(()=>ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],quality:1,allowsMultipleSelection:false}));
       if(picked.canceled||!picked.assets?.[0])return;
       const asset=picked.assets[0];
       const mime=asset.mimeType||"image/jpeg";
       if(asset.fileSize&&asset.fileSize>MAX_ATTACHMENT_BYTES)throw Error("Attachments must be between 1 byte and 25 MB.");
-      const response=await fetch(asset.uri);const bytes=await response.arrayBuffer();
+      const response=await guardNativeRawHttp(()=>fetch(asset.uri));const bytes=await response.arrayBuffer();
       const row=prepareAttachmentMessage({requestId:selected.id,senderId:userId,caption:draft.trim()?draft:undefined,
         descriptor:{mime,sizeBytes:bytes.byteLength},createId:randomUUID});
       if(actionGeneration!==generation.current||!focused.current||authIdentity.current!==userId)return;
@@ -628,7 +629,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
         const bytes=await withHoopChatDeadline(async signal=>{
           await verifyChatPeer(userId,peer,signal);
           if(!active()||signal.aborted)throw Error("Conversation changed.");
-          const file=new File(photo.uri);
+          const file=guardNativeFileAccess(()=>new File(photo.uri));
           const contents=await file.arrayBuffer();
           if(signal.aborted||!active()||contents.byteLength!==photo.size)throw Error("Capture could not be verified.");
           return contents;
@@ -676,7 +677,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
     mutationLocked.current=true;setSending(true);setError("");
     const actionGeneration=generation.current;
     try{
-      const response=await fetch(uri);const bytes=await response.arrayBuffer();
+      const response=await guardNativeRawHttp(()=>fetch(uri));const bytes=await response.arrayBuffer();
       if(bytes.byteLength!==descriptor.sizeBytes)throw Error("Voice recording size changed. Record it again.");
       const row=prepareAttachmentMessage({requestId:selected.id,senderId:userId,descriptor,createId:randomUUID});
       if(actionGeneration!==generation.current||!focused.current||authIdentity.current!==userId)return;

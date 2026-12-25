@@ -1,3 +1,4 @@
+import { guardNativeFileAccess } from "./reviewRawEffects.ts";
 import {Directory,File,Paths} from "expo-file-system";
 import {randomUUID} from "expo-crypto";
 import {Platform} from "react-native";
@@ -11,9 +12,9 @@ const unavailable=()=>Error("Private HoopCam draft unavailable.");
 const validOwner=(owner:string)=>/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(owner);
 function folder(owner:string){
  if(!validOwner(owner)||Platform.OS==="web")throw unavailable();
- return new Directory(Paths.cache,"hoopcheck-private-camera-drafts",owner.toLowerCase());
+ return guardNativeFileAccess(()=>new Directory(Paths.cache,"hoopcheck-private-camera-drafts",owner.toLowerCase()));
 }
-async function verify(owner:string,current:()=>boolean){
+async function verify(owner:string,current:()=>boolean){guardNativeFileAccess(()=>undefined);
  if(!validOwner(owner)||!current())throw unavailable();
  const {data,error}=await readWithDeadline(()=>supabase.auth.getSession());
  if(error||data.session?.user.id!==owner||!current())throw unavailable();
@@ -44,8 +45,8 @@ function draftFolders(owner:string):DraftFolder[]{
  const root=folder(owner);
  if(!root.exists)return [];
  const entries:DraftFolder[]=[];
- if(["draft.json","clip.mp4","clip.mov"].some(name=>new File(root,name).exists))entries.push({id:LEGACY_DRAFT,dir:root});
- const collection=new Directory(root,"collection");
+ if(["draft.json","clip.mp4","clip.mov"].some(name=>guardNativeFileAccess(()=>new File(root,name)).exists))entries.push({id:LEGACY_DRAFT,dir:root});
+ const collection=guardNativeFileAccess(()=>new Directory(root,"collection"));
  if(collection.exists){
   for(const dir of collection.list()){
    if(dir instanceof Directory&&dir.name!==LEGACY_DRAFT&&isPrivateHoopCamDraftId(dir.name))entries.push({id:dir.name,dir});
@@ -55,10 +56,10 @@ function draftFolders(owner:string):DraftFolder[]{
  return entries;
 }
 async function readFolder(entry:DraftFolder,owner:string){
- const manifest=new File(entry.dir,"draft.json");
+ const manifest=guardNativeFileAccess(()=>new File(entry.dir,"draft.json"));
  if(!manifest.exists||manifest.size<1||manifest.size>65536)throw unavailable();
  const metadata=parseManifest(JSON.parse(await readWithDeadline(()=>manifest.text())),owner);
- const source=new File(entry.dir,"clip."+metadata.extension);
+ const source=guardNativeFileAccess(()=>new File(entry.dir,"clip."+metadata.extension));
  if(!source.exists||source.size!==metadata.size)throw unavailable();
  const summary:PrivateHoopCamDraftItem={id:entry.id,savedAtMs:metadata.savedAtMs??savedTime(manifest.modificationTime),durationMs:metadata.durationMs??null};
  return {entry,metadata,source,summary};
@@ -82,18 +83,18 @@ export async function savePrivateHoopCamDraft(owner:string,uri:string,edit:HoopC
   if(draftFolders(owner).length>=MAX_DRAFTS)throw Error("Five HoopCam drafts are saved. Delete a selected draft before saving another.");
   const id=randomUUID().toLowerCase();
   if(!isPrivateHoopCamDraftId(id)||id===LEGACY_DRAFT)throw unavailable();
-  const dir=new Directory(folder(owner),"collection",id);
+  const dir=guardNativeFileAccess(()=>new Directory(folder(owner),"collection",id));
   const metadata=parseManifest({version:1,owner,extension:video.type==="video/mp4"?"mp4":"mov",size:video.size,edit,savedAtMs:Date.now(),durationMs},owner);
   if(dir.exists)throw unavailable();
   let created=false;
   try{
    await sameSession(owner,token,current);
    dir.create({intermediates:true});created=true;
-   const target=new File(dir,"clip."+metadata.extension);
-   new File(uri).copy(target);
+   const target=guardNativeFileAccess(()=>new File(dir,"clip."+metadata.extension));
+   guardNativeFileAccess(()=>new File(uri)).copy(target);
    if(!target.exists||target.size!==video.size)throw unavailable();
    await sameSession(owner,token,current);
-   const manifest=new File(dir,"draft.json");manifest.create();manifest.write(JSON.stringify(metadata));
+   const manifest=guardNativeFileAccess(()=>new File(dir,"draft.json"));manifest.create();manifest.write(JSON.stringify(metadata));
    await sameSession(owner,token,current);
    return id;
   }catch(error){if(created){try{dir.delete();}catch{/* Incomplete drafts cannot be resumed. */}}throw error;}
@@ -125,7 +126,7 @@ export async function restorePrivateHoopCamDraft(owner:string,current:()=>boolea
   if(!row){if(id===undefined&&entries.length)throw unavailable();return null;}
   const {source,metadata}=row;
   if(!source||!metadata)throw unavailable();
-  const target=new File(Paths.cache,"hoopcam-resume-"+randomUUID()+"."+metadata.extension);
+  const target=guardNativeFileAccess(()=>new File(Paths.cache,"hoopcam-resume-"+randomUUID()+"."+metadata.extension));
   // Never discard a pre-existing working file if a generated path collides.
   // Only the path confirmed absent before this restore is eligible for cleanup.
   if(target.exists)throw unavailable();
@@ -151,7 +152,7 @@ export async function deletePrivateHoopCamDraft(owner:string,current:()=>boolean
   if(row.id===LEGACY_DRAFT){
    // The legacy draft is at the owner root; never remove the new collection.
    for(const name of ["clip.mp4","clip.mov","draft.json"]){
-    const file=new File(row.dir,name);if(file.exists)file.delete();
+    const file=guardNativeFileAccess(()=>new File(row.dir,name));if(file.exists)file.delete();
    }
   }else row.dir.delete();
  });

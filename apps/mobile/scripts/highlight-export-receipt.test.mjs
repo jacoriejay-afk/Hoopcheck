@@ -1,3 +1,4 @@
+import { ordinaryRawEffects, isRawEffectModule } from "./review-raw-effects-fixture.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -6,7 +7,7 @@ import vm from "node:vm";
 const require=createRequire(import.meta.url),ts=require("typescript");
 function compile(name,imports,env={},timer=setTimeout){
  const code=ts.transpileModule(readFileSync(new URL("../src/native/"+name,import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- const exports={};vm.runInNewContext(code,{exports,require:imports,process:{env},setTimeout:timer,clearTimeout});return exports;
+ const exports={};vm.runInNewContext(code,{exports,require:name=>isRawEffectModule(name)?ordinaryRawEffects:imports(name),process:{env},setTimeout:timer,clearTimeout});return exports;
 }
 const source="file:///cache/original.mov",owner="11111111-1111-4111-8111-111111111111",other="22222222-2222-4222-8222-222222222222";
 function fixture({enabled=true,platform="ios",rendererAvailable=true,timer=setTimeout}={}){

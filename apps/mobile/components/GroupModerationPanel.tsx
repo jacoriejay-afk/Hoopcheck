@@ -1,3 +1,4 @@
+import { nativeRawCapabilityAllowed, guardNativeRawHttp } from "../src/native/reviewRawEffects";
 import {communityDialogText,type CommunityDialogKey} from "../../../lib/mobile-copy/community-dialog-copy";
 import {nativeDirection} from "../src/native/languageCopy";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
@@ -19,7 +20,7 @@ export function GroupModerationPanel({userId,spaceId,onChanged}:{userId:string;s
  const active=useRef(false),pending=useRef(false);
  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
  async function run(action?:{id:string;status:"approved"|"rejected"}){
-  if(pending.current||!active.current||action&&!posts.some(p=>p.id===action.id))return;
+  if(!nativeRawCapabilityAllowed("first-party-api")||pending.current||!active.current||action&&!posts.some(p=>p.id===action.id))return;
   pending.current=true;setBusy(true);setNotice("");
   try{
    const session=await readWithDeadline(()=>supabase.auth.getSession());
@@ -27,7 +28,7 @@ export function GroupModerationPanel({userId,spaceId,onChanged}:{userId:string;s
    if(session.error||!token||session.data.session?.user.id!==userId)throw Error("Sign in again.");
    const verified=await readWithDeadline(()=>supabase.auth.getUser(token));
    if(verified.error||verified.data.user?.id!==userId||!active.current)throw Error("Your account changed.");
-   const next=await groupModeration(origin,token,spaceId,action);
+   const next=await guardNativeRawHttp(()=>groupModeration(origin,token,spaceId,action));
    const current=await readWithDeadline(()=>supabase.auth.getSession());
    if(!active.current||current.error||current.data.session?.user.id!==userId||current.data.session.access_token!==token)return;
    if(action){setPosts(prev=>prev.filter(p=>p.id!==action.id));setNotice("statusConfirmed");onChanged();}
@@ -35,6 +36,7 @@ export function GroupModerationPanel({userId,spaceId,onChanged}:{userId:string;s
   }catch{if(active.current){setPosts([]);setLoaded(false);setNotice("statusFailed");}}
   finally{pending.current=false;if(active.current)setBusy(false);}
  }
+ if(!nativeRawCapabilityAllowed("first-party-api"))return null;
  return <View style={{direction:nativeDirection(language),gap:8,paddingVertical:8,borderTopWidth:1,borderColor:theme.border}}>
   <Text accessibilityRole="header" style={{fontWeight:"800",color:theme.foreground}}>{ct("review")}</Text>
   <Text style={{color:theme.muted,fontSize:12}}>{ct("reviewHelp")}</Text>

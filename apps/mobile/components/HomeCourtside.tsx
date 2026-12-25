@@ -1,3 +1,4 @@
+import { nativeRawCapabilityAllowed } from "../src/native/reviewRawEffects";
 import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import {fixtureScheduleState} from "../../../lib/game-schedule";
 import { CourtCardPress } from "./CourtCardPress";
@@ -85,7 +86,7 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
   const uid=account?.user.id;
   const role=account?.user.accountType;
   useEffect(()=>{if(!uid)setSnapshot(null);},[uid]);
-  const gameAccess=gameSchedulePublished&&Boolean(account?.features.canUseLiveGameHub || role==="player");
+  const gameAccess=nativeRawCapabilityAllowed("first-party-api")&&gameSchedulePublished&&Boolean(account?.features.canUseLiveGameHub || role==="player");
   useEffect(() => {
     if (!active || !gameAccess) return;
     setClockMs(Date.now());

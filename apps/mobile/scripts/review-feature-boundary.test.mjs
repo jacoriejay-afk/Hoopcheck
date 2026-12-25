@@ -21,7 +21,7 @@ function compile(path,imports){
 const capability={nativeCapabilityAllowed,requireNativeCapability};
 const runtime=selected=>({'../lib/runtimeEnvironment.ts':{nativeEnvironment:()=>selected},'../lib/reviewCapabilityBoundary':capability});
 test('existing ordinary capability gates are unchanged; isolated Review generic effects all remain held',()=>{
- for(const action of ['player-market','publication','private-media','first-party-api','data-export','direct-storage','realtime']){
+ for(const action of ['player-market','publication','private-media','first-party-api','data-export','direct-storage','realtime','external-navigation','device-files']){
   assert.equal(nativeCapabilityAllowed(prod,action),true);
   assert.doesNotThrow(()=>requireNativeCapability(prod,action));
   assert.equal(nativeCapabilityAllowed(review,action),false);
@@ -127,7 +127,7 @@ test('the bypass-prone direct SDKs and native Expo readers are explicitly fenced
   ['../components/NativeShareCard.tsx',/function endpoint[\s\S]*?if\(nativeEnvironment\(\).mode!=="ordinary"\)throw[\s\S]*?expoFetch/],
   ['../components/PrivateCoverPhoto.tsx',/const enabled=nativeEnvironment\(\).mode==="ordinary"&&process.env/],
   ['../components/chat/PrivateGroupMediaPanel.tsx',/const nativeFetch=[\s\S]*?if\(nativeEnvironment\(\).mode!=="ordinary"\)throw[\s\S]*?expoFetch/],
-  ['../app/feed.tsx',/if\(nativeEnvironment\(\).mode!=="ordinary"\|\|!checkPost[\s\S]*?await attachmentFetch/],
+  ['../app/feed.tsx',/if\(nativeEnvironment\(\).mode!=="ordinary"\|\|!checkPost[\s\S]*?await guardNativeRawHttp\(\(\)=>attachmentFetch/],
   ['../components/NativeCaptcha.tsx',/const runtime = nativeEnvironment\(\);\s*const challengeUrl = nativeCaptchaUrl\(runtime.review\)/],
   ['../src/native/telemetry.ts',/const dsn = nativeEnvironment\(\).mode === "ordinary" \?/],
  ];

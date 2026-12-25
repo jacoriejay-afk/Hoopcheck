@@ -1,3 +1,4 @@
+import { guardNativeFileAccess, guardNativeDeviceAction } from "../src/native/reviewRawEffects";
 import { nativeEnvironment } from "../src/lib/runtimeEnvironment";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {View} from "react-native";
@@ -158,16 +159,17 @@ export function NativeProfessionalVerification({owner,role,otherBusy=false}:{own
   useEffect(()=>{if(active&&!offline&&!otherBusy)void run();},[active,offline,otherBusy,run]);
 
   async function chooseDocument(){
+    if(nativeEnvironment().mode!=="ordinary")return;
     if(!active||offline||otherBusy||pending.current||picking.current||uncertain)return;
     picking.current=true;setBusy(true);setMessage("");const epoch=generation.current;
     let copy:File|null=null;
     try{
       const picker=await import("expo-document-picker");
-      const selected=await picker.getDocumentAsync({type:["application/pdf","image/jpeg","image/png","image/webp"],copyToCacheDirectory:true,multiple:false});
+      const selected=await guardNativeDeviceAction(()=>picker.getDocumentAsync({type:["application/pdf","image/jpeg","image/png","image/webp"],copyToCacheDirectory:true,multiple:false}));
       if(selected.canceled)return;
       const asset=selected.assets[0];
       if(!claimCacheCopy(asset.uri,Paths.cache.uri))throw Error("Unable to open this file. Try another local document.");
-      copy=new File(asset.uri);
+      copy=guardNativeFileAccess(()=>new File(asset.uri));
       if(!mounted.current||generation.current!==epoch)return;
       if(!copy.exists||copy.size<12||copy.size>MAX_EVIDENCE_BYTES)throw Error("Choose a PDF or image up to 10 MB.");
       const validated=await nativeClaimEvidence(await copy.arrayBuffer(),asset.mimeType??"");

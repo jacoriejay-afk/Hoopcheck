@@ -1,3 +1,4 @@
+import { ordinaryRawEffects, rawEffectsFor, isRawEffectModule } from "./review-raw-effects-fixture.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -37,8 +38,8 @@ function linkDependency(name) {
 function nativeLinks() {
   return compile("src/native/deepLinks.ts", linkDependency);
 }
-function destinationFixture() {
-  return compile("src/native/pendingDestination.ts", name => name === "./deepLinks.ts" ? nativeLinks() : linkDependency(name));
+function destinationFixture(runtime={mode:"ordinary",review:null}) {
+  return compile("src/native/pendingDestination.ts", name => isRawEffectModule(name)?rawEffectsFor(runtime):name === "./deepLinks.ts" ? nativeLinks() : linkDependency(name));
 }
 const theme = { foreground: "#191820", radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, navigationTitle:{fontFamily:"HoopCheckDisplay",fontSize:24}, caption:{} } };
 function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), resumeStorage = new Map(), captchaToken, captchaError = false, darkTheme = false, showGuestWelcome = true, appearanceReady = true, appearanceError = "", now, reviewContext = null } = {}) {
@@ -99,6 +100,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/GlassSurface")) return { GlassSurface: "GlassSurface" };
     if (name.endsWith("/CourtsideHeroLight")) return { CourtsideHeroLight: "CourtsideHeroLight" };
     if (name.endsWith("/ArenaBrand")) return { ArenaBrand: "ArenaBrand" };
+    if(isRawEffectModule(name))return rawEffectsFor({mode:reviewContext?"apple-review":"ordinary",review:reviewContext});
     if (name.endsWith("/lib/runtimeEnvironment")) return { nativeEnvironment: () => ({mode:reviewContext?"apple-review":"ordinary",review:reviewContext}) };
     if (name.endsWith("/auth/apple-review-context")) return compile("../../lib/auth/apple-review-context.ts",dependency=>{throw Error("Unexpected context dependency "+dependency)});
     if (name.endsWith("/NativeCaptcha")) return { useNativeCaptcha: () => ({ challenge: null, requestToken: async () => { if (captchaError) throw new Error("Security check cancelled"); return captchaToken; } }) };
@@ -132,7 +134,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/native/pendingDestination")) {
       // Use the actual persistence boundary, where the root's raw intent hints
       // are validated. Keep seeded callback destinations isolated per screen.
-      const store = destinationFixture();
+      const store = destinationFixture({mode:reviewContext?"apple-review":"ordinary",review:reviewContext});
       return { hasPendingDestination: () => typeof pendingDestination === "string" || store.hasPendingDestination(), takeDestination: () => (typeof pendingDestination === "function" ? pendingDestination() : pendingDestination) ?? store.takeDestination(), rememberDestination: value => {
         store.rememberDestination(value);
         const safe = store.takeDestination();
@@ -527,6 +529,7 @@ test("denied, missing-code and misconfigured callbacks never exchange or redirec
 test("OS callback URL reaches native PKCE exchange rather than browser handoff", async () => {
   const links = nativeLinks();
   const intent = compile("app/+native-intent.tsx", name => {
+    if(isRawEffectModule(name))return ordinaryRawEffects;
     assert.equal(name, "../src/native/deepLinks"); return links;
   });
   const destination = intent.redirectSystemPath({ path: "hoopcheck://auth/callback?code=fixture-code", initial: true });

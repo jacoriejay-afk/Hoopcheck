@@ -1,3 +1,4 @@
+import { guardNativeRawHttp } from "../src/native/reviewRawEffects";
 import { nativeEnvironment } from "../src/lib/runtimeEnvironment";
 import { BrandHeading } from "../components/BrandHeading";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -179,12 +180,12 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 15000);
             try {
-              const response = await fetch(new URL("/rest/v1/rpc/" + rpc, origin).href, {
+              const response = await guardNativeRawHttp(()=>fetch(new URL("/rest/v1/rpc/" + rpc, origin).href, {
                 method: "POST",
                 headers: { apikey: key, Authorization: "Bearer " + token, "Content-Type": "application/json" },
                 body: JSON.stringify({ signup }),
                 signal: controller.signal,
-              });
+              }));
               if (!response.ok) {
                 const body: { code?: string } | null = await response.json().catch(() => null);
                 if (body?.code === "23505") throw new Error("username_taken");

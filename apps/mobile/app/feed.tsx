@@ -1,3 +1,4 @@
+import { guardNativeExternalAction, guardNativeRawHttp } from "../src/native/reviewRawEffects";
 import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
 import {nativeEnvironment} from "../src/lib/runtimeEnvironment";
 import { scopedReadDeadline } from "../src/native/scopedReadDeadline";
@@ -680,7 +681,7 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   async function shareComment(post:string,id:string){
     const url=feedCommentUrl(post,id);
     if(!url||viewer.current.scope!==scope||!viewer.current.canRead||!viewer.current.focused)return;
-    try{await Share.share({message:url});}catch{setSharedCommentNotice("Could not share the comment link.");}
+    try{await guardNativeExternalAction(()=>Share.share({message:url}));}catch{setSharedCommentNotice("Could not share the comment link.");}
   }
   const loadComments = useCallback(async (postId: string, offset = 0) => {
     if (!uid || !canRead || !focused || commentRequests.current.has(postId)) return;
@@ -812,9 +813,9 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
       const bearer=await token();
       if(signal.aborted)throw new Error();
       const url=commentAttachmentUrl(origin,mode);
-      const response=await attachmentFetch(url,{method:"POST",credentials:"omit",redirect:"error",signal,
+      const response=await guardNativeRawHttp(()=>attachmentFetch(url,{method:"POST",credentials:"omit",redirect:"error",signal,
         headers:{Authorization:"Bearer "+bearer,"Content-Type":"application/json","Cache-Control":"no-store"},
-        body:JSON.stringify(mode==="presence"?{postId:checkPost,commentIds:ids}:{postId:checkPost,commentId:ids[0]})});
+        body:JSON.stringify(mode==="presence"?{postId:checkPost,commentIds:ids}:{postId:checkPost,commentId:ids[0]})}));
       if(signal.aborted||!sameAuthSessionToken(bearer,await token())||signal.aborted)throw new Error();
       return {response:response as unknown as Response,url,stillCurrent:async()=>!signal.aborted&&sameAuthSessionToken(bearer,await token())&&!signal.aborted};
     });

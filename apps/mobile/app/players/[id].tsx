@@ -1,3 +1,4 @@
+import { guardNativeRawHttp } from "../../src/native/reviewRawEffects";
 import { useDetailHeaderInset } from "../../src/native/use-detail-header-inset";
 import { useNativeVolume01Display } from "../../components/Volume01Rewards";
 import { displayLabel,styleColor } from "../../../../lib/rewards/volume01";
@@ -163,14 +164,14 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
       }
       const verified = await supabase.auth.getUser(session.access_token);
       if (verified.error || verified.data.user?.id !== viewerId) throw new Error("Session changed");
-      const response = await fetch(`${apiOrigin}/api/profile-reports`, {
+      const response = await guardNativeRawHttp(()=>fetch(`${apiOrigin}/api/profile-reports`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify({ profileId: player.id, reason }),
-      });
+      }));
       const result = await response.json().catch(() => ({})) as { error?: string; ok?: boolean };
       if (!response.ok || result.ok !== true) {
         haptic("error");

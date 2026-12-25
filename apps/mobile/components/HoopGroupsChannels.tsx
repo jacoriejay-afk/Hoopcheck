@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import {readGroupActivity,createGroupActivityRefresh,type GroupActivity} from "../src/native/groupActivity";
 import {groupActivityCountText} from "../../../lib/mobile-copy/group-activity-copy";
 import { canPostInGroupCategory } from "../../../lib/hoopgroups/posting-role";
@@ -623,7 +624,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   }
   async function shareGroup() {
     if(!selected||!parseGroupInvite(selected.slug))return;
-    try { await Share.share({message:`Join ${selected.name} on HoopGroups: https://hoopcheck.online/hoopgroups/${encodeURIComponent(selected.slug)}`}); }
+    try { await guardNativeExternalAction(()=>Share.share({message:`Join ${selected.name} on HoopGroups: https://hoopcheck.online/hoopgroups/${encodeURIComponent(selected.slug)}`})); }
     catch { setError("Could not share the group invitation. Please try again."); }
   }
 
@@ -1063,7 +1064,7 @@ function GroupReplyActions({owner,channel,parent,comment}:{owner:string;channel:
  const [notice,setNotice]=useState("");
  const theme=useEntryTheme(),checks=useCommentChecks(supabase,"hoopgroups",owner,parent,[comment],true,true);
  const row=checks.rows[comment];
- async function share(){const url=groupCommentUrl(channel,parent,comment);if(url)try{await Share.share({message:url});}catch{setNotice("Could not share comment.");}}
+ async function share(){const url=groupCommentUrl(channel,parent,comment);if(url)try{await guardNativeExternalAction(()=>Share.share({message:url}));}catch{setNotice("Could not share comment.");}}
  return <View style={{flexDirection:"row",gap:8,alignItems:"center",flexWrap:"wrap"}}>
   <Pressable accessibilityRole="button" accessibilityLabel="Check comment" accessibilityState={{selected:row?.checked,disabled:checks.pending[comment]}} disabled={checks.pending[comment]} onPress={()=>void checks.toggle(comment)} style={{minHeight:44,minWidth:44,justifyContent:"center"}}><Text style={{color:theme.accentText}}>✓ {row?.total||""}</Text></Pressable>
   <Pressable accessibilityRole="button" accessibilityLabel="Share comment" onPress={()=>void share()} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText}}>Share</Text></Pressable>

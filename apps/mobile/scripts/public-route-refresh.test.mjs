@@ -22,7 +22,7 @@ test("network retains verified anonymous list only on same scope refresh and fai
   assert.match(s,/if \(live && !controller.signal.aborted\)/);
   assert.match(s,/data=\{listReady \? visible : \[\]\}/);
   assert.match(s,/setDetail\(null\)/);
-  assert.match(s,/readPublicShowcase\(origin, kind, selectedId, controller.signal\)/);
+  assert.match(s,/const showcaseId=selectedId;[\s\S]*?guardNativeRawHttp\(\(\)=>readPublicShowcase\(origin, kind, showcaseId, controller.signal\)\)/);
   assert.match(s,/canBrowsePlayers\(account.user.accountType\)/);
 });
 test("public coach shell stays mounted on same scope while dependent reads require current verification",()=>{

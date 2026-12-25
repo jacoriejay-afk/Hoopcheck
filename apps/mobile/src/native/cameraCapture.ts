@@ -1,7 +1,8 @@
+import { guardNativeFileAccess, nativeRawCapabilityAllowed } from "./reviewRawEffects.ts";
 import { File, Paths } from "expo-file-system";
 import type { Photo, Video } from "./mediaSelection";
 
-export const nativeCameraEnabled = process.env.EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED === "true";
+export const nativeCameraEnabled = nativeRawCapabilityAllowed("device-files") && process.env.EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED === "true";
 export const CAMERA_MAX_BYTES = 50 * 1024 * 1024;
 export const CAMERA_MAX_SECONDS = 60;
 export type NativeCapture = { kind:"photo"; photo:Photo } | { kind:"video"; video:Video };
@@ -50,12 +51,12 @@ export function isCameraCacheFile(uri: string, cache = Paths.cache.uri): boolean
 }
 export function discardCameraFile(uri: string) {
   if (!isCameraCacheFile(uri)) return;
-  try { const file = new File(uri); if (file.exists) file.delete(); } catch { /* Best-effort cleanup of an app-owned temporary capture. */ }
+  try { const file = guardNativeFileAccess(()=>new File(uri)); if (file.exists) file.delete(); } catch { /* Best-effort cleanup of an app-owned temporary capture. */ }
 }
 export function prepareCameraVideo(uri: string): Video {
   if (!isCameraCacheFile(uri)) throw Error("Camera recording could not be verified.");
   const type = /\.mov$/i.test(uri) ? "video/quicktime" : /\.mp4$/i.test(uri) ? "video/mp4" : null;
-  const size = new File(uri).size;
+  const size = guardNativeFileAccess(()=>new File(uri)).size;
   if (!type || !Number.isSafeInteger(size) || size < 1 || size > CAMERA_MAX_BYTES) throw Error("Record an MP4 or MOV video up to 50 MB.");
   return {uri,type,size,name:type==="video/mp4"?"video.mp4":"video.mov"};
 }

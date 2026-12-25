@@ -1,3 +1,4 @@
+import { guardNativeFileAccess } from "../src/native/reviewRawEffects";
 import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
 import {HoopCamEditorToolRail} from "./HoopCamEditorToolRail";
 import {ReelDraftPublishGate} from "./ReelDraftPublishGate";
@@ -353,9 +354,9 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
    }else{
     const video=selected.video;
     if((video.type!=="video/mp4"&&video.type!=="video/quicktime")||!Number.isSafeInteger(video.durationMs)||video.durationMs!<=0||video.durationMs!>60000||!video.uri.startsWith("file://"))throw Error("Unsupported highlight clip");
-    const source=new File(video.uri);
+    const source=guardNativeFileAccess(()=>new File(video.uri));
     if(!source.exists||source.size!==video.size)throw Error("Clip changed");
-    temporary=new File(Paths.cache,"hoopcam-import-"+randomUUID()+(video.type==="video/mp4"?".mp4":".mov"));
+    temporary=guardNativeFileAccess(()=>new File(Paths.cache,"hoopcam-import-"+randomUUID()+(video.type==="video/mp4"?".mp4":".mov")));
     if(temporary.exists){temporary=null;throw Error("Working copy already exists");}
     // The picker may have backgrounded the route; bind the actual import to
     // the newly verified foreground generation, not the prior picker epoch.

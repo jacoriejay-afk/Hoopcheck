@@ -69,7 +69,7 @@ test("highlight preview and explicit share use only the branded receipt and curr
  assert.match(screen,/const source=branded\?\.uri\?\?uri/);assert.match(screen,/<HoopCamVideoPreview [^>]+uri=\{source\}/);
  assert.match(screen,/discardBranded\(\);setBranded\(null\)/);
  assert.match(bridge,/trustedReceipts.has\(receipt\)/);
- assert.match(bridge,/await Sharing.shareAsync\(receipt.uri/);
+ assert.match(bridge,/await guardNativeExternalAction\(\(\)=>Sharing.shareAsync\(receipt.uri/);
  assert.doesNotMatch(bridge,/\.from\(|\.rpc\(|fetch\(|uploadAsync|uploadToSignedUrl/);
 });
 

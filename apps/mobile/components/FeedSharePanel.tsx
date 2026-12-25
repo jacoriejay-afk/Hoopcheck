@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import {socialFeedbackText,type SocialFeedbackKey} from "../../../lib/mobile-copy/social-feedback-copy";
 import {cameraEditorText} from "../../../lib/mobile-copy/camera-editor-copy";
 import {reelEditorText} from "../../../lib/mobile-copy/reel-editor-copy";
@@ -90,7 +91,7 @@ export function FeedSharePanel({canRepost,onReposted,userId,role,postId,author,p
   }
   async function shareLink(){
     if(!active())return;
-    try{await Share.share({title:"HoopFeed™",message:"Shared via HoopFeed™ · HoopCheck\nhttps://hoopcheck.online/feed#post-"+postId});}
+    try{await guardNativeExternalAction(()=>Share.share({title:"HoopFeed™",message:"Shared via HoopFeed™ · HoopCheck\nhttps://hoopcheck.online/feed#post-"+postId}));}
     catch{if(live.current&&active())setError("link");}
   }
   const matches=people.filter(row=>(row.display_name||"").toLowerCase().includes(query.trim().toLowerCase())).slice(0,30);

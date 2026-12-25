@@ -1,3 +1,4 @@
+import { guardNativeFileAccess } from "./reviewRawEffects.ts";
 import { nativeEnvironment } from "../lib/runtimeEnvironment.ts";
 import { requireNativeCapability } from "../lib/reviewCapabilityBoundary";
 import { randomUUID } from "expo-crypto";
@@ -48,7 +49,7 @@ export async function prepareStoryPhoto(photo: OwnStoryPhoto, signal: AbortSigna
 }
 
 export function storyPhotoFile(bytes: ArrayBuffer) {
-  const file = new File(Paths.cache, "hoopcheck-story-" + randomUUID() + ".jpg");
+  const file = guardNativeFileAccess(()=>new File(Paths.cache, "hoopcheck-story-" + randomUUID() + ".jpg"));
   function dispose() {
     try { if (file.exists) file.delete(); }
     catch { console.warn("Could not clear the temporary Story photo."); }
