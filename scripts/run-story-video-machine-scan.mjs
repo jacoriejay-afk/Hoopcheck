@@ -146,18 +146,21 @@ export async function runStoryMachineScan(jobId,{transport,download,analyze=anal
 }
 // Direct-Postgres machine-role transport, mirroring the reviewed ops broker
 // (ops/hoopstories-mux-smoke/paid-index.mjs): the connection is pinned to
-// db.<ref>.supabase.co for the resolved target, and every claim/finish runs
+// db.<ref>.supabase.co for the resolved target and authenticates as the
+// restricted login hoopcheck_story_scan_login (migration 20261225090000),
+// whose only privilege is membership in the Story machine/supplemental
+// roles, and every claim/finish runs
 // in its own transaction under SET LOCAL ROLE with the effective role read
 // back before the call. The database password never leaves this process.
 export function validateMachineScanDbUrl(value,ref){
  const url=new URL(value??"");
- if(!["postgres:","postgresql:"].includes(url.protocol)||url.hostname!=="db."+ref+".supabase.co"||(url.port!==""&&url.port!=="5432")||url.pathname!=="/postgres"||url.search||url.hash||decodeURIComponent(url.username)!=="postgres"||!url.password)throw Error("Unapproved machine scan database.");
+ if(!["postgres:","postgresql:"].includes(url.protocol)||url.hostname!=="db."+ref+".supabase.co"||(url.port!==""&&url.port!=="5432")||url.pathname!=="/postgres"||url.search||url.hash||decodeURIComponent(url.username)!=="hoopcheck_story_scan_login"||!url.password)throw Error("Unapproved machine scan database.");
  return url;
 }
 async function createMachineTransport(dbUrl,ref){
  const url=validateMachineScanDbUrl(dbUrl,ref);
  const {default:postgres}=await import("postgres");
- const db=postgres({host:url.hostname,port:5432,database:"postgres",user:"postgres",password:decodeURIComponent(url.password),ssl:"verify-full",max:1,prepare:false,connect_timeout:5,idle_timeout:10});
+ const db=postgres({host:url.hostname,port:5432,database:"postgres",user:decodeURIComponent(url.username),password:decodeURIComponent(url.password),ssl:"verify-full",max:1,prepare:false,connect_timeout:5,idle_timeout:10});
  const asMachine=fn=>db.begin(async tx=>{
   await tx.unsafe("SET LOCAL statement_timeout = '20s'");
   await tx.unsafe("SET LOCAL ROLE hoopcheck_story_machine_moderator");

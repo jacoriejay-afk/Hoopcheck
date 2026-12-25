@@ -1,0 +1,69 @@
+name: Story supplemental clear scan worker
+# Default-dark, isolated-only, manual one-job runner. The existing exact
+# signed claim and independently issued permit must already exist. No claim,
+# permit, provider approval or publication can be created by this workflow.
+# A future explicit owner-approved isolated activation requires the exact
+# role/credentials, a current budget + existing permit, and the protected
+# environment review. Never dispatch this to production.
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: Exact existing isolated Story video job UUID
+        type: string
+        required: true
+      permit_id:
+        description: Existing exact independently issued supplemental permit UUID
+        type: string
+        required: true
+      max_requests:
+        description: Moderation request ceiling for this scan (1-481)
+        type: string
+        required: false
+        default: '481'
+permissions:
+  contents: read
+concurrency:
+  group: story-clear-scan-isolated
+  cancel-in-progress: false
+jobs:
+  scan:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.HOOPCHECK_STORY_CLEAR_SCAN_ISOLATED_RUN_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: hoopcheck-story-clear-isolated
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked runtime dependencies
+        run: npm ci --ignore-scripts --omit=dev
+      - name: Verify media tools
+        run: |
+          set -eu
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg >/dev/null
+          command -v ffprobe >/dev/null
+      - name: Scan one Story video job
+        env:
+          HOOPCHECK_STORY_CLEAR_SCAN_ENABLED: 'true'
+          NEXT_PUBLIC_SUPABASE_URL: 'https://oibsppyngtbfaitlxlvl.supabase.co'
+          HOOPCHECK_APPROVED_ISOLATED_MEDIA_PROJECT_URL: 'https://oibsppyngtbfaitlxlvl.supabase.co'
+          HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED: 'false'
+          HOOPCHECK_STORY_CLEAR_SCAN_DB_URL: ${{ secrets.STORY_CLEAR_SCAN_DB_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STORY_CLEAR_SCAN_SERVICE_ROLE_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          JOB_ID: ${{ inputs.job_id }}
+          PERMIT_ID: ${{ inputs.permit_id }}
+          MAX_REQUESTS: ${{ inputs.max_requests }}
+        run: node scripts/run-story-supplemental-clear-scan.mjs "$JOB_ID" "$PERMIT_ID" "$MAX_REQUESTS"

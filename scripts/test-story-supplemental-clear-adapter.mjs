@@ -164,3 +164,24 @@ test("clear routing cannot reach legacy claims/caption or unbound finish",()=>{
  assert.match(finish.statement,/finish_clear_scan_receipt/);
  assert.deepEqual(finish.params.slice(-2),[pin.permit_id,pin.source_sha256]);
 });
+
+import {validateMachineScanDbUrl} from './run-story-video-machine-scan.mjs';
+import {readFileSync} from 'node:fs';
+test('merged legacy scanner login cannot cross into the dedicated clear lane',()=>{
+ const ref='oibsppyngtbfaitlxlvl',legacy=`postgresql://hoopcheck_story_scan_login:fixture-only@db.${ref}.supabase.co:5432/postgres`,dedicated=`postgresql://${STORY_CLEAR_DB_LOGIN}.${ref}:fixture-only@aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres`;
+ assert.equal(validateMachineScanDbUrl(legacy,ref).username,'hoopcheck_story_scan_login');
+ assert.throws(()=>validateStoryClearDbUrl(legacy,ref));
+ assert.throws(()=>validateStoryClearDbUrl(dedicated.replace(STORY_CLEAR_DB_LOGIN,'hoopcheck_story_scan_login'),ref));
+ assert.throws(()=>validateMachineScanDbUrl(dedicated,ref));
+});
+test('hosted clear workflow has only the default-dark isolated gate and exact protected secret path',()=>{
+ const workflow=readFileSync(new URL('../.github/workflows/story-supplemental-clear-scan-worker.yml',import.meta.url),'utf8');
+ assert.match(workflow,/workflow_dispatch:/);
+ assert.match(workflow,/github\.ref == 'refs\/heads\/main'/);
+ assert.match(workflow,/vars\.HOOPCHECK_STORY_CLEAR_SCAN_ISOLATED_RUN_ENABLED == 'true'/);
+ assert.match(workflow,/environment: hoopcheck-story-clear-isolated/);
+ assert.match(workflow,/NEXT_PUBLIC_SUPABASE_URL: 'https:\/\/oibsppyngtbfaitlxlvl\.supabase\.co'/);
+ assert.match(workflow,/HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED: 'false'/);
+ assert.match(workflow,/HOOPCHECK_STORY_CLEAR_SCAN_DB_URL: \$\{\{ secrets\.STORY_CLEAR_SCAN_DB_URL \}\}/);
+ assert.doesNotMatch(workflow,/inputs\.target|ucbdceaieyenljcwlhnj|hoopcheck-story-clear-production|schedule:|PRODUCTION_RUN_ENABLED/);
+});

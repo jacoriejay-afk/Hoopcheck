@@ -1,0 +1,50 @@
+name: Reviewed expired Story media cleanup worker
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Reviewed Story expiry cleanup environment
+        type: choice
+        required: true
+        default: isolated
+        options:
+          - isolated
+          - production
+  schedule:
+    - cron: '37 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: story-expiry-cleanup-${{ inputs.target == 'isolated' && 'isolated' || 'production' }}
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.target == 'isolated' &&
+        vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' &&
+        vars.HOOPCHECK_STORY_EXPIRY_CLEANUP_ISOLATED_RUN_ENABLED == 'true') ||
+       ((github.event_name == 'schedule' ||
+         (github.event_name == 'workflow_dispatch' && inputs.target == 'production')) &&
+         vars.HOOPCHECK_STORY_EXPIRY_CLEANUP_PRODUCTION_RUN_ENABLED == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment: ${{ inputs.target == 'isolated' && 'hoopcheck-privacy-isolated' || 'hoopcheck-privacy-production' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install pinned runtime dependencies
+        run: npm ci --ignore-scripts --omit=dev
+      - name: Run reviewed expired Story media cleanup
+        env:
+          HOOPCHECK_STORY_EXPIRY_CLEANUP_ACCEPTED: 'true'
+          HOOPCHECK_STORY_EXPIRY_CLEANUP_PROJECT_URL: ${{ inputs.target == 'isolated' && 'https://oibsppyngtbfaitlxlvl.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
+          HOOPCHECK_APPROVED_STORY_EXPIRY_CLEANUP_PROJECT_URL: ${{ inputs.target == 'isolated' && 'https://oibsppyngtbfaitlxlvl.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
+          HOOPCHECK_STORY_EXPIRY_CLEANUP_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY }}
+        run: node scripts/run-story-expiry-cleanup-worker.mjs

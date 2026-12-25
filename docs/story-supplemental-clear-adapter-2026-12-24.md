@@ -181,3 +181,22 @@ the real clear broker + worker with five in-memory fixture image receipts
 through the new isolated aliases, stopped clean_candidate and replay
 denial. No real media, provider call, deployment, login or spend occurred.
 Production and all activation switches remain held.
+
+## Exact-main reconciliation (Dec 25; source review only)
+
+Main #1818 adds a different ordinary scanner login and direct DB endpoint.
+Do not give that three-role credential to this clear environment or apply that
+combined migration as a substitute for the dedicated clear role. This source
+preserves the ordinary scanner’s separate restricted validator while retaining the reviewed diagnostic-only production hold and decoder boundary, and pins the isolated clear workflow
+to the exact dedicated login/session pooler and existing approved restricted
+SQL bodies. The ordinary machine scanner does not receive this credential.
+The three SQL bodies were already installed atomically in HoopCheck Test with
+all six processing switches, the budget and every permit dark; no LOGIN or
+password was created. The SQL remains review-only source and must not be
+re-applied there or applied to production. No worker activation is authorized.
+
+The new isolated dispatch guard is default off. Any future protected workflow
+run needs an explicit separate owner authorization, exact restricted TLS
+credential and existing approved silent claim/permit/budget; no random or
+production dispatch. The worker still cannot issue claims, permits, provider
+policy consent, authenticated provider evidence or publication. Previously reviewed inspection/transcode scheduler source and budget/evidence candidates remain in this draft. Their production installation, runtime activation and provider/owner evidence remain distinct and held.

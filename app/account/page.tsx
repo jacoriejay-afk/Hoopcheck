@@ -144,7 +144,7 @@ export default function AccountPage() {
   const [cropPreview, setCropPreview] = useState("");
   const [cropZoom, setCropZoom] = useState(1);
   const [notificationPreferences, setNotificationPreferences] = useState({game_chat_alerts:true,new_follower:true,team_reviews:true,hoopfeed_activity:true});
-  const [settingsVisibility, setSettingsVisibility] = useState<"public"|"players_only">("public");
+  const [settingsVisibility, setSettingsVisibility] = useState<"public"|"private"|"players_only">("public");
   const [settingsMessage, setSettingsMessage] = useState("");
   const [passwordModal, setPasswordModal] = useState(false);
   const [newPassword, setNewPassword] = useState("");
@@ -178,7 +178,7 @@ export default function AccountPage() {
       setEmailConfirmed(Boolean(user.email_confirmed_at));
       setUserId(user.id);
       const [{ data: profileData, error: profileError }, { data: subscriptionData, error: subscriptionError }, { data: adminRoleData }] = await Promise.all([
-        readOwnProfile<Profile>(user.id, "account_type,basketball_type,display_name,username,first_name,last_name,professional_experience,bio,position,years_pro,current_country,current_country_public,current_team,favorite_teams,profile_visibility,player_verified,coach_verified,coach_profile_id,experience_summary,profile_claimed,avatar_url,avatar_moderation_status,moderation_status,moderation_note"),
+        readOwnProfile<Profile>(user.id, "account_type,basketball_type,display_name,username,first_name,last_name,professional_experience,bio,position,years_pro,current_country,current_country_public,current_team,favorite_teams,profile_visibility,player_verified,coach_verified,coach_profile_id,experience_summary,profile_claimed,avatar_url,avatar_moderation_status,moderation_status,moderation_note,height,hometown,nationality,interests,favorite_leagues,free_agent,selected_team_id,selected_womens_team_id"),
         getEffectiveMembership(user.id),
         supabase.rpc("get_current_user_admin_role"),
       ]);
@@ -203,7 +203,7 @@ export default function AccountPage() {
       setInterests((nextProfile as any).interests ?? "");
       setFavoriteLeagues((nextProfile as any).favorite_leagues ?? "");
       setCoachingExperience((nextProfile as any).experience_summary ?? "");
-      setSettingsVisibility(nextProfile.profile_visibility === "public" ? "public" : "players_only");
+      setSettingsVisibility(nextProfile.profile_visibility);
       setAvatarUrl(nextProfile.avatar_url ?? "");
       setAvatarStatus(nextProfile.avatar_moderation_status ?? "approved");
       setMembershipError(subscriptionError ? "Membership could not be verified. Open Membership and refresh before changing billing." : "");
@@ -307,7 +307,7 @@ export default function AccountPage() {
         interests: interests.trim().slice(0, 500) || null,
         favorite_leagues: favoriteLeagues.trim().slice(0, 500) || null,
         experience_summary: profile.account_type === "coach" ? coachingExperience.trim().slice(0, 1000) || null : profile.experience_summary ?? null,
-        profile_visibility: settingsVisibility,
+        ...(["fan", "agent", "scout"].includes(profile.account_type) ? {} : { profile_visibility: settingsVisibility }),
         ...(profile.account_type === "player" ? { free_agent: freeAgent, current_country_public: countryPublic } : {}),
       };
       const { data, error } = await supabase.from("profiles")
@@ -351,7 +351,7 @@ export default function AccountPage() {
         team_reviews: notifications.team_reviews !== false,
         hoopfeed_activity: notifications.hoopfeed_activity !== false
       });
-      setSettingsVisibility(data.profile_visibility === "public" ? "public" : "players_only");
+      if (data.profile_visibility === "public" || data.profile_visibility === "private" || data.profile_visibility === "players_only") setSettingsVisibility(data.profile_visibility);
       setCountryPublic(Boolean(data.current_country_public));
     })();
     return () => { alive = false; };
