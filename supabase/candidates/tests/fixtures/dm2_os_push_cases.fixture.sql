@@ -32,8 +32,22 @@ SELECT public.fixture_assert((SELECT count(*)=1 AND bool_and(device_id=public.fi
 SELECT public.fixture_assert(public.fixture_eligible(12) AND NOT public.fixture_eligible(12,201,401) AND NOT public.fixture_eligible(12,203,403) AND NOT public.fixture_eligible(12,202,403),'device, owner and revision bound');
 SELECT public.fixture_send(13,5);
 SELECT public.fixture_assert((SELECT count(*)=1 AND bool_and(device_id=public.fixture_id(203)) FROM hoopcheck_push_private.deliveries WHERE notice_id=public.fixture_id(13)),'pending starter notifies exact other party');
-SELECT public.fixture_send(14,5,3); SELECT public.fixture_send(15,4,3); SELECT public.fixture_send(16,4,1,'');
-SELECT public.fixture_assert(NOT public.fixture_any_delivery(14) AND NOT public.fixture_any_delivery(15) AND NOT public.fixture_any_delivery(16),'nonstarter, foreign sender and blank content held');
+SELECT public.fixture_send(14,5,3); SELECT public.fixture_send(16,4,1,'');
+SELECT public.fixture_assert(NOT public.fixture_any_delivery(14) AND NOT public.fixture_any_delivery(16),'nonstarter and blank content held');
+-- Real signed DM2 cannot create a foreign sender row. Deliberately bypass
+-- that boundary only inside this savepoint; test the source and fail-closed
+-- retirement guards, then discard the corrupt synthetic row.
+SAVEPOINT foreign_sender_fixture;
+SELECT public.fixture_send(15,4,3);
+SELECT public.fixture_assert(NOT public.fixture_any_delivery(15),'foreign sender held');
+DO $bad_source$ BEGIN
+ BEGIN
+  DELETE FROM hoop_dm_private.conversations WHERE id=public.fixture_id(4);
+  RAISE EXCEPTION 'retirement accepted a corrupt foreign source';
+ EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+ END;
+END $bad_source$;
+ROLLBACK TO SAVEPOINT foreign_sender_fixture; RELEASE SAVEPOINT foreign_sender_fixture;
 SELECT public.fixture_send(17,4,1,'old',interval '11 minutes'); SELECT public.fixture_send(18,4,1,'read',interval '0 seconds',true);
 SELECT public.fixture_assert(NOT public.fixture_any_delivery(17) AND NOT public.fixture_any_delivery(18),'stale and read source held');
 UPDATE hoop_dm_private.messages SET read_at=now() WHERE id=public.fixture_id(12);
