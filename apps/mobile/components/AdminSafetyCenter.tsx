@@ -26,13 +26,13 @@ async function readConfirmedStaffSession(uid: string) {
   return proof;
 }
 
-export function AdminSafetyCenter(){
+export function AdminSafetyCenter({showAccessState=false}:{showAccessState?:boolean}={}){
   const {account}=useNativeAccount(),active=useActiveScreen(),security=useMfaSession();
   return active&&account&&security.phase==="ready"&&security.owner===account.user.id
-    ?<StaffSafety key={account.user.id} uid={account.user.id}/>:null;
+    ?<StaffSafety key={account.user.id} uid={account.user.id} showAccessState={showAccessState}/>:null;
 }
 type Ticket={id:string;subject:string;status:string;priority:string;created_at:string;description:string};
-function StaffSafety({uid}:{uid:string}){
+function StaffSafety({uid,showAccessState}:{uid:string;showAccessState:boolean}){
   const t=useEntryTheme();
   const [verified,setVerified]=useState(false),[expanded,setExpanded]=useState(false);
   const [accessFailed,setAccessFailed]=useState(false);
@@ -51,7 +51,7 @@ function StaffSafety({uid}:{uid:string}){
         const role=await supabase.rpc("is_current_user_admin_or_moderator").setHeader("Authorization","Bearer "+before.token).abortSignal(controller.signal);
         if(!live)return;
         if(role.error||controller.signal.aborted)throw Error("Staff role unavailable");
-        if(role.data!==true){setVerified(false);return;}
+        if(role.data!==true){setVerified(false);if(showAccessState)setAccessFailed(true);return;}
         const result=expanded?await supabase.from("support_tickets").select("id,subject,status,priority,created_at,description").eq("category","security").order("created_at",{ascending:false}).limit(50).setHeader("Authorization","Bearer "+before.token).abortSignal(controller.signal):null;
         const after=await readWithDeadline(()=>readStableMfaSession(supabase,uid));
         if(!live)return;
@@ -67,7 +67,7 @@ function StaffSafety({uid}:{uid:string}){
       finally{clearTimeout(deadline);}
     }
     void load();return()=>{live=false;clearTimeout(deadline);controller.abort();};
-  },[uid,expanded,revision]);
+  },[uid,expanded,revision,showAccessState]);
   async function updateStatus(ticket:Ticket,status:string){
     if(lock.current||!verified||!expanded||!tickets?.some(row=>row.id===ticket.id)||!isFeedId(ticket.id)||!["open","in_progress","waiting_on_user","resolved","closed"].includes(status))return;
     lock.current=true;setBusy(true);setNotice("");setError("");
@@ -91,6 +91,7 @@ function StaffSafety({uid}:{uid:string}){
     }catch{if(alive.current){setTickets(null);setSelected(null);setNextStatus(null);setNotice("Ticket update could not be confirmed. Refresh and verify access before retrying.");setRevision(v=>v+1);}}
     finally{clearTimeout(deadline);lock.current=false;if(alive.current)setBusy(false);}
   }
+  if(!verified&&showAccessState&&!accessFailed)return <Text accessibilityRole="progressbar" style={{color:t.muted}}>Checking native administration access…</Text>;
   if(!verified)return accessFailed?<Pressable accessibilityRole="button" onPress={()=>setRevision(value=>value+1)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.accentText,fontWeight:"700"}}>Retry administration access</Text></Pressable>:null;
   return <View style={{gap:8}}>
     <Text accessibilityRole="header" style={{color:t.foreground,fontFamily:"HoopCheckDisplay",fontSize:21}}>Administration</Text>
