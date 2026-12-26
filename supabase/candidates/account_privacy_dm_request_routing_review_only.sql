@@ -8,14 +8,35 @@ DO $$ BEGIN
  to_regprocedure('hoopcheck_follow_private.mode_for(uuid)') IS NULL OR to_regprocedure('hoopcheck_follow_private.lock_graph()') IS NULL
  THEN RAISE EXCEPTION 'Follow privacy core prerequisites absent'; END IF;
 END $$;
-DO $$ BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('hoop_dm_private.follows_member(uuid,uuid)')) IS DISTINCT FROM 'db9bfa4be901f78efc69b867f7822048' THEN RAISE EXCEPTION 'Pinned DM preimage mismatch: hoop_dm_private.follows_member'; END IF; END $$;
+
+-- Exact verified production and isolated present-function preimages.
+DO $catalog$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=to_regprocedure('hoop_dm_private.follows_member(uuid,uuid)') AND (
+    (md5(p.prosrc)='6ce9268232c6689bb0f181e8717693e8' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS FALSE AND p.provolatile='s' AND p.proconfig=ARRAY['search_path=""']::text[] AND p.proacl::text='{postgres=X/postgres}')
+    OR (md5(p.prosrc)='db9bfa4be901f78efc69b867f7822048' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS FALSE AND p.provolatile='s' AND p.proconfig=ARRAY['search_path=""']::text[] AND p.proacl::text='{postgres=X/postgres}'))) THEN RAISE EXCEPTION 'Exact catalog preimage missing/drifted: hoop_dm_private.follows_member(uuid,uuid)'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=to_regprocedure('hoop_dm_private.route(uuid,uuid)') AND (
+    (md5(p.prosrc)='acbf7ae34fcac69e834fb573eba9fe41' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS FALSE AND p.provolatile='s' AND p.proconfig=ARRAY['search_path=""']::text[] AND p.proacl::text='{postgres=X/postgres}')
+    OR (md5(p.prosrc)='d8a49467f4c2ad05d29cfca2e63ee35e' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS FALSE AND p.provolatile='s' AND p.proconfig=ARRAY['search_path=""']::text[] AND p.proacl::text='{postgres=X/postgres}'))) THEN RAISE EXCEPTION 'Exact catalog preimage missing/drifted: hoop_dm_private.route(uuid,uuid)'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=to_regprocedure('public.hoop_dm_open(uuid)') AND (
+    (md5(p.prosrc)='5f410ce0b50153ec9add4301cbd90992' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS TRUE AND p.provolatile='v' AND p.proconfig=ARRAY['search_path=""']::text[] AND p.proacl::text='{postgres=X/postgres,authenticated=X/postgres}')
+    OR (md5(p.prosrc)='d18c1c3ffa8185c898a1e08700123239' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS TRUE AND p.provolatile='v' AND p.proconfig=ARRAY['search_path=""']::text[] AND p.proacl::text='{postgres=X/postgres,authenticated=X/postgres}'))) THEN RAISE EXCEPTION 'Exact catalog preimage missing/drifted: public.hoop_dm_open(uuid)'; END IF;
+ IF NOT (
+   ((SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('hoop_dm_private.follows_member(uuid,uuid)'))='6ce9268232c6689bb0f181e8717693e8'
+    AND (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('hoop_dm_private.route(uuid,uuid)'))='acbf7ae34fcac69e834fb573eba9fe41'
+    AND (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('public.hoop_dm_open(uuid)'))='5f410ce0b50153ec9add4301cbd90992')
+   OR
+   ((SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('hoop_dm_private.follows_member(uuid,uuid)'))='db9bfa4be901f78efc69b867f7822048'
+    AND (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('hoop_dm_private.route(uuid,uuid)'))='d8a49467f4c2ad05d29cfca2e63ee35e'
+    AND (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('public.hoop_dm_open(uuid)'))='d18c1c3ffa8185c898a1e08700123239')
+ ) THEN RAISE EXCEPTION 'Mixed DM catalog origin tuple; reconcile separately'; END IF;
+END $catalog$;
+
 CREATE OR REPLACE FUNCTION hoop_dm_private.follows_member(a uuid, b uuid)
 RETURNS boolean LANGUAGE sql STABLE SET search_path='' AS $f$
  SELECT CASE WHEN public.hoopcheck_account_privacy_policy_active() IS TRUE THEN hoopcheck_follow_private.accepted(a,b)
  WHEN public.hoopcheck_account_privacy_policy_active() IS FALSE THEN EXISTS(SELECT FROM public.follow_relationships
   WHERE follower_id=a AND target_id=b AND target_type IN ('fan','player','team')) ELSE false END
 $f$;
-DO $$ BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('hoop_dm_private.route(uuid,uuid)')) IS DISTINCT FROM 'd8a49467f4c2ad05d29cfca2e63ee35e' THEN RAISE EXCEPTION 'Pinned DM preimage mismatch: hoop_dm_private.route'; END IF; END $$;
 CREATE OR REPLACE FUNCTION hoop_dm_private.route(a uuid, b uuid)
 RETURNS text LANGUAGE plpgsql STABLE SET search_path='' AS $f$
 DECLARE pol hoop_dm_private.role_policy; bp record; base text; ra text; rb text;
@@ -51,7 +72,6 @@ BEGIN
    RAISE EXCEPTION 'Member unavailable' USING ERRCODE='42501'; END IF;
  RETURN base;
 END $f$;
-DO $$ BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('public.hoop_dm_open(uuid)')) IS DISTINCT FROM 'd18c1c3ffa8185c898a1e08700123239' THEN RAISE EXCEPTION 'Pinned DM preimage mismatch: public.hoop_dm_open'; END IF; END $$;
 CREATE OR REPLACE FUNCTION public.hoop_dm_open(p_member_id uuid)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE a uuid:=hoop_dm_private.actor(); b uuid:=p_member_id; cid uuid; cap int;
