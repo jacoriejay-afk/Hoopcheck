@@ -61,8 +61,16 @@ async function createActor(slot){
 }
 try{
  must(env.GITHUB_ACTIONS==='true'&&env.GITHUB_REPOSITORY===REPO&&env.GITHUB_EVENT_NAME==='workflow_dispatch'&&env.GITHUB_REF==='refs/heads/main'&&env.GITHUB_ACTOR==='jacoriejay-afk'&&env.GITHUB_TRIGGERING_ACTOR==='jacoriejay-afk'&&env.GITHUB_RUN_ATTEMPT==='1'&&env.GITHUB_WORKFLOW_REF===REPO+'/.github/workflows/dm-provider-fixture-signed-test.yml@refs/heads/main'&&UUID.test(permit??'')&&RUN.test(run??'')&&SHA.test(revision??'')&&env.PROVIDER_PROOF_REVIEWED_REVISION===revision);
- const cfg=await edge('config');pk=cfg.publishable;must(/^sb_publishable_[A-Za-z0-9_-]{20,256}$/.test(pk));
+ const cfg=await edge('config');must(['upload','recovery'].includes(cfg.mode));
+ if(cfg.mode==='upload'){pk=cfg.publishable;must(/^sb_publishable_[A-Za-z0-9_-]{20,256}$/.test(pk));}
+ else must(Object.keys(cfg).length===1&&!('publishable' in cfg));
  console.log('DM_PROVIDER_PIN_REQUIRED',JSON.stringify({permit,run,revision,digest}));await wait(120000);
+ if(cfg.mode==='recovery'){
+  const executed=await edge('recover_held_version');const r=executed.result;
+  const keys=['status','recovery_id','original_permit','run_id','revision','id','version','digest','catalog_absent'];
+  must(r?.status==='recovered-held-synthetic'&&r.recovery_id===permit&&r.original_permit==='24f85076-fa78-4682-b58a-decf86beff2b'&&r.run_id===run&&r.revision===revision&&r.id==='107a8c42-8608-4657-b0e2-b4bf9f50ba86'&&r.version==='f3f6df3c-2fd9-418e-aca5-96f79f326f45'&&r.digest==='2e9b06dc65a4dec84a3eb3124553ec93ca27c78221e64ab2177d0f1412cfcb20'&&r.catalog_absent===true&&Object.keys(r).length===keys.length&&keys.every(k=>Object.hasOwn(r,k)));
+  console.log(JSON.stringify(Object.fromEntries(keys.map(k=>[k,r[k]]))));completed=true;closed=true;
+ }else{
  started=true;const claim=await edge('claim');must(claim.receipt.phase==='claimed');claimed=true;
  await createActor('uploader');await createActor('peer');
  const owner=actors.get('uploader'),peer=actors.get('peer');
@@ -73,6 +81,7 @@ try{
  must(Object.keys(result).length===receiptKeys.length&&receiptKeys.every(k=>Object.hasOwn(result,k)));
  // Never log an unfiltered Edge payload or an opaque allocation path.
  console.log(JSON.stringify(Object.fromEntries(receiptKeys.map(k=>[k,result[k]]))));completed=true;
+ }
 }catch{console.error('Synthetic provider fixture held; no automatic retries.');process.exitCode=1}
 finally{
  if(started){
