@@ -6,7 +6,25 @@ DO $guard$
 BEGIN
  IF to_regnamespace('hoopcheck_people_private') IS NOT NULL
  OR to_regclass('hoopcheck_follow_private.account_modes') IS NULL
- OR NOT EXISTS(SELECT 1 FROM pg_class c WHERE c.oid=to_regclass('hoopcheck_follow_private.account_modes') AND c.relrowsecurity AND pg_get_userbyid(c.relowner)='postgres')
+ OR to_regclass('hoopcheck_follow_private.requests') IS NULL
+ OR (SELECT count(*) FROM pg_class c WHERE c.oid IN (to_regclass('hoopcheck_follow_private.account_modes'),to_regclass('hoopcheck_follow_private.requests'))
+     AND c.relkind='r' AND c.relrowsecurity AND pg_get_userbyid(c.relowner)='postgres'
+     AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE a.grantee<>c.relowner))<>2
+ OR (SELECT count(*) FROM pg_attribute a WHERE a.attrelid=to_regclass('hoopcheck_follow_private.account_modes')
+     AND a.attnum>0 AND NOT a.attisdropped AND a.attnotnull AND
+     ((a.attname='owner_id' AND a.atttypid='uuid'::regtype) OR (a.attname='mode' AND a.atttypid='text'::regtype)
+      OR (a.attname='updated_at' AND a.atttypid='timestamptz'::regtype)))<>3
+ OR (SELECT count(*) FROM pg_attribute a WHERE a.attrelid=to_regclass('hoopcheck_follow_private.account_modes') AND a.attnum>0 AND NOT a.attisdropped)<>3
+ OR NOT EXISTS(SELECT 1 FROM pg_constraint c WHERE c.conrelid=to_regclass('hoopcheck_follow_private.requests')
+     AND c.contype='p' AND pg_get_constraintdef(c.oid)='PRIMARY KEY (owner_id, requester_id)')
+ OR NOT EXISTS(SELECT 1 FROM pg_constraint c WHERE c.conrelid=to_regclass('hoopcheck_follow_private.account_modes')
+     AND c.contype='p' AND pg_get_constraintdef(c.oid)='PRIMARY KEY (owner_id)')
+ OR NOT EXISTS(SELECT 1 FROM pg_constraint c WHERE c.conrelid=to_regclass('hoopcheck_follow_private.account_modes')
+     AND c.contype='c' AND c.convalidated AND pg_get_constraintdef(c.oid)='CHECK ((mode = ANY (ARRAY[''public''::text, ''private''::text])))')
+ OR NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=to_regprocedure('hoopcheck_follow_private.lock_graph()')
+     AND md5(p.prosrc)='555cd031c018d35e788d961194d7139c' AND p.prosecdef AND p.provolatile='v'
+     AND pg_get_userbyid(p.proowner)='postgres' AND p.proconfig=ARRAY['search_path=""']
+     AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee<>p.proowner))
  OR EXISTS(SELECT 1 FROM (VALUES
  ('hoopcheck_deletion_private.active_caller_session()','1361ba8ef698c8941d96aafaa067a4e0'),
  ('hoopcheck_security.mfa_satisfied()','a33b1ec1ad58e5d6539e8ba490b1392e'),
@@ -80,6 +98,47 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  FROM public.profiles p WHERE p.id=p_owner
  AND (nullif(btrim(p.display_name),'') IS NOT NULL OR p.username ~ '^[A-Za-z0-9_]{3,20}$')
 $$;
+-- Explicit owner confirmation of the existing default social Public mode.
+-- A legacy private/players-only identity with no mode record otherwise has no
+-- affirmative consent path: the existing switch offers only a private
+-- transition (which is held until media proof). This does not change mode,
+-- approve requests, change legacy profile_visibility, nor expose rich content.
+-- Existing old clients never call this distinct disclosure endpoint. No
+-- backfill, implicit selection, caller-supplied owner or data/media mutation.
+CREATE FUNCTION public.my_people_public_discovery(p_confirm_current_public boolean DEFAULT false) RETURNS jsonb
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path='' AS $$
+ DECLARE uid uuid:=auth.uid(); legacy_visibility text; current_mode text; registered boolean:=false;
+ BEGIN
+ IF p_confirm_current_public IS NULL OR NOT hoopcheck_people_private.caller_allowed() THEN RETURN jsonb_build_object('status','unavailable'); END IF;
+ IF NOT hoopcheck_people_private.enabled() THEN RETURN jsonb_build_object('status','held'); END IF;
+ IF p_confirm_current_public THEN
+  PERFORM hoopcheck_follow_private.lock_graph();
+  IF NOT hoopcheck_people_private.caller_allowed() THEN RETURN jsonb_build_object('status','unavailable'); END IF;
+  IF NOT hoopcheck_people_private.enabled() THEN RETURN jsonb_build_object('status','held'); END IF;
+  SELECT p.profile_visibility INTO legacy_visibility FROM public.profiles p WHERE p.id=uid FOR UPDATE;
+ ELSE
+  SELECT p.profile_visibility INTO legacy_visibility FROM public.profiles p WHERE p.id=uid;
+ END IF;
+ IF legacy_visibility IS NULL OR legacy_visibility NOT IN ('public','private','players_only')
+ OR hoopcheck_people_private.identity(uid) IS NULL THEN RETURN jsonb_build_object('status','unavailable'); END IF;
+ SELECT m.mode INTO current_mode FROM hoopcheck_follow_private.account_modes m WHERE m.owner_id=uid;
+ IF FOUND THEN
+  IF current_mode IS NULL OR current_mode NOT IN ('public','private') THEN RETURN jsonb_build_object('status','unavailable'); END IF;
+  RETURN jsonb_build_object('status','ok','viewer',uid,'needs_confirmation',false,'registered',false);
+ END IF;
+ IF hoopcheck_follow_private.mode_for(uid) IS DISTINCT FROM 'public'
+ OR EXISTS(SELECT 1 FROM hoopcheck_follow_private.requests r WHERE r.owner_id=uid)
+ THEN RETURN jsonb_build_object('status','unavailable'); END IF;
+ IF legacy_visibility='public' THEN RETURN jsonb_build_object('status','ok','viewer',uid,'needs_confirmation',false,'registered',false); END IF;
+ IF p_confirm_current_public THEN
+  -- No conflict/retry/upsert: concurrent administrative drift aborts rather
+  -- than overwriting any explicit mode. This is an explicit selection only.
+  INSERT INTO hoopcheck_follow_private.account_modes(owner_id,mode) VALUES(uid,'public');
+  registered:=true;
+ END IF;
+ RETURN jsonb_build_object('status','ok','viewer',uid,'needs_confirmation',NOT registered,'registered',registered);
+ END
+$$;
 -- Bounded literal search: @ is exact, otherwise case-insensitive substring for
 -- names and handles; SQL wildcard syntax is not interpolated. No empty query,
 -- public enumeration, total-account census or unbounded cursor.
@@ -139,6 +198,6 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
  END
 $$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA hoopcheck_people_private FROM PUBLIC,anon,authenticated,service_role;
-REVOKE ALL ON FUNCTION public.search_social_people(text,integer,integer),public.get_social_person(uuid) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.search_social_people(text,integer,integer),public.get_social_person(uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.search_social_people(text,integer,integer),public.get_social_person(uuid),public.my_people_public_discovery(boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.search_social_people(text,integer,integer),public.get_social_person(uuid),public.my_people_public_discovery(boolean) TO authenticated;
 ROLLBACK;

@@ -69,3 +69,13 @@ export function personLabel(person:PersonIdentity){return person.name??(person.u
 export function peopleOwnsUnifiedResults(active:boolean,loading:boolean,status:PeopleSearch["status"]|undefined):boolean{
  return active&&(loading||status==="ok");
 }
+
+export type PeoplePublicConsent={status:"ok";needs_confirmation:boolean;registered:boolean}|{status:"held"|"unavailable"};
+export function parsePeoplePublicConsent(value:unknown,owner:string,confirm:boolean):PeoplePublicConsent{
+ const r=record(value);
+ if(r?.status==="held"&&keys(r,["status"]))return {status:"held"};
+ if(!r||r.status!=="ok"||!keys(r,["status","viewer","needs_confirmation","registered"])||r.viewer!==owner
+  ||typeof r.needs_confirmation!=="boolean"||typeof r.registered!=="boolean"
+  ||(r.registered&&(!confirm||r.needs_confirmation))||(confirm&&r.needs_confirmation))return {status:"unavailable"};
+ return {status:"ok",needs_confirmation:r.needs_confirmation,registered:r.registered};
+}

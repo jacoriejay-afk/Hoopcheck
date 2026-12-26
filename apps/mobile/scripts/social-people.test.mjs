@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {peopleQuery,parsePeople,parsePersonCard,peopleAvatar,peopleRoles,peopleOwnsUnifiedResults} from "../../../lib/social/people-contract.ts";
-import {readPeopleDiscovery} from "../../../lib/social/people-client.ts";
+import {peopleQuery,parsePeople,parsePersonCard,peopleAvatar,peopleRoles,peopleOwnsUnifiedResults,parsePeoplePublicConsent} from "../../../lib/social/people-contract.ts";
+import {readPeopleDiscovery,readPeoplePublicConsent} from "../../../lib/social/people-client.ts";
 import {peopleText,peopleCopyLanguages} from "../../../lib/mobile-copy/people-copy.ts";
 const id=n=>"00000000-0000-4000-8000-"+String(n).padStart(12,"0"),own=id(1),peer=id(2),session=id(90),project="https://aaaaaaaaaaaaaaaaaaaa.supabase.co";
 const identity={id:peer,name:"Sample Hooper",username:"samplehooper",role:"fan",avatar:null};
@@ -52,7 +52,7 @@ test("actual client rejects late account switch, revocation, abort and MFA befor
 });
 test("all 19 languages have social labels and discovery disclosure",()=>{
  assert.deepEqual(peopleCopyLanguages.sort(),["en","es","fr","de","tr","pt","it","el","ar","ru","az","pl","zh","ja","sr","fi","he","lt","uk"].sort());
- for(const l of peopleCopyLanguages)for(const k of ["people","profile","placeholder","discoverable","restricted","playerDirectory",...peopleRoles])assert.ok(peopleText(l,k),l+" "+k);
+ for(const l of peopleCopyLanguages)for(const k of ["people","profile","placeholder","discoverable","restricted","playerDirectory","confirmPublicDiscovery",...peopleRoles])assert.ok(peopleText(l,k),l+" "+k);
 });
 test("All group ownership: hold/error/offline preserves directory, People loading/ready wins only in eligible scope",()=>{
  assert.equal(peopleOwnsUnifiedResults(true,true,undefined),true);
@@ -69,4 +69,36 @@ test("both global searches and dedicated profile routes use same signed API, not
  assert.match(web,/!peopleOwnsAll && resultsCurrent/);assert.match(native,/includePlayers&&!peopleOwnsAll/);assert.match(native,/focused&&!offline&&selectedKind==="all"/);assert.match(web,/signedIn&&typeFilter==="all"/);assert.match(web,/if\(!people.active\)history.remember/);assert.match(native,/const disk=peopleEnabled\|\|/);assert.match(native,/if\(!people.active\)remember/);
  const adapter=read("../../../lib/social/people-client.ts");assert.doesNotMatch(adapter,/\.from\(|service_role|AsyncStorage|localStorage/);
  const lifecycle=read("../../../lib/social/use-people.ts");assert.match(lifecycle,/onAuthStateChange/);assert.match(lifecycle,/controller.abort/);assert.doesNotMatch(lifecycle,/AsyncStorage|localStorage/);
+});
+
+test("explicit owner disclosure receipt and transport, no caller-selected target or replay",async()=>{
+ const receipt={status:"ok",viewer:own,needs_confirmation:true,registered:false};
+ assert.equal(parsePeoplePublicConsent(receipt,own,false).status,"ok");
+ for(const r of [{...receipt,viewer:peer},{...receipt,registered:true},{...receipt,extra:"wrong"},{...receipt,needs_confirmation:"true"}])assert.equal(parsePeoplePublicConsent(r,own,false).status,"unavailable");
+ assert.equal(parsePeoplePublicConsent(receipt,own,true).status,"unavailable");
+ const after={status:"ok",viewer:own,needs_confirmation:false,registered:true};
+ assert.equal(parsePeoplePublicConsent(after,own,true).status,"ok");
+ assert.equal(parsePeoplePublicConsent(after,own,false).status,"unavailable");
+ let c=client(receipt);assert.equal((await readPeoplePublicConsent(c,own,false,new AbortController().signal)).status,"ok");
+ assert.deepEqual(c.calls,[{name:"my_people_public_discovery",args:{p_confirm_current_public:false},header:["Authorization","Bearer "+c.first]}]);
+ c=client(after);assert.equal((await readPeoplePublicConsent(c,own,true,new AbortController().signal)).status,"ok");
+ assert.equal(c.calls.length,1);assert.deepEqual(c.calls[0].args,{p_confirm_current_public:true});
+ for(const options of [{switch:true},{revoke:true},{mfa:true},{error:true}]){
+  c=client(after,options);assert.equal((await readPeoplePublicConsent(c,own,true,new AbortController().signal)).status,"unavailable");
+  assert.ok(c.calls.length<=1);
+ }
+ const abort=new AbortController();c=client(after,{abort});assert.equal((await readPeoplePublicConsent(c,own,true,abort.signal)).status,"unavailable");assert.equal(c.calls.length,1);
+});
+test("both privacy settings require explicit confirmation, shared owner and lifecycle fence",()=>{
+ const read=p=>fs.readFileSync(new URL(p,import.meta.url),"utf8");
+ const web=read("../../../components/FollowAccountPrivacy.tsx"),native=read("../components/FollowPrivacySetting.tsx");
+ for(const source of [web,native]){
+  assert.match(source,/usePeoplePublicConsent\(supabase,owner,/);assert.match(source,/HOOPCHECK_PEOPLE_DISCOVERY_ENABLED/);
+  assert.match(source,/needs_confirmation/);assert.match(source,/confirmPublicDiscovery/);assert.match(source,/peopleConsent\.confirm/);
+ }
+ assert.match(web,/window\.confirm/);assert.match(native,/Alert\.alert/);assert.match(native,/active&&!offline/);
+ const consent=read("../../../lib/social/use-people-consent.ts");
+ assert.match(consent,/onAuthStateChange/);assert.match(consent,/current\.run!==snapshot\?\.run/);assert.match(consent,/scope\.current!==current/);
+ assert.equal((consent.match(/bounded\(true,current\.controller\)/g)||[]).length,1);assert.match(consent,/renderKey\.current!==key/);assert.match(consent,/Promise\.race/);
+ assert.doesNotMatch(consent,/AsyncStorage|localStorage/);
 });
