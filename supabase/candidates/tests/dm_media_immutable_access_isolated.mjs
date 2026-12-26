@@ -102,7 +102,9 @@ await db.exec('GRANT dm_extra_fixture TO hoopcheck_dm_immutable_scan_login WITH 
 await asLogin(async()=>assert.equal((await loginCheck()).exact_membership,false));
 await db.exec('REVOKE dm_extra_fixture FROM hoopcheck_dm_immutable_scan_login; GRANT SELECT(id) ON storage.objects TO hoopcheck_dm_immutable_scan_login;');
 await asLogin(async()=>assert.equal((await loginCheck()).no_direct_rows,false));
-await db.exec('REVOKE SELECT(id) ON storage.objects FROM hoopcheck_dm_immutable_scan_login; GRANT EXECUTE ON FUNCTION hoop_dm_private.claim_dm_media_scan(uuid) TO hoopcheck_dm_immutable_moderator;');
+await db.exec('REVOKE SELECT(id) ON storage.objects FROM hoopcheck_dm_immutable_scan_login; GRANT MAINTAIN ON storage.objects TO hoopcheck_dm_immutable_scan_login;');
+await asLogin(async()=>assert.equal((await loginCheck()).no_direct_rows,false));
+await db.exec('REVOKE MAINTAIN ON storage.objects FROM hoopcheck_dm_immutable_scan_login; GRANT EXECUTE ON FUNCTION hoop_dm_private.claim_dm_media_scan(uuid) TO hoopcheck_dm_immutable_moderator;');
 await asLogin(async()=>assert.equal((await loginCheck()).exact_executor_rpcs,false));
 await db.exec('REVOKE EXECUTE ON FUNCTION hoop_dm_private.claim_dm_media_scan(uuid) FROM hoopcheck_dm_immutable_moderator');
 await asLogin(async()=>assert.deepEqual(await loginCheck(),expectedLogin));
@@ -134,9 +136,22 @@ try{
  assert.equal((await loginCheck()).no_extra_application_access,false);
  await db.exec('RESET ROLE; REVOKE CREATE ON SCHEMA dm_egress_guard_fixture FROM hoopcheck_dm_immutable_moderator; SET LOCAL ROLE hoopcheck_dm_immutable_scan_login');
  assert.equal((await loginCheck()).no_extra_application_access,true);
+
+ // PostgreSQL 17 MAINTAIN permits consequential relation maintenance/locks
+ // without granting any of the older row/table privileges. Check both roles.
+ for(const granted of ['hoopcheck_dm_immutable_scan_login','hoopcheck_dm_immutable_moderator']){
+  await db.exec('RESET ROLE; GRANT MAINTAIN ON dm_egress_guard_fixture.queue TO '+granted+'; SET LOCAL ROLE hoopcheck_dm_immutable_scan_login');
+  const maintain=await loginCheck();
+  assert.equal(await value("select has_table_privilege($1,'dm_egress_guard_fixture.queue','MAINTAIN')",granted),true);
+  assert.equal(maintain.no_direct_rows,true);
+  assert.equal(maintain.exact_executor_rpcs,true);
+  assert.equal(maintain.no_extra_application_access,false);
+  await db.exec('RESET ROLE; REVOKE MAINTAIN ON dm_egress_guard_fixture.queue FROM '+granted+'; SET LOCAL ROLE hoopcheck_dm_immutable_scan_login');
+  assert.equal((await loginCheck()).no_extra_application_access,true);
+ }
 }finally{await db.exec('ROLLBACK');}
 await asLogin(async()=>assert.deepEqual(await loginCheck(),expectedLogin));
-console.log('PASS exact all-application-schema guard refuses PUBLIC routines/column/sequence/CREATE; rollback preserved fixture ACLs.');
+console.log('PASS exact all-application-schema guard refuses PUBLIC routines/column/sequence/CREATE and PG17 MAINTAIN; rollback preserved fixture ACLs.');
 
 
 // Disposable fixture only: simulate future explicitly approved release of the hold
