@@ -11,6 +11,13 @@ test("actual pinned Apple writers: atomic review operations deny stale or foreig
  try {
  await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
  CREATE SCHEMA auth; CREATE SCHEMA extensions; CREATE SCHEMA hoopcheck_security;
+ -- Model the already-installed unrelated owner-review namespace and grants.
+ CREATE SCHEMA hoopcheck_review_private;
+ REVOKE ALL ON SCHEMA hoopcheck_review_private FROM PUBLIC,anon,authenticated,service_role;
+ GRANT USAGE ON SCHEMA hoopcheck_review_private TO authenticated;
+ CREATE FUNCTION hoopcheck_review_private.own_review_count() RETURNS integer LANGUAGE sql STABLE AS $$SELECT 7$$;
+ REVOKE ALL ON FUNCTION hoopcheck_review_private.own_review_count() FROM PUBLIC,anon,authenticated,service_role;
+ GRANT EXECUTE ON FUNCTION hoopcheck_review_private.own_review_count() TO authenticated;
  CREATE TABLE auth.users(id uuid PRIMARY KEY,role text DEFAULT 'authenticated',banned_until timestamptz);
  CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users(id),not_after timestamptz);
  CREATE TABLE auth.mfa_factors(user_id uuid REFERENCES auth.users(id),status text);
@@ -37,9 +44,18 @@ test("actual pinned Apple writers: atomic review operations deny stale or foreig
  // Execute actual source only up through the existing Apple writer/grant boundary;
  // unrelated legacy entitlement policy rewrites are not part of this fixture.
  await db.exec(migration.slice(0,migration.indexOf("DO $$ DECLARE f record;")));
+ const ownerReviewCatalog=async()=> (await db.query(
+  "SELECT n.nspacl, p.proacl, pg_get_functiondef(p.oid) definition FROM pg_namespace n JOIN pg_proc p ON p.pronamespace=n.oid WHERE n.nspname='hoopcheck_review_private' AND p.proname='own_review_count'"
+ )).rows;
+ const ownerReviewBefore=await ownerReviewCatalog();
+ assert.equal(ownerReviewBefore.length,1);
  for(const name of ["appstore_review_cohort_registry_fixture_only.sql","appstore_review_session_lease_fixture_only.sql","appstore_review_apple_operation_fixture_only.sql"]){
  const source=await sql(name);assert.match(source,/ROLLBACK;\s*$/);await db.exec(source.replace(/ROLLBACK;\s*$/,"COMMIT;"));
  }
+ assert.deepEqual(await ownerReviewCatalog(),ownerReviewBefore);
+ await db.exec("SET ROLE authenticated");
+ assert.equal((await db.query("SELECT hoopcheck_review_private.own_review_count() n")).rows[0].n,7);
+ await db.exec("RESET ROLE");
  const ctx=async(over={},active=true,admin="",role="authenticated")=>{
   await db.exec("RESET ROLE;");
   const c={sub:owner,iss:issuer,role:"authenticated",aud:"authenticated",is_anonymous:false,aal:"aal1",session_id:sid,exp:Math.floor(Date.now()/1000)+600,...over};
@@ -56,14 +72,14 @@ test("actual pinned Apple writers: atomic review operations deny stale or foreig
  const admin=async(q,params=[])=>{await db.exec("RESET ROLE");return db.query(q,params)};
  const count=async()=>Number((await admin("SELECT count(*) n FROM public.apple_memberships WHERE user_id=$1",[owner])).rows[0].n);
  await ctx();assert.equal(await op(),false);
- await admin("INSERT INTO hoopcheck_review_private.subjects(owner_id) VALUES($1)",[owner]);
- await admin("INSERT INTO hoopcheck_review_private.enrollments(owner_id,generation,issuer,created_at,expires_at) VALUES($1,$2,$3,now(),now()+interval '1 day')",[owner,gen,issuer]);
- await admin("INSERT INTO hoopcheck_review_private.lease_keys(owner_id,generation,api_origin,signing_key) VALUES($1,$2,'https://review.example.test',decode($3,'hex'))",[owner,gen,key.toString("hex")]);
- await admin("INSERT INTO hoopcheck_review_private.sessions(owner_id,generation,session_id,bound_at,expires_at) VALUES($1,$2,$3,now(),now()+interval '4 minutes')",[owner,gen,sid]);
- await admin("INSERT INTO hoopcheck_review_private.resources(owner_id,generation,kind,resource_id,resource_owner,expires_at) VALUES($1,$2,'own-membership',$1,$1,now()+interval '1 day')",[owner,gen]);
+ await admin("INSERT INTO hoopcheck_app_review_private.subjects(owner_id) VALUES($1)",[owner]);
+ await admin("INSERT INTO hoopcheck_app_review_private.enrollments(owner_id,generation,issuer,created_at,expires_at) VALUES($1,$2,$3,now(),now()+interval '1 day')",[owner,gen,issuer]);
+ await admin("INSERT INTO hoopcheck_app_review_private.lease_keys(owner_id,generation,api_origin,signing_key) VALUES($1,$2,'https://review.example.test',decode($3,'hex'))",[owner,gen,key.toString("hex")]);
+ await admin("INSERT INTO hoopcheck_app_review_private.sessions(owner_id,generation,session_id,bound_at,expires_at) VALUES($1,$2,$3,now(),now()+interval '4 minutes')",[owner,gen,sid]);
+ await admin("INSERT INTO hoopcheck_app_review_private.resources(owner_id,generation,kind,resource_id,resource_owner,expires_at) VALUES($1,$2,'own-membership',$1,$1,now()+interval '1 day')",[owner,gen]);
  await admin("UPDATE public.apple_billing_config SET enabled=true,environment='Sandbox'");
  await ctx();assert.equal(await op(),false);
- await admin("UPDATE hoopcheck_review_private.settings SET enabled=true");
+ await admin("UPDATE hoopcheck_app_review_private.settings SET enabled=true");
  const id=randomUUID(),exp=Date.now()+90000;
  await ctx();assert.equal(await op("record",exp,id),true);
  assert.equal(await op("record",exp,id),false);assert.equal(await op("record",exp,randomUUID(),"wrong-generation"),false);
@@ -104,7 +120,7 @@ test("actual pinned Apple writers: atomic review operations deny stale or foreig
  await admin("INSERT INTO auth.mfa_factors VALUES($1,'verified')",[owner]);
  await ctx();assert.equal(await commit(next,exp,receipt()),null);
  await ctx({aal:"aal2"});assert.equal(await op("intent",exp,randomUUID()),true);
- await admin("UPDATE hoopcheck_review_private.sessions SET revoked_at=now()");
+ await admin("UPDATE hoopcheck_app_review_private.sessions SET revoked_at=now()");
  await ctx({aal:"aal2"});assert.equal(await commit(next,exp,receipt()),null);
  await ctx({aal:"aal2"});assert.equal(await op(),false);
  }finally{await db.close();}

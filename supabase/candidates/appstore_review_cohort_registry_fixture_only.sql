@@ -14,23 +14,26 @@ DO $fixture$ BEGIN
   RAISE EXCEPTION 'App Review registry is disconnected fixture-only; actual baseline held';
  END IF;
 END $fixture$;
-CREATE SCHEMA hoopcheck_review_private;
-REVOKE ALL ON SCHEMA hoopcheck_review_private FROM PUBLIC, anon, authenticated, service_role;
-CREATE TABLE hoopcheck_review_private.settings(
+-- Dedicated App Review namespace. The isolated catalog already uses
+-- hoopcheck_review_private for ordinary owner-review functions and grants.
+-- Do not reuse, rename, or alter that existing schema.
+CREATE SCHEMA hoopcheck_app_review_private;
+REVOKE ALL ON SCHEMA hoopcheck_app_review_private FROM PUBLIC, anon, authenticated, service_role;
+CREATE TABLE hoopcheck_app_review_private.settings(
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
  enabled boolean NOT NULL DEFAULT false
 );
-INSERT INTO hoopcheck_review_private.settings DEFAULT VALUES;
+INSERT INTO hoopcheck_app_review_private.settings DEFAULT VALUES;
 -- Keep the subject as a tombstone even when enrollment is disabled, expired
 -- or revoked. Never silently turn a retired reviewer into unrestricted QA.
-CREATE TABLE hoopcheck_review_private.subjects(
+CREATE TABLE hoopcheck_app_review_private.subjects(
  owner_id uuid PRIMARY KEY,
  designated_at timestamptz NOT NULL DEFAULT now(),
  retired_at timestamptz
 );
-CREATE TABLE hoopcheck_review_private.enrollments(
+CREATE TABLE hoopcheck_app_review_private.enrollments(
  singleton boolean NOT NULL DEFAULT true UNIQUE CHECK(singleton),
- owner_id uuid PRIMARY KEY REFERENCES hoopcheck_review_private.subjects(owner_id),
+ owner_id uuid PRIMARY KEY REFERENCES hoopcheck_app_review_private.subjects(owner_id),
  generation text NOT NULL CHECK(generation ~ '^[A-Za-z0-9_-]{16,128}$'),
  issuer text NOT NULL CHECK(issuer='https://oibsppyngtbfaitlxlvl.supabase.co/auth/v1'),
  created_at timestamptz NOT NULL,
@@ -38,7 +41,7 @@ CREATE TABLE hoopcheck_review_private.enrollments(
  revoked_at timestamptz,
  UNIQUE(owner_id,generation)
 );
-CREATE TABLE hoopcheck_review_private.sessions(
+CREATE TABLE hoopcheck_app_review_private.sessions(
  owner_id uuid NOT NULL,
  generation text NOT NULL,
  session_id uuid NOT NULL,
@@ -46,12 +49,12 @@ CREATE TABLE hoopcheck_review_private.sessions(
  expires_at timestamptz NOT NULL CHECK(expires_at>bound_at AND expires_at<=bound_at+interval '5 minutes'),
  revoked_at timestamptz,
  PRIMARY KEY(owner_id,generation,session_id),
- FOREIGN KEY(owner_id,generation) REFERENCES hoopcheck_review_private.enrollments(owner_id,generation)
+ FOREIGN KEY(owner_id,generation) REFERENCES hoopcheck_app_review_private.enrollments(owner_id,generation)
 );
 -- Minimal first accepted resource-class shape only. No broad public content,
 -- market, chat, storage or media scope is inferred from an Apple entitlement.
 -- More classes require actual resource ownership facts and signed RLS tests.
-CREATE TABLE hoopcheck_review_private.resources(
+CREATE TABLE hoopcheck_app_review_private.resources(
  owner_id uuid NOT NULL,
  generation text NOT NULL,
  kind text NOT NULL CHECK(kind IN ('own-profile','own-membership')),
@@ -60,14 +63,14 @@ CREATE TABLE hoopcheck_review_private.resources(
  expires_at timestamptz NOT NULL,
  revoked_at timestamptz,
  PRIMARY KEY(owner_id,generation,kind,resource_id,resource_owner),
- FOREIGN KEY(owner_id,generation) REFERENCES hoopcheck_review_private.enrollments(owner_id,generation)
+ FOREIGN KEY(owner_id,generation) REFERENCES hoopcheck_app_review_private.enrollments(owner_id,generation)
 );
-ALTER TABLE hoopcheck_review_private.settings ENABLE ROW LEVEL SECURITY;
-ALTER TABLE hoopcheck_review_private.subjects ENABLE ROW LEVEL SECURITY;
-ALTER TABLE hoopcheck_review_private.enrollments ENABLE ROW LEVEL SECURITY;
-ALTER TABLE hoopcheck_review_private.sessions ENABLE ROW LEVEL SECURITY;
-ALTER TABLE hoopcheck_review_private.resources ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON ALL TABLES IN SCHEMA hoopcheck_review_private FROM PUBLIC,anon,authenticated,service_role;
+ALTER TABLE hoopcheck_app_review_private.settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hoopcheck_app_review_private.subjects ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hoopcheck_app_review_private.enrollments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hoopcheck_app_review_private.sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hoopcheck_app_review_private.resources ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON ALL TABLES IN SCHEMA hoopcheck_app_review_private FROM PUBLIC,anon,authenticated,service_role;
 
 -- Terminal review registries are fixture-only until the protected retention
 -- and deletion contract is separately reviewed. A retired subject must never
@@ -76,7 +79,7 @@ REVOKE ALL ON ALL TABLES IN SCHEMA hoopcheck_review_private FROM PUBLIC,anon,aut
 -- in the operational design; this trigger additionally prevents backwards
 -- lease changes and irreversible-state resurrection. The existing one-cohort
 -- schema remains unchanged: a future generation requires separate review.
-CREATE FUNCTION hoopcheck_review_private.registry_terminal()
+CREATE FUNCTION hoopcheck_app_review_private.registry_terminal()
 RETURNS trigger LANGUAGE plpgsql SET search_path='' AS $terminal$
 BEGIN
  IF TG_OP IN ('DELETE','TRUNCATE') THEN RAISE EXCEPTION 'Review registry is terminal'; END IF;
@@ -104,15 +107,15 @@ BEGIN
  END IF;
  RETURN NEW;
 END $terminal$;
-REVOKE ALL ON FUNCTION hoopcheck_review_private.registry_terminal() FROM PUBLIC,anon,authenticated,service_role;
-CREATE TRIGGER subjects_terminal BEFORE UPDATE OR DELETE ON hoopcheck_review_private.subjects FOR EACH ROW EXECUTE FUNCTION hoopcheck_review_private.registry_terminal();
-CREATE TRIGGER enrollments_terminal BEFORE UPDATE OR DELETE ON hoopcheck_review_private.enrollments FOR EACH ROW EXECUTE FUNCTION hoopcheck_review_private.registry_terminal();
-CREATE TRIGGER sessions_terminal BEFORE UPDATE OR DELETE ON hoopcheck_review_private.sessions FOR EACH ROW EXECUTE FUNCTION hoopcheck_review_private.registry_terminal();
-CREATE TRIGGER resources_terminal BEFORE UPDATE OR DELETE ON hoopcheck_review_private.resources FOR EACH ROW EXECUTE FUNCTION hoopcheck_review_private.registry_terminal();
-CREATE TRIGGER subjects_terminal_truncate BEFORE TRUNCATE ON hoopcheck_review_private.subjects FOR EACH STATEMENT EXECUTE FUNCTION hoopcheck_review_private.registry_terminal();
-CREATE TRIGGER enrollments_terminal_truncate BEFORE TRUNCATE ON hoopcheck_review_private.enrollments FOR EACH STATEMENT EXECUTE FUNCTION hoopcheck_review_private.registry_terminal();
-CREATE TRIGGER sessions_terminal_truncate BEFORE TRUNCATE ON hoopcheck_review_private.sessions FOR EACH STATEMENT EXECUTE FUNCTION hoopcheck_review_private.registry_terminal();
-CREATE TRIGGER resources_terminal_truncate BEFORE TRUNCATE ON hoopcheck_review_private.resources FOR EACH STATEMENT EXECUTE FUNCTION hoopcheck_review_private.registry_terminal();
+REVOKE ALL ON FUNCTION hoopcheck_app_review_private.registry_terminal() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER subjects_terminal BEFORE UPDATE OR DELETE ON hoopcheck_app_review_private.subjects FOR EACH ROW EXECUTE FUNCTION hoopcheck_app_review_private.registry_terminal();
+CREATE TRIGGER enrollments_terminal BEFORE UPDATE OR DELETE ON hoopcheck_app_review_private.enrollments FOR EACH ROW EXECUTE FUNCTION hoopcheck_app_review_private.registry_terminal();
+CREATE TRIGGER sessions_terminal BEFORE UPDATE OR DELETE ON hoopcheck_app_review_private.sessions FOR EACH ROW EXECUTE FUNCTION hoopcheck_app_review_private.registry_terminal();
+CREATE TRIGGER resources_terminal BEFORE UPDATE OR DELETE ON hoopcheck_app_review_private.resources FOR EACH ROW EXECUTE FUNCTION hoopcheck_app_review_private.registry_terminal();
+CREATE TRIGGER subjects_terminal_truncate BEFORE TRUNCATE ON hoopcheck_app_review_private.subjects FOR EACH STATEMENT EXECUTE FUNCTION hoopcheck_app_review_private.registry_terminal();
+CREATE TRIGGER enrollments_terminal_truncate BEFORE TRUNCATE ON hoopcheck_app_review_private.enrollments FOR EACH STATEMENT EXECUTE FUNCTION hoopcheck_app_review_private.registry_terminal();
+CREATE TRIGGER sessions_terminal_truncate BEFORE TRUNCATE ON hoopcheck_app_review_private.sessions FOR EACH STATEMENT EXECUTE FUNCTION hoopcheck_app_review_private.registry_terminal();
+CREATE TRIGGER resources_terminal_truncate BEFORE TRUNCATE ON hoopcheck_app_review_private.resources FOR EACH STATEMENT EXECUTE FUNCTION hoopcheck_app_review_private.registry_terminal();
 
 
 -- This check returns only whether the current signed identity is a registered
@@ -121,7 +124,7 @@ CREATE TRIGGER resources_terminal_truncate BEFORE TRUNCATE ON hoopcheck_review_p
 CREATE FUNCTION public.app_review_is_subject()
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  SELECT auth.uid() IS NOT NULL AND EXISTS(
-  SELECT 1 FROM hoopcheck_review_private.subjects s WHERE s.owner_id=auth.uid()
+  SELECT 1 FROM hoopcheck_app_review_private.subjects s WHERE s.owner_id=auth.uid()
  );
 $$;
 REVOKE ALL ON FUNCTION public.app_review_is_subject() FROM PUBLIC,anon,authenticated,service_role;
@@ -130,13 +133,13 @@ GRANT EXECUTE ON FUNCTION public.app_review_is_subject() TO authenticated;
 -- Exact JWT + currently bound lease, not a client-supplied owner/session.
 -- The existing project-authoritative session RPC MUST be verified before
 -- actual installation. No READ/WRITE is allowed solely by HMAC or paid tier.
-CREATE FUNCTION hoopcheck_review_private.current_generation()
+CREATE FUNCTION hoopcheck_app_review_private.current_generation()
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  SELECT e.generation
- FROM hoopcheck_review_private.settings c
- JOIN hoopcheck_review_private.subjects s ON s.owner_id=auth.uid()
- JOIN hoopcheck_review_private.enrollments e ON e.owner_id=s.owner_id
- JOIN hoopcheck_review_private.sessions l ON l.owner_id=e.owner_id AND l.generation=e.generation
+ FROM hoopcheck_app_review_private.settings c
+ JOIN hoopcheck_app_review_private.subjects s ON s.owner_id=auth.uid()
+ JOIN hoopcheck_app_review_private.enrollments e ON e.owner_id=s.owner_id
+ JOIN hoopcheck_app_review_private.sessions l ON l.owner_id=e.owner_id AND l.generation=e.generation
  WHERE c.singleton AND c.enabled AND s.retired_at IS NULL
  AND e.revoked_at IS NULL AND e.created_at<=now() AND e.expires_at>now()
  AND l.revoked_at IS NULL AND l.bound_at<=now() AND l.expires_at>now()
@@ -154,7 +157,7 @@ RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  AND public.confirm_active_account_session() IS TRUE
  AND public.get_current_user_admin_role() IS NULL;
 $$;
-REVOKE ALL ON FUNCTION hoopcheck_review_private.current_generation() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION hoopcheck_app_review_private.current_generation() FROM PUBLIC,anon,authenticated,service_role;
 
 -- Read-only extra gate: use the real row identity AND real row owner as args
 -- in future restrictive RLS, alongside existing RLS. This function is NOT
@@ -163,9 +166,9 @@ REVOKE ALL ON FUNCTION hoopcheck_review_private.current_generation() FROM PUBLIC
 CREATE FUNCTION public.app_review_resource_authorized(p_kind text,p_resource_id uuid,p_resource_owner uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  SELECT EXISTS(
-   SELECT 1 FROM hoopcheck_review_private.resources r
+   SELECT 1 FROM hoopcheck_app_review_private.resources r
    WHERE r.owner_id=auth.uid()
-   AND r.generation=hoopcheck_review_private.current_generation()
+   AND r.generation=hoopcheck_app_review_private.current_generation()
    AND r.kind=p_kind AND r.resource_id=p_resource_id AND r.resource_owner=p_resource_owner
    AND r.revoked_at IS NULL AND r.expires_at>now()
  );
