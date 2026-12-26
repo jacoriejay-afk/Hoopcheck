@@ -1,5 +1,6 @@
 import { guardNativeRawHttp } from "./reviewRawEffects.ts";
 import { getOwnProfile } from "../../../../lib/auth/own-profile.ts";
+import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -18,9 +19,26 @@ export type EditableProfile = {
   display_name: string; bio: string; hometown: string; nationality: string; favorite_teams: string;
   favorite_leagues: string; interests: string; experience_summary: string; position: string;
   height: string; current_country: string; current_team: string; free_agent: boolean;
-  current_country_public: boolean; profile_visibility: "public" | "players_only";
+  current_country_public: boolean; profile_visibility: ProfileVisibility;
 };
 export type OwnProfile = EditableProfile & { id: string; account_type: string; first_name: string; last_name: string; years_pro: string; username: string };
+export type ProfileVisibility = "public" | "players_only" | "private";
+export type ProfileVisibilityIntent = Readonly<{ ownerId: string; from: ProfileVisibility; to: "public" | "players_only" }>;
+// Only a deliberate selection on the current editor may write visibility. Old
+// persisted text drafts had no intent field and may contain a coerced private value.
+function validVisibilityIntent(intent: ProfileVisibilityIntent | null | undefined, profile: OwnProfile): intent is ProfileVisibilityIntent {
+  return Boolean(intent && intent.ownerId === profile.id && intent.from === profile.profile_visibility &&
+    (intent.to === "public" || intent.to === "players_only") && intent.to !== intent.from && !privateProfileRole(profile.account_type));
+}
+export function createProfileVisibilityIntent(profile: OwnProfile, choice: ProfileVisibility): ProfileVisibilityIntent | null {
+  if (choice !== "public" && choice !== "players_only") return null;
+  const intent = { ownerId: profile.id, from: profile.profile_visibility, to: choice } as const;
+  return validVisibilityIntent(intent, profile) ? intent : null;
+}
+export function resolveProfileEditDraft(input: unknown, profile: OwnProfile, intent?: ProfileVisibilityIntent | null): EditableProfile | null {
+  const draft = parseProfileDraft(input) ?? parseProfileDraft(profile);
+  return draft ? { ...draft, profile_visibility: validVisibilityIntent(intent, profile) ? intent.to : profile.profile_visibility } : null;
+}
 // Match existing UTF-16 input limits without cutting a Unicode surrogate pair.
 const text = (value: unknown, max: number) => {
   if (typeof value !== "string") return "";
@@ -36,7 +54,7 @@ const limits = { display_name: 80, bio: 500, hometown: 120, nationality: 80, fav
 export function parseProfileDraft(input: unknown): EditableProfile | null {
   if (!input || typeof input !== "object") return null;
   const source = input as Record<string, unknown>;
-  if (Object.keys(limits).some(key => typeof source[key] !== "string") || typeof source.free_agent !== "boolean" || typeof source.current_country_public !== "boolean" || !["public", "players_only"].includes(String(source.profile_visibility))) return null;
+  if (Object.keys(limits).some(key => typeof source[key] !== "string") || typeof source.free_agent !== "boolean" || typeof source.current_country_public !== "boolean" || !["public", "players_only", "private"].includes(String(source.profile_visibility))) return null;
   return { ...Object.fromEntries(Object.entries(limits).map(([key, limit]) => [key, text(source[key], limit)])), free_agent: source.free_agent, current_country_public: source.current_country_public, profile_visibility: source.profile_visibility } as EditableProfile;
 }
 async function deadline<T>(work: (signal: AbortSignal) => PromiseLike<T>): Promise<T> {
@@ -48,34 +66,47 @@ export async function readOwnProfile(client: SupabaseClient, userId: string): Pr
   const { data, error } = await guardNativeRawHttp(()=>getOwnProfile(client, userId, { origin: process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online" }));
   if (error || !data || data.id !== userId || !roles.includes(data.account_type)) throw new Error("Your profile could not be verified. Try again.");
   const fields = Object.fromEntries(Object.entries(limits).map(([key, limit]) => [key, text(data[key as keyof typeof limits], limit)]));
-  return { ...fields, id: userId, account_type: data.account_type, first_name: text(data.first_name, 100), last_name: text(data.last_name, 100), username: text(data.username, 100), years_pro: Number.isSafeInteger(data.years_pro) && data.years_pro >= 0 ? String(data.years_pro) : "", free_agent: data.free_agent === true, current_country_public: data.current_country_public === true, profile_visibility: data.profile_visibility === "public" ? "public" : "players_only" } as OwnProfile;
+  return { ...fields, id: userId, account_type: data.account_type, first_name: text(data.first_name, 100), last_name: text(data.last_name, 100), username: text(data.username, 100), years_pro: Number.isSafeInteger(data.years_pro) && data.years_pro >= 0 ? String(data.years_pro) : "", free_agent: data.free_agent === true, current_country_public: data.current_country_public === true, profile_visibility: data.profile_visibility === "public" || data.profile_visibility === "players_only" ? data.profile_visibility : "private" } as OwnProfile;
 }
-export async function saveOwnProfile(client: SupabaseClient, userId: string, draft: EditableProfile) {
+export async function saveOwnProfile(client: SupabaseClient, userId: string, draft: EditableProfile, visibilityIntent?: ProfileVisibilityIntent | null) {
+  const initialSession = visibilityIntent ? await deadline(() => client.auth.getSession()) : null;
+  if (initialSession && (initialSession.error || initialSession.data.session?.user.id !== userId)) throw new Error("Your account changed. Verify it before saving.");
   const profile = await readOwnProfile(client, userId); // Current server role, never editable input/metadata.
   const valid = parseProfileDraft(draft); if (!valid) throw new Error("Invalid profile values");
+  const changeVisibility = validVisibilityIntent(visibilityIntent, profile);
+  if (visibilityIntent && !privateProfileRole(profile.account_type) && (!changeVisibility || valid.profile_visibility !== visibilityIntent.to))
+    throw new Error("Profile visibility changed. Refresh and select your visibility again.");
   const clean = (key: keyof typeof limits) => text(valid[key].trim(), limits[key]) || null;
   const values = {
     display_name: clean("display_name"), bio: clean("bio"), hometown: clean("hometown"), nationality: clean("nationality"),
     favorite_teams: clean("favorite_teams"), favorite_leagues: clean("favorite_leagues"), interests: clean("interests"),
     ...(profile.account_type === "coach" ? { experience_summary: clean("experience_summary") } : {}),
     ...(profile.account_type === "player" ? { position: clean("position"), height: clean("height"), current_country: clean("current_country"), current_team: valid.free_agent ? null : clean("current_team"), free_agent: valid.free_agent, current_country_public: valid.current_country_public } : {}),
-    ...(!privateProfileRole(profile.account_type) ? { profile_visibility: valid.profile_visibility } : {}),
+    ...(changeVisibility ? { profile_visibility: visibilityIntent.to } : {}),
   };
   const session = await deadline(() => client.auth.getSession());
   if (session.error || session.data.session?.user.id !== userId) throw new Error("Your account changed. Verify it before saving.");
   const token = session.data.session.access_token;
-  const { data, error } = await deadline(signal => client.from("profiles").update(values).eq("id", userId).select("id").setHeader("Authorization", `Bearer ${token}`).abortSignal(signal).maybeSingle());
+  const initialToken = initialSession?.data.session?.access_token;
+  if (initialSession && (!initialToken || !sameAuthSessionToken(initialToken, token))) throw new Error("Your account changed. Verify it before saving.");
+  const { data, error } = await deadline(signal => {
+    const ownUpdate = client.from("profiles").update(values).eq("id", userId);
+    const update = changeVisibility ? ownUpdate.eq("profile_visibility", visibilityIntent.from).eq("account_type", profile.account_type) : ownUpdate;
+    return update.select("id").setHeader("Authorization", `Bearer ${token}`).abortSignal(signal).maybeSingle();
+  });
   if (error?.code === "P0001" && /Player position and years pro are locked/i.test(error.message))
     throw new Error("The server is still locking playing position. Your draft is retained; try again after the profile correction.");
   if (error || data?.id !== userId) throw new Error("Profile save could not be confirmed. Your draft is unchanged.");
-  if (profile.account_type === "player" &&
-      (profile.free_agent !== values.free_agent || (profile.current_team || null) !== values.current_team || (profile.position || null) !== values.position)) {
+  const verifyPlayerFields = profile.account_type === "player" &&
+      (profile.free_agent !== values.free_agent || (profile.current_team || null) !== values.current_team || (profile.position || null) !== values.position);
+  if (changeVisibility || verifyPlayerFields) {
     const persisted = await readOwnProfile(client, userId);
-    if (persisted.account_type !== "player" || persisted.free_agent !== values.free_agent ||
-        (persisted.current_team || null) !== values.current_team) {
+    if (changeVisibility && persisted.profile_visibility !== visibilityIntent.to) throw new Error("Profile visibility could not be confirmed. Your draft is unchanged.");
+    if (verifyPlayerFields && (persisted.account_type !== "player" || persisted.free_agent !== values.free_agent ||
+        (persisted.current_team || null) !== values.current_team)) {
       throw new Error("Your current team could not be confirmed. Your draft is unchanged.");
     }
-    if ((persisted.position || null) !== values.position) throw new Error("Your playing position could not be confirmed. Your draft is unchanged.");
+    if (verifyPlayerFields && (persisted.position || null) !== values.position) throw new Error("Your playing position could not be confirmed. Your draft is unchanged.");
     return persisted;
   }
   // Use the accepted values, not raw text or hidden role fields, as the next editor baseline.
