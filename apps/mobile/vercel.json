@@ -407,7 +407,8 @@
       "review/private-chat-push-cron-20261226": false,
       "review/creator-draft-thumbnail-lifetime-20261226": false,
       "review/people-explicit-public-consent-20261226": false,
-      "integrate/launch-completion-final-20261226": false
+      "integrate/launch-completion-final-20261226": false,
+      "review/story-auth-reconnect-recovery-20261226": false
     }
   }
 }

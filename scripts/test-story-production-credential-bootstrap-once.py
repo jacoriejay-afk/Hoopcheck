@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Offline-only contract tests; no network, actual token, provider, or worker."""
-import ctypes, datetime as dt, importlib.util, pathlib, unittest
+import contextlib, ctypes, datetime as dt, importlib.util, pathlib, unittest
 from unittest.mock import patch
 p=pathlib.Path(__file__).with_name("story-production-credential-bootstrap-once.py")
 spec=importlib.util.spec_from_file_location("story_credential_bootstrap",p)
@@ -217,6 +217,125 @@ class RestrictedProofDiagnosticsTest(unittest.TestCase):
         with self.assertRaisesRegex(m.Held,"GLOBAL_ROLE_PRIVILEGE_PROOF_FAILED"):
             m.restricted_proof_output(0,out.replace(b"\nt\n",b"\nf\n"))
 
+class RestrictedReconnectTest(unittest.TestCase):
+    MARKER="hoopcheck-story-production-credential-bootstrap:12345:"+"a"*40
+    IDENT={"rolname":m.ADMIN,"oid":"4321","until_epoch":"synthetic"}
+    OWN={"exists":True,"own":True,"can_login":True}
+    PASSWORD="synthetic-not-a-live-credential"
+    class Api:
+        def owner(self):pass
+    def future(self):return dt.datetime.now(dt.timezone.utc)+dt.timedelta(minutes=10)
+    def auth_line(self,user=None,host=None,address="192.0.2.42",port=5432,prefix="psql: error: "):
+        return f'{prefix}connection to server at "{host or m.HOST}" ({address}), port {port} failed: FATAL:  password authentication failed for user "{user or m.LOGIN}"\n'.encode()
+    def test_exact_no_connection_auth_failure_and_provider_hint_classify(self):
+        for err in [self.auth_line(),self.auth_line(user=m.LOGIN+"."+m.REF),
+                    self.auth_line()+self.auth_line(address="192.0.2.43",prefix=""),
+                    self.auth_line()+b"HINT:  The password for this user was recently changed. Retry the connection.\n"]:
+            with self.subTest(err=err): self.assertTrue(m.restricted_auth_reconnect_eligible(2,b"",err))
+    def test_other_error_or_any_output_never_classifies(self):
+        good=self.auth_line()
+        for rc,out,err in [(3,b"",good),(-1,b"",good),(0,b"",good),(1,b"",good),
+                            (2,m.RESTRICTED_STAGES[0].encode(),good),(2,b"\n",good),(2,b"other data",good),
+                            (2,b"",b""),(2,b"",good+b"unrecognized detail\n"),(2,b"",good+b"HINT:  Another hint\n"),
+                            (2,b"",self.auth_line(user="postgres")),(2,b"",self.auth_line(user=m.LOGIN+".other")),
+                            (2,b"",self.auth_line(host="another.example")), (2,b"",self.auth_line(port=6543)),
+                            (2,b"",self.auth_line(address="999.0.2.1")), (2,b"",good.replace(b"password authentication failed",b"TLS failure")),
+                            (2,b"",good.replace(b"password authentication failed",b"connection refused")),
+                            (2,b"",good.replace(b"password authentication failed",b"Circuit breaker open")),
+                            (2,b"",good+b"\xff"),(2,b"",good*20)]:
+            with self.subTest(rc=rc,out=out,err=err):self.assertFalse(m.restricted_auth_reconnect_eligible(rc,out,err))
+    def test_subprocess_preserves_fixed_read_only_proof_and_discards_raw_stderr(self):
+        env=m.pg_env(m.LOGIN,self.PASSWORD,"/dev/null",True)
+        with patch.object(m.subprocess,"run",return_value=m.subprocess.CompletedProcess([],2,b"",self.auth_line())) as run:
+            self.assertEqual(m.restricted_connection_attempt(self.MARKER,env),(2,b"",True))
+            run.assert_called_once_with(m.PBASE+["-f","-"],env=env,input=m.restricted_proof_script(self.MARKER),capture_output=True,
+                                        timeout=20,start_new_session=True)
+        with patch.object(m.subprocess,"run",side_effect=m.subprocess.TimeoutExpired("synthetic",20,stderr=self.auth_line())):
+            self.assertEqual(m.restricted_connection_attempt(self.MARKER,env),(-1,b"",False))
+    @contextlib.contextmanager
+    def harness(self,attempts,**drift):
+        with contextlib.ExitStack() as stack:
+            mocks={}
+            for name,value in {"names":{m.SB_SECRET,m.GH_SECRET},"cli_identity":[self.IDENT],
+                "state_of_login":self.OWN,"read_db":[{"ready":True}],
+                "target_absent":None,"env_check":None}.items():
+                if name in drift and isinstance(drift[name],Exception):
+                    mocks[name]=stack.enter_context(patch.object(m,name,side_effect=drift[name]))
+                else:
+                    mocks[name]=stack.enter_context(patch.object(m,name,return_value=drift.get(name,value)))
+            mocks["attempt"]=stack.enter_context(patch.object(m,"restricted_connection_attempt",side_effect=attempts))
+            mocks["sleep"]=stack.enter_context(patch.object(m.time,"sleep"))
+            mocks["print"]=stack.enter_context(patch("builtins.print"))
+            yield mocks
+    def prove(self,expiry=None,deadline=None):
+        m.prove_restricted_connection(self.Api(),self.MARKER,self.PASSWORD,"/dev/null",54321,self.IDENT,
+            expiry or self.future(),deadline if deadline is not None else m.time.monotonic()+300)
+    def test_one_fresh_connection_same_env_and_same_password_after_full_recheck(self):
+        with self.harness([(2,b"",True),(0,restricted_output(),False)]) as h:
+            self.prove()
+            self.assertEqual(h["attempt"].call_count,2);h["sleep"].assert_called_once_with(16)
+            first,second=h["attempt"].call_args_list
+            self.assertEqual(first,second)
+            self.assertEqual(first.args[0],self.MARKER)
+            self.assertEqual(first.args[1]["PGPASSWORD"],self.PASSWORD)
+            self.assertEqual(first.args[1]["PGSSLMODE"],"verify-full")
+            self.assertIn("default_transaction_read_only=on",first.args[1]["PGOPTIONS"])
+            h["env_check"].assert_any_call(unittest.mock.ANY,m.SOURCE_PATH,m.SOURCE_ENV,54321)
+            h["env_check"].assert_any_call(unittest.mock.ANY,m.TARGET_PATH,m.TARGET_ENV,m.TARGET_ID)
+            h["state_of_login"].assert_called_once_with(unittest.mock.ANY,self.MARKER)
+            h["read_db"].assert_called_once_with(unittest.mock.ANY,"SELECT "+m.installed_with_login(self.MARKER)+" IS TRUE AS ready")
+            self.assertEqual(h["target_absent"].call_count,2)
+            h["print"].assert_called_once_with("RESTRICTED_AUTH_FAILURE_ONE_BOUNDED_RECONNECT_WAIT",flush=True)
+    def test_no_reconnect_if_success_sql_connected_timeout_unknown_or_misclassified(self):
+        stages=m.RESTRICTED_STAGES
+        scenarios=[((0,restricted_output(),False),None),
+                   ((3,stages[0].encode(),False),"RESTRICTED_PROOF_SQL_ERROR_READ_ONLY_SETUP"),
+                   ((2,stages[0].encode(),False),"RESTRICTED_CONNECTION_LOST"),
+                   ((2,b"",False),"RESTRICTED_CONNECTION_NOT_ESTABLISHED"),
+                   ((-1,b"",False),"RESTRICTED_PROOF_CLIENT_TIMEOUT_OR_LAUNCH_UNKNOWN"),
+                   ((2,stages[0].encode(),True),"RESTRICTED_RECONNECT_CLASSIFICATION_HELD"),
+                   ((0,b"unexpected",False),"RESTRICTED_PROOF_STAGE_SEQUENCE_INVALID")]
+        for first,expected in scenarios:
+            with self.subTest(first=first),self.harness([first]) as h:
+                if expected:
+                    with self.assertRaisesRegex(m.Held,expected):self.prove()
+                else:self.prove()
+                self.assertEqual(h["attempt"].call_count,1);h["sleep"].assert_not_called()
+                h["read_db"].assert_not_called()
+    def test_expiry_or_operator_deadline_before_wait_blocks(self):
+        for args,reason in [({"expiry":dt.datetime.now(dt.timezone.utc)+dt.timedelta(seconds=30)},"OWNER_WINDOW_EXPIRED"),
+                            ({"deadline":m.time.monotonic()+30},"RESTRICTED_RECONNECT_OPERATOR_EXPIRING")]:
+            with self.subTest(args=args),self.harness([(2,b"",True)]) as h:
+                with self.assertRaisesRegex(m.Held,reason):self.prove(**args)
+                self.assertEqual(h["attempt"].call_count,1);h["sleep"].assert_not_called()
+    def test_expiry_or_operator_deadline_after_wait_or_final_readback_blocks(self):
+        for check,side,reason in [("ensure_time",[None,m.Held("OWNER_WINDOW_EXPIRED")],"OWNER_WINDOW_EXPIRED"),
+                                  ("ensure_time",[None,None,m.Held("OWNER_WINDOW_EXPIRED")],"OWNER_WINDOW_EXPIRED"),
+                                  ("monotonic",[100,235],"RESTRICTED_RECONNECT_OPERATOR_EXPIRING"),
+                                  ("monotonic",[100,101,235],"RESTRICTED_RECONNECT_OPERATOR_EXPIRING")]:
+            with self.subTest(check=check,side=side),self.harness([(2,b"",True)]) as h:
+                obj=m if check=="ensure_time" else m.time
+                with patch.object(obj,check,side_effect=side),self.assertRaisesRegex(m.Held,reason):
+                    self.prove(deadline=300 if check=="monotonic" else m.time.monotonic()+300)
+                self.assertEqual(h["attempt"].call_count,1)
+    def test_all_independent_drift_denies_second_connection(self):
+        for drift,reason in [({"names":{"other"}},"RESTRICTED_RECONNECT_SOURCE_DRIFT"),
+                             ({"cli_identity":[]},"RESTRICTED_RECONNECT_OPERATOR_DRIFT"),
+                             ({"state_of_login":{"exists":True,"own":False,"can_login":True}},"RESTRICTED_RECONNECT_ROLE_DRIFT"),
+                             ({"read_db":[{"ready":False}]},"RESTRICTED_RECONNECT_HELD_BOUNDARY_DRIFT"),
+                             ({"target_absent":m.Held("TARGET_SECRET_ALREADY_PRESENT")},"TARGET_SECRET_ALREADY_PRESENT"),
+                             ({"env_check":m.Held("REVIEWER_MISMATCH")},"REVIEWER_MISMATCH")]:
+            with self.subTest(drift=drift),self.harness([(2,b"",True)],**drift) as h:
+                with self.assertRaisesRegex(m.Held,reason):self.prove()
+                self.assertEqual(h["attempt"].call_count,1)
+    def test_second_auth_or_sql_failure_is_terminal_no_third(self):
+        for second,reason in [((2,b"",True),"RESTRICTED_AUTH_FAILED_AFTER_ONE_RECONNECT"),
+                            ((3,m.RESTRICTED_STAGES[0].encode(),False),"RESTRICTED_PROOF_SQL_ERROR_READ_ONLY_SETUP"),
+                            ((-1,b"",False),"RESTRICTED_PROOF_CLIENT_TIMEOUT_OR_LAUNCH_UNKNOWN")]:
+            with self.subTest(second=second),self.harness([(2,b"",True),second]) as h:
+                with self.assertRaisesRegex(m.Held,reason):self.prove()
+                self.assertEqual(h["attempt"].call_count,2);h["sleep"].assert_called_once_with(16)
+
 class ExecuteFailureTest(unittest.TestCase):
     ID={"rolname":m.ADMIN,"oid":"4321","until_epoch":"synthetic"}
     MARKER="hoopcheck-story-production-credential-bootstrap:12345:"+"a"*40
@@ -235,26 +354,43 @@ class ExecuteFailureTest(unittest.TestCase):
             assert "default_transaction_read_only=on" in env["PGOPTIONS"]
             return 0,restricted_output()
         return 0,b""
+    def proof_ok(self,marker,env):
+        rc,out=self.pg_ok(m.PBASE+["-f","-"],env,m.restricted_proof_script(marker),20)
+        return rc,out,False
     def test_unknown_transfer_keeps_role_and_cleans_ephemeral_scope(self):
         calls=[]
         def pg(argv,env=None,payload=b"",timeout=25):
             calls.append(argv);return self.pg_ok(argv,env,payload,timeout)
         def uncertain(api,lib,dsn,state,expiry):
             state["attempted"]=True;raise m.Held("TRANSFER_READBACK_HELD")
-        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",return_value="absent"),patch.object(m,"remove_pinned_expired_cli"),patch.object(m,"verify_new_cli_identity",return_value=self.ID),patch.object(m,"cli_identity",return_value=[self.ID]),patch.object(m,"state_of_login",return_value=self.OWN),patch.object(m,"read_db",return_value=[{"ready":True}]),patch.object(m,"run",side_effect=pg),patch.object(m,"secret_transfer",side_effect=uncertain),patch.object(m,"cleanup_admin",return_value=True) as admin,patch.object(m,"cleanup_source",return_value=True) as source,patch.object(m,"reconcile_untransferred_login") as disable:
+        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",return_value="absent"),patch.object(m,"remove_pinned_expired_cli"),patch.object(m,"verify_new_cli_identity",return_value=self.ID),patch.object(m,"cli_identity",return_value=[self.ID]),patch.object(m,"state_of_login",return_value=self.OWN),patch.object(m,"read_db",return_value=[{"ready":True}]),patch.object(m,"run",side_effect=pg),patch.object(m,"restricted_connection_attempt",side_effect=self.proof_ok),patch.object(m,"secret_transfer",side_effect=uncertain),patch.object(m,"cleanup_admin",return_value=True) as admin,patch.object(m,"cleanup_source",return_value=True) as source,patch.object(m,"reconcile_untransferred_login") as disable:
             with self.assertRaisesRegex(m.Held,"TRANSFER_READBACK_HELD"):m.execute(self.Api(),"/dev/null",None,54321,self.future(),self.MARKER)
             disable.assert_not_called();admin.assert_called_once();source.assert_called_once()
     def test_restricted_stage_failure_compensates_exact_own_role_without_transfer(self):
         attempts=[]
-        def pg(argv,env=None,payload=b"",timeout=25):
-            if argv[-2:]==["-f","-"]:
-                attempts.append(argv)
-                return 3,("\n".join(m.RESTRICTED_STAGES[:3])+"\nsynthetic sensitive SQL failure").encode()
-            return self.pg_ok(argv,env,payload,timeout)
-        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",return_value="absent"),patch.object(m,"remove_pinned_expired_cli"),patch.object(m,"verify_new_cli_identity",return_value=self.ID),patch.object(m,"cli_identity",return_value=[self.ID]),patch.object(m,"state_of_login",return_value=self.OWN),patch.object(m,"read_db",return_value=[{"ready":True}]),patch.object(m,"run",side_effect=pg),patch.object(m,"secret_transfer") as transfer,patch.object(m,"cleanup_admin",return_value=True) as admin,patch.object(m,"cleanup_source",return_value=True) as source,patch.object(m,"reconcile_untransferred_login",return_value="OWN_NEW_LOGIN_DISABLED_BEFORE_TRANSFER") as disable:
+        def failed_proof(marker,env):
+            attempts.append(marker)
+            return 3,("\n".join(m.RESTRICTED_STAGES[:3])+"\nsynthetic sensitive SQL failure").encode(),False
+        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",return_value="absent"),patch.object(m,"remove_pinned_expired_cli"),patch.object(m,"verify_new_cli_identity",return_value=self.ID),patch.object(m,"cli_identity",return_value=[self.ID]),patch.object(m,"state_of_login",return_value=self.OWN),patch.object(m,"read_db",return_value=[{"ready":True}]),patch.object(m,"run",side_effect=self.pg_ok),patch.object(m,"restricted_connection_attempt",side_effect=failed_proof),patch.object(m,"secret_transfer") as transfer,patch.object(m,"cleanup_admin",return_value=True) as admin,patch.object(m,"cleanup_source",return_value=True) as source,patch.object(m,"reconcile_untransferred_login",return_value="OWN_NEW_LOGIN_DISABLED_BEFORE_TRANSFER") as disable:
             with self.assertRaisesRegex(m.Held,"^RESTRICTED_PROOF_SQL_ERROR_GLOBAL_GUARD$"):
                 m.execute(self.Api(),"/dev/null",None,54321,self.future(),self.MARKER)
             self.assertEqual(len(attempts),1);transfer.assert_not_called();disable.assert_called_once();admin.assert_called_once();source.assert_called_once()
+    def test_bounded_reconnect_full_execute_never_remints_recreates_or_retransfers(self):
+        for second,success in [((0,restricted_output(),False),True),((2,b"",True),False)]:
+            api=self.Api();pg_calls=[]
+            def pg(argv,env=None,payload=b"",timeout=25):
+                pg_calls.append(argv);return self.pg_ok(argv,env,payload,timeout)
+            with self.subTest(success=success),patch.object(api,"supabase",wraps=api.supabase) as mint,patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",return_value="absent"),patch.object(m,"remove_pinned_expired_cli"),patch.object(m,"verify_new_cli_identity",return_value=self.ID),patch.object(m,"cli_identity",return_value=[self.ID]),patch.object(m,"state_of_login",return_value=self.OWN),patch.object(m,"read_db",return_value=[{"ready":True}]),patch.object(m,"run",side_effect=pg),patch.object(m,"restricted_connection_attempt",side_effect=[(2,b"",True),second]) as proof,patch.object(m.time,"sleep"),patch.object(m,"secret_transfer") as transfer,patch.object(m,"cleanup_admin",return_value=True) as admin,patch.object(m,"cleanup_source",return_value=True) as source,patch.object(m,"reconcile_untransferred_login",return_value="OWN_NEW_LOGIN_DISABLED_BEFORE_TRANSFER") as disable:
+                if success:
+                    m.execute(api,"/dev/null",None,54321,self.future(),self.MARKER)
+                    transfer.assert_called_once();disable.assert_not_called()
+                else:
+                    with self.assertRaisesRegex(m.Held,"RESTRICTED_AUTH_FAILED_AFTER_ONE_RECONNECT"):
+                        m.execute(api,"/dev/null",None,54321,self.future(),self.MARKER)
+                    transfer.assert_not_called();disable.assert_called_once()
+                mint.assert_called_once();admin.assert_called_once();source.assert_called_once()
+                self.assertEqual(sum(any("CREATE ROLE" in arg for arg in argv) for argv in pg_calls),1)
+                self.assertEqual(proof.call_count,2);self.assertEqual(*proof.call_args_list)
     def test_unknown_mint_reconcile_no_delete_or_retry(self):
         api=self.Api()
         with patch.object(api,"supabase",side_effect=m.Held("API_OUTCOME_UNKNOWN")) as mint,patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",return_value="absent"),patch.object(m,"remove_pinned_expired_cli"),patch.object(m,"reconcile_unknown_mint",return_value="UNKNOWN_MINT_HELD") as rec,patch.object(m,"cleanup_admin") as delete,patch.object(m,"cleanup_source",return_value=True) as src:
@@ -335,7 +471,7 @@ class ProductionBoundaryTest(unittest.TestCase):
             mint.assert_not_called();run.assert_not_called()
     def test_postcreate_drift_refuses_transfer(self):
         api=ExecuteFailureTest.Api(); fixture=ExecuteFailureTest()
-        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",return_value="absent"),patch.object(m,"remove_pinned_expired_cli"),patch.object(m,"verify_new_cli_identity",return_value=fixture.ID),patch.object(m,"cli_identity",return_value=[fixture.ID]),patch.object(m,"state_of_login",return_value=fixture.OWN),patch.object(m,"read_db",return_value=[{"ready":False}]),patch.object(m,"run",side_effect=fixture.pg_ok),patch.object(m,"secret_transfer") as transfer,patch.object(m,"reconcile_untransferred_login",return_value="ATTRIBUTION_HELD") as disable,patch.object(m,"cleanup_admin",return_value=True),patch.object(m,"cleanup_source",return_value=True):
+        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",return_value="absent"),patch.object(m,"remove_pinned_expired_cli"),patch.object(m,"verify_new_cli_identity",return_value=fixture.ID),patch.object(m,"cli_identity",return_value=[fixture.ID]),patch.object(m,"state_of_login",return_value=fixture.OWN),patch.object(m,"read_db",return_value=[{"ready":False}]),patch.object(m,"run",side_effect=fixture.pg_ok),patch.object(m,"restricted_connection_attempt",side_effect=fixture.proof_ok),patch.object(m,"secret_transfer") as transfer,patch.object(m,"reconcile_untransferred_login",return_value="ATTRIBUTION_HELD") as disable,patch.object(m,"cleanup_admin",return_value=True),patch.object(m,"cleanup_source",return_value=True):
             with self.assertRaisesRegex(m.Held,"PRODUCTION_POST_CREATE_BOUNDARY_DRIFT"):
                 m.execute(api,"/dev/null",None,54321,fixture.future(),fixture.MARKER)
             transfer.assert_not_called();disable.assert_called_once()
