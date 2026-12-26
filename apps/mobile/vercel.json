@@ -393,7 +393,9 @@
       "review/follow-live-catalog-reconciliation-20261226": false,
       "review/native-legacy-privacy-preservation-20261226": false,
       "review/native-admin-landing-20261226": false,
-      "review/unified-people-search-20261226": false
+      "review/unified-people-search-20261226": false,
+      "review/apple-review-terminal-registry-20261226": false,
+      "review/private-chat-push-cron-20261226": false
     }
   }
 }
