@@ -3,8 +3,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseEffectiveMembership } from "../../billing/membership";
 import { appleServices,AppleBillingError } from "./proofs";
 import { refreshAppleMemberships } from "./service";
+import {type ReviewWrites,requireReviewWriter} from "./review-operation";
 import { reviewAdmission } from "./review-admission";
-export async function readEffectiveMembership(scoped:SupabaseClient,db:SupabaseClient,user:string) {
+export async function readEffectiveMembership(scoped:SupabaseClient,db:SupabaseClient,user:string,writer?:ReviewWrites) {
+  writer=requireReviewWriter(writer);
   let review:ReturnType<typeof reviewAdmission>;
   try {
     review=reviewAdmission(process.env);
@@ -16,11 +18,12 @@ export async function readEffectiveMembership(scoped:SupabaseClient,db:SupabaseC
   if(config.data.enabled && config.data.environment){
     const sources=await db.from("apple_memberships").select("verified_at").eq("user_id",user).eq("environment",config.data.environment).order("signed_at",{ascending:false}).limit(21);
     if(sources.error || (sources.data?.length??0)>20)throw new AppleBillingError("membership_unverified",503,"Membership could not be verified. Try again later.");
-    if(sources.data?.some(source=>!Number.isFinite(Date.parse(source.verified_at)) || Date.parse(source.verified_at)<Date.now()-86400000))await refreshAppleMemberships(db,user,appleServices());
+    if(sources.data?.some(source=>!Number.isFinite(Date.parse(source.verified_at)) || Date.parse(source.verified_at)<Date.now()-86400000))await refreshAppleMemberships(db,user,appleServices(),false,writer);
   }
   const membership=await scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end,cancel_at_period_end,billing_interval,provider").eq("user_id",user).maybeSingle();
   if(membership.error)throw new AppleBillingError("membership_unverified",503,"Membership could not be verified. Try again later.");
   try {
+    if(writer)await writer.verify();
     const row=parseEffectiveMembership(membership.data);
     if(review && review.expiresAt<=Date.now())throw Error("Review enrollment expired");
     if(row===null)return null;
