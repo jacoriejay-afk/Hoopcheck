@@ -201,3 +201,25 @@ test('Review refuses photo preparation and OS selection before reading, manipula
  for(const action of [()=>f.api.preparePhoto({uri:'file:///cache/ordinary.jpg',width:100,height:100}),()=>f.api.choosePhoto(),()=>f.api.chooseVideo(),()=>f.api.photoBody({uri:'file:///cache/ordinary.jpg',size:5,type:'image/jpeg'}),()=>f.api.expoPhotoBody({uri:'file:///cache/ordinary.jpg',size:5,type:'image/jpeg'})])await assert.rejects(action(),/isolated review/);
  assert.equal(nativeEffects,0);
 });
+
+test('Android video selection uses the scoped system picker without a broad storage request',async()=>{
+ let picks=0,permissionRequests=0,cancel=false;
+ let asset={uri:'file:///private/video.mp4',mimeType:'video/mp4',duration:3000};
+ const f=native({'react-native':{Platform:{OS:'android'}},'expo-image-picker':{
+  VideoExportPreset:{HighestQuality:3},requestMediaLibraryPermissionsAsync:async()=>{permissionRequests++;throw Error('Unneeded legacy storage permission');},
+  launchImageLibraryAsync:async options=>{picks++;assert.deepEqual(options.mediaTypes,['videos']);assert.equal(options.exif,false);assert.equal(options.base64,false);return cancel?{canceled:true,assets:null}:{canceled:false,assets:[asset]};},
+ }});
+ assert.equal((await f.api.chooseVideo()).type,'video/mp4');
+ cancel=true;assert.equal(await f.api.chooseVideo(),null);cancel=false;
+ asset={...asset,duration:180001};await assert.rejects(f.api.chooseVideo(),/3 minutes/);
+ asset={uri:'file:///private/video.avi',mimeType:'video/avi',duration:3000};await assert.rejects(f.api.chooseVideo(),/MP4, MOV or WebM/);
+ asset={uri:'file:///private/video.mp4',mimeType:'video/mp4',duration:3000};f.setSize(51*1024*1024);await assert.rejects(f.api.chooseVideo(),/50 MB/);
+ assert.equal(picks,5);assert.equal(permissionRequests,0);
+});
+
+test('Android review mode rejects the picker before opening it',async()=>{
+ const runtime=createNativeRuntimeLatch({}, {database:'https://oibsppyngtbfaitlxlvl.supabase.co',api:'https://review.example.test',approvedApi:'https://review.example.test',publishableKey:'sb_publishable_disconnected_fixture',approvedPublishableKey:'sb_publishable_disconnected_fixture'}).selectReviewBeforeImport();
+ let nativeEffects=0;const deny=()=>{nativeEffects++;throw Error('must not access device')};
+ const f=native({'react-native':{Platform:{OS:'android'}},'../lib/runtimeEnvironment.ts':{nativeEnvironment:()=>runtime},'expo-image-picker':{launchImageLibraryAsync:deny,requestMediaLibraryPermissionsAsync:deny}});
+ await assert.rejects(f.api.chooseVideo(),/isolated review/);assert.equal(nativeEffects,0);
+});

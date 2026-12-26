@@ -41,6 +41,7 @@ test("candidate is a single rollback-only signed cron statement",()=>{
  assert.match(schedule[0],/decrypted_secret ~ '\^\[0-9a-f\]\{64\}\$'/);
  assert.match(schedule[0],/'x-hoopcheck-mode',mode/);
  assert.match(schedule[0],/mode\|\|':'\|\|ts/);
+ assert.match(schedule[0],/hoopcheck_push_private\.eligible\(d\.notice_id,d\.device_id,d\.device_revision\)/);
 });
 test("exact cron job runs against fake HTTP transport in disposable CI PostgreSQL",{
  skip:process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_WORKFLOW!=="Private chat push offline acceptance"
@@ -54,7 +55,8 @@ test("exact cron job runs against fake HTTP transport in disposable CI PostgreSQ
  $$ INSERT INTO cron.job VALUES($1,$2,$3); SELECT 1::bigint $$;
  CREATE TABLE vault.decrypted_secrets(name text, decrypted_secret text);
  CREATE TABLE hoopcheck_push_private.config(singleton boolean,enabled boolean);
- CREATE TABLE hoopcheck_push_private.deliveries(state text,attempts int,next_attempt timestamptz,lease_until timestamptz);
+ CREATE TABLE hoopcheck_push_private.deliveries(notice_id uuid,device_id uuid,device_revision uuid,state text,attempts int,next_attempt timestamptz,lease_until timestamptz);
+ CREATE FUNCTION hoopcheck_push_private.eligible(uuid,uuid,uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT $3='00000000-0000-4000-8000-000000000001'::uuid $$;
  CREATE TABLE hoopcheck_push_private.provider_tickets(state text,next_check timestamptz,lease_until timestamptz);
  CREATE TABLE public.fixture_http(url text,headers jsonb,body jsonb,timeout_milliseconds int);
  CREATE FUNCTION net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int) RETURNS bigint LANGUAGE sql AS
@@ -67,7 +69,16 @@ test("exact cron job runs against fake HTTP transport in disposable CI PostgreSQ
   IF (SELECT count(*) FROM cron.job WHERE schedule='* * * * *')<>1 THEN RAISE EXCEPTION 'schedule wrong';END IF;
   PERFORM public.fixture_run_cron();
   IF EXISTS(SELECT FROM public.fixture_http) THEN RAISE EXCEPTION 'idle woke';END IF;
-  INSERT INTO hoopcheck_push_private.deliveries VALUES('queued',0,now()-interval '1 second',NULL);
+  INSERT INTO hoopcheck_push_private.deliveries VALUES(gen_random_uuid(),gen_random_uuid(),'00000000-0000-4000-8000-000000000002','queued',0,now()-interval '1 second',NULL);
+  PERFORM public.fixture_run_cron();
+  IF EXISTS(SELECT FROM public.fixture_http) THEN RAISE EXCEPTION 'ineligible queue woke';END IF;
+  UPDATE hoopcheck_push_private.deliveries SET state='retry';
+  PERFORM public.fixture_run_cron();
+  IF EXISTS(SELECT FROM public.fixture_http) THEN RAISE EXCEPTION 'ineligible retry woke';END IF;
+  UPDATE hoopcheck_push_private.deliveries SET device_revision='00000000-0000-4000-8000-000000000001',attempts=3;
+  PERFORM public.fixture_run_cron();
+  IF EXISTS(SELECT FROM public.fixture_http) THEN RAISE EXCEPTION 'exhausted attempt woke';END IF;
+  UPDATE hoopcheck_push_private.deliveries SET attempts=0;
   PERFORM public.fixture_run_cron();
   IF (SELECT count(*) FROM public.fixture_http WHERE headers->>'x-hoopcheck-mode'='send')<>1 THEN RAISE EXCEPTION 'send wake wrong';END IF;
   UPDATE hoopcheck_push_private.config SET enabled=false;
@@ -79,9 +90,13 @@ test("exact cron job runs against fake HTTP transport in disposable CI PostgreSQ
   UPDATE hoopcheck_push_private.config SET enabled=true;
   PERFORM public.fixture_run_cron();
   IF (SELECT count(*) FROM public.fixture_http WHERE headers->>'x-hoopcheck-mode'='both')<>1 THEN RAISE EXCEPTION 'both wake wrong';END IF;
+  UPDATE hoopcheck_push_private.provider_tickets SET state='provider_received';
+  UPDATE hoopcheck_push_private.deliveries SET state='leased',device_revision='00000000-0000-4000-8000-000000000002',lease_until=now()-interval '1 second';
+  PERFORM public.fixture_run_cron();
+  IF (SELECT count(*) FROM public.fixture_http WHERE headers->>'x-hoopcheck-mode'='send')<>2 THEN RAISE EXCEPTION 'ineligible expired lease recovery suppressed';END IF;
   UPDATE vault.decrypted_secrets SET decrypted_secret='invalid';
   PERFORM public.fixture_run_cron();
-  IF (SELECT count(*) FROM public.fixture_http)<>3 THEN RAISE EXCEPTION 'bad key woke';END IF;
+  IF (SELECT count(*) FROM public.fixture_http)<>4 THEN RAISE EXCEPTION 'bad key woke';END IF;
  END $$;
  SELECT jsonb_agg(to_jsonb(h)) FROM public.fixture_http h;
  ROLLBACK;`;
@@ -92,7 +107,7 @@ test("exact cron job runs against fake HTTP transport in disposable CI PostgreSQ
  });
  assert.equal(run.status,0,run.stderr||String(run.error));
  const captured=JSON.parse(run.stdout.trim().split("\n").at(-1));
- assert.equal(captured.length,3);
+ assert.equal(captured.length,4);
  for(const row of captured){
   const h=row.headers,mode=h["x-hoopcheck-mode"],timestamp=h["x-hoopcheck-timestamp"];
   assert.equal(row.url,"https://"+project+".supabase.co/functions/v1/private-chat-push-scheduler");

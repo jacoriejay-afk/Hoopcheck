@@ -29,7 +29,7 @@ import { useNativeDraft } from "../../src/native/drafts";
 import { useDevicePreferences } from "../../src/native/preferences";
 import { heightPreview } from "../../src/native/heightPreview";
 import { useActiveScreen } from "../../src/native/useActiveScreen";
-import { parseProfileDraft, privateProfileRole, profileCovers, profileLayouts, profileSocialFields, readOwnAppearance, readOwnProfile, saveOwnAppearance, saveOwnProfile, type EditableProfile, type OwnProfile, type ProfileAppearance } from "../../src/native/profileEditor";
+import { createProfileVisibilityIntent, resolveProfileEditDraft, parseProfileDraft, privateProfileRole, profileCovers, profileLayouts, profileSocialFields, readOwnAppearance, readOwnProfile, saveOwnAppearance, saveOwnProfile, type EditableProfile, type OwnProfile, type ProfileAppearance, type ProfileVisibilityIntent } from "../../src/native/profileEditor";
 
 const countryOptions = countryChoices.map(country => ({ value: country.name, label: country.name }));
 const positionOptions = [
@@ -50,11 +50,14 @@ export default function ProfileEditorScreen() {
   const measurementSystem = preferences.measurementSystem ?? "metric";
   const uid = account?.user.id; const [draft, setDraft] = useNativeDraft(`profile:edit:${uid}`, uid);
   const [profile, setProfile] = useState<OwnProfile | null>(null); const [revision, setRevision] = useState(0);
+  // Visibility is a deliberate, in-memory owner choice, never an inferred or
+  // replayed text-draft field from a prior app session.
+  const [visibilityIntent, setVisibilityIntent] = useState<ProfileVisibilityIntent | null>(null);
   const values = useMemo(() => {
     if (!uid || profile?.id !== uid) return null;
-    try { return (draft ? parseProfileDraft(JSON.parse(draft)) : null) ?? parseProfileDraft(profile); }
-    catch { return parseProfileDraft(profile); }
-  }, [draft, profile, uid]);
+    try { return resolveProfileEditDraft(draft ? JSON.parse(draft) : null, profile, visibilityIntent); }
+    catch { return resolveProfileEditDraft(null, profile, visibilityIntent); }
+  }, [draft, profile, uid, visibilityIntent]);
   const [pending, setPending] = useState(false); const [message, setMessage] = useState(""); const [loading, setLoading] = useState(true);
   const [appearance, setAppearance] = useState<{ owner: string; value: ProfileAppearance } | null>(null);
   const [appearanceDraft, setAppearanceDraft] = useNativeDraft(`profile:appearance:${uid}`, uid);
@@ -73,7 +76,13 @@ export default function ProfileEditorScreen() {
   const [leaving, setLeaving] = useState<null | (() => void)>(null);
   const saving = useRef(false);
   const actionScope = useRef(0);
-  useEffect(() => { const scope = ++actionScope.current; setPending(false); setMessage(""); setAppearance(null); setCoverError(""); setFailed([]); setLeaving(null); setSection(requestedSection==="cover"?"cover":null); setApprovedPhoto(null); setPhotoDraft(false); setCoverDraft(false); setAvatarBusy(false); setCoverBusy(false); saving.current=false; return () => { actionScope.current = scope + 1; }; }, [uid,requestedSection]);
+  useEffect(() => { const scope = ++actionScope.current; setVisibilityIntent(null); setPending(false); setMessage(""); setAppearance(null); setCoverError(""); setFailed([]); setLeaving(null); setSection(requestedSection==="cover"?"cover":null); setApprovedPhoto(null); setPhotoDraft(false); setCoverDraft(false); setAvatarBusy(false); setCoverBusy(false); saving.current=false; return () => { actionScope.current = scope + 1; }; }, [uid,requestedSection]);
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_OUT" || event === "SIGNED_IN") setVisibilityIntent(null);
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
   useEffect(() => {
     if (!uid || !active) return;
     let alive = true; setAppearanceLoading(true);
@@ -101,8 +110,11 @@ export default function ProfileEditorScreen() {
     return () => { alive = false; clearTimeout(avatarTimeout); avatarRead.abort(); };
   }, [uid, active, revision]);
   const change = useCallback(<K extends keyof EditableProfile,>(key: K, value: EditableProfile[K]) => {
-    if (values && !saving.current) { setDraft(JSON.stringify({ ...values, [key]: value })); setMessage(""); }
-  }, [values]);
+    if (values && profile && uid && profile.id === uid && !saving.current) {
+      if (key === "profile_visibility") setVisibilityIntent(createProfileVisibilityIntent(profile, value as EditableProfile["profile_visibility"]));
+      setDraft(JSON.stringify({ ...values, [key]: value })); setMessage("");
+    }
+  }, [values, profile, uid]);
   const savedAppearance = appearance?.owner === uid ? appearance?.value : null;
   const ownAppearance = useMemo(() => {
     if (!savedAppearance || !appearanceDraft) return savedAppearance;
@@ -131,10 +143,11 @@ export default function ProfileEditorScreen() {
     Keyboard.dismiss();
     const writes: Parameters<typeof saveProfileEditParts>[0] = [];
     if (detailsDirty) writes.push({part:"details",write:async()=>{
-      const saved = await saveOwnProfile(supabase, owner, values);
+      const selectedVisibility = values.profile_visibility !== profile.profile_visibility ? visibilityIntent : null;
+      const saved = await saveOwnProfile(supabase, owner, values, selectedVisibility);
       if (current()) {
         setProfile(previous => previous?.id === owner ? saved : previous);
-        setDraft("");
+        setVisibilityIntent(null); setDraft("");
       }
     }});
     if (appearanceDirty && ownAppearance) writes.push({part:"appearance",write:async()=>{
@@ -154,7 +167,7 @@ export default function ProfileEditorScreen() {
     } finally { if (current()) { saving.current=false; setPending(false); } }
   }
   const discard = () => {
-    setDraft(""); setAppearanceDraft(""); setMessage(""); setFailed([]); setSection(null); setRevision(value=>value+1);
+    setVisibilityIntent(null); setDraft(""); setAppearanceDraft(""); setMessage(""); setFailed([]); setSection(null); setRevision(value=>value+1);
   };
   const fold = (title:string, children:ReactNode, detail?:string) => <EditSection title={title} detail={detail}>{children}</EditSection>;
   const field = (key: keyof typeof fieldNames, max: number, multiline = false) => <View key={key} style={{ gap: theme.spacing.sm }}><View style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:theme.spacing.sm}}><Text style={{ ...theme.type.metadata,color: theme.foreground,fontWeight:"700",flexShrink:1 }}>{fieldNames[key]}</Text>{multiline?<Text style={{...theme.type.caption,color:theme.muted}}>{(values?.[key] || "").length}/{max}</Text>:null}</View><TextInput keyboardAppearance={theme.dark?"dark":"light"} accessibilityLabel={fieldNames[key]} value={values?.[key] || ""} onChangeText={text => change(key, text)} maxLength={max} multiline={multiline} editable={!pending} style={{ ...theme.type.ui,...theme.type.body,minHeight: multiline ? 112 : theme.touch.prominent, padding: theme.spacing.md, borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.control, color: theme.foreground, backgroundColor: theme.input, textAlign:direction==="rtl"?"right":"left",textAlignVertical: multiline ? "top" : "center" }} /></View>;
@@ -235,6 +248,7 @@ export default function ProfileEditorScreen() {
           </View>
           {privateProfileRole(profile.account_type) ? <Text style={{color:theme.muted}}>Your account uses a private profile.</Text> : fold("Who can see your profile?",<>
             <View accessibilityRole="radiogroup" accessibilityLabel="Player profile visibility" style={{gap:8}}>
+              {values.profile_visibility === "private" && <Text style={{color:theme.muted}}>Private profile. Your saved private visibility stays in place unless you select another option.</Text>}
               {(["public","players_only"] as const).map(value=><Pressable key={value} accessibilityRole="radio" accessibilityLabel={value==="public"?"Public profile":"Players only"} accessibilityState={{checked:values.profile_visibility===value,disabled:pending}} disabled={pending} onPress={()=>change("profile_visibility",value)} style={{minHeight:48,justifyContent:"center",padding:12,gap:3,borderWidth:1,borderColor:values.profile_visibility===value?theme.accent:theme.border,borderRadius:12}}>
                 <Text style={{color:theme.foreground,fontWeight:"700"}}>{value==="public"?"Public profile":"Players only"}{values.profile_visibility===value?" ✓":""}</Text>
                 <Text style={{...theme.type.caption,color:theme.muted}}>{value==="public"?"Allows people outside the verified player community to view eligible profile information.":"Limits eligible profile information to players under HoopCheck’s access rules."}</Text>

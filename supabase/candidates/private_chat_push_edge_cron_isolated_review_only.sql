@@ -9,6 +9,7 @@ BEGIN
  IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname='pg_net')
  OR NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname='pg_cron')
  OR NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname='pgcrypto')
+ OR has_function_privilege(current_user,to_regprocedure('hoopcheck_push_private.eligible(uuid,uuid,uuid)'),'EXECUTE') IS DISTINCT FROM true
  OR (SELECT count(*) FROM vault.decrypted_secrets WHERE name='hoopcheck_push_scheduler_isolated_v1' AND decrypted_secret ~ '^[0-9a-f]{64}$')<>1
  THEN RAISE EXCEPTION 'isolated scheduler prerequisites unavailable'; END IF;
  IF EXISTS (SELECT 1 FROM cron.job WHERE jobname='hoopcheck-private-chat-push-edge-isolated-v1')
@@ -17,7 +18,12 @@ END $guard$;
 SELECT cron.schedule('hoopcheck-private-chat-push-edge-isolated-v1','* * * * *',$job$
  WITH due AS MATERIALIZED (
   SELECT EXISTS (SELECT 1 FROM hoopcheck_push_private.config WHERE singleton AND enabled)
-    AND EXISTS (SELECT 1 FROM hoopcheck_push_private.deliveries WHERE (state IN ('queued','retry') AND attempts<3 AND next_attempt<=clock_timestamp()) OR (state='leased' AND lease_until<=clock_timestamp())) AS send_due,
+    -- Identical current eligibility as the existing worker claim. Expired
+    -- leases must still wake the worker for uncertain-outcome reconciliation.
+    AND EXISTS (SELECT 1 FROM hoopcheck_push_private.deliveries d WHERE
+       (d.state IN ('queued','retry') AND d.attempts<3 AND d.next_attempt<=clock_timestamp()
+        AND hoopcheck_push_private.eligible(d.notice_id,d.device_id,d.device_revision))
+       OR (d.state='leased' AND d.lease_until<=clock_timestamp())) AS send_due,
     EXISTS (SELECT 1 FROM hoopcheck_push_private.provider_tickets WHERE (state='pending' AND next_check<=clock_timestamp()) OR (state='leased' AND lease_until<=clock_timestamp())) AS receipt_due
  ), signing AS MATERIALIZED (
    SELECT floor(extract(epoch FROM clock_timestamp()))::bigint::text AS ts, decrypted_secret AS secret,
