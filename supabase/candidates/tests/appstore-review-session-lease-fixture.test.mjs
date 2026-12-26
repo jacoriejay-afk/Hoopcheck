@@ -71,16 +71,16 @@ test("disconnected actual registry + lease SQL requires exact proof, active sign
   const active=async(g=gen,exp=Date.now()+5000)=>(await db.query("SELECT public.app_review_has_session_lease($1,$2) v",[g,exp])).rows[0].v;
   const get=async()=> (await db.query("SELECT id FROM public.fixture_profiles ORDER BY id")).rows.map(x=>x.id);
   const admin=async(sql,params=[])=>{await db.exec("RESET ROLE;");return db.query(sql,params)};
-  const count=async()=>Number((await admin("SELECT count(*) n FROM hoopcheck_review_private.sessions")).rows[0].n);
-  const expiry=async()=>String((await admin("SELECT expires_at FROM hoopcheck_review_private.sessions WHERE owner_id=$1 AND generation=$2 AND session_id=$3",[owner,gen,session])).rows[0].expires_at);
+  const count=async()=>Number((await admin("SELECT count(*) n FROM hoopcheck_app_review_private.sessions")).rows[0].n);
+  const expiry=async()=>String((await admin("SELECT expires_at FROM hoopcheck_app_review_private.sessions WHERE owner_id=$1 AND generation=$2 AND session_id=$3",[owner,gen,session])).rows[0].expires_at);
   await ctx();assert.equal(await bind(),false);assert.deepEqual(await get(),[owner,foreign]);assert.equal(await count(),0);
-  await admin("INSERT INTO hoopcheck_review_private.subjects(owner_id) VALUES($1)",[owner]);
+  await admin("INSERT INTO hoopcheck_app_review_private.subjects(owner_id) VALUES($1)",[owner]);
   await ctx();assert.equal(await bind(),false);assert.deepEqual(await get(),[]);
-  await admin("INSERT INTO hoopcheck_review_private.enrollments(owner_id,generation,issuer,created_at,expires_at) VALUES($1,$2,$3,now(),now()+interval '1 day')",[owner,gen,issuer]);
-  await admin("INSERT INTO hoopcheck_review_private.lease_keys(owner_id,generation,api_origin,signing_key) VALUES($1,$2,$3,decode($4,'hex'))",[owner,gen,api,key.toString("hex")]);
-  await admin("INSERT INTO hoopcheck_review_private.resources(owner_id,generation,kind,resource_id,resource_owner,expires_at) VALUES($1,$2,'own-profile',$1,$1,now()+interval '1 day')",[owner,gen]);
+  await admin("INSERT INTO hoopcheck_app_review_private.enrollments(owner_id,generation,issuer,created_at,expires_at) VALUES($1,$2,$3,now(),now()+interval '1 day')",[owner,gen,issuer]);
+  await admin("INSERT INTO hoopcheck_app_review_private.lease_keys(owner_id,generation,api_origin,signing_key) VALUES($1,$2,$3,decode($4,'hex'))",[owner,gen,api,key.toString("hex")]);
+  await admin("INSERT INTO hoopcheck_app_review_private.resources(owner_id,generation,kind,resource_id,resource_owner,expires_at) VALUES($1,$2,'own-profile',$1,$1,now()+interval '1 day')",[owner,gen]);
   await ctx();assert.equal(await bind(),false);assert.equal(await count(),0);
-  await admin("UPDATE hoopcheck_review_private.settings SET enabled=true");
+  await admin("UPDATE hoopcheck_app_review_private.settings SET enabled=true");
   await ctx();
   const valid=proof(),invalid=[null,"bad",valid.slice(0,-2)+"AA",proof(Date.now()-1000),proof(Date.now()+310000),proof(Date.now()+120000,{0:2}),proof(Date.now()+120000,{1:"https://foreign.example/auth/v1"}),proof(Date.now()+120000,{2:"https://hoopcheck.online"}),proof(Date.now()+120000,{3:other}),proof(Date.now()+120000,{4:foreign}),proof(Date.now()+120000,{5:"fixture-generation-002"}),proof(Date.now()+120000,{},Buffer.alloc(32,8))];
   for(const p of invalid)assert.equal(await bind(p),false);
@@ -100,21 +100,21 @@ test("disconnected actual registry + lease SQL requires exact proof, active sign
   // Key revocation immediately fences a live lease and cannot be reversed.
   // Roll back this isolated branch to test independent lease revocation next.
   await db.exec("RESET ROLE; BEGIN;");
-  await admin("UPDATE hoopcheck_review_private.lease_keys SET revoked_at=now()");
+  await admin("UPDATE hoopcheck_app_review_private.lease_keys SET revoked_at=now()");
   await ctx(claims({aal:"aal2"}));assert.equal(await bind(valid),false);assert.equal(await active(),false);assert.deepEqual(await get(),[]);
   await db.exec("RESET ROLE; SAVEPOINT deny_reactivation;");
-  await assert.rejects(db.exec("UPDATE hoopcheck_review_private.lease_keys SET revoked_at=NULL"),/terminal/);
+  await assert.rejects(db.exec("UPDATE hoopcheck_app_review_private.lease_keys SET revoked_at=NULL"),/terminal/);
   await db.exec("ROLLBACK TO SAVEPOINT deny_reactivation; SAVEPOINT deny_delete;");
-  await assert.rejects(db.exec("DELETE FROM hoopcheck_review_private.lease_keys"),/terminal/);
+  await assert.rejects(db.exec("DELETE FROM hoopcheck_app_review_private.lease_keys"),/terminal/);
   await db.exec("ROLLBACK TO SAVEPOINT deny_delete; ROLLBACK;");
   await ctx(claims({aal:"aal2"}));assert.equal(await active(),true);
-  await admin("UPDATE hoopcheck_review_private.sessions SET revoked_at=now()");
+  await admin("UPDATE hoopcheck_app_review_private.sessions SET revoked_at=now()");
   await ctx(claims({aal:"aal2"}));assert.equal(await bind(proof(Date.now()+200000)),false);assert.equal(await active(),false);assert.deepEqual(await get(),[]);
-  await admin("UPDATE hoopcheck_review_private.enrollments SET revoked_at=now()");
+  await admin("UPDATE hoopcheck_app_review_private.enrollments SET revoked_at=now()");
   await ctx(claims({aal:"aal2"}));assert.equal(await bind(valid),false);assert.equal(await count(),1);
-  await admin("UPDATE hoopcheck_review_private.subjects SET retired_at=now()");
+  await admin("UPDATE hoopcheck_app_review_private.subjects SET retired_at=now()");
   await ctx(claims({aal:"aal2"}));assert.equal(await bind(valid),false);assert.deepEqual(await get(),[]);
-  const priv=(await admin("SELECT has_table_privilege('authenticated','hoopcheck_review_private.lease_keys','SELECT') a,has_table_privilege('service_role','hoopcheck_review_private.lease_keys','UPDATE') b,has_function_privilege('anon','public.app_review_bind_session_lease(text)','EXECUTE') c,has_function_privilege('service_role','public.app_review_bind_session_lease(text)','EXECUTE') d,has_function_privilege('authenticated','public.app_review_bind_session_lease(text)','EXECUTE') e")).rows[0];
+  const priv=(await admin("SELECT has_table_privilege('authenticated','hoopcheck_app_review_private.lease_keys','SELECT') a,has_table_privilege('service_role','hoopcheck_app_review_private.lease_keys','UPDATE') b,has_function_privilege('anon','public.app_review_bind_session_lease(text)','EXECUTE') c,has_function_privilege('service_role','public.app_review_bind_session_lease(text)','EXECUTE') d,has_function_privilege('authenticated','public.app_review_bind_session_lease(text)','EXECUTE') e")).rows[0];
   assert.deepEqual(priv,{a:false,b:false,c:false,d:false,e:true});
   // Only disposable in-memory PGlite was committed for realistic RPC transaction lifetimes.
  }finally{await db.close()}

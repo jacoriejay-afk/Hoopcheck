@@ -6,7 +6,7 @@
 BEGIN;
 DO $fixture$ BEGIN
  IF to_regclass('public.app_review_cohort_disconnected_fixture_marker') IS NULL
- OR to_regclass('hoopcheck_review_private.sessions') IS NULL
+ OR to_regclass('hoopcheck_app_review_private.sessions') IS NULL
  OR to_regprocedure('extensions.hmac(bytea,bytea,text)') IS NULL THEN
   RAISE EXCEPTION 'Review lease broker is disconnected fixture-only';
  END IF;
@@ -15,21 +15,21 @@ END $fixture$;
 -- A protected operator provisions the exact pre-enrolled generation and
 -- independently pinned Review API origin. Never create a key on demand.
 -- No application/service role may select or mutate this registry.
-CREATE TABLE hoopcheck_review_private.lease_keys(
+CREATE TABLE hoopcheck_app_review_private.lease_keys(
  owner_id uuid NOT NULL,
  generation text NOT NULL,
  api_origin text NOT NULL CHECK(api_origin ~ '^https://[a-z0-9.-]+$'),
  signing_key bytea NOT NULL CHECK(octet_length(signing_key)=32),
  revoked_at timestamptz,
  PRIMARY KEY(owner_id,generation),
- FOREIGN KEY(owner_id,generation) REFERENCES hoopcheck_review_private.enrollments(owner_id,generation)
+ FOREIGN KEY(owner_id,generation) REFERENCES hoopcheck_app_review_private.enrollments(owner_id,generation)
 );
-ALTER TABLE hoopcheck_review_private.lease_keys ENABLE ROW LEVEL SECURITY;
-REVOKE ALL ON hoopcheck_review_private.lease_keys FROM PUBLIC,anon,authenticated,service_role;
+ALTER TABLE hoopcheck_app_review_private.lease_keys ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON hoopcheck_app_review_private.lease_keys FROM PUBLIC,anon,authenticated,service_role;
 -- A generation key cannot be overwritten, deleted or silently reactivated.
 -- The protected operator may revoke once; any future enrollment requires a
 -- separately approved generation and retained terminal identity tombstone.
-CREATE FUNCTION hoopcheck_review_private.lease_key_terminal()
+CREATE FUNCTION hoopcheck_app_review_private.lease_key_terminal()
 RETURNS trigger LANGUAGE plpgsql SET search_path='' AS $$
 BEGIN
  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'Review generation key is terminal'; END IF;
@@ -39,8 +39,8 @@ BEGIN
  THEN RAISE EXCEPTION 'Review generation key is terminal'; END IF;
  RETURN NEW;
 END $$;
-REVOKE ALL ON FUNCTION hoopcheck_review_private.lease_key_terminal() FROM PUBLIC,anon,authenticated,service_role;
-CREATE TRIGGER lease_key_terminal BEFORE UPDATE OR DELETE ON hoopcheck_review_private.lease_keys FOR EACH ROW EXECUTE FUNCTION hoopcheck_review_private.lease_key_terminal();
+REVOKE ALL ON FUNCTION hoopcheck_app_review_private.lease_key_terminal() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER lease_key_terminal BEFORE UPDATE OR DELETE ON hoopcheck_app_review_private.lease_keys FOR EACH ROW EXECUTE FUNCTION hoopcheck_app_review_private.lease_key_terminal();
 
 
 -- Called as the REAL signed Test subject with the proof issued by the
@@ -86,10 +86,10 @@ BEGIN
  -- revoke/retire/key replacement cannot race successful stale issuance.
  SELECT e.generation,e.issuer,e.expires_at,k.api_origin,k.signing_key
  INTO cfg
- FROM hoopcheck_review_private.settings c
- JOIN hoopcheck_review_private.subjects s ON s.owner_id=uid
- JOIN hoopcheck_review_private.enrollments e ON e.owner_id=s.owner_id
- JOIN hoopcheck_review_private.lease_keys k ON k.owner_id=e.owner_id AND k.generation=e.generation
+ FROM hoopcheck_app_review_private.settings c
+ JOIN hoopcheck_app_review_private.subjects s ON s.owner_id=uid
+ JOIN hoopcheck_app_review_private.enrollments e ON e.owner_id=s.owner_id
+ JOIN hoopcheck_app_review_private.lease_keys k ON k.owner_id=e.owner_id AND k.generation=e.generation
  WHERE c.singleton AND c.enabled AND s.retired_at IS NULL AND k.revoked_at IS NULL
  AND e.revoked_at IS NULL AND e.created_at<=t AND e.expires_at>t
  FOR SHARE OF c,s,e,k;
@@ -127,13 +127,13 @@ BEGIN
 
  -- Renew only to a newly verified, longer expiry. Same/older proof is
  -- idempotent; never extend based on current time, never clear revocation.
- INSERT INTO hoopcheck_review_private.sessions(owner_id,generation,session_id,bound_at,expires_at)
+ INSERT INTO hoopcheck_app_review_private.sessions(owner_id,generation,session_id,bound_at,expires_at)
  VALUES(uid,cfg.generation,sid,t,exp_at)
  ON CONFLICT(owner_id,generation,session_id) DO UPDATE
  SET bound_at=excluded.bound_at,expires_at=excluded.expires_at
- WHERE hoopcheck_review_private.sessions.revoked_at IS NULL
- AND hoopcheck_review_private.sessions.expires_at<excluded.expires_at;
- RETURN EXISTS(SELECT 1 FROM hoopcheck_review_private.sessions l
+ WHERE hoopcheck_app_review_private.sessions.revoked_at IS NULL
+ AND hoopcheck_app_review_private.sessions.expires_at<excluded.expires_at;
+ RETURN EXISTS(SELECT 1 FROM hoopcheck_app_review_private.sessions l
  WHERE l.owner_id=uid AND l.generation=cfg.generation AND l.session_id=sid
  AND l.revoked_at IS NULL AND l.bound_at<=t AND l.expires_at>=exp_at);
 END $bind$;
@@ -141,14 +141,14 @@ REVOKE ALL ON FUNCTION public.app_review_bind_session_lease(text) FROM PUBLIC,an
 GRANT EXECUTE ON FUNCTION public.app_review_bind_session_lease(text) TO authenticated;
 
 -- Missing key or retired generation must immediately deny all resource reads.
-CREATE OR REPLACE FUNCTION hoopcheck_review_private.current_generation()
+CREATE OR REPLACE FUNCTION hoopcheck_app_review_private.current_generation()
 RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  SELECT e.generation
- FROM hoopcheck_review_private.settings c
- JOIN hoopcheck_review_private.subjects s ON s.owner_id=auth.uid()
- JOIN hoopcheck_review_private.enrollments e ON e.owner_id=s.owner_id
- JOIN hoopcheck_review_private.sessions l ON l.owner_id=e.owner_id AND l.generation=e.generation
- JOIN hoopcheck_review_private.lease_keys k ON k.owner_id=e.owner_id AND k.generation=e.generation
+ FROM hoopcheck_app_review_private.settings c
+ JOIN hoopcheck_app_review_private.subjects s ON s.owner_id=auth.uid()
+ JOIN hoopcheck_app_review_private.enrollments e ON e.owner_id=s.owner_id
+ JOIN hoopcheck_app_review_private.sessions l ON l.owner_id=e.owner_id AND l.generation=e.generation
+ JOIN hoopcheck_app_review_private.lease_keys k ON k.owner_id=e.owner_id AND k.generation=e.generation
  WHERE c.singleton AND c.enabled AND s.retired_at IS NULL AND k.revoked_at IS NULL
  AND e.revoked_at IS NULL AND e.created_at<=now() AND e.expires_at>now()
  AND l.revoked_at IS NULL AND l.bound_at<=now() AND l.expires_at>now()
@@ -171,8 +171,8 @@ $$;
 -- resource policies still require specific reviewed kind, row id and owner.
 CREATE FUNCTION public.app_review_has_session_lease(p_generation text,p_expires_at_ms bigint)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
- SELECT coalesce(p_generation=hoopcheck_review_private.current_generation() AND EXISTS(
-  SELECT 1 FROM hoopcheck_review_private.sessions l
+ SELECT coalesce(p_generation=hoopcheck_app_review_private.current_generation() AND EXISTS(
+  SELECT 1 FROM hoopcheck_app_review_private.sessions l
   WHERE l.owner_id=auth.uid() AND l.generation=p_generation
   AND l.session_id::text=auth.jwt()->>'session_id'
   AND l.revoked_at IS NULL
