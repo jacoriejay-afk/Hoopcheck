@@ -28,3 +28,80 @@ test("signed receipt-only wake never attempts a send; mode substitution is rejec
  const f=fixture();const sig=signed(ts,project,secret,"receipt");assert.equal((await f.handler(req(sig,ts,"POST","send"))).status,401);assert.equal(f.calls.length,0);
  assert.equal((await f.handler(req(sig,ts,"POST","receipt"))).status,200);assert.deepEqual(f.calls.map(c=>c.mode),["receipt"]);
 });
+
+import {readFileSync} from "node:fs";
+import {spawnSync} from "node:child_process";
+const cronSource=readFileSync(new URL("../supabase/candidates/private_chat_push_edge_cron_isolated_review_only.sql",import.meta.url),"utf8");
+const schedule=cronSource.match(/SELECT cron\.schedule\('hoopcheck-private-chat-push-edge-isolated-v1','\* \* \* \* \*',\$job\$[\s\S]*?\$job\$\);/);
+test("candidate is a single rollback-only signed cron statement",()=>{
+ assert.ok(schedule);
+ assert.equal(cronSource.split("$job$").length,3);
+ assert.equal((cronSource.match(/ROLLBACK;/g)??[]).length,1);
+ assert.match(cronSource,/ROLLBACK;\s*$/);
+ assert.match(schedule[0],/decrypted_secret ~ '\^\[0-9a-f\]\{64\}\$'/);
+ assert.match(schedule[0],/'x-hoopcheck-mode',mode/);
+ assert.match(schedule[0],/mode\|\|':'\|\|ts/);
+});
+test("exact cron job runs against fake HTTP transport in disposable CI PostgreSQL",{
+ skip:process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_WORKFLOW!=="Private chat push offline acceptance"
+},async()=>{
+ const sql=`BEGIN;
+ CREATE SCHEMA cron; CREATE SCHEMA net; CREATE SCHEMA vault;
+ CREATE SCHEMA hoopcheck_push_private; CREATE SCHEMA extensions;
+ CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
+ CREATE TABLE cron.job(jobname text, schedule text, command text);
+ CREATE FUNCTION cron.schedule(jobname text, schedule text, command text) RETURNS bigint LANGUAGE sql AS
+ $$ INSERT INTO cron.job VALUES($1,$2,$3); SELECT 1::bigint $$;
+ CREATE TABLE vault.decrypted_secrets(name text, decrypted_secret text);
+ CREATE TABLE hoopcheck_push_private.config(singleton boolean,enabled boolean);
+ CREATE TABLE hoopcheck_push_private.deliveries(state text,attempts int,next_attempt timestamptz,lease_until timestamptz);
+ CREATE TABLE hoopcheck_push_private.provider_tickets(state text,next_check timestamptz,lease_until timestamptz);
+ CREATE TABLE public.fixture_http(url text,headers jsonb,body jsonb,timeout_milliseconds int);
+ CREATE FUNCTION net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int) RETURNS bigint LANGUAGE sql AS
+ $$ INSERT INTO public.fixture_http VALUES($1,$2,$3,$4); SELECT 1::bigint $$;
+ INSERT INTO vault.decrypted_secrets VALUES('hoopcheck_push_scheduler_isolated_v1',repeat('a',64));
+ INSERT INTO hoopcheck_push_private.config VALUES(true,true);
+ ${schedule[0]}
+ CREATE FUNCTION public.fixture_run_cron() RETURNS void LANGUAGE plpgsql AS $$ BEGIN EXECUTE (SELECT command FROM cron.job); END $$;
+ DO $$ BEGIN
+  IF (SELECT count(*) FROM cron.job WHERE schedule='* * * * *')<>1 THEN RAISE EXCEPTION 'schedule wrong';END IF;
+  PERFORM public.fixture_run_cron();
+  IF EXISTS(SELECT FROM public.fixture_http) THEN RAISE EXCEPTION 'idle woke';END IF;
+  INSERT INTO hoopcheck_push_private.deliveries VALUES('queued',0,now()-interval '1 second',NULL);
+  PERFORM public.fixture_run_cron();
+  IF (SELECT count(*) FROM public.fixture_http WHERE headers->>'x-hoopcheck-mode'='send')<>1 THEN RAISE EXCEPTION 'send wake wrong';END IF;
+  UPDATE hoopcheck_push_private.config SET enabled=false;
+  PERFORM public.fixture_run_cron();
+  IF (SELECT count(*) FROM public.fixture_http)<>1 THEN RAISE EXCEPTION 'disabled send woke';END IF;
+  INSERT INTO hoopcheck_push_private.provider_tickets VALUES('pending',now()-interval '1 second',NULL);
+  PERFORM public.fixture_run_cron();
+  IF (SELECT count(*) FROM public.fixture_http WHERE headers->>'x-hoopcheck-mode'='receipt')<>1 THEN RAISE EXCEPTION 'receipt wake wrong';END IF;
+  UPDATE hoopcheck_push_private.config SET enabled=true;
+  PERFORM public.fixture_run_cron();
+  IF (SELECT count(*) FROM public.fixture_http WHERE headers->>'x-hoopcheck-mode'='both')<>1 THEN RAISE EXCEPTION 'both wake wrong';END IF;
+  UPDATE vault.decrypted_secrets SET decrypted_secret='invalid';
+  PERFORM public.fixture_run_cron();
+  IF (SELECT count(*) FROM public.fixture_http)<>3 THEN RAISE EXCEPTION 'bad key woke';END IF;
+ END $$;
+ SELECT jsonb_agg(to_jsonb(h)) FROM public.fixture_http h;
+ ROLLBACK;`;
+ // Fixed local disposable PostgreSQL service in this exact, named CI job, never
+ // a project connection. The key and password are synthetic fixtures only.
+ const run=spawnSync("psql",["-X","-h","127.0.0.1","-U","postgres","-d","fixture","-v","ON_ERROR_STOP=1","-A","-t","-q"],{
+  input:sql,encoding:"utf8",timeout:20000,env:{PATH:process.env.PATH,PGPASSWORD:"fixture"}
+ });
+ assert.equal(run.status,0,run.stderr||String(run.error));
+ const captured=JSON.parse(run.stdout.trim().split("\n").at(-1));
+ assert.equal(captured.length,3);
+ for(const row of captured){
+  const h=row.headers,mode=h["x-hoopcheck-mode"],timestamp=h["x-hoopcheck-timestamp"];
+  assert.equal(row.url,"https://"+project+".supabase.co/functions/v1/private-chat-push-scheduler");
+  assert.deepEqual(row.body,{});
+  assert.equal(row.timeout_milliseconds,50000);
+  assert.deepEqual(Object.keys(h).sort(),["Content-Type","x-hoopcheck-mode","x-hoopcheck-signature","x-hoopcheck-timestamp"].sort());
+  assert.equal(h["x-hoopcheck-signature"],signed(timestamp,project,secret,mode));
+  const f=fixture();const handler=createPrivateChatScheduler({env,runBatch:async input=>{f.calls.push(input);return {outcome:"idle"};},now:()=>Number(timestamp)*1000});
+  const response=await handler(req(h["x-hoopcheck-signature"],timestamp,"POST",mode));
+  assert.equal(response.status,200);
+ }
+});
