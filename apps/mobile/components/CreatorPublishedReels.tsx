@@ -21,12 +21,15 @@ import {reelSubmissionId} from "../src/native/reelSubmissionReceipts";
 import {readFeedChecks} from "../src/native/feedClient";
 import {studioPublishedReels,studioReelReadOutcome} from "../src/native/studioPublishedReels";
 import {reelViewerText} from "../../../lib/mobile-copy/reel-viewer-copy";
-import {studioCachedRows,studioReceipt,studioStatusLimit,type StudioReceipt} from "../src/native/studioGrid";
+import {cameraEditorText} from "../../../lib/mobile-copy/camera-editor-copy";
+import {studioCachedRows,studioReceipt,studioStatusLimit,type StudioReceipt,type StudioStatus} from "../src/native/studioGrid";
 
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 type Tile=StudioReceipt&{caption?:string|null;poster?:string;posterExpiresAt?:number;checks?:number|null};
 type Shelf={owner:string;rows:Tile[];sources?:{id:string;caption:string}[]};
 const statusKey=(owner:string)=>"creator_studio_status_1."+owner;
+// Translate presentation only; persisted and server status values remain canonical.
+const statusLabels:Record<StudioStatus,Parameters<typeof creatorMixedText>[1]>={Published:"published",Review:"review",Processing:"processing",Paused:"paused",Rejected:"rejected",Withdrawn:"withdrawn",Unavailable:"unavailable"};
 
 export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pilot,onDetails}:{
  owner:string|null;active:boolean;offline:boolean;canRead:boolean;canManage:boolean;pilot:boolean;onDetails:(id:string)=>void;
@@ -38,7 +41,7 @@ export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pi
  const [expandedFor,setExpandedFor]=useState<string|null>(null);
  const expanded=Boolean(owner&&expandedFor===owner);
  const [cache,setCache]=useState<Shelf|null>(null),[shelf,setShelf]=useState<Shelf|null>(null);
- const [notice,setNotice]=useState(""),[refresh,setRefresh]=useState(0);
+ const [notice,setNotice]=useState<""|"partialReelRefresh"|"reelRefreshFailed">(""),[refresh,setRefresh]=useState(0);
  const [settledScope,setSettledScope]=useState<string|null>(null);
  const [pausedScope,setPausedScope]=useState<string|null>(null);
  const pending=useRef<AbortController|null>(null);
@@ -102,8 +105,8 @@ export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pi
     const receiptRows:StudioReceipt[]=receiptRead.status==="fulfilled"?receiptRead.value.flatMap(r=>{const item=studioReceipt(r);return item?[item]:[]}):[];
     const posters=new Map(catalog?.posts.filter(r=>r.authorId===owner).map(r=>[r.id,r.source]));
     const published:Tile[]=catalog?studioPublishedReels(catalog,owner,checks).map(r=>({id:r.id,status:"Published",caption:r.caption,poster:posters.get(r.id)?.posterUrl,posterExpiresAt:posters.get(r.id)?.expiresAt,checks:r.checks})):[];
-    if(catalogRead.status==="rejected"||receiptRead.status==="rejected")setNotice("Some Reel statuses couldn’t refresh.");
-    if(published.length||receiptRead.status==="fulfilled")setShelf({owner,sources:receiptRead.status==="fulfilled"?receiptRead.value.filter(r=>r.state==="eligible"&&!posters.has(r.post_id)).map(r=>({id:r.post_id,caption:r.caption||"Video"})):[],rows:[...published,...receiptRows.filter(r=>!posters.has(r.id))]});
+    if(catalogRead.status==="rejected"||receiptRead.status==="rejected")setNotice("partialReelRefresh");
+    if(published.length||receiptRead.status==="fulfilled")setShelf({owner,sources:receiptRead.status==="fulfilled"?receiptRead.value.filter(r=>r.state==="eligible"&&!posters.has(r.post_id)).map(r=>({id:r.post_id,caption:r.caption||""})):[],rows:[...published,...receiptRows.filter(r=>!posters.has(r.id))]});
     const outcome=studioReelReadOutcome(allowed,catalogRead,receiptRead.status);
     if(outcome.playbackPaused)setPausedScope(readScope);
     if(outcome.complete)setSettledScope(readScope);
@@ -112,8 +115,8 @@ export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pi
      try{await SecureStore.setItemAsync(statusKey(owner),JSON.stringify({owner,time:Date.now(),rows}),{keychainAccessible:SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY});}
      catch{if(current())console.warn("Creator Studio could not save Reel status for offline use.");}
     }
-   }catch{if(pending.current===controller)setNotice("Couldn’t refresh your Reels.");}
-   finally{clearTimeout(deadline);if(pending.current===controller){if(controller.signal.aborted)setNotice("Couldn’t refresh your Reels.");pending.current=null;}}
+   }catch{if(pending.current===controller)setNotice("reelRefreshFailed");}
+   finally{clearTimeout(deadline);if(pending.current===controller){if(controller.signal.aborted)setNotice("reelRefreshFailed");pending.current=null;}}
   })();
   return()=>{controller.abort();clearTimeout(deadline);if(pending.current===controller)pending.current=null;};
  },[owner,active,allowed,canManage,pilot,refresh,readScope]);
@@ -126,20 +129,21 @@ export function CreatorPublishedReels({owner,active,offline,canRead,canManage,pi
    <BrandHeading accessibilityRole="header" size="section">{copy("yourReels")}</BrandHeading>
    {visible.length>6?<Pressable accessibilityRole="button" accessibilityState={{expanded}} onPress={()=>setExpandedFor(expanded?null:owner)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.accentText,fontWeight:"700"}}>{copy(expanded?"less":"seeAll")}</Text></Pressable>:null}
   </View>
-  {notice&&!offline&&(allowed||canManage)?<View style={{gap:t.spacing.xs}}><Text accessibilityRole="alert" style={{color:t.muted}}>{notice}</Text><Button secondary onPress={()=>setRefresh(v=>v+1)}>{nativeFeatureText(language,"Try again")}</Button></View>:null}
+  {notice&&!offline&&(allowed||canManage)?<View style={{gap:t.spacing.xs}}><Text accessibilityRole="alert" style={{color:t.muted}}>{copy(notice)}</Text><Button secondary onPress={()=>setRefresh(v=>v+1)}>{nativeFeatureText(language,"Try again")}</Button></View>:null}
   {playbackPaused&&!offline?<View style={{gap:t.spacing.xs}}><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{reelViewerText(language,"unavailable")}</Text>{!notice?<Button secondary onPress={()=>setRefresh(v=>v+1)}>{nativeFeatureText(language,"Try again")}</Button>:null}</View>:null}
-  {active&&fresh&&canManage&&shelf.sources?.map(source=><Button key={source.id} secondary onPress={()=>onDetails(source.id)}>{"Submit to Reels · "+source.caption}</Button>)}
-  {trueEmpty?<View style={{width:tileWidth,aspectRatio:.73,borderRadius:16,borderStyle:"dashed",borderWidth:1,borderColor:t.border,alignItems:"center",justifyContent:"center",gap:8,padding:9}}><Ionicons accessible={false} name="film-outline" color={t.muted} size={26}/><Text style={{...t.type.caption,color:t.foreground,textAlign:"center"}}>{copy("firstReel")}</Text></View>:visible.length===0&&!playbackPaused?<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{offline?"No saved Reel statuses.":!(allowed||canManage)?"Reel statuses are unavailable.":settledScope===readScope?"No Reels to show yet.":notice?"Reel statuses couldn’t be checked.":"Loading Reel statuses…"}</Text>:null}
+  {active&&fresh&&canManage&&shelf.sources?.map(source=><Button key={source.id} secondary onPress={()=>onDetails(source.id)}>{copy("submitReels")+" · "+(source.caption||cameraEditorText(language,"video"))}</Button>)}
+  {trueEmpty?<View style={{width:tileWidth,aspectRatio:.73,borderRadius:16,borderStyle:"dashed",borderWidth:1,borderColor:t.border,alignItems:"center",justifyContent:"center",gap:8,padding:9}}><Ionicons accessible={false} name="film-outline" color={t.muted} size={26}/><Text style={{...t.type.caption,color:t.foreground,textAlign:"center"}}>{copy("firstReel")}</Text></View>:visible.length===0&&!playbackPaused?<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{copy(offline?"noSavedReels":!(allowed||canManage)?"reelStatusesUnavailable":settledScope===readScope?"noReels":notice?"reelStatusesUnchecked":"loadingReelStatuses")}</Text>:null}
   <View style={{flexDirection:"row",flexWrap:"wrap",gap:t.spacing.sm}}>
    {(expanded?visible:visible.slice(0,6)).map(row=>{
     const playback=fresh&&row.status==="Published"&&allowed&&!playbackPaused;
     const inspect=fresh&&row.status!=="Published"&&canManage;
+    const status=copy(statusLabels[row.status]);
     const open=()=>{if(playback)router.push({pathname:"/reels",params:{post:row.id}});else if(inspect)onDetails(row.id);};
-    return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.caption||"Reel, "+row.status} disabled={!playback&&!inspect} onPress={open}
+    return <Pressable key={row.id} accessibilityRole="button" accessibilityLabel={row.caption||"Reel, "+status} disabled={!playback&&!inspect} onPress={open}
       style={{width:tileWidth,flexGrow:0,aspectRatio:0.73,overflow:"hidden",justifyContent:"flex-end",backgroundColor:t.elevatedSurface,borderRadius:16}}>
       {row.poster&&!offline&&(row.posterExpiresAt??0)>now?<Image alt="" source={{uri:row.poster}} contentFit="cover" cachePolicy="none" style={{position:"absolute",width:"100%",height:"100%"}}/>:
        <View style={{flex:1,alignItems:"center",justifyContent:"center"}}><Ionicons name="film-outline" size={26} color={t.muted}/></View>}
-      <View style={{backgroundColor:t.surface,padding:t.spacing.sm}}><Text style={{color:t.foreground,...t.type.caption,fontWeight:"700"}}>{row.status}</Text>
+      <View style={{backgroundColor:t.surface,padding:t.spacing.sm}}><Text style={{color:t.foreground,...t.type.caption,fontWeight:"700"}}>{status}</Text>
        {typeof row.checks==="number"?<Text style={{color:t.muted,...t.type.caption}}>{formatNativeNumber(language,row.checks)} {row.checks===1?"Check":"Checks"}</Text>:null}</View>
     </Pressable>;
    })}
