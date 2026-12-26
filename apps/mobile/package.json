@@ -2,7 +2,7 @@
   "name": "@hoopcheck/mobile",
   "version": "0.2.0",
   "private": true,
-  "main": "expo-router/entry",
+  "main": "pre-router-entry.js",
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
