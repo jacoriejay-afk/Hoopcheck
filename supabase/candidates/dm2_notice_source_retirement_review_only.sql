@@ -5,6 +5,47 @@ BEGIN;
 SET LOCAL lock_timeout='4s'; SET LOCAL statement_timeout='20s';
 DO $guard$
 BEGIN
+ -- Privileged retirement triggers are safe only while source writes and the
+ -- existing D5/Export authorities remain owner-controlled. Body hashes alone
+ -- do not detect changed function ownership, EXECUTE grants, or table ACLs.
+ IF EXISTS (
+   SELECT FROM (VALUES ('hoop_dm_private.messages'),('hoop_dm_private.conversations')) AS expected(relation)
+   LEFT JOIN pg_catalog.pg_class c ON c.oid=pg_catalog.to_regclass(expected.relation)
+   WHERE c.oid IS NULL OR c.relkind<>'r' OR c.relowner IS DISTINCT FROM pg_catalog.to_regrole('postgres')::oid
+     OR EXISTS (
+       SELECT FROM pg_catalog.aclexplode(coalesce(c.relacl,pg_catalog.acldefault('r',c.relowner))) a
+       WHERE a.grantee<>c.relowner OR a.grantor<>c.relowner
+     )
+     OR EXISTS (
+       SELECT FROM (VALUES ('anon'),('authenticated'),('service_role')) AS r(role_name)
+       WHERE pg_catalog.has_table_privilege(r.role_name,c.oid,'INSERT,UPDATE,DELETE,TRUNCATE')
+          OR pg_catalog.has_any_column_privilege(r.role_name,c.oid,'INSERT,UPDATE')
+     )
+ ) OR EXISTS (
+   SELECT FROM (VALUES
+     ('hoopcheck_deletion_private.restricted_rows_absent(uuid,uuid)',false,false),
+     ('hoopcheck_deletion_private.restricted_rows_step(uuid,uuid,uuid,text,boolean)',true,true),
+     ('hoopcheck_deletion_private.verify_known_account_absence(uuid,uuid,uuid)',true,true),
+     ('hoopcheck_export_private.work_one()',true,true),
+     ('hoopcheck_export_private.work_one_comment_v9()',true,false),
+     ('hoop_dm_private.prepare_reviewed_erasure(uuid)',false,false)
+   ) AS expected(signature,definer,service_execute)
+   LEFT JOIN pg_catalog.pg_proc p ON p.oid=pg_catalog.to_regprocedure(expected.signature)
+   WHERE p.oid IS NULL OR p.proowner IS DISTINCT FROM pg_catalog.to_regrole('postgres')::oid
+     OR p.prosecdef IS DISTINCT FROM expected.definer
+     OR pg_catalog.has_function_privilege('anon',p.oid,'EXECUTE')
+     OR pg_catalog.has_function_privilege('authenticated',p.oid,'EXECUTE')
+     OR pg_catalog.has_function_privilege('service_role',p.oid,'EXECUTE') IS DISTINCT FROM expected.service_execute
+     OR EXISTS (
+       SELECT FROM pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+       WHERE a.grantor<>p.proowner OR a.privilege_type<>'EXECUTE' OR a.is_grantable
+          OR (a.grantee<>p.proowner AND NOT (expected.service_execute AND a.grantee=pg_catalog.to_regrole('service_role')::oid))
+     )
+     OR (expected.service_execute AND NOT EXISTS (
+       SELECT FROM pg_catalog.aclexplode(coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
+       WHERE a.grantee=pg_catalog.to_regrole('service_role')::oid AND a.privilege_type='EXECUTE'
+     ))
+ ) THEN RAISE EXCEPTION 'DM2 notice retirement ACL parity requires review'; END IF;
  IF (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_deletion_private.restricted_rows_absent(uuid,uuid)')) IS DISTINCT FROM '02f235f4ed732a718aa04e328bd79a83'
  OR (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_deletion_private.restricted_rows_step(uuid,uuid,uuid,text,boolean)')) IS DISTINCT FROM '4997f6f30d83a9471ab9b931dfadb4c8'
  OR (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_deletion_private.verify_known_account_absence(uuid,uuid,uuid)')) IS DISTINCT FROM '61b4b208c031433e936df39b131c3ab8'
@@ -12,11 +53,11 @@ BEGIN
  OR (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_export_private.work_one_comment_v9()')) IS DISTINCT FROM '8bdec4de45461dfae6fcab5ec6f3455a'
  OR (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('hoop_dm_private.prepare_reviewed_erasure(uuid)')) IS DISTINCT FROM '22213846e9eec9c1f50b17601ef54d83'
  OR NOT EXISTS(SELECT FROM pg_constraint WHERE conrelid='hoop_dm_private.messages'::regclass
-  AND conname='messages_conversation_id_fkey' AND pg_get_constraintdef(oid)='FOREIGN KEY (conversation_id) REFERENCES hoop_dm_private.conversations(id) ON DELETE CASCADE')
+  AND conname='messages_conversation_id_fkey' AND convalidated AND pg_get_constraintdef(oid)='FOREIGN KEY (conversation_id) REFERENCES hoop_dm_private.conversations(id) ON DELETE CASCADE')
  OR NOT EXISTS(SELECT FROM pg_constraint WHERE conrelid='hoop_dm_private.conversations'::regclass
-  AND conname='conversations_participant_a_id_fkey' AND pg_get_constraintdef(oid)='FOREIGN KEY (participant_a_id) REFERENCES profiles(id) ON DELETE CASCADE')
+  AND conname='conversations_participant_a_id_fkey' AND convalidated AND pg_get_constraintdef(oid)='FOREIGN KEY (participant_a_id) REFERENCES profiles(id) ON DELETE CASCADE')
  OR NOT EXISTS(SELECT FROM pg_constraint WHERE conrelid='hoop_dm_private.conversations'::regclass
-  AND conname='conversations_participant_b_id_fkey' AND pg_get_constraintdef(oid)='FOREIGN KEY (participant_b_id) REFERENCES profiles(id) ON DELETE CASCADE')
+  AND conname='conversations_participant_b_id_fkey' AND convalidated AND pg_get_constraintdef(oid)='FOREIGN KEY (participant_b_id) REFERENCES profiles(id) ON DELETE CASCADE')
  OR NOT EXISTS(SELECT FROM hoop_dm_private.notice_config WHERE singleton AND enabled IS FALSE)
  OR NOT EXISTS(SELECT FROM pg_constraint WHERE conrelid='public.notifications'::regclass AND conname='hoop_dm_notice_pair')
  OR NOT EXISTS(SELECT FROM pg_trigger WHERE tgrelid='hoop_dm_private.messages'::regclass AND tgname='enqueue_dm2_notice' AND tgdeferrable AND tginitdeferred AND NOT tgisinternal)

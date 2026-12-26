@@ -50,11 +50,20 @@ ALTER TABLE hoop_dm_private.messages ADD CONSTRAINT messages_conversation_id_fke
 ALTER TABLE hoop_dm_private.messages ADD CONSTRAINT messages_sender_id_fkey FOREIGN KEY(sender_id) REFERENCES public.profiles(id) ON DELETE CASCADE;
 CREATE SCHEMA hoopcheck_deletion_private; CREATE SCHEMA hoopcheck_export_private;
 CREATE FUNCTION hoopcheck_deletion_private.restricted_rows_absent(uuid,uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
-CREATE FUNCTION hoopcheck_deletion_private.restricted_rows_step(uuid,uuid,uuid,text,boolean) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
-CREATE FUNCTION hoopcheck_deletion_private.verify_known_account_absence(uuid,uuid,uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
-CREATE FUNCTION hoopcheck_export_private.work_one() RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
-CREATE FUNCTION hoopcheck_export_private.work_one_comment_v9() RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
+CREATE FUNCTION hoopcheck_deletion_private.restricted_rows_step(uuid,uuid,uuid,text,boolean) RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $$ SELECT true $$;
+CREATE FUNCTION hoopcheck_deletion_private.verify_known_account_absence(uuid,uuid,uuid) RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $$ SELECT true $$;
+CREATE FUNCTION hoopcheck_export_private.work_one() RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $$ SELECT true $$;
+CREATE FUNCTION hoopcheck_export_private.work_one_comment_v9() RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $$ SELECT true $$;
 CREATE FUNCTION hoop_dm_private.prepare_reviewed_erasure(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
+REVOKE ALL ON FUNCTION hoopcheck_deletion_private.restricted_rows_absent(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION hoopcheck_deletion_private.restricted_rows_step(uuid,uuid,uuid,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_deletion_private.restricted_rows_step(uuid,uuid,uuid,text,boolean) TO service_role;
+REVOKE ALL ON FUNCTION hoopcheck_deletion_private.verify_known_account_absence(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_deletion_private.verify_known_account_absence(uuid,uuid,uuid) TO service_role;
+REVOKE ALL ON FUNCTION hoopcheck_export_private.work_one() FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_export_private.work_one() TO service_role;
+REVOKE ALL ON FUNCTION hoopcheck_export_private.work_one_comment_v9() FROM PUBLIC,anon,authenticated,service_role;
+REVOKE ALL ON FUNCTION hoop_dm_private.prepare_reviewed_erasure(uuid) FROM PUBLIC,anon,authenticated,service_role;
 CREATE TABLE hoop_dm_private.erasure_messages(id uuid PRIMARY KEY,owner_id uuid,body text);
 `);
 let retirement=fs.readFileSync(new URL('../dm2_notice_source_retirement_review_only.sql',import.meta.url),'utf8');
@@ -67,6 +76,19 @@ for(const [reg,old] of [
 ['hoop_dm_private.prepare_reviewed_erasure(uuid)','22213846e9eec9c1f50b17601ef54d83']]){
  const q=await db.query("select md5(prosrc) as digest from pg_proc where oid=$1::regprocedure",[reg]);retirement=retirement.replace(old,q.rows[0].digest);
 }
+// A changed private-table grant leaves ordinary roles able to trigger privileged
+// source-notice removal. A matching function body cannot bless an ACL or
+// SECURITY DEFINER change either. Reject each drift before installing triggers.
+await db.exec("GRANT DELETE ON hoop_dm_private.messages TO authenticated");
+await assert.rejects(db.exec(retirement),/DM2 notice retirement ACL parity requires review/);
+await db.exec("ROLLBACK; REVOKE DELETE ON hoop_dm_private.messages FROM authenticated");
+await db.exec("GRANT EXECUTE ON FUNCTION hoopcheck_deletion_private.restricted_rows_step(uuid,uuid,uuid,text,boolean) TO authenticated");
+await assert.rejects(db.exec(retirement),/DM2 notice retirement ACL parity requires review/);
+await db.exec("ROLLBACK; REVOKE EXECUTE ON FUNCTION hoopcheck_deletion_private.restricted_rows_step(uuid,uuid,uuid,text,boolean) FROM authenticated");
+await db.exec("ALTER FUNCTION hoopcheck_export_private.work_one_comment_v9() SECURITY INVOKER");
+await assert.rejects(db.exec(retirement),/DM2 notice retirement ACL parity requires review/);
+await db.exec("ROLLBACK; ALTER FUNCTION hoopcheck_export_private.work_one_comment_v9() SECURITY DEFINER");
+console.log("PASS retirement preflight rejects source DELETE, helper EXECUTE and helper definer drift");
 await db.exec(retirement.replace(/ROLLBACK;\n$/,'COMMIT;\n'));
 
 async function impersonate(id){await db.exec("RESET ROLE; SELECT set_config('app.test.uid','"+id+"',false);");}
