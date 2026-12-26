@@ -1,0 +1,93 @@
+name: Story Production exact disabled login recovery (one owner review)
+# INERT REVIEW TEMPLATE ONLY. Not installed under .github/workflows.
+# Separate future owner approval and exact protected environment required.
+# No schedule or PR trigger, no app deployment, no new credential insertion.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hoopcheck-story-production-disabled-login-recovery-once
+  cancel-in-progress: false
+jobs:
+  recovery-only:
+    if: >-
+      github.repository == 'jacoriejay-afk/Hoopcheck' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'jacoriejay-afk' &&
+      github.triggering_actor == 'jacoriejay-afk' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: hoopcheck-story-production-disabled-login-recovery-once
+    env:
+      STORY_RECOVERY_SHA: ${{ vars.STORY_RECOVERY_SHA }}
+      STORY_RECOVERY_RUN_ID: ${{ vars.STORY_RECOVERY_RUN_ID }}
+      STORY_RECOVERY_ENV_ID: ${{ vars.STORY_RECOVERY_ENV_ID }}
+      STORY_RECOVERY_EXPIRES_UTC: ${{ vars.STORY_RECOVERY_EXPIRES_UTC }}
+      STORY_RECOVERY_PROTECTION_CONFIRMED_RUN_ID: ${{ vars.STORY_RECOVERY_PROTECTION_CONFIRMED_RUN_ID }}
+      STORY_RECOVERY_EXCLUSIVE_ROLE_WINDOW_RUN_ID: ${{ vars.STORY_RECOVERY_EXCLUSIVE_ROLE_WINDOW_RUN_ID }}
+      STORY_RECOVERY_OPERATION: ${{ vars.STORY_RECOVERY_OPERATION }}
+      STORY_RECOVERY_FAILED_LOGIN_ATTESTATION: ${{ vars.STORY_RECOVERY_FAILED_LOGIN_ATTESTATION }}
+    steps:
+      - name: Preflight exact owner run pin before checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import datetime as dt, os, re
+          e=os.environ
+          fixed={'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':'jacoriejay-afk/Hoopcheck','GITHUB_EVENT_NAME':'workflow_dispatch','GITHUB_REF':'refs/heads/main','GITHUB_ACTOR':'jacoriejay-afk','GITHUB_TRIGGERING_ACTOR':'jacoriejay-afk','GITHUB_RUN_ATTEMPT':'1','GITHUB_WORKFLOW_REF':'jacoriejay-afk/Hoopcheck/.github/workflows/story-production-disabled-login-recovery-once.yml@refs/heads/main'}
+          pin=e.get('STORY_RECOVERY_SHA','')
+          rid=e.get('STORY_RECOVERY_RUN_ID','')
+          eid=e.get('STORY_RECOVERY_ENV_ID','')
+          try:
+              expiry=dt.datetime.strptime(e.get('STORY_RECOVERY_EXPIRES_UTC',''),'%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=dt.timezone.utc)
+              ok=all(e.get(k)==v for k,v in fixed.items()) and bool(re.fullmatch('[0-9a-f]{40}',pin)) and e.get('GITHUB_SHA')==pin==e.get('GITHUB_WORKFLOW_SHA') and bool(re.fullmatch('[1-9][0-9]{0,18}',rid)) and rid==e.get('GITHUB_RUN_ID')==e.get('STORY_RECOVERY_PROTECTION_CONFIRMED_RUN_ID') and rid==e.get('STORY_RECOVERY_EXCLUSIVE_ROLE_WINDOW_RUN_ID') and e.get('STORY_RECOVERY_OPERATION')=='remove_exact_disabled_story_login_only' and e.get('STORY_RECOVERY_FAILED_LOGIN_ATTESTATION')=='51931946330:b435b6f4aa8aa0403a208b20ae9caa930773e8b7:31053' and bool(re.fullmatch('[1-9][0-9]{0,18}',eid)) and dt.timedelta(0)<expiry-dt.datetime.now(dt.timezone.utc)<=dt.timedelta(minutes=15)
+          except ValueError: ok=False
+          if not ok: raise SystemExit('HELD_PIN_OR_EXPIRY')
+          print('EXACT_OWNER_RUN_PIN_READY')
+          PY
+      - name: Checkout reviewed exact revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # verified 4.2.2 source
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      # Public package and certificate setup ONLY before the credential step.
+      - name: Verify official PostgreSQL 17 client and provider CA
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = "$STORY_RECOVERY_SHA"
+          test "$(uname -m)" = x86_64
+          test "$(. /etc/os-release; printf '%s' "$VERSION_CODENAME")" = noble
+          ca="$RUNNER_TEMP/hoopcheck-story-production-recovery-ca-2021.crt"
+          key="$RUNNER_TEMP/hoopcheck-pgdg.asc"
+          curl --fail --silent --show-error --proto '=https' --tlsv1.2 --max-time 30 \
+            https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt -o "$ca"
+          printf '700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7  %s\n' "$ca" | sha256sum -c --status
+          openssl x509 -in "$ca" -noout -checkend 86400 >/dev/null
+          curl --fail --silent --show-error --proto '=https' --tlsv1.2 --max-time 30 \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc -o "$key"
+          fingerprint="$(gpg --show-keys --with-colons "$key" 2>/dev/null | awk -F: '$1=="fpr"{print $10;exit}')"
+          test "$fingerprint" = B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8
+          sudo install -m 0644 "$key" /usr/share/keyrings/hoopcheck-story-production-pgdg.asc
+          printf '%s\n' 'deb [arch=amd64 signed-by=/usr/share/keyrings/hoopcheck-story-production-pgdg.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/hoopcheck-story-production-pgdg.list >/dev/null
+          sudo apt-get -qq update >/dev/null 2>&1
+          sudo apt-get -qq install -y --no-install-recommends 'postgresql-client-17=17.12-1.pgdg24.04+1' >/dev/null 2>&1
+          /usr/lib/postgresql/17/bin/psql --version | grep -q '17.12'
+          python3 scripts/story-production-disabled-login-recovery-once.py
+      - name: One exact disabled login removal (no credential transfer or worker)
+        shell: bash
+        env:
+          STORY_RECOVERY_SUPABASE_PAT: ${{ secrets.STORY_RECOVERY_SUPABASE_PAT }}
+          STORY_RECOVERY_GITHUB_PAT: ${{ secrets.STORY_RECOVERY_GITHUB_PAT }}
+        run: |
+          set -euo pipefail
+          umask 077
+          ulimit -c 0
+          exec python3 scripts/story-production-disabled-login-recovery-once.py --execute
+
