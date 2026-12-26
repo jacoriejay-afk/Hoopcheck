@@ -44,16 +44,16 @@ test("fixture registry remains dark, enforces exact live session and row ownersh
   };
   await ctx();assert.deepEqual(await get(),[owner,foreign]);assert.equal(await allowed(),false); // ordinary existing policy, not a grant
   await db.exec("RESET ROLE;");
-  await db.query("INSERT INTO hoopcheck_review_private.subjects(owner_id) VALUES($1)",[owner]);
-  await denied("DELETE FROM hoopcheck_review_private.subjects");
-  await denied("UPDATE hoopcheck_review_private.subjects SET designated_at=now()-interval '1 day'");
+  await db.query("INSERT INTO hoopcheck_app_review_private.subjects(owner_id) VALUES($1)",[owner]);
+  await denied("DELETE FROM hoopcheck_app_review_private.subjects");
+  await denied("UPDATE hoopcheck_app_review_private.subjects SET designated_at=now()-interval '1 day'");
   await ctx();assert.deepEqual(await get(),[]);assert.equal(await allowed(),false); // registered reviewer held even when disabled
   await db.exec("RESET ROLE;");
-  await db.query("INSERT INTO hoopcheck_review_private.enrollments(owner_id,generation,issuer,created_at,expires_at) VALUES($1,$2,$3,now(),now()+interval '1 day')",[owner,gen,issuer]);
-  await db.query("INSERT INTO hoopcheck_review_private.sessions(owner_id,generation,session_id,bound_at,expires_at) VALUES($1,$2,$3,now(),now()+interval '5 minutes')",[owner,gen,session]);
-  await db.query("INSERT INTO hoopcheck_review_private.resources(owner_id,generation,kind,resource_id,resource_owner,expires_at) VALUES($1,$2,'own-profile',$1,$1,now()+interval '1 day')",[owner,gen]);
+  await db.query("INSERT INTO hoopcheck_app_review_private.enrollments(owner_id,generation,issuer,created_at,expires_at) VALUES($1,$2,$3,now(),now()+interval '1 day')",[owner,gen,issuer]);
+  await db.query("INSERT INTO hoopcheck_app_review_private.sessions(owner_id,generation,session_id,bound_at,expires_at) VALUES($1,$2,$3,now(),now()+interval '5 minutes')",[owner,gen,session]);
+  await db.query("INSERT INTO hoopcheck_app_review_private.resources(owner_id,generation,kind,resource_id,resource_owner,expires_at) VALUES($1,$2,'own-profile',$1,$1,now()+interval '1 day')",[owner,gen]);
   await ctx();assert.equal(await allowed(),false);assert.deepEqual(await get(),[]); // settings still off
-  await db.exec("RESET ROLE; UPDATE hoopcheck_review_private.settings SET enabled=true;");
+  await db.exec("RESET ROLE; UPDATE hoopcheck_app_review_private.settings SET enabled=true;");
   await ctx();assert.equal(await allowed(),true);assert.deepEqual(await get(),[owner]);
   for(const [kind,id,rowOwner] of [["own-membership",owner,owner],["own-profile",other,other],["own-profile",owner,other],["own-profile",foreign,owner],["feed-post",owner,owner]])assert.equal(await allowed(kind,id,rowOwner),false);
   for(const change of [{iss:"https://ucbdceaieyenljcwlhnj.supabase.co/auth/v1"},{session_id:foreign},{role:"service_role"},{aud:"service_role"},{is_anonymous:true},{aal:"aal3"},{client_id:"foreign"},{exp:"bad"},{exp:0}]) {
@@ -68,34 +68,34 @@ test("fixture registry remains dark, enforces exact live session and row ownersh
   // Independently exercise expiry and each terminal action; never undo a
   // revocation by reactivating the same row. Savepoints are fixture-only.
   await db.exec("RESET ROLE; SAVEPOINT expiry_fixture;");
-  await db.query("INSERT INTO hoopcheck_review_private.sessions(owner_id,generation,session_id,bound_at,expires_at) VALUES($1,$2,$3,now()-interval '10 minutes',now()-interval '5 minutes')",[owner,gen,foreign]);
+  await db.query("INSERT INTO hoopcheck_app_review_private.sessions(owner_id,generation,session_id,bound_at,expires_at) VALUES($1,$2,$3,now()-interval '10 minutes',now()-interval '5 minutes')",[owner,gen,foreign]);
   await ctx(claims({session_id:foreign}));assert.deepEqual(await get(),[]);
   await db.exec("RESET ROLE; ROLLBACK TO SAVEPOINT expiry_fixture; RELEASE SAVEPOINT expiry_fixture;");
-  await denied("UPDATE hoopcheck_review_private.sessions SET expires_at=expires_at-interval '1 second'");
-  await denied("UPDATE hoopcheck_review_private.enrollments SET expires_at=expires_at+interval '1 day'");
-  await denied("UPDATE hoopcheck_review_private.resources SET expires_at=expires_at+interval '1 day'");
-  await denied("DELETE FROM hoopcheck_review_private.resources");
-  await denied("TRUNCATE hoopcheck_review_private.resources");
-  await db.exec("RESET ROLE; SAVEPOINT terminal_resource; UPDATE hoopcheck_review_private.resources SET revoked_at=now();");
+  await denied("UPDATE hoopcheck_app_review_private.sessions SET expires_at=expires_at-interval '1 second'");
+  await denied("UPDATE hoopcheck_app_review_private.enrollments SET expires_at=expires_at+interval '1 day'");
+  await denied("UPDATE hoopcheck_app_review_private.resources SET expires_at=expires_at+interval '1 day'");
+  await denied("DELETE FROM hoopcheck_app_review_private.resources");
+  await denied("TRUNCATE hoopcheck_app_review_private.resources");
+  await db.exec("RESET ROLE; SAVEPOINT terminal_resource; UPDATE hoopcheck_app_review_private.resources SET revoked_at=now();");
   await ctx();assert.deepEqual(await get(),[]);assert.equal(await allowed(),false);
-  await denied("UPDATE hoopcheck_review_private.resources SET revoked_at=NULL");
+  await denied("UPDATE hoopcheck_app_review_private.resources SET revoked_at=NULL");
   await db.exec("RESET ROLE; ROLLBACK TO SAVEPOINT terminal_resource; RELEASE SAVEPOINT terminal_resource;");
-  await db.exec("RESET ROLE; SAVEPOINT terminal_session; UPDATE hoopcheck_review_private.sessions SET revoked_at=now();");
+  await db.exec("RESET ROLE; SAVEPOINT terminal_session; UPDATE hoopcheck_app_review_private.sessions SET revoked_at=now();");
   await ctx();assert.deepEqual(await get(),[]);assert.equal(await allowed(),false);
-  await denied("UPDATE hoopcheck_review_private.sessions SET revoked_at=NULL");
-  await denied("DELETE FROM hoopcheck_review_private.sessions");
+  await denied("UPDATE hoopcheck_app_review_private.sessions SET revoked_at=NULL");
+  await denied("DELETE FROM hoopcheck_app_review_private.sessions");
   await db.exec("RESET ROLE; ROLLBACK TO SAVEPOINT terminal_session; RELEASE SAVEPOINT terminal_session;");
-  await db.exec("RESET ROLE; SAVEPOINT terminal_enrollment; UPDATE hoopcheck_review_private.enrollments SET revoked_at=now();");
+  await db.exec("RESET ROLE; SAVEPOINT terminal_enrollment; UPDATE hoopcheck_app_review_private.enrollments SET revoked_at=now();");
   await ctx();assert.deepEqual(await get(),[]);
-  await denied("UPDATE hoopcheck_review_private.enrollments SET revoked_at=NULL");
+  await denied("UPDATE hoopcheck_app_review_private.enrollments SET revoked_at=NULL");
   await db.exec("RESET ROLE; ROLLBACK TO SAVEPOINT terminal_enrollment; RELEASE SAVEPOINT terminal_enrollment;");
-  await db.exec("RESET ROLE; UPDATE hoopcheck_review_private.subjects SET retired_at=now();");
+  await db.exec("RESET ROLE; UPDATE hoopcheck_app_review_private.subjects SET retired_at=now();");
   await ctx();assert.deepEqual(await get(),[]);assert.equal(await allowed(),false);
-  await denied("UPDATE hoopcheck_review_private.subjects SET retired_at=NULL");
+  await denied("UPDATE hoopcheck_app_review_private.subjects SET retired_at=NULL");
   // Catalog-only direct grants: no registry table privilege and no private
   // generation execution. No service role or anon public grant.
   await db.exec("RESET ROLE;");
-  const priv=(await db.query("SELECT has_table_privilege('authenticated','hoopcheck_review_private.resources','SELECT') a,has_table_privilege('service_role','hoopcheck_review_private.resources','INSERT') b,has_function_privilege('anon','public.app_review_resource_authorized(text,uuid,uuid)','EXECUTE') c,has_function_privilege('authenticated','hoopcheck_review_private.current_generation()','EXECUTE') d")).rows[0];
+  const priv=(await db.query("SELECT has_table_privilege('authenticated','hoopcheck_app_review_private.resources','SELECT') a,has_table_privilege('service_role','hoopcheck_app_review_private.resources','INSERT') b,has_function_privilege('anon','public.app_review_resource_authorized(text,uuid,uuid)','EXECUTE') c,has_function_privilege('authenticated','hoopcheck_app_review_private.current_generation()','EXECUTE') d")).rows[0];
   assert.deepEqual(priv,{a:false,b:false,c:false,d:false});
   await db.exec("ROLLBACK;");
  }finally{await db.close()}

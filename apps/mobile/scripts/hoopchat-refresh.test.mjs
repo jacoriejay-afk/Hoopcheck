@@ -21,6 +21,6 @@ test("foreground push refresh uses the existing scoped coordinator and tears dow
 test("both native Direct Messages views refresh only the visible signed-in recipient",()=>{
  for(const path of ["../components/NativeDirectMessages.tsx","../components/NativeDirectMessagesV2.tsx"]){
   const screen=readFileSync(new URL(path,import.meta.url),"utf8");
-  assert.match(screen,/if\(!active\|\|!online\)return;\s*return subscribeChatPushRefresh\(recipient=>\{if\(recipient===owner\)void dm\.refresh\(\);\}\);/);
+  assert.match(screen,/if\(!active\|\|!online\)return;\s*return subscribeChatPushRefresh\(recipient=>\{if\(recipient===owner\)void dm\.refreshActivity\(\);\}\);/);
  }
 });

@@ -3,7 +3,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {studioQueueReply,heldReelStatus} from "../src/native/creatorStudioPhaseOne.ts";
 const row={post_id:"22222222-2222-4222-8222-222222222222",caption:"",created_at:"2026-12-19T00:00:00Z",state:"pending_review"};
-test("held queue does not turn legacy progress or catalog eligibility into current processing or publication",()=>{
+test("queue does not turn progress or catalog eligibility into confirmed publication or claim processing is disabled",()=>{
+ assert.equal(heldReelStatus,"Waiting — publication not confirmed.");
  for(const progress of [undefined,"awaiting_review","processing","moderating","human_review","approved_held","publication_eligible"])
    assert.deepEqual(studioQueueReply({...row,progress}),{label:heldReelStatus});
 });
@@ -36,7 +37,9 @@ test("Reel consent is the one plain line everywhere, and the queue copy states t
  for(const surface of [native,web]){
   assert.match(surface,/I own this video or have permission to post it\./);
   assert.doesNotMatch(surface,/Confirm media rights and processing consent|necessary rights and consent to video processing|approved permanent HoopFeed videos|does not guarantee playback/);
-  assert.match(surface,/Video processing isn’t live yet/);
+  assert.match(surface,/A Reel can only be published after processing and moderation clear it\./);
+  assert.match(surface,/You can withdraw a pending submission\./);
+  assert.doesNotMatch(surface,/video processing isn[’']t live|published automatically/i);
  }
  // The queue's primary action carries primary styling; loading the library does not.
  assert.match(native,/<Button disabled=\{busy\|\|creating\|\|draftBusy\} onPress=\{\(\)=>\{setDraft\(null\)/);

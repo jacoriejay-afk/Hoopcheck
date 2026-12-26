@@ -2,7 +2,11 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
+      "integrate/launch-completion-fixes-20261226": false,
       "review/story-restricted-schema-identity-fix-20261226": false,
+      "review/apple-review-private-namespace-20261226": false,
+      "fix/reel-submission-truthful-copy-20261226": false,
+      "fix/dm-request-activity-refresh-20261226": false,
       "review/story-disabled-recovery-workflow-20261226": false,
       "review/story-disabled-recovery-entrypoint-20261226": false,
       "review/story-disabled-login-recovery-20261226": false,
