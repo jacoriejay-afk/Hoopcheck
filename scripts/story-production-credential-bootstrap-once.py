@@ -138,8 +138,17 @@ def global_relation_proof(role):
     sensitive="NOT EXISTS(SELECT"+fromcat+"n.nspname='pg_catalog' AND c.relname IN ('pg_authid','pg_shadow','pg_user_mapping','pg_statistic') AND CASE WHEN c.relkind IN ('r','v') THEN (pg_catalog.has_table_privilege("+r+",c.oid,'SELECT') OR pg_catalog.has_any_column_privilege("+r+",c.oid,'SELECT')) ELSE false END)"
     return " AND ".join([raw,effective,direct,syswrite,sensitive])
 def canonical_identity():
+    # The restricted login has no USAGE on extensions. Name-to-regprocedure
+    # resolution inside this SELECT would require that unrelated schema grant.
+    # Match the exact same overload using catalog type OIDs and argument count,
+    # never resolve an inaccessible qualified type or change its privileges.
     raw="pg_catalog.pg_get_function_identity_arguments(p.oid)"
-    return ("CASE WHEN n.nspname='extensions' AND p.proname='gtrgm_out' AND p.oid=pg_catalog.to_regprocedure('extensions.gtrgm_out(extensions.gtrgm)') AND "+raw+"='gtrgm' THEN 'extensions.gtrgm' WHEN n.nspname='extensions' AND p.proname='gtrgm_same' AND p.oid=pg_catalog.to_regprocedure('extensions.gtrgm_same(extensions.gtrgm,extensions.gtrgm,internal)') AND "+raw+"='gtrgm, gtrgm, internal' THEN 'extensions.gtrgm, extensions.gtrgm, internal' ELSE "+raw+" END")
+    gtrgm="(SELECT t.oid FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace tn ON tn.oid=t.typnamespace WHERE tn.nspname='extensions' AND t.typname='gtrgm')"
+    internal="(SELECT t.oid FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace tn ON tn.oid=t.typnamespace WHERE tn.nspname='pg_catalog' AND t.typname='internal')"
+    return ("CASE WHEN n.nspname='extensions' AND p.proname='gtrgm_out' AND p.pronargs=1 AND p.proargtypes[0]="+gtrgm+
+            " AND "+raw+"='gtrgm' THEN 'extensions.gtrgm' WHEN n.nspname='extensions' AND p.proname='gtrgm_same' AND p.pronargs=3 AND p.proargtypes[0]="+gtrgm+
+            " AND p.proargtypes[1]="+gtrgm+" AND p.proargtypes[2]="+internal+
+            " AND "+raw+"='gtrgm, gtrgm, internal' THEN 'extensions.gtrgm, extensions.gtrgm, internal' ELSE "+raw+" END")
 
 def function_proof(role,executor):
     r=lit(role);ro=principal(role)
