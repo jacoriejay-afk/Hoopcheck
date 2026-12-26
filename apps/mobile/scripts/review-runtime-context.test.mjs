@@ -80,10 +80,10 @@ test('core SecureStore wrapper never returns ordinary Auth data to a Review clie
  assert.throws(()=>prod.getItemAsync(nativeScopedStorageKey(review,'sb-auth-token',true),options),/Reserved review/);
  await qa.deleteItemAsync('sb-auth-token',options);assert.equal(await prod.getItemAsync('sb-auth-token',options),'ordinary');
 });
-test('actual embedded source entry contains no Review selection and core routes use the same runtime',()=>{
+test('embedded source exposes only pinned default-off selection and core routes use the same runtime',()=>{
  const source=rel=>readFileSync(new URL(rel,import.meta.url),'utf8');
  const active=source('../src/lib/runtimeEnvironment.ts');
- assert.doesNotMatch(active,/selectReviewBeforeImport\(/);assert.match(active,/const runtime = createNativeRuntimeLatch\(\{/);
+ assert.match(active,/EXPO_PUBLIC_HOOPCHECK_APP_REVIEW_ENTRY_ENABLED === "true"/);assert.match(active,/const runtime = createNativeRuntimeLatch\(\{/);assert.match(active,/selectPinnedReviewEnvironment = runtime.selectReviewBeforeImport/);
  assert.match(active,/process\.env\.EXPO_PUBLIC_SUPABASE_URL/);
  assert.match(source('../src/lib/supabase.ts'),/const runtime = nativeEnvironment\(\);[\s\S]*const supabaseUrl = runtime\.supabaseUrl/);
  assert.match(source('../src/lib/supabase.ts'),/scopedSecureStore/);
