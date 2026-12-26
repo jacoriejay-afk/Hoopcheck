@@ -14,6 +14,8 @@ import Link from "next/link";
 import HoopLoading from "../../../components/HoopLoading";
 import { useParams } from "next/navigation";
 import { supabase } from "../../../lib/supabase";
+import {followAccountsEnabled,useAccountView} from "../../../lib/follow-account-web";
+import LockedFollowProfile from "../../../components/LockedFollowProfile";
 import FollowButton from "../../../components/FollowButton";
 import PlayerContactButton from "../../../components/PlayerContactButton";
 import FoundingMemberBadge from "../../../components/FoundingMemberBadge";
@@ -46,6 +48,8 @@ type Player = {
 
 export default function PlayerProfilePage() {
   const params = useParams<{ id: string }>();
+  const followView=useAccountView(params.id);
+  const [loadedOwner,setLoadedOwner]=useState<string|null|undefined>(undefined);
   const [player, setPlayer] = useState<Player | null>(null);
   const [loading, setLoading] = useState(true);
   const [reportMessage, setReportMessage] = useState("");
@@ -64,13 +68,19 @@ export default function PlayerProfilePage() {
   },[params.id]);
 
   useEffect(() => {
+    if(followAccountsEnabled&&!followView.value)return;
+    let active=true;
+    setLoadedOwner(undefined);
     setCareerShareOwner(null);
+    setPlayer(null);setLoading(true);
     async function load() {
       const {data:{session}}=await supabase.auth.getSession();
       const user=session?.user;
+      if(!active||(followAccountsEnabled&&(user?.id??null)!==followView.value?.owner))return;
       let currentViewerType = "";
       if(user){
         const {data:viewerProfile,error:viewerError}=await supabase.from("profiles").select("account_type").eq("id",user.id).maybeSingle();
+        if(!active)return;
         if(viewerError || !viewerProfile || viewerProfile.account_type==="fan"){window.location.replace("/dashboard");return;}
         currentViewerType = viewerProfile.account_type || "";
         setViewerType(currentViewerType);
@@ -79,9 +89,11 @@ export default function PlayerProfilePage() {
       const { data, error } = await supabase
         .rpc("get_public_player_profile", { p_user_id: params.id });
 
+      if(!active)return;
       if (!error && data?.[0]) {
         setPlayer(data[0]);
         const { data: countryVisibility } = await supabase.rpc("is_player_country_public", { p_user_id: params.id });
+        if(!active)return;
         setCountryPublic(countryVisibility === true);
         setLoading(false);
       } else if (user?.id === params.id) {
@@ -94,6 +106,7 @@ export default function PlayerProfilePage() {
           player_verified: boolean | null; player_verified_at: string | null;
           account_type: string;
         }>(params.id, "id,display_name,avatar_url,country,bio,position,years_pro,current_country,current_country_public,current_team,player_verified,player_verified_at,account_type");
+        if(!active)return;
         if (own?.account_type === "player") {
           setCountryPublic(Boolean(own.current_country_public));
           setPlayer({
@@ -121,6 +134,7 @@ export default function PlayerProfilePage() {
             readOwnProfile<PlayerProfileCompletionRecord>(user.id, "id,account_type,avatar_url,position,current_team,free_agent,current_country,favorite_leagues,height,bio,hometown,profile_visibility"),
             getEffectiveMembership(user.id),
           ]);
+          if(!active)return;
           setOwnCompletionProfile(ownProfile as PlayerProfileCompletionRecord | null);
           const entitlements = getHoopCheckEntitlements({ accountType: ownProfile?.account_type, subscription: ownSubscription });
           setCanManageJourney(entitlements.canUseProPassport);
@@ -128,14 +142,16 @@ export default function PlayerProfilePage() {
         }
         if(user.id!==params.id && currentViewerType==="player"){
           const {data:r}=await supabase.from("player_contact_requests").select("id").eq("player_id",params.id).eq("requester_id",user.id).eq("status","accepted").maybeSingle();
+          if(!active)return;
           setConnectionAccepted(!!r);
         }
       }
-      setLoading(false);
+      if(active){setLoadedOwner(user?.id??null);setLoading(false);}
     }
 
     if (params.id) load();
-  }, [params.id]);
+    return ()=>{active=false;};
+  }, [params.id,followAccountsEnabled?followView.value?.owner:undefined]);
 
 
   async function reportProfile(){
@@ -147,11 +163,11 @@ export default function PlayerProfilePage() {
     const body=await res.json().catch(()=>({})); setReportMessage(res.ok?"Report submitted for review.":(body.error||"Unable to submit report."));
   }
 
-  if (loading) {
+  if ((!followAccountsEnabled&&loading)||(followAccountsEnabled&&(followView.loading||Boolean(followView.value&&(loading||loadedOwner!==followView.value.owner))))) {
     return <main className="page-shell"><div className="page-container"><HoopLoading label="Loading player profile..." /></div></main>;
   }
 
-  if (!player) {
+  if (!player || (followAccountsEnabled&&(player.id!==params.id||!followView.value))) {
     return (
       <main className="page-shell">
         <div className="page-container">
@@ -167,6 +183,10 @@ export default function PlayerProfilePage() {
     );
   }
 
+  if(followAccountsEnabled&&followView.value&&!followView.value.content_allowed){
+    return <LockedFollowProfile id={player.id} role="player" name={player.display_name} avatar={player.avatar_url} bio={player.bio}
+      detail={[player.player_position,player.current_team].filter(Boolean).join(" · ")} view={followView.value}/>;
+  }
   return (
     <main className="page-shell player-profile-page">
       <div className="page-container">

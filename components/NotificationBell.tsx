@@ -6,6 +6,8 @@ import {PRIVATE_GROUP_ALERTS_CHANGED,privateGroupNoticeCopy} from "../lib/mobile
 import {privateWebGroupNotificationsEnabled} from "../lib/hoopgroups/private-group-web-flags";
 import {readNotifications,readUnreadNotificationCount,markNotificationsRead,verifiedAlertSession,withAlertDeadline,notificationPath} from "../apps/mobile/src/native/notifications";
 
+import {useFollowPendingCount} from "../lib/follow-account-web";
+import {followPrivacyText} from "../lib/mobile-copy/follow-privacy-copy";
 import {useLanguage} from "./LanguageProvider";
 
 type Watch = { id: string; target_type: "team" | "coach" | "league"; target_id: string; notify: boolean; follow: boolean };
@@ -13,6 +15,8 @@ type Notice = Awaited<ReturnType<typeof readNotifications>>[number];
 
 export default function NotificationBell() {
   const {language,formatNumber}=useLanguage();
+  const [badgeOwner,setBadgeOwner]=useState<string|null>(null);
+  const pendingFollows=useFollowPendingCount(badgeOwner);
   const groupCopy=privateGroupNoticeCopy(language);
   const [unreadTotal,setUnreadTotal]=useState<number|null>(null);
   const [open, setOpen] = useState(false);
@@ -23,7 +27,7 @@ export default function NotificationBell() {
 
   const generation=useRef(0),owner=useRef<string|null>(null),marking=useRef(false);
   const badgeRevision=useRef(0),badgeBusy=useRef(false);
-  function clear(){owner.current=null;badgeRevision.current++;setUnreadTotal(null);setNotices([]);setWatches([]);setNames({});}
+  function clear(){owner.current=null;setBadgeOwner(null);badgeRevision.current++;setUnreadTotal(null);setNotices([]);setWatches([]);setNames({});}
   async function load(){
     const rev=++generation.current;
     clear();
@@ -50,7 +54,7 @@ export default function NotificationBell() {
         return {uid:scope.uid,rows,alerts:preview,names,total};
       });
       if(rev!==generation.current)return;
-      owner.current=result.uid;setUnreadTotal(result.total);setWatches(result.rows);setNotices(result.alerts);setNames(result.names);
+      owner.current=result.uid;setBadgeOwner(result.uid);setUnreadTotal(result.total);setWatches(result.rows);setNotices(result.alerts);setNames(result.names);
     }catch{if(rev===generation.current)clear();}
   }
   async function refreshUnread(){
@@ -116,11 +120,12 @@ export default function NotificationBell() {
     <div className="notification-wrap" ref={ref}>
       <button className="notification-button" type="button" aria-label="Notifications" onClick={() => { setOpen((v) => !v); load(); }}>
         <span aria-hidden="true">◉</span>
-        {unread > 0 && <b>{formatNumber(unread)}</b>}
+        {unread+pendingFollows > 0 && <b>{formatNumber(unread+pendingFollows)}</b>}
       </button>
       {open && (
         <div className="notification-panel">
           <div className="notification-panel-head"><strong>NOTIFICATIONS</strong><span style={{display:"flex",gap:10}}>{unread > 0 && <button type="button" onClick={()=>void markRead()}>Mark all read</button>}<a href="/notifications">View all</a><a href="/settings">Settings</a></span></div>
+          {pendingFollows>0&&<a href="/notifications?tab=follows" className="notification-item"><strong>{followPrivacyText(language,"followRequests")} · {formatNumber(pendingFollows)}</strong></a>}
           {notices.length > 0 && <div className="notification-section-title">NEW</div>}
           {notices.slice(0, 8).map((notice) => {
             const path=notificationPath(notice,"web",privateWebGroupNotificationsEnabled);

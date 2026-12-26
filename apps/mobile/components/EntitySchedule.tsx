@@ -1,3 +1,4 @@
+import { guardNativeExternalAction, guardNativeFileAccess, nativeRawCapabilityAllowed } from "../src/native/reviewRawEffects";
 import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
@@ -35,7 +36,7 @@ function PublishedEntitySchedule({scope,side,refresh=0}:ScheduleProps){
   const active = useActiveScreen();
   const uid = account?.user.id;
   const hub = Boolean(account?.features.canUseLiveGameHub);
-  const allowed = Boolean(uid && !offline && (hub || account?.user.accountType === "player")
+  const allowed = nativeRawCapabilityAllowed("first-party-api") && Boolean(uid && !offline && (hub || account?.user.accountType === "player")
     && (side === "mens" || account?.features.canSwitchBasketballSide));
   const teamId = scope.kind === "team" ? scope.id : null;
   const leagueName = scope.kind === "league" ? scope.name : null;
@@ -59,12 +60,12 @@ function PublishedEntitySchedule({scope,side,refresh=0}:ScheduleProps){
       const calendar = fixtureCalendarFile(input);
       if (!calendar || !FileSystem.cacheDirectory || !await Sharing.isAvailableAsync()) throw Error("Export unavailable");
       await verify();
-      uri = temporaryCalendarUri(FileSystem.cacheDirectory);
-      await FileSystem.writeAsStringAsync(uri, calendar);
+      const exportUri=temporaryCalendarUri(FileSystem.cacheDirectory);uri=exportUri;
+      await guardNativeFileAccess(()=>FileSystem.writeAsStringAsync(exportUri, calendar));
       await verify();
-      await Sharing.shareAsync(uri,{mimeType:"text/calendar",UTI:"com.apple.ical.ics",dialogTitle:"Export scheduled game"});
+      await guardNativeExternalAction(()=>Sharing.shareAsync(exportUri,{mimeType:"text/calendar",UTI:"com.apple.ical.ics",dialogTitle:"Export scheduled game"}));
     } catch { if (activeKey.current === key) setExportMessage("Calendar export unavailable. Recheck the game and try again."); }
-    finally { if (uri) {try {await FileSystem.deleteAsync(uri,{idempotent:true});} catch {if(activeKey.current===key)setExportMessage("Temporary calendar file could not be removed.");}} exportBusy.current=false; }
+    finally { if (uri) {const cleanupUri=uri;try {await guardNativeFileAccess(()=>FileSystem.deleteAsync(cleanupUri,{idempotent:true}));} catch {if(activeKey.current===key)setExportMessage("Temporary calendar file could not be removed.");}} exportBusy.current=false; }
   }
   useEffect(() => {
     if (!allowed || !uid || !active) { setState(null); return; }

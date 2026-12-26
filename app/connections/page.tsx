@@ -3,6 +3,8 @@ import {useEffect,useState} from "react";
 import Link from "next/link";
 import {supabase} from "../../lib/supabase";
 import {verifiedAlertSession} from "../../apps/mobile/src/native/notifications";
+import {followAccountsEnabled,readAccountView} from "../../lib/follow-account-web";
+import {isPersonFollow} from "../../lib/follow-account-web-contract";
 import HoopLoading from "../../components/HoopLoading";
 import {VerifiedBadge} from "../../components/HoopCheckUI";
 type FollowRow={id:string|null;target_type:string;target_id:string;display_name:string|null;avatar_url:string|null;account_type:string|null;player_verified:boolean};
@@ -21,8 +23,8 @@ export default function ConnectionsPage(){
     const scope=await verifiedAlertSession(supabase,controller.signal);
     const profile=await supabase.from("profiles").select("account_type").eq("id",scope.uid).setHeader("Authorization",scope.bearer).abortSignal(scope.signal).maybeSingle();
     const role=profile.data?.account_type;
-    if(profile.error||(role!=="player"&&role!=="fan"))throw Error("Followers are unavailable for this account.");
-    const result=await supabase.rpc("get_public_follow_list",{p_mode:"followers",p_target_type:role,p_target_id:scope.uid,p_user_id:null}).setHeader("Authorization",scope.bearer).abortSignal(scope.signal);
+    if(profile.error||(!followAccountsEnabled&&role!=="player"&&role!=="fan")||!role)throw Error("Followers are unavailable for this account.");
+    const result=await supabase.rpc("get_public_follow_list",{p_mode:"followers",p_target_type:role==="player"||role==="fan"?role:"account",p_target_id:scope.uid,p_user_id:null}).setHeader("Authorization",scope.bearer).abortSignal(scope.signal);
     const latest=await verifiedAlertSession(supabase,controller.signal,scope.uid);
     if(result.error||latest.bearer!==scope.bearer)throw Error("Could not verify the followers list.");
     if(live){setUserId(scope.uid);setAccountType(role);setRows(((result.data||[]) as FollowRow[]).filter(row=>role!=="fan"||["fan","team"].includes(row.target_type)));}
@@ -42,6 +44,11 @@ export default function ConnectionsPage(){
     if(mode==="followers"&&!targetId)setListError("A profile or team is required to view followers.");
     else{
      const targetType = params.get("type") || (profileResult.data?.account_type === "fan" ? "fan" : "player");
+     if(followAccountsEnabled&&(mode==="following"||isPersonFollow(targetType))){
+      const subject=mode==="following"?(params.get("id")||currentUser?.id):targetId;
+      try{if(!subject||!(await readAccountView(subject)).content_allowed)throw Error("locked");}
+      catch{if(live){setRows([]);setListError("Connections unavailable.");setLoading(false);}return;}
+     }
      const {data:rows,error}=await supabase.rpc("get_public_follow_list",{p_mode:mode,p_target_type:mode==="followers"?targetType:null,p_target_id:mode==="followers"?targetId:null,p_user_id:mode==="following"?(params.get("id")||currentUser?.id):null});
      if(error)setListError("Connections could not be loaded. Please try again.");
      else setRows(((rows||[]) as FollowRow[]).filter(row => profileResult.data?.account_type !== "fan" || ["fan","team"].includes(row.target_type)));
@@ -80,7 +87,7 @@ export default function ConnectionsPage(){
   return()=>{active=false;window.clearTimeout(handle);};
  },[query,loading,listMode,accountType,userId]);
  if(loading)return <main className="page-shell"><div className="page-container"><HoopLoading label="Loading connections…"/></div></main>;
- if(listMode)return <main className="page-shell"><div className="page-container"><header className="hero-card"><p className="eyebrow">{accountType==="fan"?"FAN NETWORK":"HOOPCHECK NETWORK"}</p><h1>{listTitle}</h1><p className="muted">{accountType==="fan"?"Teams and fans in your HoopCheck network.":"Real connections from the HoopCheck follow graph. Private profiles are not listed."}</p></header>{listError?<div className="state-card error">{listError}</div>:rows.length===0?<div className="state-card"><h2>No public connections yet</h2><p className="muted">Only real, visible follow relationships appear here.</p></div>:<section className="hc-connection-list">{rows.map((row,index)=>{const href=row.target_type==="team"?"/teams/"+row.target_id:row.target_type==="fan"?"/fans/"+(row.id||row.target_id):"/players/"+(row.id||row.target_id);const canOpen = row.target_type==="team" || row.target_type==="fan" || (accountType!=="fan" && row.target_type==="player" && row.account_type==="player");const content=<>{row.avatar_url?<img src={row.avatar_url} alt=""/>:<span className="hc-connection-avatar">{(row.display_name||"HC").slice(0,1).toUpperCase()}</span>}<span className="hc-connection-copy"><strong>{row.display_name||"HoopCheck member"} {accountType!=="fan"&&row.player_verified&&<VerifiedBadge label="Verified player"/>}</strong><small>{row.target_type==="team"?"Team":row.target_type==="fan"||row.account_type==="fan"?"Fan":"Player"}</small></span>{canOpen&&<span className="hc-connection-arrow">›</span>}</>;return canOpen?<Link className="hc-connection-row" href={href} key={row.id||row.target_id||index}>{content}</Link>:<div className="hc-connection-row" key={row.id||row.target_id||index}>{content}</div>;})}</section>}<p><Link href="/connections">Back to connections</Link></p></div></main>;
+ if(listMode)return <main className="page-shell"><div className="page-container"><header className="hero-card"><p className="eyebrow">{accountType==="fan"?"FAN NETWORK":"HOOPCHECK NETWORK"}</p><h1>{listTitle}</h1><p className="muted">{accountType==="fan"?"Teams and fans in your HoopCheck network.":"Real connections from the HoopCheck follow graph. Private profiles are not listed."}</p></header>{listError?<div className="state-card error">{listError}</div>:rows.length===0?<div className="state-card"><h2>No public connections yet</h2><p className="muted">Only real, visible follow relationships appear here.</p></div>:<section className="hc-connection-list">{rows.map((row,index)=>{const href=row.target_type==="team"?"/teams/"+row.target_id:row.target_type==="fan"?"/fans/"+(row.id||row.target_id):row.target_type==="account"&&["agent","scout"].includes(row.account_type||"")?"/agents/"+(row.id||row.target_id):"/players/"+(row.id||row.target_id);const canOpen = row.target_type==="team" || row.target_type==="fan" || (followAccountsEnabled&&row.target_type==="account"&&["agent","scout"].includes(row.account_type||"")) || (accountType!=="fan" && row.target_type==="player" && row.account_type==="player");const content=<>{row.avatar_url?<img src={row.avatar_url} alt=""/>:<span className="hc-connection-avatar">{(row.display_name||"HC").slice(0,1).toUpperCase()}</span>}<span className="hc-connection-copy"><strong>{row.display_name||"HoopCheck member"} {accountType!=="fan"&&row.player_verified&&<VerifiedBadge label="Verified player"/>}</strong><small>{row.target_type==="team"?"Team":row.target_type==="fan"||row.account_type==="fan"?"Fan":row.target_type==="account"?row.account_type||"HoopCheck":"Player"}</small></span>{canOpen&&<span className="hc-connection-arrow">›</span>}</>;return canOpen?<Link className="hc-connection-row" href={href} key={row.id||row.target_id||index}>{content}</Link>:<div className="hc-connection-row" key={row.id||row.target_id||index}>{content}</div>;})}</section>}<p><Link href="/connections">Back to connections</Link></p></div></main>;
  return <main className="page-shell hc-people-search-page"><div className="page-container">
   <header className="hc-simple-page-heading"><h1>Find people</h1><p>Search HoopCheck members and open their profiles.</p></header>
   <div className="hc-people-search-bar">

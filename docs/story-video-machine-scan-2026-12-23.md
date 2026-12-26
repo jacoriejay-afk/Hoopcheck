@@ -36,7 +36,8 @@ the inspection/transcode workers and the Reels production worker.
 
 1. **Claim** over a direct Postgres connection pinned exactly like the
    reviewed ops broker (`ops/hoopstories-mux-smoke/paid-index.mjs`):
-   host `db.<target-ref>.supabase.co`, user `postgres`, database
+   host `db.<target-ref>.supabase.co`, user `hoopcheck_story_scan_login`
+   (the restricted scanner login, migration 20261225090000), database
    `postgres`, TLS verify-full; each claim/finish runs in its own
    transaction under `SET LOCAL ROLE hoopcheck_story_machine_moderator`
    with the effective role read back before the call. (PostgREST cannot

@@ -1,3 +1,5 @@
+import { guardNativeFileAccess, guardNativeDeviceAction } from "../src/native/reviewRawEffects";
+import { nativeEnvironment } from "../src/lib/runtimeEnvironment";
 import {useEffect,useRef,useState} from "react";
 import {Platform} from "react-native";
 import {AppText as Text} from "./AppText";
@@ -27,7 +29,7 @@ export function NativeClubClaim({teamId,directory}:{teamId:string;directory:"men
   else if(account||security.owner!==eligibleOwner||security.phase!=="ready")setEligibleOwner(null);
  },[account,security.owner,security.phase,eligibleOwner]);
  const owner=security.owner;
- if(!ENABLED||Platform.OS==="web"||supabaseConfigurationError||security.phase!=="ready"||!owner||owner!==eligibleOwner||!uuid.test(teamId)||directory==="women"&&!SCOPED)return null;
+ if(nativeEnvironment().mode!=="ordinary"||!ENABLED||Platform.OS==="web"||supabaseConfigurationError||security.phase!=="ready"||!owner||owner!==eligibleOwner||!uuid.test(teamId)||directory==="women"&&!SCOPED)return null;
  return <ClaimPanel key={owner+":"+directory+":"+teamId} owner={owner} teamId={teamId} directory={directory}/>;
 }
 function ClaimPanel({owner,teamId,directory}:{owner:string;teamId:string;directory:"men"|"women"}){
@@ -50,18 +52,19 @@ function ClaimPanel({owner,teamId,directory}:{owner:string;teamId:string;directo
  useEffect(()=>{if(!active){pending.current?.abort();setClaimStatus(null);}},[active]);
  function statusText(status:ClaimStatus){return status==="approved"?"Claim approved.":status==="rejected"?"Claim rejected. Contact support for clarification.":"Claim pending. HoopCheck staff must verify both pieces of evidence.";}
  async function choose(){
+    if(nativeEnvironment().mode!=="ordinary")return;
   if(!active||offline||locked.current||uncertain)return;
   locked.current=true;setBusy(true);setMessage("");setEvidence(null);const epoch=generation.current;
   let copy:File|null=null;
   try{
    const picker=await import("expo-document-picker");
-   const result=await picker.getDocumentAsync({type:["application/pdf","image/jpeg","image/png","image/webp"],copyToCacheDirectory:true,multiple:false});
+   const result=await guardNativeDeviceAction(()=>picker.getDocumentAsync({type:["application/pdf","image/jpeg","image/png","image/webp"],copyToCacheDirectory:true,multiple:false}));
    if(result.canceled)return;
    const asset=result.assets[0];
-   if(claimCacheCopy(asset.uri,Paths.cache.uri))copy=new File(asset.uri);
+   if(claimCacheCopy(asset.uri,Paths.cache.uri))copy=guardNativeFileAccess(()=>new File(asset.uri));
    if(!alive.current||epoch!==generation.current)return;
    if(!/^file:/.test(asset.uri))throw Error("Choose a local document.");
-   const file=copy??new File(asset.uri);
+   const file=copy??guardNativeFileAccess(()=>new File(asset.uri));
    if(!file.exists||file.size<12||file.size>10*1024*1024)throw Error("Choose a document up to 10 MB.");
    const size=file.size,bytes=await file.arrayBuffer();
    if(bytes.byteLength!==size)throw Error("Document changed. Choose it again.");
@@ -71,6 +74,7 @@ function ClaimPanel({owner,teamId,directory}:{owner:string;teamId:string;directo
   finally{try{if(copy?.exists)copy.delete();}catch{/* app-created cache only */}if(epoch===generation.current){locked.current=false;if(alive.current)setBusy(false);}}
  }
  async function run(submit:boolean){
+  if(nativeEnvironment().mode!=="ordinary")return;
   if(!active||offline||locked.current||submit&&uncertain)return;
   const normalized=officialClaimEmail(email),chosen=evidence;
   if(submit&&(!normalized||!chosen)){setMessage("Official organization email and a valid supporting document are both required.");return;}

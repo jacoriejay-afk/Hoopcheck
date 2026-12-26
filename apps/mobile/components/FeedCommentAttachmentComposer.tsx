@@ -1,3 +1,5 @@
+import { guardNativeDeviceAction } from "../src/native/reviewRawEffects";
+import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
 import { attachmentReceiptOutcome } from "../../../lib/social/comment-attachment-receipts";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppState, Platform, Pressable, Text, TextInput, View, type TextStyle } from "react-native";
@@ -46,6 +48,7 @@ function EnabledAttachmentComposer({ origin, owner, postId, parentId, text, onTe
   const restartReceipt=commentAttachmentReceipts.peek(retryScope,postId);
   const checkingRestore=recovering||(!retryScope&&commentAttachmentReceipts.hasOwnerPost(owner,postId));
   const awaitingReceipt=!!restartReceipt&&!attempt;
+ useForegroundHomeResetProtection(Boolean(picked||busy||attempt||awaitingReceipt));
   const selection=attempt??picked;
   const caption=attempt?.text??text;
   const attachmentText=caption.trim()||(selection?.kind==="gif"?"GIF":selection?.kind==="sticker"?"Sticker":"Photo");
@@ -64,8 +67,8 @@ function EnabledAttachmentComposer({ origin, owner, postId, parentId, text, onTe
     if (busy || disabled || picking.current || !active()) return;
     picking.current = true;
     try {
-      const chosen = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1,
-        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current });
+      const chosen = await guardNativeDeviceAction(()=>ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1,
+        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current }));
       if (chosen.canceled || !mounted.current || !active()) return;
       const asset = chosen.assets[0];
       const file = Platform.OS === "web" ? asset?.file : asset?.uri ? new ExpoFile(asset.uri) : undefined;

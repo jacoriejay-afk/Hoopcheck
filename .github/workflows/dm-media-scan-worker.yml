@@ -1,0 +1,62 @@
+name: DM media machine scan worker
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: DM media scan target project
+        type: choice
+        required: true
+        default: isolated
+        options:
+          - isolated
+          - production
+      attachment_id:
+        description: Attachment UUID to scan once (preflight - use a fresh random UUID)
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: dm-media-scan-${{ inputs.target }}
+  cancel-in-progress: false
+jobs:
+  scan:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (inputs.target == 'isolated' ||
+       vars.HOOPCHECK_DM_MEDIA_SCAN_PRODUCTION_RUN_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ inputs.target == 'isolated' && 'hoopcheck-dm-media-scan-isolated' || 'hoopcheck-dm-media-scan-production' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked runtime dependencies
+        run: npm ci --ignore-scripts --omit=dev
+      - name: Verify media tools
+        run: |
+          set -eu
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg >/dev/null
+          command -v ffprobe >/dev/null
+      - name: Scan one DM media attachment
+        env:
+          HOOPCHECK_DM_MEDIA_SCAN_ENABLED: 'true'
+          NEXT_PUBLIC_SUPABASE_URL: ${{ inputs.target == 'isolated' && 'https://oibsppyngtbfaitlxlvl.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
+          HOOPCHECK_APPROVED_ISOLATED_MEDIA_PROJECT_URL: 'https://oibsppyngtbfaitlxlvl.supabase.co'
+          HOOPCHECK_APPROVED_PRODUCTION_MEDIA_PROJECT_URL: 'https://ucbdceaieyenljcwlhnj.supabase.co'
+          HOOPCHECK_DM_MEDIA_SCAN_PRODUCTION_APPROVED: ${{ inputs.target == 'production' && 'true' || 'false' }}
+          HOOPCHECK_DM_MEDIA_SCAN_DB_URL: ${{ secrets.DM_MEDIA_SCAN_DB_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.DM_MEDIA_SCAN_SERVICE_ROLE_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ATTACHMENT_ID: ${{ inputs.attachment_id }}
+        run: node scripts/run-dm-media-machine-scan.mjs "$ATTACHMENT_ID"

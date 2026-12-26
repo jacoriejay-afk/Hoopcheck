@@ -1,3 +1,5 @@
+import { guardNativeDeviceAction, guardNativeRawHttp, guardNativeFileAccess } from "../src/native/reviewRawEffects";
+import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
 import {NativeDirectMessages,nativeBasicDmEnabled} from "../components/NativeDirectMessages";
 import {offerChatPushAfterFirstValue} from "../src/native/nativeChatPush";
 import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
@@ -42,7 +44,7 @@ import {groupAccessText} from "../../../lib/mobile-copy/group-access-copy";
 import {composerText} from "../../../lib/mobile-copy/feed-composer-copy";
 import { useHaptics } from "../src/native/haptics";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { AppState, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { AppState, BackHandler, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { AppText as Text } from "../components/AppText";
 import { Ionicons } from "@expo/vector-icons";
 import { randomUUID } from "expo-crypto";
@@ -183,6 +185,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
   },[]);
   useEffect(()=>discardPendingMedia,[discardPendingMedia]);
   const [retryMedia,setRetryMedia]=useState<{owner:string;thread:string;preview?:string;attempted:boolean}|null>(null);
+ useForegroundHomeResetProtection(Boolean(sending||retryMedia||storyPhoto));
   const [messageActions,setMessageActions]=useState<{scope:string;id:string}|null>(null);
   const [settingsScope,setSettingsScope] = useState("");
   const [jumpVisible,setJumpVisible] = useState(false);
@@ -350,6 +353,16 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
   const selected = visibleThreads.find(item => item.id === selectedId) || visibleThreads[0];
   const opened = Boolean(selected && selected.id === openedId && openedMode === mode);
   useNativeChromeHidden(!embedded&&opened);
+  // Mirror the Sheet pattern: while a conversation is open, Android hardware
+  // back closes it to the inbox instead of popping the whole /messages route.
+  useEffect(() => {
+    if (!opened || Platform.OS !== "android") return;
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      setForwardSelection(null); setOpenedId("");
+      return true; // Never pop the underlying screen while a conversation is open.
+    });
+    return () => listener.remove();
+  }, [opened]);
   useEffect(() => { setOpenedId(""); setSearch(""); setForwardSelection(null); }, [mode]);
   // Drafts stay in the existing bounded, in-memory, account-partitioned provider.
   // A closed or nonaccepted thread cannot read or write its draft.
@@ -589,12 +602,12 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
     mutationLocked.current=true;setSending(true);setError("");
     const actionGeneration=generation.current;
     try{
-      const picked=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],quality:1,allowsMultipleSelection:false});
+      const picked=await guardNativeDeviceAction(()=>ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],quality:1,allowsMultipleSelection:false}));
       if(picked.canceled||!picked.assets?.[0])return;
       const asset=picked.assets[0];
       const mime=asset.mimeType||"image/jpeg";
       if(asset.fileSize&&asset.fileSize>MAX_ATTACHMENT_BYTES)throw Error("Attachments must be between 1 byte and 25 MB.");
-      const response=await fetch(asset.uri);const bytes=await response.arrayBuffer();
+      const response=await guardNativeRawHttp(()=>fetch(asset.uri));const bytes=await response.arrayBuffer();
       const row=prepareAttachmentMessage({requestId:selected.id,senderId:userId,caption:draft.trim()?draft:undefined,
         descriptor:{mime,sizeBytes:bytes.byteLength},createId:randomUUID});
       if(actionGeneration!==generation.current||!focused.current||authIdentity.current!==userId)return;
@@ -616,7 +629,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
         const bytes=await withHoopChatDeadline(async signal=>{
           await verifyChatPeer(userId,peer,signal);
           if(!active()||signal.aborted)throw Error("Conversation changed.");
-          const file=new File(photo.uri);
+          const file=guardNativeFileAccess(()=>new File(photo.uri));
           const contents=await file.arrayBuffer();
           if(signal.aborted||!active()||contents.byteLength!==photo.size)throw Error("Capture could not be verified.");
           return contents;
@@ -664,7 +677,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
     mutationLocked.current=true;setSending(true);setError("");
     const actionGeneration=generation.current;
     try{
-      const response=await fetch(uri);const bytes=await response.arrayBuffer();
+      const response=await guardNativeRawHttp(()=>fetch(uri));const bytes=await response.arrayBuffer();
       if(bytes.byteLength!==descriptor.sizeBytes)throw Error("Voice recording size changed. Record it again.");
       const row=prepareAttachmentMessage({requestId:selected.id,senderId:userId,descriptor,createId:randomUUID});
       if(actionGeneration!==generation.current||!focused.current||authIdentity.current!==userId)return;

@@ -60,7 +60,7 @@ test("Build 11 keeps nav tabs accessible and preserves iOS split glass and an in
   const glass=read("../components/GlassSurface.tsx");
   assert.match(nav,/<GlassSurface navigation branded/);
   assert.match(glass,/isGlassEffectAPIAvailable\(\) && isLiquidGlassAvailable\(\)/);
-  assert.match(nav,/paddingHorizontal:android\?Math\.max\(insets\.left,insets\.right\):Math\.max\(12,insets\.left,insets\.right\)/);
+  assert.match(nav,/paddingHorizontal:android\?Math\.max\(insets\.left,insets\.right\):iosChromeGutter\(insets\.left,insets\.right\)/);
   assert.match(nav,/<GlassSurface navigation branded fixedBackdrop clearChrome testID="court-bottom-chrome"/);
   assert.match(nav,/pointerEvents="none"/);
   assert.match(nav,/current\?theme.chrome.selected/);
@@ -159,7 +159,7 @@ test("native Pre-Sign research steps open supported directory routes",async()=>{
  assert.deepEqual(preSignNativeResearch(find("roster"),women,true).destination,{pathname:"/womens/[id]",params:{id}});
  assert.match(screen,/preSignNativeResearch\(check,team,courtsideFeatures\.teamRosterHistory,process\.env\.EXPO_PUBLIC_HOOPCHECK_API_URL\?\?""\)/);
  assert.match(screen,/accessibilityRole="link"\s+accessibilityLabel=\{label\}/);
- assert.match(screen,/Linking.openURL\(research.url\).catch/);
+ assert.match(screen,/guardNativeExternalAction\(\(\)=>Linking.openURL\(research.url\)\).catch/);
  assert.match(screen,/router.push\(research.destination\)/);
  assert.match(screen,/not verification or a guarantee of a safe contract/);
 });

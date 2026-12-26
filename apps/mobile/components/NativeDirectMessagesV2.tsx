@@ -1,5 +1,7 @@
+import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
+import {useNativeThreadDraftAccess} from "../src/native/drafts";
 import {useEffect,useRef,useState,useCallback} from "react";
-import {Pressable,View} from "react-native";
+import {BackHandler,Platform,Pressable,View} from "react-native";
 import {SafeAreaView} from "react-native-safe-area-context";
 import {useRouter} from "expo-router";
 import {randomUUID} from "expo-crypto";
@@ -40,7 +42,9 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
  const theme=useEntryTheme(),router=useRouter();
  const legacy=useCallback((id:string)=>router.replace({pathname:"/messages",params:{thread:id}}),[router]);
  const onConfirmedSend=useCallback(()=>offerChatPushAfterFirstValue(owner),[owner]);
- const dm=useDirectMessages({client:supabase,owner,online,active,requestsEnabled:nativeDmRequestsEnabled,makeId:randomUUID,legacy,v2:true,onConfirmedSend});
+ const nativeTextDrafts=useNativeThreadDraftAccess(owner);
+ const dm=useDirectMessages({nativeTextDrafts,client:supabase,owner,online,active,requestsEnabled:nativeDmRequestsEnabled,makeId:randomUUID,legacy,v2:true,onConfirmedSend});
+ useForegroundHomeResetProtection(Boolean(dm.busy||dm.pending||dm.outboxEntries.length));
  useDmPresence(supabase,owner,active&&online);
  const [safety,setSafety]=useState<"report"|"block"|null>(null),[reason,setReason]=useState(""),[notice,setNotice]=useState("");
  const [view,setView]=useState<SubView>("inbox");
@@ -53,6 +57,16 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
  },[peer,online,active,owner,begin]);
  useEffect(()=>{setSafety(null);setReason("");setNotice("");},[dm.selected]);
  useEffect(()=>{if(dm.thread)setView("inbox");},[dm.thread]);
+ // Mirror the Sheet pattern: while a conversation is open, Android hardware
+ // back closes it to the inbox instead of popping the whole /messages route.
+ const closeThread=useRef(()=>{});
+ useEffect(()=>{closeThread.current=()=>{dm.choose("");};});
+ const threadOpen=Boolean(dm.thread);
+ useEffect(()=>{
+  if(!threadOpen||Platform.OS!=="android")return;
+  const listener=BackHandler.addEventListener("hardwareBackPress",()=>{closeThread.current();return true;});
+  return ()=>listener.remove();
+ },[threadOpen]);
  const line={color:theme.foreground},muted={color:theme.muted};
  const inThread=Boolean(dm.thread);
  const title=!online?"Direct Messages":inThread?dm.thread!.peer.display_name:view==="requests"?"Message requests":view==="settings"?"Message settings":"Direct Messages";

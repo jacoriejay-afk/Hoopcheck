@@ -12,6 +12,7 @@ test('connection presentation retains website fan scope and drops malformed/unkn
 });
 test('connection destinations never expose player links to fans or private account types',()=>{
  assert.equal(connectionPath(row('player'),'fan'),null);
+ assert.equal(connectionPath(row('player'),'unknown'),null);
  assert.equal(connectionPath(row('player','manager'),'player'),null);
  assert.equal(connectionPath(row('player'),'player'),`/players/${id}`);
  assert.equal(connectionPath(row('fan'),'fan'),`/fans/${id}`);
@@ -39,4 +40,15 @@ test("following counts match visible people, not teams or duplicate relationship
  assert.deepEqual(connectionCounts(rows,"player"),{people:2,teams:1});
  assert.deepEqual(connectionCounts(rows,"fan"),{people:1,teams:1});
  assert.throws(()=>connectionCounts(null,"player"));
+});
+
+test("canonical own graph accepts actual account roles, deduplicates historical aliases and does not invent profile links",()=>{
+ const other="22222222-2222-4222-8222-222222222222";
+ const account={target_type:"account",target_id:other,id:other,account_type:"coach",display_name:"Coach"};
+ const rows=visibleConnections([account,{...account,target_type:"player"},{...account,target_id:id},{...account,id:id,account_type:"unverified"}],"player",true);
+ assert.deepEqual(rows.map(r=>r.target_type),["account"]);
+ assert.equal(connectionPath(rows[0],"player"),null);
+ const followers=visibleFollowers([{...account,target_id:id,target_type:"fan"},{...account,target_id:id,target_type:"account"},{...account,target_id:other}],id,"coach",true);
+ assert.equal(followers.length,1);
+ assert.equal(followers[0].target_id,other);
 });

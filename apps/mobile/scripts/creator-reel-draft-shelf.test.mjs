@@ -1,3 +1,4 @@
+import { ordinaryRawEffects } from "./review-raw-effects-fixture.mjs";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {stripTypeScriptTypes} from "node:module";
@@ -37,7 +38,7 @@ const mock=()=>{
   discardCameraFile:uri=>fileMap.delete(uri),
   readWithDeadline:f=>f(),supabase:{auth:{getSession:async()=>({data:{session:queue.shift()??{user:{id:owner},access_token:token}}})}}};
  const source=stripTypeScriptTypes(reader.replace(/^import .+;\r?\n/gm,"")).replaceAll("export async function","async function").replaceAll("export function","function");
- const api=Function("mock",`const {Directory,File,Paths,Platform,validateHoopCamEdit,randomUUID,prepareCameraVideo,discardCameraFile,readWithDeadline,supabase}=mock; ${source}; return {read:readPrivateHoopCamDraftSummary,list:readPrivateHoopCamDraftSummaries,save:savePrivateHoopCamDraft,restore:restorePrivateHoopCamDraft,remove:deletePrivateHoopCamDraft};`)(scope);
+ const api=Function("mock","raw",`const {guardNativeFileAccess}=raw; const {Directory,File,Paths,Platform,validateHoopCamEdit,randomUUID,prepareCameraVideo,discardCameraFile,readWithDeadline,supabase}=mock; ${source}; return {read:readPrivateHoopCamDraftSummary,list:readPrivateHoopCamDraftSummaries,save:savePrivateHoopCamDraft,restore:restorePrivateHoopCamDraft,remove:deletePrivateHoopCamDraft};`)(scope,ordinaryRawEffects);
  const seed=(account,metadata={},mtime=now)=>{
   const dir=new Directory("cache/hoopcheck-private-camera-drafts/"+account);dir.create();
   fileMap.set(dir.path+"/draft.json",{size:200,mtime,text:JSON.stringify({version:1,owner:account,extension:"mp4",size:12,edit:{caption:"private draft caption"},...metadata})});
@@ -82,6 +83,55 @@ test("five bounded video drafts include legacy; selected restore and delete neve
  f.switchTo(B);assert.deepEqual(await f.list(B,()=>true),[]);
  await assert.rejects(f.remove(A,()=>true,ids[0]),/unavailable/);
 });
+test("HoopCam video post captions round-trip separately from rendered overlay and stay off the shelf",async()=>{
+ const f=mock(),caption=" \n"+"🏀".repeat(998)+"  ",edit={preset:"gameday",caption:"GAME DAY"};
+ assert.equal(caption.length,2000);
+ const id=await f.save(A,"source.mp4",edit,()=>true,2000,caption);
+ const list=await f.list(A,()=>true);
+ assert.deepEqual(Object.keys(list[0]).sort(),["durationMs","id","savedAtMs"]);
+ const restored=await f.restore(A,()=>true,id);
+ assert.deepEqual(restored.edit,edit);
+ assert.equal(restored.publishCaption,caption);
+ const copy=await f.save(A,restored.uri,restored.edit,()=>true,2000,restored.publishCaption);
+ assert.equal((await f.restore(A,()=>true,copy)).publishCaption,caption);
+ f.switchTo(B);
+ assert.deepEqual(await f.list(B,()=>true),[]);
+ await assert.rejects(f.restore(A,()=>true,id),/unavailable/);
+});
+test("legacy and explicitly cleared post captions restore empty without borrowing the overlay",async()=>{
+ const f=mock();f.seed(A);
+ const legacy=await f.restore(A,()=>true,"legacy");
+ assert.equal(legacy.edit.caption,"private draft caption");
+ assert.equal(legacy.publishCaption,"");
+ const id=await f.save(A,"source.mp4",{caption:"Visible overlay"},()=>true,5000,"");
+ const restored=await f.restore(A,()=>true,id);
+ assert.equal(restored.edit.caption,"Visible overlay");
+ assert.equal(restored.publishCaption,"");
+ f.seed(A,{publishCaption:""});
+ assert.equal((await f.restore(A,()=>true,"legacy")).publishCaption,"");
+});
+test("oversized or malformed video post captions fail closed, never truncate, restore, or replace a valid draft",async()=>{
+ const f=mock();f.seed(A,{publishCaption:"private before"});
+ for(const invalid of ["x".repeat(2001),null,{},7]){
+  await assert.rejects(f.save(A,"source.mp4",{caption:"overlay"},()=>true,1000,invalid),/unavailable/);
+ }
+ assert.equal((await f.list(A,()=>true)).length,1);
+ assert.equal((await f.restore(A,()=>true,"legacy")).publishCaption,"private before");
+ for(const invalid of ["x".repeat(2001),null,{}]){
+  f.seed(A,{publishCaption:invalid});
+  await assert.rejects(f.restore(A,()=>true,"legacy"),/unavailable/);
+  assert.equal((await f.list(A,()=>true))[0].unavailable,true);
+ }
+});
+test("the saved caption cannot cross a wrong manifest owner or a session change during restoration",async()=>{
+ const f=mock();f.seed(A,{owner:B,publishCaption:"not for this owner"});
+ await assert.rejects(f.restore(A,()=>true,"legacy"),/unavailable/);
+ assert.equal(f.copies(),0);
+ f.seed(A,{publishCaption:"owner only"});
+ f.queue.push({user:{id:A},access_token:"old"},{user:{id:A},access_token:"old"},{user:{id:A},access_token:"new"});
+ await assert.rejects(f.restore(A,()=>true,"legacy"),/unavailable/);
+ assert.equal((await f.restore(A,()=>true,"legacy")).publishCaption,"owner only");
+});
 test("a damaged legacy item cannot expose its metadata or block another valid clip",async()=>{
  const f=mock();f.seed(A,{owner:B,savedAtMs:now,durationMs:8888});
  const id=await f.save(A,"source.mp4",{caption:"valid"},()=>true,1000);
@@ -112,7 +162,8 @@ test("Creator Studio routes exact draft selection to the editor; deletion needs 
  assert.match(capture,/restorePrivateHoopCamDraft\(owner,valid,selectedDraftId\)/);
  assert.match(shelf,/Alert.alert\("Delete this video draft\?"/);
  assert.match(shelf,/deletePrivateHoopCamDraft\(owner,current,id\)/);
- assert.doesNotMatch(shelf,/\.uri|publish\(/);
+ // Only the separately owner-fenced local photo thumbnail may use a file URI; video URIs remain inaccessible.
+ assert.doesNotMatch(shelf.replace('source={{uri:savedPhoto.uri}} cachePolicy="none"',""),/\.uri|publish\(/);
 });
 
 test("restore collision never deletes a pre-existing working clip or changes the saved draft",async()=>{

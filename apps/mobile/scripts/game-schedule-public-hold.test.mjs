@@ -23,7 +23,7 @@ test("web and native old links stop before mounting or loading schedule sections
  }
  assert.match(root("apps/mobile/app/fan-live.tsx"),/gameSchedulePublished\?<PublishedLiveGames\/>:<Redirect href="\/" \/>/);
  assert.match(root("apps/mobile/components/EntitySchedule.tsx"),/return gameSchedulePublished \? <PublishedEntitySchedule/);
- assert.match(root("apps/mobile/components/HomeCourtside.tsx"),/const gameAccess=gameSchedulePublished&&Boolean/);
+ assert.match(root("apps/mobile/components/HomeCourtside.tsx"),/const gameAccess=nativeRawCapabilityAllowed\("first-party-api"\)&&gameSchedulePublished&&Boolean/);
  assert.match(root("app/dashboard/page.tsx"),/if \(gameSchedulePublished && entitlements.canUseLiveGameHub/);
  assert.match(root("lib/hoopfeed-organization.ts"),/gameSchedulePublished && leagueIds.length \? supabase.from\("fan_live_games"\)/);
  const attendance=root("apps/mobile/app/account/attendance.tsx");

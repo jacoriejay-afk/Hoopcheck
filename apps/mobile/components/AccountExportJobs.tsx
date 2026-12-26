@@ -1,3 +1,4 @@
+import { guardNativeExternalAction, guardNativeFileAccess } from "../src/native/reviewRawEffects";
 import { firstPartyExportMediaFetch, firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
 import {AppState,Platform,Text,View} from "react-native";
@@ -16,7 +17,7 @@ const commentMediaV9=process.env.EXPO_PUBLIC_ACCOUNT_EXPORT_COMMENT_MEDIA_V9_ENA
 const mediaEnabled=process.env.EXPO_PUBLIC_ACCOUNT_EXPORT_MEDIA_ENABLED==="true";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 const openCommentExports=new Set<string>();
-function commentExportRoot(){return new Directory(Paths.cache,"hoopcheck-comment-original-exports");}
+function commentExportRoot(){return guardNativeFileAccess(()=>new Directory(Paths.cache,"hoopcheck-comment-original-exports"));}
 function clearInterruptedCommentExports(){
  if(Platform.OS==="web")return;
  try{
@@ -70,7 +71,7 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
     if(Platform.OS==="web"||!await Sharing.isAvailableAsync())throw Error("Private sharing unavailable.");
     await verify();
     if(Date.parse(result.value.expires_at)<=Date.now())throw Error("Export expired.");
-    file=new File(Paths.cache,"hoopcheck-export-"+Crypto.randomUUID()+".json");
+    file=guardNativeFileAccess(()=>new File(Paths.cache,"hoopcheck-export-"+Crypto.randomUUID()+".json"));
     file.create({overwrite:false});
     file.write(JSON.stringify(result.value));
     // The user explicitly requested this page. Only a verified active owner
@@ -78,7 +79,7 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
     await verify();
     if(Date.parse(result.value.expires_at)<=Date.now())throw Error("Export expired.");
     sharing.current=true;clearTimeout(timer);
-    await Sharing.shareAsync(file.uri,{mimeType:"application/json",UTI:"public.json",dialogTitle:"Save or share your HoopCheck export page"});
+    const exportUri=file.uri;await guardNativeExternalAction(()=>Sharing.shareAsync(exportUri,{mimeType:"application/json",UTI:"public.json",dialogTitle:"Save or share your HoopCheck export page"}));
     if(active()){
      setAfter(result.value.next_after);
      setMessage(result.value.next_after===null?"Final page opened for saving. This is not complete privacy fulfillment.":"Page opened for saving. Continue to the next page.");
@@ -110,14 +111,14 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
    await verify();
    if(item){
     if(Platform.OS==="web"||!await Sharing.isAvailableAsync())throw Error("Private sharing unavailable.");
-    await verify();file=new File(Paths.cache,"hoopcheck-original-"+Crypto.randomUUID()+".bin");file.create({overwrite:false});
+    await verify();file=guardNativeFileAccess(()=>new File(Paths.cache,"hoopcheck-original-"+Crypto.randomUUID()+".bin"));file.create({overwrite:false});
     const handle=file.open();setTransfer(0);
     try{
      await downloadExportMediaToSink(origin,token,id,item,c.signal,bytes=>{handle.writeBytes(bytes);},verify,(done,total)=>setTransfer(Math.floor(done*100/total)),firstPartyExportMediaFetch);
     }finally{handle.close();}
     if(file.size!==item.bytes)throw Error("File size mismatch.");
     await verify();sharing.current=true;clearTimeout(timer);
-    await Sharing.shareAsync(file.uri,{mimeType:"application/octet-stream",dialogTitle:"Save approved original"});
+    const exportUri=file.uri;await guardNativeExternalAction(()=>Sharing.shareAsync(exportUri,{mimeType:"application/octet-stream",dialogTitle:"Save approved original"}));
     if(active())setMessage("Approved original opened for saving.");
    }else{
     const value=await loadExportMedia(origin,token,id,next?media?.next_after??null:null,c.signal,firstPartyExportMediaFetch);
@@ -151,15 +152,15 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
     await verify();
     const root=commentExportRoot();
     root.create({idempotent:true});
-    const temporary=new Directory(root,Crypto.randomUUID());
+    const temporary=guardNativeFileAccess(()=>new Directory(root,Crypto.randomUUID()));
     temporary.create({overwrite:false});
     folder=temporary;openCommentExports.add(folder.uri);
-    const file=new File(folder,commentOriginalFilename(item));
+    const file=guardNativeFileAccess(()=>new File(temporary,commentOriginalFilename(item)));
     file.create({overwrite:false});file.write(bytes);
     if(file.size!==item.bytes)throw Error("File size mismatch.");
     await verify();
     sharing.current=true;clearTimeout(timeout);
-    await Sharing.shareAsync(file.uri,{mimeType:item.media_type,dialogTitle:"Save approved comment original"});
+    await guardNativeExternalAction(()=>Sharing.shareAsync(file.uri,{mimeType:item.media_type,dialogTitle:"Save approved comment original"}));
     if(active())setMessage("Approved comment original opened for saving. Check where you chose to save it.");
    }else{
     const value=await loadCommentOriginals(origin,token,id,after,c.signal,firstPartyExportMediaFetch);

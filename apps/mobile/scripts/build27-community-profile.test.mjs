@@ -1,3 +1,4 @@
+import { ordinaryRawEffects, rawEffectsFor, isRawEffectModule } from "./review-raw-effects-fixture.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -28,10 +29,12 @@ test("hidden cover editor makes no duplicate private request, opens on demand an
  const {default:React}=await import("react"),{act,create}=await import("react-test-renderer");
  const {default:ts}=await import("typescript"),{createRequire}=await import("node:module");
  const require=createRequire(import.meta.url),exports={};let reads=0,selected=0;
+ let runtime={mode:"ordinary",review:null};
  globalThis.IS_REACT_ACT_ENVIRONMENT=true;
  const owner="11111111-1111-4111-8111-111111111111";
  const envKey="EXPO_PUBLIC_HOOPCHECK_PRIVATE_COVERS_ENABLED",old=process.env[envKey];
  const stubs={
+  "../src/lib/runtimeEnvironment":{nativeEnvironment:()=>runtime},
   "react-native":{Image:"Image",StyleSheet:{absoluteFill:{position:"absolute",top:0,left:0,right:0,bottom:0}},Text:"Text",View:"View"},
   "expo/fetch":{fetch:()=>{throw Error("unexpected fetch");}},
   "../../../lib/auth/profile-cover-photo":{ownCoverPhoto:async(_db,id,_url,_key,op)=>{assert.equal(id,owner);assert.equal(op,"read");reads++;return "https://fixture.invalid/cover";}},
@@ -44,7 +47,7 @@ test("hidden cover editor makes no duplicate private request, opens on demand an
  let tree;
  try{
   process.env[envKey]="true";
-  new Function("exports","require",ts.transpileModule(read("../components/PrivateCoverPhoto.tsx"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText)(exports,id=>stubs[id]||require(id));
+  new Function("exports","require",ts.transpileModule(read("../components/PrivateCoverPhoto.tsx"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText)(exports,id=>isRawEffectModule(id)?ordinaryRawEffects:stubs[id]||require(id));
   const element=visible=>React.createElement(exports.PrivateCoverPhoto,{owner,edit:true,visible});
   await act(async()=>{tree=create(element(false));});assert.equal(reads,0);
   await act(async()=>tree.update(element(true)));assert.equal(reads,1);
@@ -53,5 +56,12 @@ test("hidden cover editor makes no duplicate private request, opens on demand an
   await act(async()=>tree.update(element(false)));assert.equal(reads,1);
   await act(async()=>tree.update(element(true)));assert.equal(reads,2);
   assert.ok(tree.root.findAllByType("Button").some(n=>n.props.children==="Apply photo"));
+  await act(async()=>tree.unmount());tree=null;
+  // Compile a fresh immutable Review context as the actual module would be
+  // loaded. Neither private cover reads nor photo selection may be exposed.
+  runtime={mode:"apple-review",review:{}};const held={};
+  new Function("exports","require",ts.transpileModule(read("../components/PrivateCoverPhoto.tsx"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText)(held,id=>isRawEffectModule(id)?rawEffectsFor(runtime):stubs[id]||require(id));
+  await act(async()=>{tree=create(React.createElement(held.PrivateCoverPhoto,{owner,edit:true,visible:true}));});
+  assert.equal(tree.toJSON(),null);assert.equal(reads,2);assert.equal(selected,1);
  }finally{if(tree)await act(async()=>tree.unmount());if(old===undefined)delete process.env[envKey];else process.env[envKey]=old;}
 });

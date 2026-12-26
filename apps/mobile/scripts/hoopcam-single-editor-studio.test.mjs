@@ -18,9 +18,9 @@ test("a Reel posts only from its explicitly restored current draft, and the edit
  const screen=read("components/PrivateVideoCapture.tsx");
  assert.match(screen,/await restorePrivateHoopCamDraft\(owner,valid,selectedDraftId\)[\s\S]*if\(!valid\(\)\|\|draft\.current\)[\s\S]*setRestoredReelDraft\(reelDraft&&resumeSavedDraft&&selectedDraftId/);
  assert.match(screen,/!branded&&loaded&&reelDraft&&restoredReelDraft\?\.uri===uri\?<ReelDraftPublishGate draftId=\{restoredReelDraft\.id\}/);
- assert.match(screen,/!reelDraft&&canUseReelDestination\?<Button/);
- assert.match(screen,/!reelDraft&&canWriteFeed&&publicationReceiptsEnabled\?<Button/);
- assert.match(screen,/!reelDraft&&hoopCamStoriesAvailable/);
+ assert.match(screen,/canCreateReel\}/);
+ assert.match(screen,/canUseFeedDestination/);
+ assert.match(screen,/hoopCamStoriesAvailable/);
  assert.match(screen,/await savePrivateHoopCamDraft\(owner,local,edit,valid/);
  assert.match(screen,/if\(valid\(\)\)\{if\(reelDraft&&!resumeSavedDraft\)leaveCapture\(\)/);
 });
@@ -29,4 +29,16 @@ test("root never mounts the dock on the canonical HoopCam route, including the e
  const layout=read("app/_layout.tsx");
  assert.match(layout,/import \{ mainDockRoutes \} from "\.\.\/src\/native\/mainDock"/);
  assert.match(layout,/pathname\.replace\(\/\\\/\+\$\/, ""\) !== mainDockRoutes\.camera \? <TabBar \/>/);
+});
+
+test("video share caption is persisted/restored separately and Studio restores it without opening publishing",()=>{
+ const screen=read("components/PrivateVideoCapture.tsx"),gate=read("components/ReelDraftPublishGate.tsx"),publisher=read("components/HoopCamFeedPublisher.tsx");
+ assert.match(screen,/await savePrivateHoopCamDraft\(owner,local,edit,valid,Math.round\(playhead.durationSeconds\*1000\),publishCaption\)/);
+ assert.match(screen,/if\(!valid\(\)\|\|draft.current\)[\s\S]*setPublishCaption\(restored.publishCaption\);draft.current=restored.uri/);
+ assert.match(screen,/restoredReelDraft\?\.uri===uri\?<ReelDraftPublishGate draftId=\{restoredReelDraft.id\} draftCaption=\{\{value:publishCaption,onChange:setPublishCaption,/);
+ assert.match(screen,/caption=\{publishCaption\} setCaption=\{setPublishCaption\}/);
+ assert.match(publisher,/value=\{caption\} onChangeText=\{setCaption\}/);
+ assert.match(gate,/draftCaption\?<TextInput[\s\S]*value=\{draftCaption.value\} onChangeText=\{draftCaption.onChange\} editable=\{!draftCaption.disabled\} maxLength=\{2000\}/);
+ assert.match(gate,/<Button disabled>Post<\/Button>/);
+ assert.doesNotMatch(gate,/fetch|upload|onPress=.*Post/);
 });

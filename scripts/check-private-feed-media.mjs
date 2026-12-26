@@ -29,6 +29,7 @@ const objectId = "44444444-4444-4444-8444-444444444444";
 const imagePath = "team-posts/" + team + "/" + author + "/" + objectId + ".jpg";
 const reference = origin + "/storage/v1/object/public/feed-images/" + imagePath;
 const media = load("lib/feed-media-reference.ts", () => assert.fail("Unexpected import"));
+const privacy = load("lib/server/follow-content-privacy.ts", () => assert.fail("Unexpected import"));
 
 test("only post-scoped trusted legacy and private object paths resolve", () => {
   assert.deepEqual(media.resolveFeedMedia(reference, origin, author, "image", team), { bucket: "feed-images", path: imagePath });
@@ -47,16 +48,22 @@ test("only post-scoped trusted legacy and private object paths resolve", () => {
 
 test("official images sign only after the bearer-authenticated viewer can read the post", async () => {
   const signed = [];
+  const gates = [];
+  let gateAllowed = true;
+  let loseVisibility = false;
+  let revokeOnSign = false;
   const lookedUp = [];
   const record = { image_url: reference, team_id: team, author_id: author };
   const route = load("app/api/team-fanfeed/media/route.ts", id => {
     if (id === "next/server") return { NextResponse };
     if (id.endsWith("/feed-media-reference")) return media;
+    if (id.endsWith("/follow-content-privacy")) return privacy;
     assert.equal(id, "@supabase/supabase-js");
     return { createClient: (_url, key, options) => {
       if (key === "service") {
-        return { storage: { from: bucket => ({ createSignedUrl: async (path, ttl) => {
+        return { rpc: async (name,args)=>{assert.equal(name,"hoopcheck_media_issue_allowed");assert.deepEqual(args,{p_owner:author,p_legacy:true});gates.push(args);return {data:gateAllowed};}, storage: { from: bucket => ({ createSignedUrl: async (path, ttl) => {
           signed.push({ bucket, path, ttl });
+          if(revokeOnSign) loseVisibility=true;
           return { data: { signedUrl: "https://storage.example/signed" } };
         } }) } };
       }
@@ -68,7 +75,7 @@ test("official images sign only after the bearer-authenticated viewer can read t
           const query = {
             select: () => query,
             eq: () => query,
-            maybeSingle: async () => ({ data: bearer === "Bearer allowed" ? record : null }),
+            maybeSingle: async () => ({ data: bearer === "Bearer allowed" && !loseVisibility ? record : null }),
           };
           return query;
         },
@@ -90,8 +97,20 @@ test("official images sign only after the bearer-authenticated viewer can read t
   assert.deepEqual(lookedUp, [
     { table: "team_fanfeed_posts", bearer: "Bearer no-access" },
     { table: "team_fanfeed_posts", bearer: "Bearer allowed" },
+    { table: "team_fanfeed_posts", bearer: "Bearer allowed" },
+    { table: "team_fanfeed_posts", bearer: "Bearer allowed" },
   ]);
   assert.deepEqual(signed, [{ bucket: "feed-images", path: imagePath, ttl: 60 }]);
+  assert.equal(gates.length,2);
+  gateAllowed=false;
+  assert.equal((await route.POST(request("allowed"))).status,404);
+  assert.equal(signed.length,1);
+  gateAllowed=true;loseVisibility=true;
+  assert.equal((await route.POST(request("allowed"))).status,404);
+  assert.equal(signed.length,1);
+  loseVisibility=false;revokeOnSign=true;
+  assert.equal((await route.POST(request("allowed"))).status,404);
+  assert.equal(signed.length,2);
 });
 
 test("HoopFeed signs nested reshares against the original uploader under viewer RLS", async () => {
@@ -105,13 +124,15 @@ test("HoopFeed signs nested reshares against the original uploader under viewer 
     [originalId, { author_id: author, video_url: video, shared_post_id: null, expires_at: null }],
   ]);
   const signed = [];
+  const gates=[];let heldOwner=null;
   const route = load("app/api/hoopfeed/media/route.ts", id => {
     if (id === "next/server") return { NextResponse };
     if (id.endsWith("/feed-media-reference")) return media;
+    if (id.endsWith("/follow-content-privacy")) return privacy;
     assert.equal(id, "@supabase/supabase-js");
     return { createClient: (_url, key, options) => {
       if (key === "service") {
-        return { storage: { from: bucket => ({ createSignedUrl: async (path, ttl) => {
+        return { rpc: async (name,args)=>{assert.equal(name,"hoopcheck_media_issue_allowed");assert.equal(args.p_legacy,false);assert.ok([author,team].includes(args.p_owner));gates.push(args.p_owner);return {data:args.p_owner!==heldOwner};}, storage: { from: bucket => ({ createSignedUrl: async (path, ttl) => {
           signed.push({ bucket, path, ttl });
           return { data: { signedUrl: origin + "/signed" } };
         } }) } };
@@ -150,8 +171,11 @@ test("HoopFeed signs nested reshares against the original uploader under viewer 
   assert.equal((await route.POST(request("allowed"))).status, 404);
   records.get(originalId).shared_post_id = null;
   assert.deepEqual(signed, []);
+  assert.deepEqual(gates, []);
+  heldOwner=author;assert.equal((await route.POST(request("allowed"))).status,404);assert.equal(signed.length,0);heldOwner=null;gates.length=0;
   assert.equal((await route.POST(request("allowed"))).status, 200);
   assert.deepEqual(signed, [{ bucket: "hoopfeed-private-videos", path: videoPath, ttl: 60 }]);
+  assert.deepEqual(gates,[team,team,author,team,team,author]);
   // Check all ancestors independently, even if a fixture returns an expired row.
   records.get(originalId).expires_at = new Date(Date.now() + 30000).toISOString();
   records.get(middleId).expires_at = new Date(Date.now() + 20000).toISOString();
@@ -182,9 +206,10 @@ test("fan feed signed links expire before the source post and fail closed near e
   const route = load("app/api/fan-feed/media/route.ts", id => {
     if (id === "next/server") return { NextResponse };
     if (id.endsWith("/feed-media-reference")) return media;
+    if (id.endsWith("/follow-content-privacy")) return privacy;
     assert.equal(id, "@supabase/supabase-js");
     return { createClient: (_url, key, options) => {
-      if (key === "service") return { storage: { from: bucket => ({ createSignedUrl: async (object, ttl) => {
+      if (key === "service") return { rpc: async(name,args)=>{assert.equal(name,"hoopcheck_media_issue_allowed");assert.deepEqual(args,{p_owner:author,p_legacy:false});return {data:true};}, storage: { from: bucket => ({ createSignedUrl: async (object, ttl) => {
         signed.push({bucket, object, ttl});
         now += signingDelay;
         return { data: { signedUrl: "https://storage.example/signed" } };

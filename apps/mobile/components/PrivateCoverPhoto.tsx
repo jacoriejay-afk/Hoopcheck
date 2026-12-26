@@ -1,3 +1,5 @@
+import { guardNativeRawHttp } from "../src/native/reviewRawEffects";
+import {nativeEnvironment} from "../src/lib/runtimeEnvironment";
 import {useEffect,useRef,useState} from "react";
 import {Image,StyleSheet,Text,View} from "react-native";
 import {fetch as expoFetch} from "expo/fetch";
@@ -9,14 +11,14 @@ import {useEntryTheme} from "../src/theme";
 import {Button} from "../src/primitives";
 import {useActiveScreen} from "../src/native/useActiveScreen";
 
-const enabled=process.env.EXPO_PUBLIC_HOOPCHECK_PRIVATE_COVERS_ENABLED==="true";
+const enabled=nativeEnvironment().mode==="ordinary"&&process.env.EXPO_PUBLIC_HOOPCHECK_PRIVATE_COVERS_ENABLED==="true";
 export function PrivateCoverPhoto({owner,edit=false,visible=true,disabled=false,onDraft,onBusy,onSaved}:{owner:string;edit?:boolean;visible?:boolean;disabled?:boolean;onDraft?:(draft:boolean)=>void;onBusy?:(busy:boolean)=>void;onSaved?:()=>void}){
   const t=useEntryTheme(),active=useActiveScreen();
   const [saved,setSaved]=useState<{owner:string;uri:string|null}|null>(null),[draft,setDraft]=useState<CoverPhotoSource|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
   const [anchor,setAnchor]=useState<CropAnchor>({x:.5,y:.5}),[previewWidth,setPreviewWidth]=useState(0);
   const generation=useRef(0),working=useRef(false);
   const cropDrag=useRef<{x:number;y:number;anchor:CropAnchor}|null>(null);
-  const change=(operation:"read"|"save"|"remove",blob?:Blob)=>ownCoverPhoto(supabase,owner,process.env.EXPO_PUBLIC_SUPABASE_URL||"",process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"",operation,blob,(url,init)=>expoFetch(url,{...init,credentials:"omit"}));
+  const change=(operation:"read"|"save"|"remove",blob?:Blob)=>ownCoverPhoto(supabase,owner,process.env.EXPO_PUBLIC_SUPABASE_URL||"",process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"",operation,blob,(url,init)=>guardNativeRawHttp(()=>expoFetch(url,{...init,credentials:"omit"})));
   useEffect(()=>{generation.current++;setSaved(previous=>previous?.owner===owner?previous:null);setDraft(null);setBusy(false);setMessage("");working.current=false;
     return()=>{generation.current++;};
   },[owner,edit]);

@@ -17,7 +17,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { AppState, DeviceEventEmitter, Linking, Platform, Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
 import { StartupWelcomeContext } from "../src/native/startupWelcome";
 import { startSplashHandoff } from "../src/native/startupSplash";
-import { DevicePreferences } from "../src/native/preferences";
+import { DevicePreferences, useDevicePreferences } from "../src/native/preferences";
 import { NativeChatPush } from "../src/native/nativeChatPush";
 import { NativeAdminPush } from "../src/native/nativeAdminPush";
 import { NetworkProvider } from "../src/native/network";
@@ -75,6 +75,7 @@ function RootLayout() {
   const navigation = useNavigationContainerRef();
   const segments = useSegments();
   const theme = useEntryTheme();
+  const {ready: appearanceReady, restoreError: appearanceError}=useDevicePreferences();
   const reduced = useMotionSetting();
   const [session, setSession] = useState<StartupSession>({ ready: false, userId: null, error: null });
   const bootstrap = useRef<ReturnType<typeof createSessionBootstrap> | null>(null);
@@ -86,14 +87,14 @@ function RootLayout() {
     if (Platform.OS !== "web") setRootLaidOut(true);
   }, []);
   useEffect(() => {
-    if (!rootLaidOut || Platform.OS === "web") return;
+    if (!rootLaidOut || Platform.OS === "web" || (!appearanceReady && !appearanceError)) return;
     return afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => {
       // Give the React curtain a frame opportunity before hiding the native mark.
       // The bounded native watchdog remains available if no frame is delivered.
       hideNativeSplash();
       setFramePassed(true);
     });
-  }, [rootLaidOut]);
+  }, [rootLaidOut, appearanceReady, appearanceError]);
   const pushOwner = (Platform.OS === "web" || framePassed) && sessionReady && !session.error && !session.pendingSocialSignup
     ? session.userId : null;
   const pathname = usePathname();
@@ -117,8 +118,7 @@ function RootLayout() {
     const classifyReturn = createForegroundReturn();
     const classifyHomeReset = createForegroundHomeReset();
     const snapshot = () => ({ ...resumeState.current, blocked: hasPendingDestination() });
-    const homeScope = (current: ReturnType<typeof snapshot>) => ({ ...current,
-      blocked: current.blocked || current.paramsKey !== "{}" || foregroundHomeResetSuspended() });
+    const homeScope = (current: ReturnType<typeof snapshot>) => ({ ...current, blocked: current.blocked || foregroundHomeResetSuspended() });
     const inbound = Linking.addEventListener("url", () => {
       // Expo Router alone owns link delivery. A return must not disturb the stack.
       resumeState.current = { ...resumeState.current, routeVersion: resumeState.current.routeVersion + 1 };
@@ -136,9 +136,11 @@ function RootLayout() {
       // happens only after native navigation and incoming intents have settled.
       cancelRefresh = afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => {
         if (AppState.currentState === "active" && sameForegroundScope(current, snapshot())) {
-          if (shouldResetHome && sameForegroundScope(resetScope, homeScope(snapshot())) &&
-              navigation.isReady() && navigation.getRootState()?.routeNames.includes("dashboard")) {
+          if (shouldResetHome && sameForegroundScope(resetScope, homeScope(snapshot())) && navigation.isReady() && navigation.getRootState()?.routeNames.includes("dashboard")) {
             navigation.resetRoot({ index: 0, routes: [{ name: "dashboard" }] });
+            // A fresh start recomputes quiet state (badges, unread) as well:
+            // the return event fires on the reset path too.
+            if (event) DeviceEventEmitter.emit(FOREGROUND_RETURN_EVENT, event);
             return;
           }
           if (event) DeviceEventEmitter.emit(FOREGROUND_RETURN_EVENT, event);
@@ -165,6 +167,7 @@ function RootLayout() {
     if (!sessionReady || session.error || session.pendingSocialSignup || !session.userId || pathname !== "/") return;
     // A verified pending destination takes priority over the cold Home entry.
     const destination = takeDestination();
+    // A genuine cold launch does not read, write or restore a saved stack.
     router.replace((destination ?? "/dashboard") as "/dashboard");
   }, [pathname, router, sessionReady, session.error, session.pendingSocialSignup, session.userId]);
 
@@ -223,7 +226,7 @@ function RootLayout() {
   // Mount the navigator, then hand off after the React curtain has a frame opportunity.
   // Font loading and secure session restoration run independently.
   return (
-    <GestureHandlerRootView onLayout={onRootLayout} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><DevicePreferences><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider><HomeCourtCacheProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null}><NativeAlertsBadgeProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null} visible={["/dashboard","/search","/feed","/fan-feed","/account","/messages"].includes(pathname)}>
+    <GestureHandlerRootView onLayout={onRootLayout} style={{ flex: 1, backgroundColor: theme.background }}><SafeAreaProvider initialMetrics={initialWindowMetrics}><NetworkProvider><MfaSessionProvider userId={session.userId}><NativeAccountProvider><NativeLanguageProvider owner={sessionReady && !session.pendingSocialSignup ? session.userId : null}><StoreKitProvider><NativeDraftProvider><BottomSheetModalProvider><HomeCourtCacheProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null}><NativeAlertsBadgeProvider owner={sessionReady&&!session.pendingSocialSignup?session.userId:null} visible={["/dashboard","/search","/feed","/fan-feed","/account","/messages"].includes(pathname)}>
       <NativeChatPush owner={pushOwner} />
       <NativeAdminPush owner={pushOwner} />
       <StatusBar style={nativeStatusBarStyle(pathname,theme.dark)} />
@@ -330,7 +333,7 @@ function RootLayout() {
           style={[StyleSheet.absoluteFillObject, { zIndex: 100 }]}>
           <StartupHomeSkeleton decorative branded={!framePassed} />
         </View> : null}
-    </NativeAlertsBadgeProvider></HomeCourtCacheProvider></BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeLanguageProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></DevicePreferences></SafeAreaProvider></GestureHandlerRootView>
+    </NativeAlertsBadgeProvider></HomeCourtCacheProvider></BottomSheetModalProvider></NativeDraftProvider></StoreKitProvider></NativeLanguageProvider></NativeAccountProvider></MfaSessionProvider></NetworkProvider></SafeAreaProvider></GestureHandlerRootView>
 
 
   );
@@ -339,7 +342,7 @@ function RootLayout() {
 function AppRoot() {
   const [fontReady] = useFonts(launchFonts);
   const [editorialReady] = useFonts(editorialFonts);
-  return <BrandFontReady.Provider value={fontReady}><EditorialFontReady.Provider value={editorialReady&&fontReady}><MotionProvider><TipOffChromeClock><RootLayout /></TipOffChromeClock></MotionProvider></EditorialFontReady.Provider></BrandFontReady.Provider>;
+  return <BrandFontReady.Provider value={fontReady}><EditorialFontReady.Provider value={editorialReady&&fontReady}><MotionProvider><DevicePreferences><TipOffChromeClock><RootLayout /></TipOffChromeClock></DevicePreferences></MotionProvider></EditorialFontReady.Provider></BrandFontReady.Provider>;
 }
 
 const reportedRenderErrors = new WeakSet<Error>();

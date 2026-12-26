@@ -1,3 +1,6 @@
+import { guardNativeRawHttp } from "../../src/native/reviewRawEffects";
+import {useForegroundHomeResetProtection} from "../../src/native/useForegroundHomeResetProtection";
+import { nativeEnvironment } from "../../src/lib/runtimeEnvironment";
 import { accountDeletionText } from "../../../../lib/mobile-copy/account-deletion-copy";
 import { BrandHeading } from "../../components/BrandHeading";
 import { nativeDirection } from "../../src/native/languageCopy";
@@ -33,10 +36,11 @@ function DeletionForm({ owner }: { owner: string }) {
   const [mode, setMode] = useState<"as_soon_as_possible" | "after_30_days">("as_soon_as_possible");
   const [confirmation, setConfirmation] = useState("");
   const [busy, setBusy] = useState(false);
+ useForegroundHomeResetProtection(busy);
   const [message, setMessage] = useState<"reauth"|"cancelled"|"recorded"|"unconfirmed"|null>(null);
   const [reference,setReference]=useState<string|null>(null);
   const submitting = useRef(false);
-  const enabled = process.env.EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED === "true";
+  const enabled = nativeEnvironment().mode === "ordinary" && process.env.EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED === "true";
   type RequestRecord = { id: string; status: string; scheduled_for: string };
   const [request, setRequest] = useState<RequestRecord | null>(null);
   const [statusError, setStatusError] = useState(false);
@@ -53,6 +57,7 @@ function DeletionForm({ owner }: { owner: string }) {
     return token;
   }
   async function ownRequest(path: string, init?: RequestInit) {
+    if(nativeEnvironment().mode!=="ordinary")throw Error("Isolated account deletion is unavailable.");
     const token = await ownToken();
     const origin = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim(), key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
     if (!origin || !key) throw Error("Service unavailable.");
@@ -62,8 +67,8 @@ function DeletionForm({ owner }: { owner: string }) {
     if (destination.origin !== url.origin) throw Error("Invalid request.");
     const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(),15000);
     try {
-      const response = await fetch(destination.href,{...init,cache:"no-store",redirect:"error",signal:ctrl.signal,
-        headers:{Authorization:"Bearer "+token,apikey:key,"Content-Type":"application/json"}});
+      const response = await guardNativeRawHttp(()=>fetch(destination.href,{...init,cache:"no-store",redirect:"error",signal:ctrl.signal,
+        headers:{Authorization:"Bearer "+token,apikey:key,"Content-Type":"application/json"}}));
       if(!response.ok) throw Error(response.status===403?"Sign in again and verify your authenticator if enabled.":"Request could not be confirmed.");
       const body: unknown = await response.json();
       const after = await supabase.auth.getSession();
@@ -116,7 +121,7 @@ function DeletionForm({ owner }: { owner: string }) {
       url.pathname = "/api/account/deletion-request";
       const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15000);
       try {
-        const result = await fetch(url.href, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ confirm: "DELETE", mode }), signal: controller.signal, redirect: "error" });
+        const result = await guardNativeRawHttp(()=>fetch(url.href, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ confirm: "DELETE", mode }), signal: controller.signal, redirect: "error" }));
         const response: unknown = await result.json().catch(() => null);
         const after = await supabase.auth.getSession();
         if (!alive.current || after.error || after.data.session?.user.id !== owner) return;

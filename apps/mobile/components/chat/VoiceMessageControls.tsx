@@ -1,3 +1,5 @@
+import { guardNativeDeviceAction, guardNativeFileAccess } from "../../src/native/reviewRawEffects";
+import {useForegroundHomeResetProtection} from "../../src/native/useForegroundHomeResetProtection";
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import {
@@ -28,8 +30,9 @@ export function VoiceMessageControls({ disabled, onSend, onError, labels }: {
   const theme = useEntryTheme();
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const state = useAudioRecorderState(recorder);
+ useForegroundHomeResetProtection(state.isRecording);
   const sessionRef = useRef(createVoiceSession({
-    requestPermission: async () => (await requestRecordingPermissionsAsync()).granted,
+    requestPermission: async () => (await guardNativeDeviceAction(()=>requestRecordingPermissionsAsync())).granted,
     start: async () => {
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
@@ -42,7 +45,7 @@ export function VoiceMessageControls({ disabled, onSend, onError, labels }: {
       await recorder.stop();
       const uri = recorder.uri;
       if (!uri) throw Error("The recording could not be read. Nothing was sent.");
-      const info = new File(uri);
+      const info = guardNativeFileAccess(()=>new File(uri));
       return {
         uri,
         mime: "audio/m4a",
@@ -52,7 +55,7 @@ export function VoiceMessageControls({ disabled, onSend, onError, labels }: {
     },
     discard: async () => {
       try { await recorder.stop(); } catch { /* already stopped */ }
-      try { if(recorder.uri?.startsWith("file://")) { const file=new File(recorder.uri);if(file.exists)file.delete(); } } catch { /* Temporary local cache cleanup. */ }
+      try { if(recorder.uri?.startsWith("file://")) { const uri=recorder.uri;const file=guardNativeFileAccess(()=>new File(uri));if(file.exists)file.delete(); } } catch { /* Temporary local cache cleanup. */ }
       try { await setAudioModeAsync({allowsRecording:false}); } catch { /* OS will release recorder on unmount. */ }
     },
   }));

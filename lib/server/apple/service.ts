@@ -6,14 +6,24 @@ import { createHash } from "node:crypto";
 import { assuranceForVerifiedUser } from "../../auth/mfa-core";
 import { APPLE_PRODUCTS, appleProduct, canPurchaseAppleMembership } from "../../billing/apple-products";
 import { appleServices, AppleBillingError, type AppleServices } from "./proofs";
+import { reviewAdmission, reviewRequestSession, confirmReviewRequest, reviewWriteOwner, requireReviewRequestProof, requireReviewDatabaseKey, requireReviewSessionLease } from "./review-admission";
+import {reviewWrites,requireReviewWriter,type ReviewWrites} from "./review-operation";
 export async function appleRequest(request: Request, requireConfirmedEmail=true) {
   const token=request.headers.get("authorization")?.match(/^Bearer ([^\s]{1,16384})$/i)?.[1];
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,secret=process.env.SUPABASE_SERVICE_ROLE_KEY;
   if(!token) throw new AppleBillingError("sign_in",401,"Sign in to manage membership.");
   if(!url || !key || !secret) throw new AppleBillingError("apple_configuration",503,"Membership verification is unavailable.");
+  // For the explicitly enrolled isolated reviewer only, fence the request
+  // before sending any token to Auth. Ordinary QA and production are unchanged.
+  let review: ReturnType<typeof reviewAdmission>;
+  let anchor: ReturnType<typeof reviewRequestSession> | null=null;
+  try {
+    review=reviewAdmission(process.env);
+    if(review) { anchor=reviewRequestSession(review,request.url,token);requireReviewRequestProof(review,request,anchor);requireReviewDatabaseKey(review,key,"publishable");requireReviewDatabaseKey(review,secret,"service"); }
+  } catch { throw new AppleBillingError("apple_review_unavailable",403,"The isolated review account is unavailable."); }
   const scoped=createClient(url,key,{global:{headers:{Authorization:`Bearer ${token}`}},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
   const {data,error}=await scoped.auth.getUser(token);
-  if(error || !data.user || (requireConfirmedEmail && !data.user.email_confirmed_at)) throw new AppleBillingError("sign_in",401,"Confirm your email and sign in again.");
+  if(error || !data.user || ((requireConfirmedEmail || review) && !data.user.email_confirmed_at)) throw new AppleBillingError("sign_in",401,"Confirm your email and sign in again.");
   if(data.user.is_anonymous===true) throw new AppleBillingError("account_setup",403,"Finish setting up your HoopCheck account first.");
   const assurance=assuranceForVerifiedUser(token,data.user);
   let claims:{role?:unknown;is_anonymous?:unknown};try{claims=JSON.parse(Buffer.from(token.split('.')[1],"base64url").toString());}catch{throw new AppleBillingError("sign_in",401,"Sign in again.");}
@@ -22,8 +32,18 @@ export async function appleRequest(request: Request, requireConfirmedEmail=true)
   // Auth.getUser alone cannot prove the session still exists or is not frozen.
   const active=await scoped.rpc("confirm_active_account_session");
   if(active.error || active.data!==true) throw new AppleBillingError("account_unverified",403,"Your account session is unavailable. Sign in again or contact support.");
+  if(review && anchor) {
+    const role=await scoped.rpc("get_current_user_admin_role");
+    if(role.error||role.data!==null) throw new AppleBillingError("apple_review_unavailable",403,"The isolated review account is unavailable.");
+    try { confirmReviewRequest(review,anchor,data.user.id,token); await requireReviewSessionLease(scoped,review,request,anchor); }
+    catch { throw new AppleBillingError("apple_review_unavailable",403,"The isolated review account is unavailable."); }
+  }
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
-  return{scoped,db,user:data.user};
+  return{scoped,db,user:data.user,reviewWriter:review && anchor ? reviewWrites(scoped,review,request,anchor):undefined};
+}
+function assertAppleReviewOwner(user:string,environment:string) {
+  try { reviewWriteOwner(process.env,user,environment); }
+  catch { throw new AppleBillingError("apple_review_unavailable",403,"The isolated review account is unavailable."); }
 }
 export async function configuredApple(db:SupabaseClient,services:AppleServices) {
   const {data,error}=await db.from("apple_billing_config").select("enabled,environment").eq("singleton",true).maybeSingle();
@@ -55,6 +75,7 @@ export async function playPreventsNewCheckout(db:SupabaseClient,user:string,now=
   return false;
 }
 export async function appleCatalog(scoped:SupabaseClient,db:SupabaseClient,user:string,services:AppleServices) {
+  assertAppleReviewOwner(user,services.environment);
   await configuredApple(db,services);
   const [profile,deletion,stripe,apple,activePlay]=await Promise.all([
     scoped.from("profiles").select("account_type,moderation_status").eq("id",user).maybeSingle(),
@@ -106,16 +127,18 @@ export async function stripeIntroHistory(subscription:{stripe_customer_id?:strin
   }catch{/* Unknown history cannot authorize an introductory offer. */}
   return "unknown";
 }
-export async function purchaseIntent(scoped:SupabaseClient,db:SupabaseClient,user:string,input:Record<string,unknown>,services:AppleServices=appleServices()) {
+export async function purchaseIntent(scoped:SupabaseClient,db:SupabaseClient,user:string,input:Record<string,unknown>,services:AppleServices=appleServices(),writer?:ReviewWrites) {
+  assertAppleReviewOwner(user,services.environment);
+  writer=requireReviewWriter(writer);
   const product=appleProduct(input.productId);if(!product)throw new AppleBillingError("apple_product",400,"Choose an available membership product.");
   const catalog=await appleCatalog(scoped,db,user,services);
   if(!catalog.canPurchase)throw new AppleBillingError("apple_purchase_unavailable",409,catalog.reason||"Purchasing is unavailable.");
   if (!catalog.products.some(value=>value.id===product.id)) throw new AppleBillingError("apple_product_restricted",403,"Coach and Team Manager accounts require HoopCheck Premium.");
-  const budget=await db.rpc("apple_take_purchase_intent",{p_user:user});
+  const budget=writer ? {error:null,data:await writer.commit(await writer.begin("intent"),null)} : await db.rpc("apple_take_purchase_intent",{p_user:user});
   if(budget.error)throw new AppleBillingError("apple_intent_unverified",503,"Purchase preparation could not be confirmed. Try again later.");
   if(budget.data!==true)throw new AppleBillingError("apple_rate_limit",429,"Too many purchase attempts. Please wait before trying again.");
   const identity=await services.verifyApp(input.signedAppTransaction);
-  await refreshAppleMemberships(db,user,services,true);
+  await refreshAppleMemberships(db,user,services,true,writer);
   // An existing Apple subscription is managed through Apple's subscription UI;
   // starting another source is never an automatic upgrade or double billing.
   const refreshed=await db.from("apple_memberships").select("status,current_period_end").eq("user_id",user).eq("environment",services.environment).limit(21);
@@ -123,36 +146,52 @@ export async function purchaseIntent(scoped:SupabaseClient,db:SupabaseClient,use
   for(const membership of refreshed.data??[]){
     if(membership.status==="billing_retry" || ["active","trialing"].includes(membership.status) && Date.parse(membership.current_period_end)>Date.now()) throw new AppleBillingError("apple_already_subscribed",409,"Manage your existing Apple membership to change plans.");
   }
-  // Current Apple catalog is paid-only in Sandbox and Production. Keep a
-  // signed negative for monthly purchases without reserving a trial.
+  // Current Apple catalog is paid-only in Sandbox and Production (every
+  // product's trialDays is 0). Keep a signed negative for monthly purchases
+  // without reserving a trial.
   const allowIntroductoryOffer=false,trialEligibility="ineligible";
-  const introductorySignature=product.trialDays ? services.introductorySignature(product.id,false,identity.id) : null;
+  const introductorySignature=product.months===1 ? services.introductorySignature(product.id,false,identity.id) : null;
   if(await playPreventsNewCheckout(db,user))throw new AppleBillingError("apple_purchase_unavailable",409,"Manage your existing Google Play subscription before starting Apple billing.");
+  if(writer)await writer.verify();
   return{owner:user,productId:product.id,environment:services.environment,appTransactionID:identity.id,allowIntroductoryOffer,introductorySignature,trialEligibility};
 }
-export async function synchronizeApple(db:SupabaseClient,user:string,signed:unknown,services:AppleServices=appleServices()) {
+export async function synchronizeApple(db:SupabaseClient,user:string,signed:unknown,services:AppleServices=appleServices(),writer?:ReviewWrites) {
+  assertAppleReviewOwner(user,services.environment);
+  writer=requireReviewWriter(writer);
+  const ticket=writer?await writer.begin("record"):undefined;
   await configuredApple(db,services);
   const observed=await services.verifyTransaction(signed,user);
-  return persistAppleStatus(db,user,observed,services);
+  return persistAppleStatus(db,user,observed,services,writer,ticket);
 }
-export async function persistAppleStatus(db:SupabaseClient,user:string,observed:Awaited<ReturnType<AppleServices["verifyTransaction"]>>,services:AppleServices) {
+export async function persistAppleStatus(db:SupabaseClient,user:string,observed:Awaited<ReturnType<AppleServices["verifyTransaction"]>>,services:AppleServices,writer?:ReviewWrites,ticket?:Awaited<ReturnType<ReviewWrites["begin"]>>) {
+  assertAppleReviewOwner(user,services.environment);
+  writer=requireReviewWriter(writer);
+  if(writer&&!ticket)throw new AppleBillingError("apple_review_unavailable",403,"The isolated review account is unavailable.");
   const current=await services.currentStatus(observed.originalTransactionId,user);
   if (current.purchaseDate < observed.purchaseDate || current.transactionId === observed.transactionId && observed.revocationDate && !current.revocationDate && current.status !== 5) throw new AppleBillingError("apple_status_pending",503,"Apple is still updating this purchase. It remains restorable; retry shortly.");
-  return saveAppleStatus(db,user,current,observed,services);
+  return saveAppleStatus(db,user,current,observed,services,writer,ticket);
 }
-async function saveAppleStatus(db:SupabaseClient,user:string,current:Awaited<ReturnType<AppleServices["currentStatus"]>>,observed:Awaited<ReturnType<AppleServices["verifyTransaction"]>>,services:AppleServices) {
+async function saveAppleStatus(db:SupabaseClient,user:string,current:Awaited<ReturnType<AppleServices["currentStatus"]>>,observed:Awaited<ReturnType<AppleServices["verifyTransaction"]>>,services:AppleServices,writer?:ReviewWrites,ticket?:Awaited<ReturnType<ReviewWrites["begin"]>>) {
+  assertAppleReviewOwner(user,services.environment);
+  writer=requireReviewWriter(writer);
   if(current.offerDiscountType==="FREE_TRIAL" && current.status===1 && current.expiresDate>Date.now()){
+    if(writer)throw new AppleBillingError("apple_review_unavailable",403,"Review trial processing is unavailable.");
     const history=await db.from("subscriptions").select("stripe_customer_id,stripe_subscription_id").eq("user_id",user).maybeSingle();
     if(history.error)throw new AppleBillingError("apple_trial_unverified",503,"Trial payment history could not be verified.");
     const eligibility=await stripeIntroHistory(history.data,undefined,current.purchaseDate);
     if(eligibility==="unknown")throw new AppleBillingError("apple_trial_unverified",503,"Trial history could not be verified. Retry or restore later; no membership change was confirmed.");
     if(eligibility!=="clear")throw new AppleBillingError("apple_trial_ineligible",403,"The trial is for first-time payers who have not used a trial. Manage your Apple subscription before further charges.");
   }
-  const result=await db.rpc("apple_record_membership",{p_user:user,p_environment:services.environment,p_original:observed.originalTransactionId,p_current:current,p_observed:observed});
+  assertAppleReviewOwner(user,services.environment);
+  const args={p_user:user,p_environment:services.environment,p_original:observed.originalTransactionId,p_current:current,p_observed:observed};
+  if(writer&&!ticket)throw new AppleBillingError("apple_review_unavailable",403,"The isolated review account is unavailable.");
+  const result=writer&&ticket?{error:null,data:await writer.commit(ticket,args) as {acknowledged?:boolean;status?:string}}:await db.rpc("apple_record_membership",args);
   if(result.error || result.data?.acknowledged!==true)throw new AppleBillingError("apple_sync_unconfirmed",503,"Membership synchronization could not be confirmed. Restore or retry your purchase.");
   return{acknowledged:true,transactionId:observed.transactionId,status:result.data.status};
 }
 export async function appleNotification(db:SupabaseClient,signed:string,services:AppleServices=appleServices()) {
+  try { const review=reviewAdmission(process.env);if(review)throw Error("Review notification lifecycle held"); }
+  catch { throw new AppleBillingError("apple_review_unavailable",403,"The isolated review account is unavailable."); }
   await configuredApple(db,services);
   const notification=await services.verifyNotification(signed);
   if(!/^[a-f0-9-]{36}$/i.test(notification.notificationUUID??""))throw new AppleBillingError("apple_notification",400,"Apple notification could not be verified.");
@@ -172,15 +211,18 @@ export async function appleNotification(db:SupabaseClient,signed:string,services
   return{received:true};
 }
 
-export async function refreshAppleMemberships(db:SupabaseClient,user:string,services:AppleServices=appleServices(),force=false) {
+export async function refreshAppleMemberships(db:SupabaseClient,user:string,services:AppleServices=appleServices(),force=false,writer?:ReviewWrites) {
+  assertAppleReviewOwner(user,services.environment);
+  writer=requireReviewWriter(writer);
   await configuredApple(db,services);
   const result=await db.from("apple_memberships").select("original_transaction_id,verified_at").eq("user_id",user).eq("environment",services.environment).order("signed_at",{ascending:false}).limit(21);
   if(result.error || (result.data?.length??0)>20)throw new AppleBillingError("apple_refresh",503,"Apple memberships need verification. Restore your purchases or contact support.");
   const pending=(result.data??[]).filter(row=>force || Date.parse(row.verified_at)<Date.now()-86400000);
   // Bound parallel Apple requests; a failed batch grants no optimistic access.
   for(let offset=0;offset<pending.length;offset+=3)await Promise.all(pending.slice(offset,offset+3).map(async row=>{
+    const ticket=writer?await writer.begin("record"):undefined;
     const current=await services.currentStatus(row.original_transaction_id,user);
-    await saveAppleStatus(db,user,current,current,services);
+    await saveAppleStatus(db,user,current,current,services,writer,ticket);
   }));
 }
 

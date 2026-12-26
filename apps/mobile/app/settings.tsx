@@ -1,3 +1,5 @@
+import {FollowPrivacySetting} from "../components/FollowPrivacySetting";
+import {nativeFollowPrivacyEnabled} from "../src/native/followPrivacyClient";
 import { TipOffModePicker } from "../components/TipOffModePicker";
 import { BrandHeading } from "../components/BrandHeading";
 import { devicePrivacyText, type DevicePrivacyKey } from "../../../lib/mobile-copy/device-privacy-copy";
@@ -23,7 +25,7 @@ import { GlassAppearancePicker } from "../components/glass-appearance-picker";
 import { BottomBarSetting } from "../components/bottom-bar-setting";
 import { AlternateIcons } from "../components/AlternateIcons";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../src/lib/scopedAsyncStorage";
 import { accountPickerKey } from "../../../lib/auth/remembered-accounts";
 import { loadSwitchEmails, settleSwitchPicker, type SwitchPicker } from "../src/native/accountSwitchPicker";
 import { rememberSwitchEmail } from "../src/native/recoveryEmail";
@@ -187,6 +189,7 @@ export default function Settings() {
       {row("notifications-outline",nav("Alerts"),()=>router.push("/notifications"))}
     </>)}
     {group(settingsSectionTitle(language,"privacy"),<>
+      {nativeFollowPrivacyEnabled&&switchOwner?<FollowPrivacySetting key={switchOwner} owner={switchOwner}/>:null}
       {row("lock-closed-outline",ft("Two-factor authentication"),()=>router.push("/account/security"))}
       {row("shield-checkmark-outline",ft("Privacy Request Center"),()=>router.push("/account/privacy-center"))}
       {process.env.EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED==="true"?row("trash-outline",ft("Delete account"),()=>router.push("/account/delete")):null}

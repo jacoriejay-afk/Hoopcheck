@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useHaptics } from "../src/native/haptics";
 import { HoopStoryRing } from "./HoopStoryRing";
@@ -37,10 +38,12 @@ const reviewStatusEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_VIDEO_STORY_REVIEW_L
 const reviewedPublicationEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_REVIEWED_VIDEO_STORIES_ENABLED==="true";
 const stagingEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_VIDEO_STORY_STAGING_ENABLED==="true";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
-type Props={uid:string;initialStoryId?:string;canWrite:boolean;blockedIds:string[];onClose:()=>void;onBlock:(author:string)=>Promise<void>};
-export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onBlock}:Props){
+type Props={uid:string;initialStoryId?:string;resumePaused?:boolean;resumeOffset?:number;onResumePosition?:(id:string,offset:number)=>void;onSelection?:(id:string)=>void;canWrite:boolean;blockedIds:string[];onClose:()=>void;onBlock:(author:string)=>Promise<void>};
+export function PhotoStories({uid,initialStoryId,resumePaused=false,resumeOffset,onResumePosition,onSelection,canWrite,blockedIds,onClose,onBlock}:Props){
  const t=useEntryTheme(),router=useRouter(),screenInsets=useSafeAreaInsets();
  const initialEntry=useRef(initialStoryId),verifiedBlocks=useRef(blockedIds);
+ const [pausedEntry]=useState(resumePaused?initialStoryId:undefined);
+ const [pausedOffset]=useState(resumeOffset??0);
  useLayoutEffect(()=>{verifiedBlocks.current=blockedIds;},[blockedIds]);
  const [replyDrafts]=useState(createStoryReplyDraftCache);
  useEffect(()=>()=>replyDrafts.dropOwner(uid),[uid,replyDrafts]);
@@ -100,9 +103,10 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
  },[uid]);
  useEffect(()=>{
   alive.current=true;void refresh();
-  const timer=setInterval(()=>setNow(Date.now()),1000);
-  const sub=AppState.addEventListener("change",state=>{if(state==="background")close();});
-  return()=>{alive.current=false;controller.current?.abort();clearInterval(timer);sub.remove();};
+  // The Feed releases this component on lost foreground, but retains only
+  // the selected owner-scoped ID for a fresh signed read on return.
+  const sub=AppState.addEventListener("change",state=>{if(state==="background")controller.current?.abort();});
+  return()=>{alive.current=false;controller.current?.abort();sub.remove();};
  },[refresh,close]);
  async function pick(camera:boolean){
   if(!alive.current||locked.current||!canWrite||uncertain)return;
@@ -206,7 +210,7 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
    if (!active() || request.signal.aborted) return;
    temporary = storyPhotoFile(bytes);
    clearTimeout(deadline);
-   await Sharing.shareAsync(temporary.uri,{mimeType:"image/jpeg",UTI:"public.jpeg",dialogTitle:"Save or share your Story photo"});
+   const shareUri=temporary.uri;await guardNativeExternalAction(()=>Sharing.shareAsync(shareUri,{mimeType:"image/jpeg",UTI:"public.jpeg",dialogTitle:"Save or share your Story photo"}));
   } catch {
    if (alive.current) setMessage("Couldn’t open the photo to save or share. Try again.");
   } finally {
@@ -232,6 +236,7 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
  const ordered=groups.flat();
  const current=visible.find(row=>row.id===selected);
  const currentId=current?.id;
+ useEffect(()=>{if(currentId)onSelection?.(currentId);},[currentId,onSelection]);
  const authorIndex=groups.findIndex(group=>group[0]?.author_id===current?.author_id);
  const previousId=currentId?adjacentStoryId(ordered,currentId,-1,now):null;
  const nextId=currentId?adjacentStoryId(ordered,currentId,1,now):null;
@@ -242,7 +247,7 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
   setSelected(null);
  },[close]);
  const move=(direction:-1|1)=>{
-  haptic("tab");
+  haptic("tab");setNow(Date.now());
   const target=direction===1?nextId:previousId;
   if(!target&&Platform.OS!=="web"){close();return;}
   setSelected(target);
@@ -263,7 +268,7 @@ export function PhotoStories({uid,initialStoryId,canWrite,blockedIds,onClose,onB
  if(current||chatTicket)return <Modal visible={!chatTicket} presentationStyle="fullScreen" statusBarTranslucent navigationBarTranslucent
   animationType={reduced?"none":"fade"} onDismiss={chatTicket?openChat:undefined}
   onRequestClose={()=>{if(!chatTicket&&!busy){if(confirming)cancelRemoval();else returnToRail();}}}><SafeAreaProvider initialMetrics={initialWindowMetrics}>
-  {current?<HoopStoryViewer key={`${uid}:${current.id}`} message={message} uid={uid} current={current} segments={groups[authorIndex]} busy={busy} now={now} canGoBack={previousId!==null} move={move} moveAccount={moveAccount} onClose={returnToRail} screenInsets={screenInsets}
+  {current?<HoopStoryViewer key={`${uid}:${current.id}`} message={message} uid={uid} current={current} initialPaused={pausedEntry===current.id} initialPosition={pausedEntry===current.id?pausedOffset:0} onResumePosition={onResumePosition} segments={groups[authorIndex]} busy={busy} canGoBack={previousId!==null} move={move} moveAccount={moveAccount} onClose={returnToRail} screenInsets={screenInsets}
    removal={confirming?{cancel:cancelRemoval,confirm:()=>void remove(current)}:undefined}
    renderPrivateReply={nativeStoryReplyReviewEnabled&&current.author_id!==uid?active=><PrivateStoryReplyComposer active={active} cache={replyDrafts} scope={{owner:uid,author:current.author_id,story:current.id,expiresAt:current.expires_at}}/>:undefined}>
    {current.author_id===uid?<View style={{gap:8}}>

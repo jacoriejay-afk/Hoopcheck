@@ -1,3 +1,5 @@
+import {useForegroundHomeResetProtection} from "../../src/native/useForegroundHomeResetProtection";
+import {useNativeDraft} from "../../src/native/drafts";
 import {Sheet} from "../Sheet";
 import {ConversationList,type ConversationListHandle} from "./ConversationList";
 import type {GroupMessage} from "../../../../lib/hoopgroups/private-chat";
@@ -51,13 +53,13 @@ function PrivateGroupPanel({owner,contacts,noticeEvent,onClose}:{owner:string;co
  const [reportMessage,setReportMessage]=useState<string|null>(null);
  const [mediaMessage,setMediaMessage]=useState<string|null>(null);
  const [name,setName]=useState("");
- const [draft,setDraft]=useState<{id:string;body:string}|null>(null);
+ const [body,setBody]=useNativeDraft("private:group:"+(chat.selected??""),chat.selected?owner:undefined);
+ useForegroundHomeResetProtection(Boolean(chat.busy||name.trim()));
  const [manage,setManage]=useState<{target:string;label:string;action:Manage}|null>(null);
  const [showParticipants,setShowParticipants]=useState(false);
  const [inviteQuery,setInviteQuery]=useState("");
  const group=chat.inbox?.groups.find(item=>item.id===chat.selected);
  const thread=chat.thread;
- const body=draft?.id===chat.selected?draft?.body??"":"";
  const colors={color:theme.foreground};
  const box={borderWidth:1,borderColor:theme.border,borderRadius:14,padding:12,gap:8,backgroundColor:theme.surface};
  function change(id:string|null){setMediaMessage(null);setReportMessage(null);setManage(null);setShowParticipants(false);setInviteQuery("");chat.changeSelection(id);}
@@ -134,8 +136,8 @@ function PrivateGroupPanel({owner,contacts,noticeEvent,onClose}:{owner:string;co
     {enhanced&&chat.reply?<View style={box}><Text style={{color:theme.muted}}>{words.replying}</Text><Text numberOfLines={2} style={colors}>{chat.reply.body}</Text>
       <Button secondary disabled={chat.busy} onPress={()=>chat.chooseReply(null)}>{words.cancel}</Button></View>:null}
     {enhanced&&chat.typing.length>0?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{words.typing}</Text>:null}
-    <Input accessibilityLabel={words.message} placeholder={words.placeholder} multiline style={{minHeight:48,maxHeight:104,textAlignVertical:"top",paddingVertical:9}} editable={!chat.busy} maxLength={1200} value={body} onChangeText={value=>{setDraft({id:group.id,body:value});chat.draftChanged(value);}}/>
-    <Button disabled={chat.busy||!body.trim()} onPress={()=>void chat.send(body).then(ok=>{if(ok)setDraft(current=>current&&current.id===group.id&&current.body===body?null:current);})}>{words.send}</Button>
+    <Input accessibilityLabel={words.message} placeholder={words.placeholder} multiline style={{minHeight:48,maxHeight:104,textAlignVertical:"top",paddingVertical:9}} editable={!chat.busy} maxLength={1200} value={body} onChangeText={value=>{setBody(value);chat.draftChanged(value);}}/>
+    <Button disabled={chat.busy||!body.trim()} onPress={()=>void chat.send(body).then(ok=>{if(ok)setBody(current=>current===body?"":current);})}>{words.send}</Button>
 </View>:null}
  {Platform.OS!=="web"&&group?<><Sheet open={Boolean(activeMedia)} onClose={()=>setMediaMessage(null)} title={privateGroupMediaText(language,"attachments")}>
    {activeMedia?<PrivateGroupMediaPanel key={owner+":"+group.id+":"+activeMedia.id} owner={owner} group={group.id} message={activeMedia.id} mine={activeMedia.sender_id===owner}/>:null}

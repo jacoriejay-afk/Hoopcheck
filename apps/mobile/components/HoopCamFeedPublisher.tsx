@@ -1,3 +1,5 @@
+import {hoopCamTighteningText} from "../../../lib/mobile-copy/hoopcam-tightening-copy";
+import {nativeFeatureText} from "../src/native/featureCopy";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {cameraEditorText,type CameraEditorKey} from "../../../lib/mobile-copy/camera-editor-copy";
 import {formatNativeNumber} from "../src/native/languageFormat";
@@ -10,6 +12,7 @@ import {useEntryTheme} from "../src/theme";
 import {HoopCamVideoPreview} from "./HoopCamVideoPreview";
 import {hoopCamPreviewLifetime} from "../src/native/hoopCamPreviewLifetime";
 const ignorePreview=()=>{};
+const permitAction=()=>true;
 import {ReelCoverPicker} from "./ReelCoverPicker";
 import {ReelAudioControls} from "./ReelAudioControls";
 import {ReelCaptionTools} from "./ReelCaptionTools";
@@ -38,7 +41,7 @@ import {awaitAbortable} from "../src/native/awaitAbortable";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 type Authorization={video:Video;token:string};
 /** Deliberately locked to the rendered receipt. No camera/library picker or raw URI path. */
-export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,onClose,onPublished,caption,setCaption,pendingId,onReserved,active=true,destination="feed"}:{owner:string;receipt:HighlightRenderReceipt;active?:boolean;destination?:"feed"|"reels";authorize:()=>Promise<Authorization>;authorizeRecovery:()=>Promise<string>;onClose:()=>void;onPublished:(postId?:string,tagAfter?:boolean)=>void;caption:string;setCaption:(value:string|((current:string)=>string))=>void;pendingId:string|null;onReserved:(id:string|null)=>void}){
+export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,onClose,onPublished,caption,setCaption,pendingId,onReserved,active=true,destination="feed",canFeed=true,canReel=false,canStory=false,onDestination,claimAction=permitAction,releaseAction=ignorePreview,actionBusy=false,actionMessage="",storyLocked=false,storyConfirmed=false,onStory,onSavePrivate,onShareOutside}:{owner:string;receipt:HighlightRenderReceipt;active?:boolean;destination?:"feed"|"reels"|"story"|null;canFeed?:boolean;canReel?:boolean;canStory?:boolean;onDestination?:(value:"feed"|"reels"|"story")=>void;claimAction?:()=>boolean;releaseAction?:()=>void;actionBusy?:boolean;actionMessage?:string;storyLocked?:boolean;storyConfirmed?:boolean;onStory?:()=>void;onSavePrivate?:()=>void;onShareOutside?:()=>void;authorize:()=>Promise<Authorization>;authorizeRecovery:()=>Promise<string>;onClose:()=>void;onPublished:(postId?:string,tagAfter?:boolean)=>void;caption:string;setCaption:(value:string|((current:string)=>string))=>void;pendingId:string|null;onReserved:(id:string|null)=>void}){
  const {language}=useNativeLanguage(),ct=(key:CameraEditorKey)=>cameraEditorText(language,key);
  const t=useEntryTheme(),[busy,setBusy]=useState(false),[message,setMessage]=useState<CameraEditorKey|"recoveryPublished"|"">(""),[uncertain,setUncertain]=useState(Boolean(pendingId)),[progress,setProgress]=useState<number|null>(null);
  const [directoryTag,setDirectoryTag]=useState<FeedDirectoryTag|undefined>(undefined);
@@ -48,7 +51,8 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,
  const [coverMs,setCoverMs]=useState<number|undefined>(undefined),[choosingCover,setChoosingCover]=useState(false);
  const [foreground,setForeground]=useState(()=>AppState.currentState==="active");
  const [sourceConsent,setSourceConsent]=useState(false);
- const reel=destination==="reels";
+ const reel=destination==="reels",story=destination==="story";
+ const feedAllowed=canFeed&&(destination==="feed"||reel&&canReel);
  const reelAllowed=!reel||(nativeReelSubmissionsEnabled&&hoopCamReelSourceEligible(receipt));
  const working=useRef(false),controller=useRef<AbortController|null>(null),alive=useRef(true);
  const ownId=useRef(pendingId);
@@ -68,7 +72,8 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,
  useEffect(()=>{alive.current=true;const sub=AppState.addEventListener("change",state=>{setForeground(state==="active");if(state!=="active")controller.current?.abort();});return()=>{alive.current=false;controller.current?.abort();sub.remove();};},[]);
  useEffect(()=>{if(!active)controller.current?.abort();},[active]);
  async function publish(){
-  if(!active||working.current||uncertain||ownId.current||!caption.trim()||!publicationReceiptsEnabled||!reelAllowed||(reel&&!sourceConsent))return;
+  if(!active||!feedAllowed||actionBusy||storyLocked||working.current||uncertain||ownId.current||!caption.trim()||!publicationReceiptsEnabled||!reelAllowed||(reel&&!sourceConsent))return;
+  if(!claimAction())return;
   const release=hoopCamPreviewLifetime.hold(receipt.uri);
   working.current=true;setBusy(true);setMessage("");setProgress(null);
   const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),120000);
@@ -93,23 +98,12 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,
    if(reel&&id&&backup.current){const saved=backup.current;try{await deletePrivateReelDraft(owner,()=>alive.current&&!abort.signal.aborted,saved.metadata.createdAt);backup.current=null;}catch{/* Keep an unconfirmed local cleanup; never replay a confirmed post. */}}
    if(alive.current){if(!abort.signal.aborted&&id){complete(id);}else{setUncertain(true);setMessage("recoveryMissing");}}
   }catch(error){if(alive.current){setUncertain(Boolean(ownId.current)||error instanceof PublicationUnconfirmed||error instanceof PublicationRecoveryRequired||abort.signal.aborted);setMessage("publishFailed");}}
-  finally{release();clearTimeout(deadline);controller.current=null;working.current=false;if(alive.current){setBusy(false);setProgress(null);}}
- }
- async function saveDraft(){
-  if(!active||!reel||!reelAllowed||working.current||uncertain)return;
-  const release=hoopCamPreviewLifetime.hold(receipt.uri);
-  working.current=true;setBusy(true);setMessage("");
-  const abort=new AbortController();controller.current=abort;
-  try{const auth=await awaitAbortable(authorize,abort.signal,"Draft save cancelled.");
-   if(auth.video.uri!==receipt.uri||auth.video.uri===receipt.sourceUri)throw Error("Branded receipt changed.");
-   await preserveDraft(auth,abort.signal);
-   if(alive.current)setMessage("reelDraftSaved");
-  }catch{if(alive.current)setMessage("reelDraftFailed");}
-  finally{release();working.current=false;controller.current=null;if(alive.current)setBusy(false);}
+  finally{release();clearTimeout(deadline);controller.current=null;working.current=false;releaseAction();if(alive.current){setBusy(false);setProgress(null);}}
  }
  async function recover(cancelMissing=false){
   const expected=ownId.current;
-  if(!active||working.current||!publicationReceiptsEnabled||(cancelMissing&&!expected))return;
+  if(!active||!canFeed||actionBusy||storyLocked||story||working.current||!publicationReceiptsEnabled||(cancelMissing&&!expected))return;
+  if(!claimAction())return;
   working.current=true;setBusy(true);setMessage("");
   const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),15000);
   try{
@@ -124,27 +118,39 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,
     setMessage(details?.state==="published"?"recoveryPublished":details?.state==="removed"?"recoveryRemoved":details?.state==="cancelled"?"recoveryCancelled":details?.state==="missing"?"recoveryMissing":"recoveryNone");
    }
   }catch{if(alive.current)setMessage("recoveryFailed");}
-  finally{clearTimeout(deadline);controller.current=null;working.current=false;if(alive.current)setBusy(false);}
+  finally{clearTimeout(deadline);controller.current=null;working.current=false;releaseAction();if(alive.current)setBusy(false);}
  }
  if(!active)return null;
+ const blocked=busy||actionBusy||uncertain||Boolean(pendingId);
  return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:20,paddingBottom:100,gap:14}}>
-  <GlassSurface navigation branded motionKey={destination} style={{padding:12,borderRadius:24}}><View style={{flexDirection:"row",alignItems:"center",gap:12}}><BrandLogo compact/><Text accessibilityRole="header" style={{...t.type.navigationTitle,color:t.foreground,flex:1}}>{reel?"HoopReels":"HoopFeed"}</Text></View></GlassSurface>
-  <Text style={{color:t.muted}}>{ct(reel?"reelSourceNote":"feedSourceNote")}</Text>
-  {!busy&&foreground&&!choosingCover?<View style={{height:300,overflow:"hidden",borderRadius:24,backgroundColor:"#090909"}}><HoopCamVideoPreview uri={receipt.uri} editing={false} volume={reel?previewVolume:1} onFailure={failure} onPlayback={ignorePreview} onHandle={ignorePreview}/></View>:null}
-  <TextInput accessibilityLabel={ct("feedCaption")} editable={!busy&&!uncertain} multiline maxLength={2000} value={caption} onChangeText={setCaption} placeholder={ct("captionPrompt")} placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:14,minHeight:100,textAlignVertical:"top"}}/>
-  {reel?<ReelAudioControls volume={previewVolume} onVolume={setPreviewVolume} disabled={busy||uncertain}/>:null}
-  {reel&&reelAllowed?<ReelCoverPicker uri={receipt.uri} durationMs={Math.ceil(receipt.durationSeconds*1000)} value={coverMs} onChange={setCoverMs} disabled={busy||uncertain} foreground={foreground} onExpandedChange={setChoosingCover}/>:null}
-  {reel?<ReelCaptionTools owner={owner} caption={caption} onCaption={setCaption} tags={playerTags} onTags={setPlayerTags} directoryTag={directoryTag} onDirectory={setDirectoryTag} disabled={busy||uncertain}/>:<><FeedDirectoryTagPicker value={directoryTag} disabled={busy||uncertain} onChange={setDirectoryTag}/>
-  <FeedComposerTools draft={caption} onChange={setCaption} disabled={busy||uncertain} canMention={mentionLookupEnabled} canTag={!reel&&identityTagsEnabled&&mentionLookupEnabled&&publicationReceiptsEnabled} tagAfter={tagAfter} onTagAfter={setTagAfter}/>
-  {mentionLookupEnabled&&!busy&&!uncertain?<MentionSuggestions owner={owner} origin={origin} draft={caption} blockedIds={[]} onSelect={(prefix,username)=>setCaption(current=>current===caption?insertMention(current,prefix,username):current)}/>:null}
+  <GlassSurface navigation branded motionKey={destination??"private"} style={{padding:12,borderRadius:24}}><View style={{flexDirection:"row",alignItems:"center",gap:12}}><BrandLogo compact/><Text accessibilityRole="header" style={{...t.type.navigationTitle,color:t.foreground,flex:1}}>{nativeFeatureText(language,"Share")}</Text></View></GlassSurface>
+
+  {feedAllowed?<><TextInput accessibilityLabel={ct("feedCaption")} editable={!blocked&&!storyLocked} multiline maxLength={2000} value={caption} onChangeText={setCaption} placeholder={nativeFeatureText(language,"What’s on your mind?")} placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:14,minHeight:100,textAlignVertical:"top"}}/><Text style={{color:t.muted}}>{ct(reel?"reelSourceNote":"feedSourceNote")}</Text></>:null}
+  {onDestination&&(canFeed||canStory)?<View accessibilityRole="radiogroup" accessibilityLabel={hoopCamTighteningText(language,"audience")} style={{gap:6}}>
+   {canFeed?<Button secondary accessibilityRole="radio" accessibilityState={{checked:destination==="feed"}} disabled={blocked||storyLocked} onPress={()=>onDestination("feed")}>{destination==="feed"?"✓ ":""}HoopFeed</Button>:null}
+   {canReel?<Button secondary accessibilityRole="radio" accessibilityState={{checked:reel}} disabled={blocked||storyLocked} onPress={()=>onDestination("reels")}>{reel?"✓ ":""}{hoopCamTighteningText(language,"reelSourceDestination")}</Button>:null}
+   {canStory?<Button secondary accessibilityRole="radio" accessibilityState={{checked:story}} disabled={blocked||storyLocked} onPress={()=>onDestination("story")}>{story?"✓ ":""}{hoopCamTighteningText(language,"storyReview")}</Button>:null}
+  </View>:null}
+  {!blocked&&foreground&&!choosingCover?<View style={{height:300,overflow:"hidden",borderRadius:24,backgroundColor:"#090909"}}><HoopCamVideoPreview uri={receipt.uri} editing={false} volume={reel?previewVolume:1} onFailure={failure} onPlayback={ignorePreview} onHandle={ignorePreview}/></View>:null}
+  {feedAllowed?<>{reel?<ReelAudioControls volume={previewVolume} onVolume={setPreviewVolume} disabled={blocked||storyLocked}/>:null}
+  {reel&&reelAllowed?<ReelCoverPicker uri={receipt.uri} durationMs={Math.ceil(receipt.durationSeconds*1000)} value={coverMs} onChange={setCoverMs} disabled={blocked||storyLocked} foreground={foreground} onExpandedChange={setChoosingCover}/>:null}
+  {reel?<ReelCaptionTools owner={owner} caption={caption} onCaption={setCaption} tags={playerTags} onTags={setPlayerTags} directoryTag={directoryTag} onDirectory={setDirectoryTag} disabled={blocked||storyLocked}/>:<><FeedDirectoryTagPicker value={directoryTag} disabled={blocked||storyLocked} onChange={setDirectoryTag}/>
+  <FeedComposerTools draft={caption} onChange={setCaption} disabled={blocked||storyLocked} canMention={mentionLookupEnabled} canTag={!reel&&identityTagsEnabled&&mentionLookupEnabled&&publicationReceiptsEnabled} tagAfter={tagAfter} onTagAfter={setTagAfter}/>
+  {mentionLookupEnabled&&!blocked&&!storyLocked?<MentionSuggestions owner={owner} origin={origin} draft={caption} blockedIds={[]} onSelect={(prefix,username)=>setCaption(current=>current===caption?insertMention(current,prefix,username):current)}/>:null}
   </>}
-  {reel?<View style={{gap:8}}><Button secondary disabled={busy||uncertain||!reelAllowed} onPress={()=>setSourceConsent(value=>!value)}>{ct(sourceConsent?"sourceYes":"sourceAsk")}</Button><Text style={{color:t.muted}}>{ct("separateConsent")}</Text></View>:null}
+  {reel?<View style={{gap:8}}><Button secondary disabled={blocked||storyLocked||!reelAllowed} onPress={()=>setSourceConsent(value=>!value)}>{ct(sourceConsent?"sourceYes":"sourceAsk")}</Button><Text style={{color:t.muted}}>{ct("separateConsent")}</Text></View>:null}
   {reel?<Text style={{color:t.muted}}>{reelEditorText(language,"backupBeforeUpload")}</Text>:null}
-  {reel?<Button secondary disabled={busy||uncertain||!reelAllowed} onPress={()=>void saveDraft()}>{ct("reelSaveDraft")}</Button>:null}
-  <Button disabled={busy||uncertain||!caption.trim()||!reelAllowed||(reel&&!sourceConsent)} onPress={()=>void publish()}>{busy?ct("checkingPublication"):ct(reel?"postSource":"postHighlight")}</Button>
+  <Button disabled={blocked||storyLocked||!caption.trim()||!reelAllowed||(reel&&!sourceConsent)} onPress={()=>void publish()}>{busy?ct("checkingPublication"):reel?ct("postSource"):nativeFeatureText(language,"Share")}</Button>
+  </>:null}
+  {story&&canStory&&onStory?<Button disabled={blocked} onPress={onStory}>{storyConfirmed?"Open HoopStories":actionBusy?ct("checkingPublication"):nativeFeatureText(language,"Share")}</Button>:null}
+  <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
+    <Button secondary disabled={blocked||storyLocked} onPress={onClose}>{hoopCamTighteningText(language,"edit")}</Button>
+    {onSavePrivate?<Button secondary disabled={blocked} onPress={onSavePrivate}>{ct("saveDraft")}</Button>:null}
+    {onShareOutside?<Button secondary disabled={blocked||storyLocked} onPress={onShareOutside}>{hoopCamTighteningText(language,"externalShare")}</Button>:null}
+  </View>
   {busy?<View style={{gap:8}}><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{progress===null?ct("checking"):progress<1?ct("uploading").replace("{progress}",formatNativeNumber(language,Math.floor(progress*100)/100,{style:"percent"})):ct("waitingSafety")}</Text><Button secondary onPress={()=>controller.current?.abort()}>{ct("cancelOperation")}</Button></View>:null}
-  <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={busy} onPress={()=>void recover()}>{ct("checkPrevious")}</Button>{pendingId?<Button secondary disabled={busy} onPress={()=>void recover(true)}>Cancel pending</Button>:null}</View>
-  <Button secondary disabled={busy||Boolean(pendingId)} onPress={onClose}>{ct("backCam")}</Button>
+  {canFeed&&!story?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={busy||actionBusy} onPress={()=>void recover()}>{ct("checkPrevious")}</Button>{pendingId?<Button secondary disabled={busy} onPress={()=>void recover(true)}>Cancel pending</Button>:null}</View>:null}
+  {actionMessage?<Text accessibilityRole="alert" style={{color:t.foreground}}>{actionMessage}</Text>:null}
   {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message==="recoveryPublished"?reelEditorText(language,message):ct(message)}</Text>:null}
  </ScrollView>;
 }

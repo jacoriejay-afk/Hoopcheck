@@ -1,3 +1,4 @@
+import { nativeRawCapabilityAllowed, guardNativeRawHttp } from "../src/native/reviewRawEffects";
 import { useEffect, useRef, useState } from "react";
 import {useRouter} from "expo-router";
 import {officialHoopCheckIdentity} from "../../../lib/hoopfeed/official-identity";
@@ -20,10 +21,10 @@ export default function AboutScreen() {
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => { pending.current?.abort(); pending.current = null; }, []);
   async function checkService() {
-    if (pending.current) return;
+    if (!nativeRawCapabilityAllowed("first-party-api")||pending.current) return;
     const controller = new AbortController(); pending.current = controller;
     setChecking(true); setUnavailable(false); setObservation(null);
-    try { const value = await readServiceObservation(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online", fetch, controller.signal); if (pending.current === controller) setObservation(value); }
+    try { const value = await guardNativeRawHttp(()=>readServiceObservation(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online", fetch, controller.signal)); if (pending.current === controller) setObservation(value); }
     catch { if (pending.current === controller) setUnavailable(true); }
     finally { if (pending.current === controller) { pending.current = null; setChecking(false); } }
   }

@@ -1,8 +1,11 @@
+import { rawEffectsFor, isRawEffectModule } from "./review-raw-effects-fixture.mjs";
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { readWithDeadline } from '../src/native/readDeadline.ts';
+import { createNativeRuntimeLatch } from '../src/lib/runtimeEnvironmentCore.ts';
+import { requireNativeCapability } from '../src/lib/reviewCapabilityBoundary.ts';
 function native(overrides={}) {
  const calls=[];let fileSize=500,permission={granted:true},saveIndex=0;
  const image={uri:'file:///private/image.jpg',width:4000,height:3000};
@@ -12,10 +15,12 @@ function native(overrides={}) {
   'expo-image-manipulator':{SaveFormat:{JPEG:'jpeg'},ImageManipulator:{manipulate:()=>({rotate:value=>calls.push(['rotate',value]),crop:value=>calls.push(['crop',value]),resize:value=>calls.push(['resize',value]),release:()=>calls.push(['release-context']),renderAsync:async()=>({saveAsync:async options=>{calls.push(['save',options]);return {...image,uri:"file:///private/generated-"+(++saveIndex)+".jpg",width:720,height:720};},release:()=>calls.push(['release-image'])})})}},
   'expo-file-system':{File:class{constructor(uri){this.uri=uri;}get size(){return fileSize;}get exists(){return true;}delete(){calls.push(['delete',this.uri]);}}},
   'expo/fetch':{fetch:async()=>{throw Error('Unexpected upload');}},
-  './readDeadline':{readWithDeadline},...overrides,
+  './readDeadline':{readWithDeadline},
+  '../lib/runtimeEnvironment.ts':{nativeEnvironment:()=>createNativeRuntimeLatch({}).read()},
+  '../lib/reviewCapabilityBoundary':{requireNativeCapability},...overrides,
  };
  const code=ts.transpileModule(readFileSync(new URL('../src/native/mediaSelection.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;const exports={};
- new Function('require','exports',code)(id=>{assert.ok(id in stubs,id);return stubs[id];},exports);
+ new Function('require','exports',code)(id=>{if(isRawEffectModule(id))return rawEffectsFor(stubs['../lib/runtimeEnvironment.ts'].nativeEnvironment());assert.ok(id in stubs,id);return stubs[id];},exports);
  return {api:exports,calls,image,setSize:value=>fileSize=value,setPermission:value=>permission=value};
 }
 
@@ -177,4 +182,22 @@ test('iOS picks the full photo and preview-derived cover anchors reach the JPEG 
  assert.deepEqual(f.calls.find(c=>c[0]==='crop')[1],crop);
  assert.equal(crop.width/crop.height,3);
  assert.equal(f.api.centerCrop(900,900,'cover',{x:NaN,y:NaN}).originY,300);
+});
+
+test('isolated Review binary upload is refused before opening private bytes or sending a request',async()=>{
+ const runtime=createNativeRuntimeLatch({}, {database:'https://oibsppyngtbfaitlxlvl.supabase.co',api:'https://review.example.test',approvedApi:'https://review.example.test',
+  publishableKey:'sb_publishable_disconnected_fixture',approvedPublishableKey:'sb_publishable_disconnected_fixture'}).selectReviewBeforeImport();
+ let fileReads=0,network=0;
+ const f=native({'../lib/runtimeEnvironment.ts':{nativeEnvironment:()=>runtime},
+  'expo-file-system':{File:class{constructor(){fileReads++;}}},'expo/fetch':{fetch:async()=>{network++;throw Error("must not upload")}}});
+ await assert.rejects(f.api.uploadVideoFile('https://hoopcheck.online/upload',{}, {uri:'file:///private/video.mov',size:500,type:'video/quicktime',name:'video.mov'},new AbortController().signal),/isolated review/);
+ assert.equal(fileReads,0);assert.equal(network,0);
+});
+
+test('Review refuses photo preparation and OS selection before reading, manipulating or prompting',async()=>{
+ const runtime=createNativeRuntimeLatch({}, {database:'https://oibsppyngtbfaitlxlvl.supabase.co',api:'https://review.example.test',approvedApi:'https://review.example.test',publishableKey:'sb_publishable_disconnected_fixture',approvedPublishableKey:'sb_publishable_disconnected_fixture'}).selectReviewBeforeImport();
+ let nativeEffects=0;const deny=()=>{nativeEffects++;throw Error("must not access device")};
+ const f=native({'../lib/runtimeEnvironment.ts':{nativeEnvironment:()=>runtime},'expo-file-system':{File:class{constructor(){deny()}}},'expo-image-manipulator':{ImageManipulator:{manipulate:deny}},'expo-image-picker':{launchImageLibraryAsync:deny,requestMediaLibraryPermissionsAsync:deny,requestCameraPermissionsAsync:deny}});
+ for(const action of [()=>f.api.preparePhoto({uri:'file:///cache/ordinary.jpg',width:100,height:100}),()=>f.api.choosePhoto(),()=>f.api.chooseVideo(),()=>f.api.photoBody({uri:'file:///cache/ordinary.jpg',size:5,type:'image/jpeg'}),()=>f.api.expoPhotoBody({uri:'file:///cache/ordinary.jpg',size:5,type:'image/jpeg'})])await assert.rejects(action(),/isolated review/);
+ assert.equal(nativeEffects,0);
 });

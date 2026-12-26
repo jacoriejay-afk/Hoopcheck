@@ -1,3 +1,4 @@
+import { guardNativeFileAccess } from "../src/native/reviewRawEffects";
 import { AppState, Text, View } from "react-native";
 import { File, Paths } from "expo-file-system";
 import * as Crypto from "expo-crypto";
@@ -59,7 +60,7 @@ function Player(props: ScopedVideoViewProps) {
     try {
       const bytes=await getScopedGroupVideo(supabase,process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",props,controller.signal);
       if (pending.current!==controller||controller.signal.aborted) return;
-      const file=new File(Paths.cache,"group-video-"+Crypto.randomUUID()+".mp4");
+      const file=guardNativeFileAccess(()=>new File(Paths.cache,"group-video-"+Crypto.randomUUID()+".mp4"));
       dispose.current=()=>{try {if(file.exists)file.delete();} catch {/* Best-effort cache removal. */}};
       try { file.create(); file.write(bytes); }
       catch (error) { dispose.current(); dispose.current=null; throw error; }

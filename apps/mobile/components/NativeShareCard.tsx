@@ -1,3 +1,5 @@
+import { guardNativeExternalAction, guardNativeRawHttp, guardNativeFileAccess } from "../src/native/reviewRawEffects";
+import { nativeEnvironment } from "../src/lib/runtimeEnvironment";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {Image,Platform,Text,View} from "react-native";
 import {File,Paths} from "expo-file-system";
@@ -15,6 +17,7 @@ import {useEntryTheme} from "../src/theme";
 import {Sheet} from "./Sheet";
 
 function endpoint(subject:ShareCardSubject,format:ShareCardFormat,availability=false){
+ if(nativeEnvironment().mode!=="ordinary")throw Error("Isolated share cards are unavailable.");
  const base=new URL(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online");
  if(base.protocol!=="https:"||base.pathname!=="/"||base.username||base.password||base.search||base.hash)throw Error("Card service unavailable");
  return new URL(shareCardRequest(subject,format,availability),base).href;
@@ -26,7 +29,7 @@ async function signedOwner(owner:string|undefined){
 function remove(file:File|null){try{if(file?.exists)file.delete();}catch{/* OS cache will evict it. */}}
 function track(subject:ShareCardSubject,token:string,event:"sharecard_opened"|"sharecard_shared"){
  const url=endpoint(subject,"portrait");
- void expoFetch(url,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({event,target:null}),redirect:"error",credentials:"omit"}).catch(()=>{});
+ void guardNativeRawHttp(()=>expoFetch(url,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({event,target:null}),redirect:"error",credentials:"omit"})).catch(()=>{});
 }
 export function NativeShareCard({kind,id}:ShareCardSubject){
  const theme=useEntryTheme(),{account}=useNativeAccount(),{offline}=useNetwork(),active=useActiveScreen(),owner=account?.user.id;
@@ -41,14 +44,14 @@ export function NativeShareCard({kind,id}:ShareCardSubject){
  const allowed=useRef(false);
  useEffect(()=>{
   const c=new AbortController();
-  allowed.current=Boolean(owner&&active&&!offline&&Platform.OS!=="web");
+  allowed.current=Boolean(nativeEnvironment().mode==="ordinary"&&owner&&active&&!offline&&Platform.OS!=="web");
   if(!allowed.current)return ()=>c.abort();
   const timer=setTimeout(()=>c.abort(),6000);
   void (async()=>{
    try{
     const session=await signedOwner(owner);if(!session||c.signal.aborted)return;
     const url=endpoint({kind,id},"portrait",true);
-    const response=await expoFetch(url,{headers:{Authorization:"Bearer "+session.access_token},redirect:"error",credentials:"omit",signal:c.signal});
+    const response=await guardNativeRawHttp(()=>expoFetch(url,{headers:{Authorization:"Bearer "+session.access_token},redirect:"error",credentials:"omit",signal:c.signal}));
     const after=await signedOwner(owner);
     if(!c.signal.aborted&&allowed.current)setAvailableOwner(response.ok&&response.url===url&&!!after&&sameAuthSessionToken(session.access_token,after.access_token)?after.user.id:null);
    }catch{/* The action stays hidden if public access is unconfirmed. */}
@@ -76,7 +79,7 @@ export function NativeShareCard({kind,id}:ShareCardSubject){
    const session=await signedOwner(owner);if(!session||!valid())throw Error();
    if(opened)track({kind,id},session.access_token,"sharecard_opened");
    const url=endpoint({kind,id},next);
-   const response=await expoFetch(url,{headers:{Authorization:"Bearer "+session.access_token},credentials:"omit",redirect:"error",signal:c.signal});
+   const response=await guardNativeRawHttp(()=>expoFetch(url,{headers:{Authorization:"Bearer "+session.access_token},credentials:"omit",redirect:"error",signal:c.signal}));
    const rawLength=response.headers.get("content-length"),length=rawLength===null?null:Number(rawLength);
    if(!response.ok||response.url!==url||response.headers.get("content-type")?.split(";")[0]!=="image/png"||(length!==null&&(!Number.isSafeInteger(length)||length<8||length>2*1024*1024)))throw Error();
    // CDN responses may be chunked. Enforce the same hard ceiling before
@@ -89,7 +92,7 @@ export function NativeShareCard({kind,id}:ShareCardSubject){
    }else{if(length===null)throw Error();bytes=new Uint8Array(await response.arrayBuffer());}
    if(bytes.length<8||bytes.length>2*1024*1024||(length!==null&&bytes.length!==length)||bytes[0]!==0x89||bytes[1]!==0x50||bytes[2]!==0x4e||bytes[3]!==0x47)throw Error();
    const current=await signedOwner(owner);if(!current||!sameAuthSessionToken(session.access_token,current.access_token)||!valid())throw Error();
-   staging=new File(Paths.cache,"hoopcheck-share-"+randomUUID()+".png");
+   staging=guardNativeFileAccess(()=>new File(Paths.cache,"hoopcheck-share-"+randomUUID()+".png"));
    staging.create();staging.write(bytes);
    file.current=staging;staging=null;
    setPreview({uri:file.current.uri,token:current.access_token});
@@ -104,7 +107,7 @@ export function NativeShareCard({kind,id}:ShareCardSubject){
    if(!before||!sameAuthSessionToken(preview.token,before.access_token)||!await Sharing.isAvailableAsync())throw Error();
    const after=await signedOwner(owner);
    if(!after||!sameAuthSessionToken(before.access_token,after.access_token)||!allowed.current||operation.current!==g||file.current!==ready||preview.uri!==ready.uri)return;
-   await Sharing.shareAsync(ready.uri,{mimeType:"image/png",UTI:"public.png",dialogTitle:"Share HoopCheck card"});
+   await guardNativeExternalAction(()=>Sharing.shareAsync(ready.uri,{mimeType:"image/png",UTI:"public.png",dialogTitle:"Share HoopCheck card"}));
    if(operation.current===g)track({kind,id},after.access_token,"sharecard_shared");
   }catch{if(operation.current===g)setError("Image sharing is unavailable on this device.");}
   finally{sharing.current=false;if(file.current!==ready)remove(ready);}

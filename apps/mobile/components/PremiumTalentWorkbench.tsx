@@ -1,3 +1,4 @@
+import { guardNativeExternalAction, guardNativeFileAccess } from "../src/native/reviewRawEffects";
 import {useEffect,useRef,useState} from "react";
 import {Platform,Text,TextInput,View} from "react-native";
 import {randomUUID} from "expo-crypto";
@@ -69,13 +70,13 @@ export function PremiumTalentWorkbench({owner,role}:{owner:string;role:TalentRol
    if(Platform.OS==="web"||!await Sharing.isAvailableAsync())throw Error("Unavailable");
    const current=await Promise.all(rows.map(p=>read(p.username,signal)));
    if(signal.aborted||current.some((p,i)=>!p||p.id!==rows[i].id))throw Error("Unavailable");
-   const file=new File(Paths.cache,"hoopcheck-talent-draft-"+randomUUID()+".txt");
+   const file=guardNativeFileAccess(()=>new File(Paths.cache,"hoopcheck-talent-draft-"+randomUUID()+".txt"));
    try{
     file.create({overwrite:false});
     file.write(talentDraftText(role,current as PublicProspect[],notes,language));
     await read("",signal);
     if(signal.aborted)return;
-    await Sharing.shareAsync(file.uri,{mimeType:"text/plain",UTI:"public.plain-text",dialogTitle:copy(role==="agent"?"exportDraft":"exportComparison")});
+    await guardNativeExternalAction(()=>Sharing.shareAsync(file.uri,{mimeType:"text/plain",UTI:"public.plain-text",dialogTitle:copy(role==="agent"?"exportDraft":"exportComparison")}));
    }finally{if(file.exists)file.delete();}
   });
  }

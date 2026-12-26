@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../../src/native/reviewRawEffects";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../../src/native/languageCopy";
 import { nativeFeatureText } from "../../src/native/featureCopy";
@@ -168,7 +169,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
       // on open; foreground/focus also refreshes the authoritative status.
       if (Platform.OS === "android") beginAndroidHandoff();
       try {
-        const browser = await WebBrowser.openBrowserAsync(ticket.url);
+        const browser = await guardNativeExternalAction(()=>WebBrowser.openBrowserAsync(ticket.url));
         if (Platform.OS !== "android") refresh = true;
         else if (browser.type !== "opened") finishAndroidHandoff();
       } catch (error) {

@@ -7,6 +7,8 @@ import { resolveTeamSeasonFromMemberships } from "../../../lib/season-derivation
 import type { TeamReviewEligibility } from "../../../lib/career/team-review-eligibility";
 import { assuranceForVerifiedUser } from "../../../lib/auth/mfa-core";
 
+import { reviewPrivacyAllowedIds } from "../../../lib/server/follow-content-privacy";
+
 export const dynamic = "force-dynamic";
 
 const reviewColumns = "id,team_id,coach_id,player_season,overall_rating,communication_rating,professionalism_rating,development_rating,payment_rating,pay_on_time_rating,housing_rating,medical_support_rating,coaching_quality_rating,facilities_rating,playing_time_honesty_rating,title,body,created_at,is_anonymous";
@@ -140,7 +142,13 @@ export async function GET(request: Request) {
       development_rating: fullRead && entityType !== "womens-team" ? summary.development_rating : undefined,
       payment_rating: fullRead && entityType !== "womens-team" ? summary.payment_rating : undefined,
     };
-    if (fullRead) response.reviews = rows;
+    if (fullRead) {
+      if (!user?.id || !rows.every(row=>typeof row.id==="string")) return denied("Review access could not be verified.",503);
+      const ids=rows.map(row=>row.id as string);
+      const permitted=await reviewPrivacyAllowedIds(db,user.id,table,ids);
+      if(!permitted) return denied("Review access could not be verified.",503);
+      response.reviews=rows.filter(row=>permitted.has(row.id as string));
+    }
 
     // BD-4 (derive-only, flag-gated, fail-soft): expose the team's derived
     // season window from team_league_memberships as advisory context. It
@@ -159,6 +167,12 @@ export async function GET(request: Request) {
       }
     }
 
+    if (fullRead && user?.id && Array.isArray(response.reviews)) {
+      const ids=response.reviews.map(row=>row.id as string);
+      const permitted=await reviewPrivacyAllowedIds(db,user.id,table,ids);
+      if(!permitted) return denied("Review access could not be verified.",503);
+      response.reviews=response.reviews.filter(row=>permitted.has(row.id as string));
+    }
     return NextResponse.json(response, { headers });
   } catch (error) {
     console.error("Review access lookup failed", { code: (error as { code?: string } | null)?.code });

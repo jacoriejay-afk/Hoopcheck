@@ -18,7 +18,7 @@ test("ordinary feed preserves hold; signed viewer mounts only within verified fo
  const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");
  assert.match(feed,/nativeCuratedReelsEnabled && uid && focused && blocksVerified/);
  assert.match(feed,/hoopreels-provider-hold/);
- assert.match(viewer,/readNativeReelCatalog\(supabase, origin, owner, controller.signal, active, firstPartyJsonFetch, nativeCuratedReelsEnabled, requestedReel\)/);
+ assert.match(viewer,/readNativeReelCatalog\(supabase, origin, owner, controller.signal, active, firstPartyJsonFetch, nativeCuratedReelsEnabled, requestedTarget\)/);
  assert.match(viewer,/uri: reel.source.hlsUrl, contentType: "hls", useCaching: false/);
  assert.match(viewer,/allowsPictureInPicture=\{false\}/);
  assert.match(viewer,/auth.onAuthStateChange/);
@@ -83,7 +83,7 @@ test("social Reel controls use only the selected authorized catalog and real pla
  assert.match(viewer,/eligibleCuratedReels\(state.posts, hiddenIds, excludedAuthors, now\)/);
 });
 
-test("Reel sharing uses only canonical post ID and current authorized catalog; retry preserves selection",()=>{const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");assert.ok(viewer.includes('const path=reelSharePath(reel.id)')&&viewer.includes('message:"https://hoopcheck.online"+path')&&viewer.includes('state.deadline<=Date.now()')&&viewer.includes('eligibleCuratedReels([reel],hiddenIds,excludedAuthors,Date.now())')&&viewer.includes('setState({ kind: "loading" }); setRevision')&&viewer.includes('if(reelId)setSelected(reelId)'));assert.doesNotMatch(viewer,/Share\.share\([^\n]*hlsUrl/);});
+test("Reel sharing uses only canonical post ID and current authorized catalog; retry preserves selection",()=>{const viewer=readFileSync(new URL("../components/CuratedReels.tsx",import.meta.url),"utf8");assert.ok(viewer.includes('const path=reelSharePath(reel.id)')&&viewer.includes('message:"https://hoopcheck.online"+path')&&viewer.includes('state.deadline<=Date.now()')&&viewer.includes('eligibleCuratedReels([reel],hiddenIds,excludedAuthors,Date.now())')&&viewer.includes('setState({ kind: "loading" }); setRevision')&&viewer.includes('if(reelId){setSelected(reelId);onSelection?.(reelId);}'));assert.doesNotMatch(viewer,/Share\.share\([^\n]*hlsUrl/);});
 
 test("foreground window allows only the selected reel and its forward neighbour before expiry",()=>{
  assert.deepEqual([0,1,2,3].map(index=>reelPageMode(index,1,4,true,now+5000,now)),["poster","play","preload","poster"]);
