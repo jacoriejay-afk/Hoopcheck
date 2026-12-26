@@ -50,3 +50,31 @@ test("standard grid stays three columns, compact and large-text layouts remain l
  assert.equal(creatorGridWidth(320,1),"48%");
  assert.equal(creatorGridWidth(430,1.8),"100%");
 });
+
+test("Studio fallback, draft confirmation, accessibility, and Reel status copy resolve in all nineteen locales",()=>{
+ const localized=["offlineDrafts","verifyDrafts","done","retryReel","checkingReel","deleteDraftTitle","deleteDraftBody","draftDeleteFailed","earlierDraft","unavailable","unavailableVideoDraft","openDraft","deleteThisDraft","openingDrafts","draftsUnread","partialReelRefresh","reelRefreshFailed","submitReels","noSavedReels","reelStatusesUnavailable","noReels","reelStatusesUnchecked","loadingReelStatuses","review","processing","paused","rejected","withdrawn"];
+ for(const language of Object.keys(nativeLocales)){
+  for(const key of localized){
+   assert.ok(creatorMixedKeys.includes(key),key);
+   assert.ok(creatorMixedText(language,key).trim(),language+":"+key);
+   if(language!=="en")assert.notEqual(creatorMixedText(language,key),creatorMixedText("en",key),language+":"+key);
+  }
+ }
+ const studio=read("../app/account/creator-studio.tsx"),drafts=read("../components/CreatorReelDraftShelf.tsx"),reels=read("../components/CreatorPublishedReels.tsx");
+ for(const key of ["offlineDrafts","verifyDrafts","done","retryReel","checkingReel"])assert.ok(studio.includes('copy("'+key+'")'),key);
+ for(const key of ["deleteDraftTitle","deleteDraftBody","earlierDraft","unavailableVideoDraft","openDraft","deleteThisDraft","openingDrafts","draftsUnread"])assert.ok(drafts.includes('copy("'+key+'")'),key);
+ assert.match(drafts,/setError\("draftDeleteFailed"\)/);
+ assert.match(drafts,/copy\(error\)/);
+ assert.match(drafts,/copy\(draft.unavailable\?"unavailable":"draft"\)/);
+ assert.match(reels,/setNotice\("partialReelRefresh"\)/);
+ assert.match(reels,/setNotice\("reelRefreshFailed"\)/);
+ assert.match(reels,/copy\(notice\)/);
+ assert.match(reels,/copy\("submitReels"\)/);
+ assert.match(reels,/copy\(statusLabels\[row.status\]\)/);
+ assert.match(reels,/row.caption\|\|"Reel, "\+status/);
+ assert.match(reels,/statusLabels:Record<StudioStatus/);
+ assert.match(reels,/row.status==="Published"/);
+ for(const label of localized.map(key=>creatorMixedText("en",key)).filter(label=>label.length>20)){
+  assert.ok(!studio.includes(label)&&!drafts.includes(label)&&!reels.includes(label),label);
+ }
+});

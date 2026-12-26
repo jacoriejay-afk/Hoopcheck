@@ -121,9 +121,9 @@ export default function CreatorStudioScreen(){
     <Text style={{color:"#111111",...t.type.body,fontWeight:"600"}}>{copy("promise")}</Text>
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:10}}>{createAction(false)}{createAction(true)}</View>
    </View>
-   {offline?<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>Offline. Your saved drafts are still on this device.</Text>:null}
+   {offline?<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{copy("offlineDrafts")}</Text>:null}
    <StudioSectionBoundary key={"drafts:"+localOwner+":"+retry} fallback={<View style={{gap:t.spacing.sm}}><Button secondary onPress={()=>setRetry(v=>v+1)}>{ft("Try again")}</Button></View>}>
-    {localOwner?<CreatorReelDraftShelf key={localOwner} owner={localOwner} onNewDraft={canOpenCapture?()=>startCapture():undefined} openEarlierDraft={canManageReels?()=>setEarlier(true):undefined}/>:<Text style={{color:t.muted}}>Verify your account to open private drafts.</Text>}
+    {localOwner?<CreatorReelDraftShelf key={localOwner} owner={localOwner} onNewDraft={canOpenCapture?()=>startCapture():undefined} openEarlierDraft={canManageReels?()=>setEarlier(true):undefined}/>:<Text style={{color:t.muted}}>{copy("verifyDrafts")}</Text>}
    </StudioSectionBoundary>
    <StudioSectionBoundary key={"reels:"+localOwner+":"+retry} fallback={<View style={{gap:t.spacing.sm}}><Button secondary onPress={()=>setRetry(v=>v+1)}>{ft("Try again")}</Button></View>}>
     <CreatorPublishedReels owner={localOwner} active={active} offline={offline} canRead={localOwner===owner&&account?.features.canReadHoopFeed===true} canManage={canManageReels} pilot={pilot} onDetails={setSelection}/>
@@ -132,9 +132,9 @@ export default function CreatorStudioScreen(){
   </ScrollView>
   {(selection||earlier)&&canManageReels?<Modal animationType="slide" presentationStyle="pageSheet" onRequestClose={closeDetail}>
    <SafeAreaView style={{flex:1,backgroundColor:t.background}}>
-    <View style={{paddingHorizontal:t.spacing.lg}}><Button secondary onPress={closeDetail}>Done</Button></View>
-    <StudioSectionBoundary key={"detail:"+owner+":"+selection+":"+retry} fallback={<Button secondary onPress={()=>setRetry(v=>v+1)}>Retry Reel details</Button>}>
-    <Suspense fallback={<Text style={{padding:t.spacing.lg,color:t.foreground}}>Checking this Reel…</Text>}>
+    <View style={{paddingHorizontal:t.spacing.lg}}><Button secondary onPress={closeDetail}>{copy("done")}</Button></View>
+    <StudioSectionBoundary key={"detail:"+owner+":"+selection+":"+retry} fallback={<Button secondary onPress={()=>setRetry(v=>v+1)}>{copy("retryReel")}</Button>}>
+    <Suspense fallback={<Text style={{padding:t.spacing.lg,color:t.foreground}}>{copy("checkingReel")}</Text>}>
      <ReelSubmissions legacyDraftOnly={earlier} selectedPost={selection??undefined} creatorOwner={creatorReelOwner} pilotOwner={pilotReelOwner}/>
     </Suspense></StudioSectionBoundary>
    </SafeAreaView>
