@@ -33,7 +33,7 @@ function validCheckpointPrefix(value: unknown): value is readonly DeletionStep[]
 // Redacted step diagnostic for operator logs: the step that failed and a
 // sanitized error label (controlled codebase messages and database error
 // codes only; identifiers, URLs and addresses are stripped before logging).
-export type DeletionStepDiagnostic = { step: string; error: string };
+export type DeletionStepDiagnostic = { step: string; error: string; where?: string };
 export function sanitizeDeletionDiagnostic(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error ?? "unknown");
   return raw
@@ -41,6 +41,22 @@ export function sanitizeDeletionDiagnostic(error: unknown): string {
     .replace(/https?:\/\/\S+/g, "<url>")
     .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "<address>")
     .slice(0, 200);
+}
+// Operator-only origin of a step failure: up to three stack frames reduced
+// to function name + file basename + line. No paths, identifiers or values.
+export function sanitizeDeletionStack(error: unknown): string | undefined {
+  const stack = error instanceof Error ? error.stack : undefined;
+  if (typeof stack !== "string") return undefined;
+  const frames: string[] = [];
+  for (const line of stack.split("\n").slice(1)) {
+    const match = /^\s*at\s+(?:([^\s(]+)\s+)?\(?([^()\s]+):(\d+):\d+\)?\s*$/.exec(line);
+    if (!match) continue;
+    const file = (match[2] ?? "").split(/[\\/]/).pop() ?? "";
+    if (!file) continue;
+    frames.push((match[1] ? match[1] + "@" : "") + file + ":" + match[3]);
+    if (frames.length >= 3) break;
+  }
+  return frames.length ? frames.join(" <- ") : undefined;
 }
 export async function runDeletionCandidate(adapter: DeletionAdapters, beforeClaimSignal?: AbortSignal, onDiagnostic?: (diagnostic: DeletionStepDiagnostic) => void): Promise<"disabled"|"idle"|"completed"|"retry"|"aborted"> {
   if (beforeClaimSignal?.aborted) return "aborted";
@@ -90,7 +106,7 @@ export async function runDeletionCandidate(adapter: DeletionAdapters, beforeClai
     // Disabled or fenced-out workers must leave the lease to expire, without
     // further writes. An in-flight effect cannot be canceled by this switch;
     // retries still depend on durable per-step idempotency.
-    if (onDiagnostic) { try { onDiagnostic({step: currentStep, error: sanitizeDeletionDiagnostic(error)}); } catch { /* diagnostics never affect the outcome */ } }
+    if (onDiagnostic) { try { onDiagnostic({step: currentStep, error: sanitizeDeletionDiagnostic(error), where: sanitizeDeletionStack(error)}); } catch { /* diagnostics never affect the outcome */ } }
     try { await boundary(); await adapter.fail(lease,"step_not_confirmed"); } catch { /* durable scheduler owns retry */ }
     return "retry";
   }
