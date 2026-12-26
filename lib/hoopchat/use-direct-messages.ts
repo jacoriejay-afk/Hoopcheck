@@ -4,6 +4,7 @@ import {directMessagesClient} from "./dm1-client";
 import {dmId,dmIsSelf,dmMessageBody,mergeDirectMessages,type DirectCursor,type DirectDmRequest,type DirectEntry,type DirectMessage,type DirectPeer,type DirectRequest,type DirectThread,type DmPeerState,type DmPrivacy} from "./dm1-contract";
 import {createDmOutbox,createKvOutboxStorage,createMemoryOutboxStorage,type DmKvStore,type DmOutbox,type OutboxEntry} from "./dm-outbox";
 import {applyOnNextVisit,mergeInboxStable} from "./dm-presentation";
+import {createDmRequestRefresh} from "./dm-request-refresh";
 type Pending=Pick<DirectMessage,"id"|"body"> & {status:"sending"|"failed";thread:string};
 type NativeTextDraftAccess={subscribe:(listener:()=>void)=>()=>void;read:(threadId:string)=>string;write:(threadId:string,body:string)=>boolean};
 const noDraftSubscription=()=>()=>{};
@@ -45,12 +46,34 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
  const [offer,setOffer]=useState<DirectPeer|null>(null),[requestNotice,setRequestNotice]=useState("");
  const [query,setQuery]=useState(""),[peers,setPeers]=useState<DirectPeer[]>([]),[searching,setSearching]=useState(false),[searchError,setSearchError]=useState("");
  const alive=useRef<AbortController|null>(null),rowsLive=useRef<DirectMessage[]>([]),selectedLive=useRef(""),reading=useRef(false),rerun=useRef(false),mutating=useRef(false),seen=useRef("");
+ const requestQueue=useRef(createDmRequestRefresh()).current;
  const pendingRef=useRef(new Map<string,Pending>());
  const serverCursor=useRef<DirectCursor|null>(null),viewGeneration=useRef(0);
  const thread=threads.find(r=>r.id===selected)??(freshThread?.id===selected?freshThread:undefined);
  const openThread=useCallback((id:string)=>{
   viewGeneration.current++;serverCursor.current=null;selectedLive.current=id;setSelected(id);rowsLive.current=[];setRows([]);setHasEarlier(false);seen.current="";setError("");setReplyToState(null);setPeerState(null);leaveOffThread.current="";setLeaveOffIndex(-1);
  },[]);
+ const reloadRequests=useCallback(async()=>{
+  const signal=alive.current?.signal;
+  if(!signal||signal.aborted||(!v2&&!requestsEnabled))return;
+  await requestQueue.request(signal,async isCurrent=>{
+   try{
+    if(v2){
+     const [list,count]=await Promise.all([api.requestsV2(null,signal),api.requestCount(signal).catch(()=>null)]);
+     if(!isCurrent())return;setRequestsV2(list);if(count!==null)setRequestCountV2(count);
+    }else{
+     const list=await api.requests(signal);
+     if(!isCurrent())return;setRequests(list);
+    }
+    setRequestError("");
+   }catch(failure){
+    if(!isCurrent())return;
+    if(!v2)setRequests([]);
+    setRequestError(note(failure));
+   }
+  });
+ },[api,requestsEnabled,v2,requestQueue]);
+ const reloadRequestsV2=reloadRequests;
  const refresh=useCallback(async function refresh(){
   const signal=alive.current?.signal;if(!signal||signal.aborted)return;
   if(reading.current){rerun.current=true;return;}
@@ -91,16 +114,22 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
    if(rerun.current){rerun.current=false;void refresh();}
   }
  },[api,openThread,owner,v2]);
+ // An inbox activity signal also invalidates the separate request tab/badge.
+ // Neither path consumes any message body or client-supplied notification data.
+ const refreshActivity=useCallback(()=>{
+  void reloadRequests();
+  return refresh();
+ },[reloadRequests,refresh]);
  useEffect(()=>{
   if(!active||!online||!dmId(owner))return;
   const controller=new AbortController();alive.current=controller;
-  void refresh();
+  void refreshActivity();
   const topic=client.channel("hoop-dm1:"+owner)
-   .on("postgres_changes",{event:"*",schema:"public",table:"hoop_dm_signals",filter:"member_id=eq."+owner},()=>{void refresh();})
-   .subscribe(status=>{if(status==="SUBSCRIBED")void refresh();});
-  const timer=setInterval(()=>void refresh(),20000);
+   .on("postgres_changes",{event:"*",schema:"public",table:"hoop_dm_signals",filter:"member_id=eq."+owner},()=>{void refreshActivity();})
+   .subscribe(status=>{if(status==="SUBSCRIBED")void refreshActivity();});
+  const timer=setInterval(()=>void refreshActivity(),20000);
   return ()=>{controller.abort();clearInterval(timer);void client.removeChannel(topic);if(alive.current===controller)alive.current=null;};
- },[active,online,owner,refresh,client]);
+ },[active,online,owner,refreshActivity,client]);
  useEffect(()=>{
   if(!query.trim()||query.trim().replace(/^@/,"").length<2||!active||!online)return;
   let cancelled=false;const controller=new AbortController();
@@ -112,17 +141,9 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
   return ()=>{cancelled=true;controller.abort();clearTimeout(timer);};
  },[query,api,active,online]);
 
- const reloadRequests=useCallback(async()=> {
-  const signal=alive.current?.signal;if(!requestsEnabled||!signal||signal.aborted)return;
-  try{const list=await api.requests(signal);if(!signal.aborted){setRequests(list);setRequestError("");}}
-  catch(failure){if(!signal.aborted){setRequests([]);setRequestError(note(failure));}}
- },[api,requestsEnabled]);
  useEffect(()=>{
-  if(!active||!online||!requestsEnabled){setRequests([]);setOffer(null);setRequestNotice("");setRequestError("");return;}
-  void reloadRequests();
-  const t=setInterval(()=>void reloadRequests(),20000);
-  return()=>clearInterval(t);
- },[active,online,requestsEnabled,reloadRequests]);
+  if(!active||!online||!requestsEnabled){setRequests([]);setOffer(null);setRequestNotice("");setRequestError("");}
+ },[active,online,requestsEnabled]);
  const enter=useCallback((result:DirectEntry,label:DirectPeer)=>{
    if(dmIsSelf(owner,result.member)||dmIsSelf(owner,label.id))return;
    if(result.kind==="legacy"){legacy(result.id);return;}
@@ -135,24 +156,27 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
   if(!dmId(peer)||dmIsSelf(owner,peer)||!signal||signal.aborted||mutating.current)return;
   const member:DirectPeer=label?.id===peer?label:{id:peer,display_name:"HoopCheck member",avatar_url:null,account_type:null,role_class:"other",verified:false,team_label:null,is_club:false};
   mutating.current=true;setBusy(true);setError("");setOffer(null);setRequestNotice("");
+  const resumeRequests=requestQueue.pause(signal);let refreshRequests=false;
   try{
    const result=v2?await api.begin(peer,signal):requestsEnabled?await api.request(peer,send,signal):await api.begin(peer,signal);
    if(signal.aborted||result.member!==peer)return;
+   refreshRequests=true;
    if(v2&&(result.kind==="direct"||result.kind==="legacy"))setEntryStatus({thread:result.id,status:result.status??"accepted",route:result.route});
    switch(result.kind){
     case "direct":case "legacy":enter(result,member);break;
     case "available":setOffer(member);break;
-    case "incoming":setRequestNotice("They sent you a request. Open Requests to respond.");void reloadRequests();break;
-    case "sent":setRequestNotice("Waiting for them to accept your request.");void reloadRequests();break;
+    case "incoming":setRequestNotice("They sent you a request. Open Requests to respond.");break;
+    case "sent":setRequestNotice("Waiting for them to accept your request.");break;
     default:setRequestNotice("A new request isn’t available for this member.");
    }
   }catch(failure){if(!signal.aborted)setError(note(failure));}
-  finally{mutating.current=false;setBusy(false);}
- },[api,enter,owner,reloadRequests,requestsEnabled,v2]);
+  finally{mutating.current=false;setBusy(false);resumeRequests();if(refreshRequests)void reloadRequests();}
+ },[api,enter,owner,reloadRequests,requestsEnabled,v2,requestQueue]);
  async function respond(request:DirectRequest,action:"accept"|"decline"|"block"){
   const signal=alive.current?.signal;
   if(!requestsEnabled||!signal||signal.aborted||mutating.current||request.direction!=="incoming"||dmIsSelf(owner,request.member))return;
   mutating.current=true;setBusy(true);setRequestError("");setRequestNotice("");
+  const resumeRequests=requestQueue.pause(signal);let refreshRequests=false;
   try {
    const result=await api.respond(request.id,action,signal);
    if(signal.aborted||result.member!==request.member)return;
@@ -160,9 +184,9 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
    else if(action==="decline"&&result.kind==="declined")setRequestNotice("Request declined.");
    else if(action==="block"&&result.kind==="blocked")setRequestNotice("Member blocked.");
    else throw Error("Your response couldn’t be confirmed. Refresh before retrying.");
-   void reloadRequests();
+   refreshRequests=true;
   }catch(failure){if(!signal.aborted)setRequestError(note(failure));}
-  finally{mutating.current=false;setBusy(false);}
+  finally{mutating.current=false;setBusy(false);resumeRequests();if(refreshRequests)void reloadRequests();}
  }
  async function loadEarlier(){
   const signal=alive.current?.signal,id=selectedLive.current,first=rowsLive.current[0],view=viewGeneration.current;
@@ -261,35 +285,36 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
   return ()=>{live=false;if(outboxRef.current===box)outboxRef.current=null;};
  },[v2,kv,owner,flushOutbox]);
  useEffect(()=>{if(v2&&online&&active)void flushOutbox();},[v2,online,active,flushOutbox]);
- const reloadRequestsV2=useCallback(async()=>{
-  const signal=alive.current?.signal;if(!v2||!signal||signal.aborted)return;
-  try{const [list,count]=await Promise.all([api.requestsV2(null,signal),api.requestCount(signal).catch(()=>null)]);if(signal.aborted)return;setRequestsV2(list);if(count!==null)setRequestCountV2(count);setRequestError("");}
-  catch(failure){if(!signal.aborted)setRequestError(note(failure));}
- },[api,v2]);
- useEffect(()=>{if(!v2||!active||!online)return;void reloadRequestsV2();const t=setInterval(()=>void reloadRequestsV2(),20000);return ()=>clearInterval(t);},[v2,active,online,reloadRequestsV2]);
  useEffect(()=>{if(!v2||!active||!online)return;const signal=alive.current?.signal;if(!signal)return;void api.privacyGet(signal).then(value=>{if(!signal.aborted)setPrivacy(value);}).catch(()=>{});},[v2,active,online,api]);
  async function acceptRequest(item:DirectDmRequest){
   const signal=alive.current?.signal;if(!v2||!signal||signal.aborted||mutating.current)return;
   mutating.current=true;setBusy(true);setRequestError("");
-  try{await api.accept(item.id,signal);setRequestsV2(list=>list.filter(row=>row.id!==item.id));setRequestCountV2(count=>Math.max(0,count-1));
+  const resumeRequests=requestQueue.pause(signal);let refreshRequests=false;
+  try{
+   await api.accept(item.id,signal);if(signal.aborted)return;
+   setRequestsV2(list=>list.filter(row=>row.id!==item.id));setRequestCountV2(count=>Math.max(0,count-1));
    const empty:DirectThread={id:item.id,peer:item.peer,last_message_preview:item.preview,last_message_at:item.last_message_at,last_message_sender_id:null,unread_count:0,can_send:true,status:"accepted",pinned:false,pin_rank:null,muted:false,archived:false};
-   freshThreadRef.current=empty;setFreshThread(empty);openThread(item.id);void refresh();
+   freshThreadRef.current=empty;setFreshThread(empty);openThread(item.id);refreshRequests=true;void refresh();
   }catch(failure){if(!signal.aborted)setRequestError(note(failure));}
-  finally{mutating.current=false;setBusy(false);}
+  finally{mutating.current=false;setBusy(false);resumeRequests();if(refreshRequests)void reloadRequestsV2();}
  }
  async function declineRequest(item:DirectDmRequest){
-  const signal=alive.current?.signal;if(!v2||!signal||signal.aborted)return;
+  const signal=alive.current?.signal;if(!v2||!signal||signal.aborted||mutating.current)return;
+  mutating.current=true;setBusy(true);setRequestError("");
+  const resumeRequests=requestQueue.pause(signal);let refreshRequests=false;
   const snapshot=requestsV2,countSnapshot=requestCountV2;
   setRequestsV2(list=>list.filter(row=>row.id!==item.id));setRequestCountV2(count=>Math.max(0,count-1));
-  try{await api.decline(item.id,signal);}
-  catch(failure){setRequestsV2(snapshot);setRequestCountV2(countSnapshot);if(!signal.aborted)setRequestError(note(failure));}
+  try{await api.decline(item.id,signal);if(!signal.aborted)refreshRequests=true;}
+  catch(failure){if(!signal.aborted){setRequestsV2(snapshot);setRequestCountV2(countSnapshot);setRequestError(note(failure));}}
+  finally{mutating.current=false;setBusy(false);resumeRequests();if(refreshRequests)void reloadRequestsV2();}
  }
  async function blockRequest(item:DirectDmRequest){
   const signal=alive.current?.signal;if(!v2||!signal||signal.aborted||mutating.current)return;
   mutating.current=true;setBusy(true);setRequestError("");
-  try{await api.block(item.id,signal);setRequestsV2(list=>list.filter(row=>row.id!==item.id));setRequestCountV2(count=>Math.max(0,count-1));}
+  const resumeRequests=requestQueue.pause(signal);let refreshRequests=false;
+  try{await api.block(item.id,signal);if(signal.aborted)return;setRequestsV2(list=>list.filter(row=>row.id!==item.id));setRequestCountV2(count=>Math.max(0,count-1));refreshRequests=true;}
   catch(failure){if(!signal.aborted)setRequestError(note(failure));}
-  finally{mutating.current=false;setBusy(false);}
+  finally{mutating.current=false;setBusy(false);resumeRequests();if(refreshRequests)void reloadRequestsV2();}
  }
  async function setThreadState(id:string,patch:{pinned?:boolean;muted?:boolean;archived?:boolean;hidden?:boolean}){
   const signal=alive.current?.signal;if(!v2||!signal||signal.aborted)return;
@@ -339,5 +364,5 @@ export function useDirectMessages({client,owner,online,active,requestsEnabled=fa
  function setReplyTo(message:DirectMessage|null){setReplyToState(message);}
  async function retryOutbox(threadId:string){const box=outboxRef.current;const signal=alive.current?.signal;if(!box||!signal||signal.aborted)return;await box.retry(threadId,async entry=>{if(signal.aborted)throw Error("Session ended.");const message=await api.send(entry.threadId,entry.id,entry.body,entry.replyToId,signal);if(signal.aborted||message.id!==entry.id||message.sender_id!==owner||message.body!==entry.body)throw Error("Delivery couldn’t be confirmed.");clearNativeAfterReceipt(entry.threadId,entry.body);if(!signal.aborted){try{onConfirmedSend?.();}catch{/* Notification offer cannot invalidate delivery. */}}if(selectedLive.current===entry.threadId){rowsLive.current=mergeDirectMessages(rowsLive.current,[message]).filter(row=>!confirmedHidden.current.has(row.id));setRows(rowsLive.current);}});if(outboxRef.current===box)setOutboxEntries(box.list());}
  function search(value:string){setPeers([]);setSearching(false);setSearchError("");setQuery(value.slice(0,64));}
- return {requestsV2:active?requestsV2:[],requestCountV2:active?requestCountV2:0,privacy,peerState,replyTo,setReplyTo,entryStatus,outboxEntries,leaveOffIndex,acceptRequest,declineRequest,blockRequest,setThreadState,savePrivacy,toggleCheck,hideMessage,hidingMessageId,reportMessage,retryOutbox,reloadRequestsV2,flushOutbox,requests:active&&online?requests:[],offer:active&&online?offer:null,requestError,requestNotice,reloadRequests,respond,cancelRequest:()=>setOffer(null),sendRequest:()=>offer&&void begin(offer.id,offer,true),threads:online&&active?threads:[],thread,selected,rows:online&&active?rows:[],unread:online&&active?unread:0,moreInbox,olderInbox:pageDepth>0,loadOlderInbox,loadNewerInbox,pending:v2?(outboxEntries.find(entry=>entry.threadId===selected)?{id:outboxEntries.find(entry=>entry.threadId===selected)!.id,body:outboxEntries.find(entry=>entry.threadId===selected)!.body,status:(outboxEntries.find(entry=>entry.threadId===selected)!.state==="failed"?"failed":"sending") as "sending"|"failed",thread:selected}:null):pending[selected]??null,busy,error,loading,draft:nativeTextDrafts?(v2&&outboxEntries.some(entry=>entry.threadId===selected&&entry.body===externalDraft.trim())?"":externalDraft):drafts[selected]??"",clearDraftFor,older,hasEarlier,query,peers:online&&active?peers:[],searching,searchError,search,edit,choose,begin,loadEarlier,send,safety,refresh};
+ return {requestsV2:active?requestsV2:[],requestCountV2:active?requestCountV2:0,privacy,peerState,replyTo,setReplyTo,entryStatus,outboxEntries,leaveOffIndex,acceptRequest,declineRequest,blockRequest,setThreadState,savePrivacy,toggleCheck,hideMessage,hidingMessageId,reportMessage,retryOutbox,reloadRequestsV2,flushOutbox,requests:active&&online?requests:[],offer:active&&online?offer:null,requestError,requestNotice,reloadRequests,respond,cancelRequest:()=>setOffer(null),sendRequest:()=>offer&&void begin(offer.id,offer,true),threads:online&&active?threads:[],thread,selected,rows:online&&active?rows:[],unread:online&&active?unread:0,moreInbox,olderInbox:pageDepth>0,loadOlderInbox,loadNewerInbox,pending:v2?(outboxEntries.find(entry=>entry.threadId===selected)?{id:outboxEntries.find(entry=>entry.threadId===selected)!.id,body:outboxEntries.find(entry=>entry.threadId===selected)!.body,status:(outboxEntries.find(entry=>entry.threadId===selected)!.state==="failed"?"failed":"sending") as "sending"|"failed",thread:selected}:null):pending[selected]??null,busy,error,loading,draft:nativeTextDrafts?(v2&&outboxEntries.some(entry=>entry.threadId===selected&&entry.body===externalDraft.trim())?"":externalDraft):drafts[selected]??"",clearDraftFor,older,hasEarlier,query,peers:online&&active?peers:[],searching,searchError,search,edit,choose,begin,loadEarlier,send,safety,refresh,refreshActivity};
 }

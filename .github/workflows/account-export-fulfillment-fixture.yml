@@ -36,6 +36,7 @@ on:
       - 'supabase/candidates/appstore_deletion_shared_groups_review_only.sql'
       - 'supabase/tests/appstore_deletion_shared_groups_isolated.sql'
       - 'supabase/candidates/appstore_deletion_provider_absence*_review_only.sql'
+      - 'supabase/candidates/hoopreels_account_erasure_review_only.sql'
       - 'supabase/tests/appstore_deletion_provider_absence_isolated.sql'
       - 'supabase/candidates/appstore_deletion_export_cleanup_review_only.sql'
       - 'supabase/tests/account_export_deletion_cleanup_isolated.sql'
@@ -100,6 +101,7 @@ jobs:
           for candidate in supabase/candidates/appstore_deletion_provider_absence*_review_only.sql; do
             docker cp "$candidate" "$FIXTURE_CONTAINER:/tmp/export-fixture/candidates/"
           done
+          docker cp supabase/candidates/hoopreels_account_erasure_review_only.sql "$FIXTURE_CONTAINER:/tmp/export-fixture/candidates/"
           docker cp supabase/tests/appstore_deletion_provider_absence_isolated.sql "$FIXTURE_CONTAINER:/tmp/export-fixture/tests/"
           docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_provider_absence_fixture -f /tmp/export-fixture/tests/appstore_deletion_provider_absence_isolated.sql
       - uses: actions/setup-node@v4

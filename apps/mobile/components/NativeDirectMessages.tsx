@@ -49,8 +49,8 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
  // Only refresh the verified, visible owner; never use notification payload as message data.
  useEffect(()=>{
   if(!active||!online)return;
-  return subscribeChatPushRefresh(recipient=>{if(recipient===owner)void dm.refresh();});
- },[active,online,owner,dm.refresh]);
+  return subscribeChatPushRefresh(recipient=>{if(recipient===owner)void dm.refreshActivity();});
+ },[active,online,owner,dm.refreshActivity]);
  useForegroundHomeResetProtection(Boolean(dm.busy||dm.pending||dm.outboxEntries.length));
  const send=async (retry=false)=>{if(await dm.send(retry))offerChatPushAfterFirstValue(owner);};
  const [safety,setSafety]=useState<"report"|"block"|null>(null),[reason,setReason]=useState(""),[notice,setNotice]=useState("");
