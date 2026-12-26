@@ -41,6 +41,11 @@ import { canBrowsePlayers } from "../src/native/playerProfiles";
 import { useNetwork } from "../src/native/network";
 import { RecentSearches, useRecentSearches } from "../components/RecentSearches";
 import { Skeleton } from "../components/Motion";
+import {Image} from "expo-image";
+import {nativeEnvironment} from "../src/lib/runtimeEnvironment";
+import {usePeopleSearch} from "../../../lib/social/use-people";
+import {personLabel,peopleOwnsUnifiedResults} from "../../../lib/social/people-contract";
+import {peopleText} from "../../../lib/mobile-copy/people-copy";
 const publicSearchMaxAge = 30_000;
 const EMPTY_OFFSETS: Partial<Record<SearchKind,number>> = {};
 const labels: Record<SearchKind, string> = { teams: "Men’s teams", women: "Women’s teams", leagues: "Men’s leagues", "womens-leagues": "Women’s leagues", players: "Players", coaches: "Coaches" };
@@ -98,6 +103,9 @@ export default function SearchScreen() {
   useEffect(()=>{if (!includePlayers && kind === "players") setKind("all");},[includePlayers,kind]);
   const { offline, revision, directoryRevision } = useNetwork();
   const requestKey=JSON.stringify([scope,resultKey,revision,directoryRevision,retryId,selectedKind]);
+  const peopleEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_PEOPLE_DISCOVERY_ENABLED==="true"&&focused&&!offline&&selectedKind==="all"&&!country&&!verifiedOnly;
+  const people=usePeopleSearch(supabase,account?.user.id,term,peopleEnabled,nativeEnvironment().supabaseUrl);
+  const peopleRows=people.result?.status==="ok"?people.result.rows:[];
   const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   useEffect(() => { if (typeof q === "string") { setTerm(q); setCountry(routeCountry); setVerifiedOnly(false); setKind("all"); setFiltersOpen(false); setCountryTerm(""); } }, [q, routeCountry]);
   useEffect(() => { publicResults.current.clear(); setCountries([]);setResult(null); }, [directoryRevision]);
@@ -138,7 +146,7 @@ export default function SearchScreen() {
       }
     };
     setLoading(!offline);setFailureKey(null);
-    const disk=term.trim().startsWith("@")||selectedKind==="players"?Promise.resolve(null):openDirectorySearchCache().catch(()=>null);
+    const disk=peopleEnabled||term.trim().startsWith("@")||selectedKind==="players"?Promise.resolve(null):openDirectorySearchCache().catch(()=>null);
     void disk.then(async store=>{
       const row=await store?.read<SearchGroup[]>(resultKey);
       if(controller.signal.aborted||!row||live&&!live.some(group=>group.failed&&(group.kind==="teams"||group.kind==="women")))return;
@@ -168,7 +176,7 @@ export default function SearchScreen() {
       }).finally(() => { if (!controller.signal.aborted) {setLoading(false);setSettledKey(requestKey);} });
     }, motion.searchDelay);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [focused, query, resultKey, term, offline, revision, directoryRevision, includePlayers, scope, offsets, retryId, country, verifiedOnly, filtersKey, selectedKind,requestKey]);
+  }, [focused, query, resultKey, term, offline, revision, directoryRevision, includePlayers, scope, offsets, retryId, country, verifiedOnly, filtersKey, selectedKind,requestKey,peopleEnabled]);
   const currentResult=result?.term === term && result.scope === scope && result.filtersKey === filtersKey && result.offsets === offsets ? result : null;
   const presentation=searchLoadingPresentation({requestKey,settledKey,failureKey,loading,hasMatchingResult:currentResult!==null});
   const savedAt=currentResult?.savedAt;
@@ -183,7 +191,12 @@ export default function SearchScreen() {
   const groups = offline?(currentResult?.savedAt&&!currentResult.liveGroups?currentResult.groups:EMPTY_SEARCH_GROUPS):currentResult?.groups??EMPTY_SEARCH_GROUPS;
   const countryOptions = [...new Set([...countries, ...groups.flatMap(group => group.rows.map(row => row.country).filter((value): value is string => typeof value === "string" && value.length > 0)), ...(country ? [country] : [])])].sort((a,b)=>countryLabel(a).localeCompare(countryLabel(b),language));
   const visibleCountries = countryOptions.filter(value=>directoryLabelMatches(language,countryLabel(value),value,countryTerm));
-  const visibleGroups = useMemo(() => groups.filter(group => (group.kind !== "players" || includePlayers) && (selectedKind === "all" || selectedKind === group.kind)), [groups, includePlayers, selectedKind]);
+  // People owns social identity in All. Keep the explicit role-gated Players
+  // directory and the legacy result fallback if the People gate is held.
+  const peopleOwnsAll=peopleOwnsUnifiedResults(people.active,people.loading,people.result?.status);
+  const visibleGroups = useMemo(() => groups.filter(group =>
+    (group.kind!=="players"||includePlayers&&!peopleOwnsAll) && (selectedKind==="all"||selectedKind===group.kind)
+  ),[groups,includePlayers,selectedKind,peopleOwnsAll]);
   const listRows = useMemo(() => {
     const rows: SearchListRow[] = [];
     for (const group of visibleGroups) {
@@ -214,7 +227,7 @@ export default function SearchScreen() {
     return <CourtCardPress testID="directory-search-result" style={({ pressed }) => ({
       minHeight:60,opacity:!path ? .6 : 1,paddingVertical:8,paddingHorizontal:10,flexDirection:"row",alignItems:"center",gap:10,minWidth:0,marginBottom:6,
       borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border,borderRadius:12,backgroundColor:pressed?theme.accentSurface:theme.surface,
-    })} accessibilityRole="link" accessibilityState={{disabled:!path}} disabled={!path} onPressIn={()=>{if(group.kind==="teams"||group.kind==="women")prefetchTeamDetail(group.kind==="women",row.id,offline);else if(group.kind==="players"&&account)prefetchPlayerProfile({id:account.user.id,accountType:account.user.accountType},row.id,offline);}} onPress={() => { remember(term); if (path) router.push(path as "/teams"); }}>
+    })} accessibilityRole="link" accessibilityState={{disabled:!path}} disabled={!path} onPressIn={()=>{if(group.kind==="teams"||group.kind==="women")prefetchTeamDetail(group.kind==="women",row.id,offline);else if(group.kind==="players"&&account)prefetchPlayerProfile({id:account.user.id,accountType:account.user.accountType},row.id,offline);}} onPress={() => { if(!people.active)remember(term); if (path) router.push(path as "/teams"); }}>
       <View accessible={false} importantForAccessibility="no-hide-descendants" style={{width:33,height:33,alignItems:"center",justifyContent:"center",}}>
         {group.kind === "players" || group.kind === "coaches" ? <Ionicons accessible={false} name={marks[group.kind]} size={19} color={theme.accentText}/> : <DirectoryCrest name={row.name || ""} kind={group.kind === "women" ? "women" : group.kind === "teams" ? "teams" : "leagues"} logoUrl={row.logo_url} size={33} publicDirectoryLogo/>}
       </View>
@@ -228,8 +241,8 @@ export default function SearchScreen() {
   }
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background, direction }}>
     <View style={{width:"100%",maxWidth:700,alignSelf:"center",paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,paddingBottom:theme.spacing.xs,backgroundColor:theme.background}}>
-      <ReferenceSearchField value={term} onChange={setTerm} onSubmit={()=>remember(term)}
-        inputLabel={copy("Search basketball directory")} placeholder={copy("Team, country, league, coach or @username")}
+      <ReferenceSearchField value={term} onChange={setTerm} onSubmit={()=>{if(!people.active)remember(term);}}
+        inputLabel={peopleEnabled?peopleText(language,"placeholder"):copy("Search basketball directory")} placeholder={peopleEnabled?peopleText(language,"placeholder"):copy("Team, country, league, coach or @username")}
         clearLabel={copy("Clear search")} onClear={()=>{setTerm("");setKind("all");setCountry("");setVerifiedOnly(false);setFiltersOpen(false);setCountryTerm("");}}/>
     </View>
     <FlashList
@@ -271,11 +284,28 @@ export default function SearchScreen() {
       <FeatureDiscovery query={term} hidePlayerMarket={showMarketShortcut} />
       {!term.trim() ? <RecentSearches items={recents} onSelect={setTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
       {!term.trim() ? <View style={{ gap: 7 }}><BrandHeading accessibilityRole="header">{state("explore")}</BrandHeading><ExploreLinks compact hideCoreDirectories /></View> : null}
+      {people.active&&people.result?.status!=="held"?<View style={{gap:8}}>
+       <BrandHeading accessibilityRole="header">{peopleText(language,"people")}</BrandHeading>
+       {people.loading?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{state("loading")}</Text>:people.result?.status==="unavailable"?<View style={{gap:6}}><Text accessibilityRole="alert" style={{color:theme.muted}}>{state("partial")}</Text><Button secondary onPress={people.refresh}>{state("retry")}</Button></View>:<>
+        {peopleRows.length?peopleRows.map(person=><CourtCardPress key={person.id} testID="social-people-result" accessibilityRole="link" onPress={()=>router.push({pathname:"/people/[id]",params:{id:person.id}})}
+         style={({pressed})=>({minHeight:60,padding:10,gap:10,borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border,borderRadius:12,flexDirection:"row",alignItems:"center",backgroundColor:pressed?theme.accentSurface:theme.surface})}>
+         {person.avatar?<Image source={{uri:person.avatar}} cachePolicy="none" contentFit="cover" transition={0} style={{width:38,height:38,borderRadius:19}} accessible={false}/>:<Ionicons accessible={false} name="person-outline" size={23} color={theme.accentText}/>}
+         <View style={{flex:1,minWidth:0,gap:3}}><Text style={{color:theme.foreground,...type("name",personLabel(person))}}>{personLabel(person)}</Text>
+          {person.username&&person.name?<Text style={{color:theme.muted}}>@{person.username}</Text>:null}
+          <Text style={{color:theme.muted,...theme.type.caption}}>{peopleText(language,person.role)}</Text>
+         </View><Ionicons accessible={false} name={direction==="rtl"?"chevron-back":"chevron-forward"} size={16} color={theme.accentText}/>
+        </CourtCardPress>):<Text style={{color:theme.muted}}>{state("emptyDirectory")}</Text>}
+        {(people.offset>0||people.result?.status==="ok"&&people.result.has_more)?<View style={{flexDirection:"row",gap:8,flexWrap:"wrap"}}>
+         <Button secondary disabled={!people.offset} onPress={people.previous}>{copy("Previous")}</Button>
+         <Button secondary disabled={people.result?.status!=="ok"||!people.result.has_more} onPress={people.next}>{copy("Next results")}</Button>
+        </View>:null}
+       </>}
+      </View>:null}
       <DirectoryLastUpdated savedAt={currentResult?.savedAt??null}/>
       {/* Keep a compact, stable status line for exact current rows instead of
           inserting a full skeleton above already usable results. */}
       {!offline&&query.length>=2&&currentResult?<Text accessibilityLiveRegion="polite" style={{color:theme.muted,...theme.type.caption,minHeight:20}}>{presentation==="refresh"?state("loading"):""}</Text>:null}
-      {offline ? (groups.length?null:<DirectoryOfflineState retry={retrySearch}/>) : query.length < 2 ? (term.trim().length > 0 ? <Text style={{ color: theme.muted }}>{state("short")}</Text> : null) : presentation==="initial" ? <Skeleton compact rows={3} label={state("loading")} /> : presentation==="error" ? <View><Text accessibilityRole="alert" style={{color:theme.muted}}>{state("error")}</Text><Button secondary onPress={retrySearch}>{state("retry")}</Button></View> : presentation==="settled" && result?.offsets === offsets && result.term === term && result.scope === scope && result.filtersKey === filtersKey && visibleGroups.every(group => !group.rows.length && !group.failed) ? <View style={{gap:6}}>{visibleGroups.length>0 && visibleGroups.every(group=>!group.hasMore && (offsets[group.kind]??0)===0) ? <BrandMoment kind="empty" size={40} /> : null}<Text style={{ color: theme.muted }}>{state("empty")}</Text></View> : null}
+      {offline ? (groups.length?null:<DirectoryOfflineState retry={retrySearch}/>) : query.length < 2 ? (term.trim().length > 0 ? <Text style={{ color: theme.muted }}>{state("short")}</Text> : null) : presentation==="initial" ? <Skeleton compact rows={3} label={state("loading")} /> : presentation==="error" ? <View><Text accessibilityRole="alert" style={{color:theme.muted}}>{state("error")}</Text><Button secondary onPress={retrySearch}>{state("retry")}</Button></View> : presentation==="settled" && !people.loading && (!people.active||people.result?.status!=="unavailable") && peopleRows.length===0 && result?.offsets === offsets && result.term === term && result.scope === scope && result.filtersKey === filtersKey && visibleGroups.every(group => !group.rows.length && !group.failed) ? <View style={{gap:6}}>{visibleGroups.length>0 && visibleGroups.every(group=>!group.hasMore && (offsets[group.kind]??0)===0) ? <BrandMoment kind="empty" size={40} /> : null}<Text style={{ color: theme.muted }}>{state("empty")}</Text></View> : null}
       </View>}
     />
   </SafeAreaView>;
