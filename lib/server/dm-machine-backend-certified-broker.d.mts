@@ -7,7 +7,9 @@ export interface BackendCertifiedDmConfiguration {
   readonly previewOrigin: string;
   readonly storageProof: string;
   readonly serviceKey: string;
-  readonly capabilityKey: Buffer;
+  readonly capabilityKey: Buffer | null;
+  readonly oidc: boolean;
+  readonly oidcRevision: string | null;
   readonly policy: string;
   readonly model: string;
   readonly keyDigest: string;
@@ -49,4 +51,5 @@ export declare function handleBackendCertifiedDmBroker(
     rpc: TrustedReaderRpc,
   ) => Promise<BackendCertifiedReadResult | null>,
   now?: () => number,
+  oidcFetch?: typeof fetch,
 ): Promise<{ status: number; state: Record<string, unknown> }>;

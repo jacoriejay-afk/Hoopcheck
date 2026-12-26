@@ -1,5 +1,6 @@
 import {attributedShareCardOpen} from "./lib/share-card";
 import { createClient } from "@supabase/supabase-js";
+import { classifyDmMachineOidcHeader } from "./lib/server/dm-machine-oidc-header.mjs";
 import { requestMfaState } from "./lib/server/mfa-enforcement";
 import { reviewDeploymentGateway } from "./lib/server/apple/review-admission";
 import { createServerClient } from "@supabase/ssr";
@@ -31,6 +32,13 @@ export async function proxy(request: NextRequest) {
     return NextResponse.json({error:"The isolated review account is unavailable."},
       {status:403,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"}});
   }
+  // The DM machine OIDC JWT is not a Supabase user bearer. Only an exact
+  // credential-free-cookie POST to its dedicated internal route may reach
+  // the broker's own signature/protected-run verifier. All other routes and
+  // mixed/duplicate/malformed credentials deny; ordinary user MFA is unchanged.
+  const dmMachineOidc=classifyDmMachineOidcHeader(request,path);
+  if(dmMachineOidc.state==="reject")return NextResponse.json({error:"Unauthorized."},{status:401,headers:{"Cache-Control":"no-store"}});
+  if(dmMachineOidc.state==="candidate")return NextResponse.next({request});
   if (path === "/recover-password" || path === "/reset-password") return NextResponse.next({ request });
   if (path.startsWith("/api/")) {
     // First-time Apple signup must store the verified authorization before

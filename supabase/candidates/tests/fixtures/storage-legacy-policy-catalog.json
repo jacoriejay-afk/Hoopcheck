@@ -1,0 +1,338 @@
+[
+  {
+    "policyname": "Users delete own verification documents",
+    "permissive": "PERMISSIVE",
+    "cmd": "DELETE",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'player-verification-documents'::text) AND (((storage.foldername(name))[1] = ( SELECT (auth.uid())::text AS uid)) OR is_current_user_admin_or_moderator()))",
+    "with_check": null
+  },
+  {
+    "policyname": "Users update own verification documents",
+    "permissive": "PERMISSIVE",
+    "cmd": "UPDATE",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'player-verification-documents'::text) AND ((storage.foldername(name))[1] = ( SELECT (auth.uid())::text AS uid)))",
+    "with_check": "((bucket_id = 'player-verification-documents'::text) AND ((storage.foldername(name))[1] = ( SELECT (auth.uid())::text AS uid)))"
+  },
+  {
+    "policyname": "Users upload own verification documents",
+    "permissive": "PERMISSIVE",
+    "cmd": "INSERT",
+    "roles": "{authenticated}",
+    "qual": null,
+    "with_check": "((bucket_id = 'player-verification-documents'::text) AND ((storage.foldername(name))[1] = ( SELECT (auth.uid())::text AS uid)))"
+  },
+  {
+    "policyname": "Users view own verification documents",
+    "permissive": "PERMISSIVE",
+    "cmd": "SELECT",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'player-verification-documents'::text) AND (((storage.foldername(name))[1] = ( SELECT (auth.uid())::text AS uid)) OR is_current_user_admin_or_moderator()))",
+    "with_check": null
+  },
+  {
+    "policyname": "claim proof owner and admin read",
+    "permissive": "PERMISSIVE",
+    "cmd": "SELECT",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'profile-claim-proofs'::text) AND (((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text) OR is_current_user_admin_or_moderator()))",
+    "with_check": null
+  },
+  {
+    "policyname": "claim proof owner upload",
+    "permissive": "PERMISSIVE",
+    "cmd": "INSERT",
+    "roles": "{authenticated}",
+    "qual": null,
+    "with_check": "((bucket_id = 'profile-claim-proofs'::text) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text))"
+  },
+  {
+    "policyname": "direct_reel_draft_delete_fence",
+    "permissive": "RESTRICTIVE",
+    "cmd": "DELETE",
+    "roles": "{anon,authenticated}",
+    "qual": "(bucket_id <> 'hoopreels-private-drafts'::text)",
+    "with_check": null
+  },
+  {
+    "policyname": "direct_reel_draft_insert_allow",
+    "permissive": "PERMISSIVE",
+    "cmd": "INSERT",
+    "roles": "{authenticated}",
+    "qual": null,
+    "with_check": "((bucket_id = 'hoopreels-private-drafts'::text) AND (owner_id = (auth.uid())::text) AND hoopcheck_reel_submission_private.direct_draft_upload_allowed(name))"
+  },
+  {
+    "policyname": "direct_reel_draft_insert_fence",
+    "permissive": "RESTRICTIVE",
+    "cmd": "INSERT",
+    "roles": "{anon,authenticated}",
+    "qual": null,
+    "with_check": "((bucket_id <> 'hoopreels-private-drafts'::text) OR ((owner_id = (auth.uid())::text) AND hoopcheck_reel_submission_private.direct_draft_upload_allowed(name)))"
+  },
+  {
+    "policyname": "direct_reel_draft_select_fence",
+    "permissive": "RESTRICTIVE",
+    "cmd": "SELECT",
+    "roles": "{anon,authenticated}",
+    "qual": "(bucket_id <> 'hoopreels-private-drafts'::text)",
+    "with_check": null
+  },
+  {
+    "policyname": "direct_reel_draft_update_fence",
+    "permissive": "RESTRICTIVE",
+    "cmd": "UPDATE",
+    "roles": "{anon,authenticated}",
+    "qual": "(bucket_id <> 'hoopreels-private-drafts'::text)",
+    "with_check": "(bucket_id <> 'hoopreels-private-drafts'::text)"
+  },
+  {
+    "policyname": "fan group members read group images",
+    "permissive": "PERMISSIVE",
+    "cmd": "SELECT",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'fan-group-images'::text) AND is_team_fan_group_member(((storage.foldername(name))[1])::uuid, ( SELECT auth.uid() AS uid)))",
+    "with_check": null
+  },
+  {
+    "policyname": "feed images delete own",
+    "permissive": "PERMISSIVE",
+    "cmd": "DELETE",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'feed-images'::text) AND ((storage.foldername(name))[1] = ( SELECT (auth.uid())::text AS uid)))",
+    "with_check": null
+  },
+  {
+    "policyname": "feed images insert own",
+    "permissive": "PERMISSIVE",
+    "cmd": "INSERT",
+    "roles": "{authenticated}",
+    "qual": null,
+    "with_check": "((bucket_id = 'feed-images'::text) AND ((storage.foldername(name))[1] = ( SELECT (auth.uid())::text AS uid)))"
+  },
+  {
+    "policyname": "feed images update own",
+    "permissive": "PERMISSIVE",
+    "cmd": "UPDATE",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'feed-images'::text) AND ((storage.foldername(name))[1] = ( SELECT (auth.uid())::text AS uid)))",
+    "with_check": "((bucket_id = 'feed-images'::text) AND ((storage.foldername(name))[1] = ( SELECT (auth.uid())::text AS uid)))"
+  },
+  {
+    "policyname": "fresh_stage_storage_expiry_fence",
+    "permissive": "RESTRICTIVE",
+    "cmd": "INSERT",
+    "roles": "{anon,authenticated}",
+    "qual": null,
+    "with_check": "((bucket_id <> 'hoopreels-private-drafts'::text) OR hoopcheck_reel_submission_private.fresh_stage_storage_scope(name, owner_id))"
+  },
+  {
+    "policyname": "hoop_dm_media_delete",
+    "permissive": "PERMISSIVE",
+    "cmd": "DELETE",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'hoop-dm-media'::text) AND (owner_id = (auth.uid())::text) AND hoop_dm_private.media_delete_ok(name))",
+    "with_check": null
+  },
+  {
+    "policyname": "hoop_dm_media_emergency_hold",
+    "permissive": "RESTRICTIVE",
+    "cmd": "ALL",
+    "roles": "{anon,authenticated}",
+    "qual": "(bucket_id IS DISTINCT FROM 'hoop-dm-media'::text)",
+    "with_check": "(bucket_id IS DISTINCT FROM 'hoop-dm-media'::text)"
+  },
+  {
+    "policyname": "hoop_dm_media_insert",
+    "permissive": "PERMISSIVE",
+    "cmd": "INSERT",
+    "roles": "{authenticated}",
+    "qual": null,
+    "with_check": "((bucket_id = 'hoop-dm-media'::text) AND (owner_id = (auth.uid())::text) AND hoop_dm_private.media_upload_ok(name))"
+  },
+  {
+    "policyname": "hoop_dm_media_select",
+    "permissive": "PERMISSIVE",
+    "cmd": "SELECT",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'hoop-dm-media'::text) AND (archived_at IS NULL) AND (NOT is_delete_marker) AND (NOT is_versioned) AND hoop_dm_private.media_read_bound_ok(name, id, version))",
+    "with_check": null
+  },
+  {
+    "policyname": "hoopchat attachment participant read",
+    "permissive": "PERMISSIVE",
+    "cmd": "SELECT",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'hoopchat-attachments'::text) AND (EXISTS ( SELECT 1\n   FROM (player_contact_messages m\n     JOIN player_contact_requests r ON ((r.id = m.request_id)))\n  WHERE ((m.attachment_path = objects.name) AND (r.status = 'accepted'::text) AND ((r.requester_id = auth.uid()) OR (r.player_id = auth.uid())) AND ((m.sender_id = auth.uid()) OR (m.moderation_status = 'approved'::text))))))",
+    "with_check": null
+  },
+  {
+    "policyname": "hoopchat attachment sender upload",
+    "permissive": "PERMISSIVE",
+    "cmd": "INSERT",
+    "roles": "{authenticated}",
+    "qual": null,
+    "with_check": "((bucket_id = 'hoopchat-attachments'::text) AND ((storage.foldername(name))[1] IS NOT NULL) AND (EXISTS ( SELECT 1\n   FROM player_contact_requests r\n  WHERE ((r.id = ((storage.foldername(objects.name))[1])::uuid) AND (r.status = 'accepted'::text) AND ((r.requester_id = auth.uid()) OR (r.player_id = auth.uid()))))))"
+  },
+  {
+    "policyname": "hoopcheck_deletion_freeze",
+    "permissive": "RESTRICTIVE",
+    "cmd": "ALL",
+    "roles": "{authenticated}",
+    "qual": "( SELECT hoopcheck_deletion_private.active_caller_session() AS active_caller_session)",
+    "with_check": "( SELECT hoopcheck_deletion_private.active_caller_session() AS active_caller_session)"
+  },
+  {
+    "policyname": "members delete own HoopFeed videos",
+    "permissive": "PERMISSIVE",
+    "cmd": "DELETE",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'feed-videos'::text) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text))",
+    "with_check": null
+  },
+  {
+    "policyname": "members upload own HoopFeed videos",
+    "permissive": "PERMISSIVE",
+    "cmd": "INSERT",
+    "roles": "{authenticated}",
+    "qual": null,
+    "with_check": "((bucket_id = 'feed-videos'::text) AND ((storage.foldername(name))[1] = (( SELECT auth.uid() AS uid))::text))"
+  },
+  {
+    "policyname": "private_cover_owner_delete",
+    "permissive": "PERMISSIVE",
+    "cmd": "DELETE",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'profile-private-covers'::text) AND (name = ((auth.uid())::text || '/cover.jpg'::text)) AND (owner_id = (auth.uid())::text))",
+    "with_check": null
+  },
+  {
+    "policyname": "private_cover_owner_guard",
+    "permissive": "RESTRICTIVE",
+    "cmd": "ALL",
+    "roles": "{public}",
+    "qual": "((bucket_id <> 'profile-private-covers'::text) OR ((auth.uid() IS NOT NULL) AND (name = ((auth.uid())::text || '/cover.jpg'::text)) AND (owner_id = (auth.uid())::text)))",
+    "with_check": "((bucket_id <> 'profile-private-covers'::text) OR ((auth.uid() IS NOT NULL) AND (name = ((auth.uid())::text || '/cover.jpg'::text)) AND (owner_id = (auth.uid())::text)))"
+  },
+  {
+    "policyname": "private_cover_owner_insert",
+    "permissive": "PERMISSIVE",
+    "cmd": "INSERT",
+    "roles": "{authenticated}",
+    "qual": null,
+    "with_check": "((bucket_id = 'profile-private-covers'::text) AND (name = ((auth.uid())::text || '/cover.jpg'::text)) AND (owner_id = (auth.uid())::text))"
+  },
+  {
+    "policyname": "private_cover_owner_read",
+    "permissive": "PERMISSIVE",
+    "cmd": "SELECT",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'profile-private-covers'::text) AND (name = ((auth.uid())::text || '/cover.jpg'::text)) AND (owner_id = (auth.uid())::text))",
+    "with_check": null
+  },
+  {
+    "policyname": "private_cover_owner_update",
+    "permissive": "PERMISSIVE",
+    "cmd": "UPDATE",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'profile-private-covers'::text) AND (name = ((auth.uid())::text || '/cover.jpg'::text)) AND (owner_id = (auth.uid())::text))",
+    "with_check": "((bucket_id = 'profile-private-covers'::text) AND (name = ((auth.uid())::text || '/cover.jpg'::text)) AND (owner_id = (auth.uid())::text))"
+  },
+  {
+    "policyname": "private_group_media_anon_guard",
+    "permissive": "RESTRICTIVE",
+    "cmd": "INSERT",
+    "roles": "{anon}",
+    "qual": null,
+    "with_check": "(bucket_id <> 'hoopchat-group-private'::text)"
+  },
+  {
+    "policyname": "private_group_media_exact_upload",
+    "permissive": "PERMISSIVE",
+    "cmd": "INSERT",
+    "roles": "{authenticated}",
+    "qual": null,
+    "with_check": "((bucket_id = 'hoopchat-group-private'::text) AND hoopchat_may_upload_private_group_media(name, owner_id))"
+  },
+  {
+    "policyname": "private_group_media_no_delete",
+    "permissive": "RESTRICTIVE",
+    "cmd": "DELETE",
+    "roles": "{anon,authenticated}",
+    "qual": "(bucket_id <> 'hoopchat-group-private'::text)",
+    "with_check": null
+  },
+  {
+    "policyname": "private_group_media_no_direct_read",
+    "permissive": "RESTRICTIVE",
+    "cmd": "SELECT",
+    "roles": "{anon,authenticated}",
+    "qual": "(bucket_id <> 'hoopchat-group-private'::text)",
+    "with_check": null
+  },
+  {
+    "policyname": "private_group_media_no_update",
+    "permissive": "RESTRICTIVE",
+    "cmd": "UPDATE",
+    "roles": "{anon,authenticated}",
+    "qual": "(bucket_id <> 'hoopchat-group-private'::text)",
+    "with_check": "(bucket_id <> 'hoopchat-group-private'::text)"
+  },
+  {
+    "policyname": "private_group_media_upload_gate",
+    "permissive": "RESTRICTIVE",
+    "cmd": "INSERT",
+    "roles": "{authenticated}",
+    "qual": null,
+    "with_check": "((bucket_id <> 'hoopchat-group-private'::text) OR hoopchat_may_upload_private_group_media(name, owner_id))"
+  },
+  {
+    "policyname": "profile avatars delete own",
+    "permissive": "PERMISSIVE",
+    "cmd": "DELETE",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'profile-avatars'::text) AND ((storage.foldername(name))[1] = ( SELECT (auth.uid())::text AS uid)))",
+    "with_check": null
+  },
+  {
+    "policyname": "profile avatars insert own",
+    "permissive": "PERMISSIVE",
+    "cmd": "INSERT",
+    "roles": "{authenticated}",
+    "qual": null,
+    "with_check": "((bucket_id = 'profile-avatars'::text) AND ((storage.foldername(name))[1] = ( SELECT (auth.uid())::text AS uid)))"
+  },
+  {
+    "policyname": "profile avatars select own",
+    "permissive": "PERMISSIVE",
+    "cmd": "SELECT",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'profile-avatars'::text) AND ((storage.foldername(name))[1] = ( SELECT (auth.uid())::text AS uid)))",
+    "with_check": null
+  },
+  {
+    "policyname": "profile avatars update own",
+    "permissive": "PERMISSIVE",
+    "cmd": "UPDATE",
+    "roles": "{authenticated}",
+    "qual": "((bucket_id = 'profile-avatars'::text) AND ((storage.foldername(name))[1] = ( SELECT (auth.uid())::text AS uid)))",
+    "with_check": "((bucket_id = 'profile-avatars'::text) AND ((storage.foldername(name))[1] = ( SELECT (auth.uid())::text AS uid)))"
+  },
+  {
+    "policyname": "story_processed_no_client_objects",
+    "permissive": "RESTRICTIVE",
+    "cmd": "ALL",
+    "roles": "{anon,authenticated}",
+    "qual": "(NOT ((bucket_id = 'hoopfeed-private-videos'::text) AND (name ~~ 'story-processed/%'::text)))",
+    "with_check": "(NOT ((bucket_id = 'hoopfeed-private-videos'::text) AND (name ~~ 'story-processed/%'::text)))"
+  },
+  {
+    "policyname": "story_quarantine_no_client_objects",
+    "permissive": "RESTRICTIVE",
+    "cmd": "ALL",
+    "roles": "{anon,authenticated}",
+    "qual": "(NOT ((bucket_id = 'hoopfeed-private-videos'::text) AND (name ~~ 'story-quarantine/%'::text)))",
+    "with_check": "(NOT ((bucket_id = 'hoopfeed-private-videos'::text) AND (name ~~ 'story-quarantine/%'::text)))"
+  }
+]

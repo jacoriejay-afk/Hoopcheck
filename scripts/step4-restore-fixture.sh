@@ -6,7 +6,7 @@ container="${STEP4_POSTGRES_CONTAINER:-}"
 [[ "$container" =~ ^[0-9a-f]{64}$ ]] || { echo 'Missing isolated PostgreSQL service container ID'; exit 1; }
 # Keep the fixture bound to the Docker Official PostgreSQL 16 image.
 case "$(docker inspect --format '{{.Config.Image}}' "$container")" in
-  postgres:16|public.ecr.aws/docker/library/postgres:16) ;;
+  postgres:16|public.ecr.aws/docker/library/postgres:16|docker.io/library/postgres@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084) ;;
   *) echo 'Expected PostgreSQL 16 service'; exit 1 ;;
 esac
 src="hoopcheck_step4_fixture_source"

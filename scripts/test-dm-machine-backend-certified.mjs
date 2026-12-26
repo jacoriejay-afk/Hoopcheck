@@ -146,3 +146,76 @@ test("wrong same-length valid synthetic PNG at same exact path/version cannot co
   {...env,HOOPCHECK_DM_MACHINE_BACKEND_FIXTURE_SHA256:sha(approved)},factory,scope=>read({capability_id:scope.permit_id,attachment_id:scope.attachment_id,scan_id:scope.scan_id}),()=>now);
  assert.equal(result.status,409);assert.deepEqual(result.state,{state:"held"});assert.equal(realCommits,0);assert.equal(retires,1);
 });
+
+import {createDmBackendOidcMachineWorker} from "../lib/hoopchat/private-dm-backend-https-transport.mjs";
+import {verifyDmMachineOidcAdmission} from "../lib/server/dm-machine-oidc-admission.mjs";
+import {dmOidcTarget,dmOidcPhaseBinding,requestDmWorkerOidcToken} from "../lib/hoopchat/dm-machine-oidc-contract.mjs";
+const rsa=generateKeyPairSync("rsa",{modulusLength:2048});
+const revision="f".repeat(40),runId="123456789",target=dmOidcTarget("isolated",preview);
+const oidcEnv={...env,HOOPCHECK_DM_MACHINE_BACKEND_CAPABILITY_KEY:undefined,HOOPCHECK_DM_MACHINE_BACKEND_OIDC_ENABLED:"true",HOOPCHECK_DM_MACHINE_OIDC_REVISION:revision,VERCEL_GIT_COMMIT_SHA:revision};
+process.env.HOOPCHECK_DM_MACHINE_WORKER_ORIGIN=preview;
+const baseClaims=(t=target,tNow=now)=>({iss:"https://token.actions.githubusercontent.com",aud:t.audience,sub:"repo:jacoriejay-afk/Hoopcheck:environment:"+t.environment,repository:"jacoriejay-afk/Hoopcheck",repository_owner:"jacoriejay-afk",repository_id:"1398296057",repository_owner_id:"336123767",environment:t.environment,ref:"refs/heads/main",ref_type:"branch",event_name:"workflow_dispatch",runner_environment:"github-hosted",actor:"jacoriejay-afk",actor_id:"336123767",run_attempt:"1",run_id:runId,workflow_ref:"jacoriejay-afk/Hoopcheck/.github/workflows/dm-media-scan-worker.yml@refs/heads/main",workflow_sha:revision,sha:revision,jti:"one-public-proof",iat:Math.floor(tNow/1000)-1,nbf:Math.floor(tNow/1000)-1,exp:Math.floor(tNow/1000)+120});
+function jwt(claims=baseClaims(),key=rsa.privateKey){const enc=x=>Buffer.from(JSON.stringify(x)).toString("base64url"),input=enc({alg:"RS256",kid:"test-rsa-key"})+"."+enc(claims);return input+"."+sign("RSA-SHA256",Buffer.from(input),key).toString("base64url")}
+function ghFixture(t=target,bad=""){
+ let calls=0;
+ const user={id:336123767,type:"User"},repo={id:1398296057,owner:user};
+ const fetchImpl=async url=>{calls++;let v;
+  if(url==="https://token.actions.githubusercontent.com/.well-known/jwks")v={keys:[{...rsa.publicKey.export({format:"jwk"}),kid:"test-rsa-key",alg:"RS256",use:"sig"}]};
+  else if(url.endsWith("/deployment-branch-policies"))v={total_count:1,branch_policies:[{name:bad==="branch"?"other":"main",type:"branch"}]};
+  else if(url.endsWith("/approvals"))v=bad==="review"?[]:[{state:"approved",user,environments:[{id:t.environmentId,name:t.environment}]}];
+  else if(url.endsWith("/jobs?filter=latest&per_page=2"))v={total_count:1,jobs:[{name:"scan",status:bad==="job"?"completed":"in_progress",head_sha:revision,run_id:runId}]};
+  else if(url.includes("/environments/"))v={id:t.environmentId,name:t.environment,can_admins_bypass:bad==="bypass",deployment_branch_policy:{custom_branch_policies:true,protected_branches:false},protection_rules:[{type:"required_reviewers",prevent_self_review:false,reviewers:[{type:"User",reviewer:user}]},{type:"branch_policy"}]};
+  else if(url.endsWith("/actions/runs/"+runId))v={id:runId,run_attempt:1,status:"in_progress",event:"workflow_dispatch",path:".github/workflows/dm-media-scan-worker.yml",head_sha:revision,head_branch:"main",repository:repo,head_repository:repo,actor:user,triggering_actor:user};
+  else throw Error("unexpected request");
+  const response=new Response(JSON.stringify(v),{status:200,headers:{"content-type":"application/json"}});Object.defineProperty(response,"url",{value:url});return response;
+ };return {fetchImpl,calls:()=>calls}
+}
+const oidcToken=jwt(),approval={scope:"private-dm-local",policy_sha256:cfg.policy,model_sha256:cfg.model,public_key_sha256:cfg.keyDigest,public_key_pem:env.HOOPCHECK_DM_MACHINE_CLASSIFIER_PUBLIC_KEY};
+test("actual immutable scanner + existing backend broker over protected GitHub OIDC: no worker DB, service or HMAC key",async()=>{
+ const f=makeFixture(),gh=ghFixture();const sqlHashes=[];
+ const factory=()=>({rpc:async(name,args)=>{if(args.p_token_sha256)sqlHashes.push(args.p_token_sha256);return f.factory().rpc(name,args)}});
+ const worker=createDmBackendOidcMachineWorker({enabled:true,target:"isolated",origin:preview,permit:cap.permit,attachment:cap.attachment,revision,token:oidcToken,approval,now:()=>now,classifyLocal:async request=>{
+   assert.equal(request.objects[0].identity.sha256,sha(raw));return signed();
+ },fetchImpl:async(url,init)=>{
+   assert.equal(init.headers.apikey,undefined);assert.equal(init.headers.Authorization,undefined);assert.equal(init.headers["x-hoopcheck-dm-oidc"],oidcToken);
+   const r=await handleBackendCertifiedDmBroker(new Request(url,init),oidcEnv,factory,f.reader,()=>now,gh.fetchImpl);
+   const response=new Response(JSON.stringify(r.state),{status:r.status,headers:{"content-type":"application/json"}});Object.defineProperty(response,"url",{value:url});return response;
+ }});
+ assert(worker);assert(!JSON.stringify(worker.proof).includes(oidcToken));assert.equal(new Set(Object.values(worker.proof.hashes)).size,3);
+ assert.equal(await worker.run(),"clean");assert.equal(await worker.run(),"held");
+ assert.deepEqual(sqlHashes,[worker.proof.hashes.claim,worker.proof.hashes.confirm,worker.proof.hashes.finish]);assert.equal(f.reads(),1);assert(gh.calls()>0);
+});
+test("wrong OIDC signature, revision, actor, missing protection/approval, canceled job all deny before privileged work",async()=>{
+ const make=(token=oidcToken)=>new Request(preview+"/api/internal/dm-media-machine-backend",{method:"POST",headers:{"x-hoopcheck-dm-oidc":token,"content-type":"application/json","x-hoopcheck-dm-permit":cap.permit,"x-hoopcheck-dm-attachment":cap.attachment,"x-hoopcheck-dm-phase":"claim"},body:"{}"});
+ const different=generateKeyPairSync("rsa",{modulusLength:2048}).privateKey;
+ for(const [token,bad] of [[jwt(baseClaims(),different),""],[jwt({...baseClaims(),sha:"1".repeat(40)}),""],[jwt({...baseClaims(),actor_id:"1"}),""],[oidcToken,"review"],[oidcToken,"bypass"],[oidcToken,"branch"],[oidcToken,"job"]]){
+  const f=makeFixture();assert.equal((await handleBackendCertifiedDmBroker(make(token),oidcEnv,f.factory,f.reader,()=>now,ghFixture(target,bad).fetchImpl)).status,401);assert.equal(f.dbCount(),0);assert.equal(f.reads(),0)
+ }
+});
+test("production-intended OIDC auth contract validates exact production env but current synthetic data route stays dark",async()=>{
+ const t=dmOidcTarget("production","https://hoopcheck.online"),token=jwt(baseClaims(t));const req=new Request(t.audience,{method:"POST",headers:{"x-hoopcheck-dm-oidc":token,"x-hoopcheck-dm-permit":cap.permit,"x-hoopcheck-dm-attachment":cap.attachment,"x-hoopcheck-dm-phase":"claim"}});
+ assert.equal((await verifyDmMachineOidcAdmission(req,{target:"production",origin:t.origin,revision,now:()=>now,fetchImpl:ghFixture(t).fetchImpl}))?.phase,"claim");
+ assert.equal(dmOidcPhaseBinding(token,{target:"isolated",origin:preview,revision,permit:cap.permit,attachment:cap.attachment,phase:"claim",now}),null);
+ const f=makeFixture();assert.equal((await handleBackendCertifiedDmBroker(req,{...oidcEnv,VERCEL_ENV:"production",VERCEL_TARGET_ENV:"production",NEXT_PUBLIC_SUPABASE_URL:"https://ucbdceaieyenljcwlhnj.supabase.co"},f.factory,f.reader,()=>now,ghFixture(t).fetchImpl)).status,404);assert.equal(f.dbCount(),0);
+});
+test("invalid local classifier approval and missing deployment revision deny before claim",async()=>{
+ const worker=createDmBackendOidcMachineWorker({enabled:true,target:"isolated",origin:preview,permit:cap.permit,attachment:cap.attachment,revision,token:oidcToken,approval:{},classifyLocal:async()=>{throw Error("not called")},now:()=>now,fetchImpl:async()=>{throw Error("not called")}});
+ assert.equal(await worker.run(),"held");assert.equal(backendCertifiedDmConfiguration({...oidcEnv,VERCEL_GIT_COMMIT_SHA:"1".repeat(40)}),null);
+ assert.equal(backendCertifiedDmConfiguration({...oidcEnv,HOOPCHECK_DM_MACHINE_BACKEND_CAPABILITY_KEY:key.toString("base64url")}),null);
+ assert.equal(await requestDmWorkerOidcToken({enabled:true,target:"isolated",origin:preview,env:{},fetchImpl:async()=>{throw Error("not called")}}),null);
+});
+
+import {classifyDmMachineOidcHeader,DM_MACHINE_OIDC_PATH} from "../lib/server/dm-machine-oidc-header.mjs";
+test("actual Request headers: exact route-only OIDC, no mixed or duplicate token, old HMAC stays separate",async()=>{
+ const url=preview+DM_MACHINE_OIDC_PATH,header={"x-hoopcheck-dm-oidc":oidcToken};
+ const candidate=new Request(url,{method:"POST",headers:header});assert.equal(classifyDmMachineOidcHeader(candidate,DM_MACHINE_OIDC_PATH).state,"candidate");
+ for(const req of [new Request(url,{method:"POST",headers:{...header,authorization:"Bearer "+oidcToken}}),new Request(url,{method:"POST",headers:{...header,cookie:"sb-any-auth-token=held"}}),new Request(url,{method:"GET",headers:header}),new Request(preview+"/api/other",{method:"POST",headers:header}),new Request(url+"?x=1",{method:"POST",headers:header}),new Request(url,{method:"POST",headers:{"x-hoopcheck-dm-oidc":"Bearer "+oidcToken}}),new Request(url,{method:"POST",headers:{"x-hoopcheck-dm-oidc":""}})]){
+  assert.equal(classifyDmMachineOidcHeader(req,new URL(req.url).pathname).state,"reject");
+ }
+ const duplicate=new Headers(header);duplicate.append("x-hoopcheck-dm-oidc",oidcToken);assert.equal(classifyDmMachineOidcHeader(new Request(url,{method:"POST",headers:duplicate}),DM_MACHINE_OIDC_PATH).state,"reject");
+ const hmac=new Request(url,{method:"POST",headers:{authorization:"Bearer "+bundle.tokens.claim},"body":"{}"});assert.equal(classifyDmMachineOidcHeader(hmac,DM_MACHINE_OIDC_PATH).state,"absent");
+ const f=makeFixture();const mixed=new Request(url,{method:"POST",headers:{...header,authorization:"Bearer "+bundle.tokens.claim,"content-type":"application/json"},body:"{}"});
+ assert.equal((await handleBackendCertifiedDmBroker(mixed,env,f.factory,f.reader,()=>now)).status,401);assert.equal(f.dbCount(),0);
+ const wrong=new Request(url,{method:"POST",headers:{authorization:"Bearer "+oidcToken,"content-type":"application/json","x-hoopcheck-dm-permit":cap.permit,"x-hoopcheck-dm-attachment":cap.attachment,"x-hoopcheck-dm-phase":"claim"},body:"{}"});
+ assert.equal((await handleBackendCertifiedDmBroker(wrong,oidcEnv,f.factory,f.reader,()=>now,ghFixture().fetchImpl)).status,401);assert.equal(f.dbCount(),0);
+});
