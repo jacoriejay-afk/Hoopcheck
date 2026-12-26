@@ -49,12 +49,9 @@ const POLICY_VERSION = "hoopcheck-deletion-v1-owner-approved";
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 type Effect = ProductionDeletionScope["approveScope"];
 type Lease = DeletionLease;
-// The composer's guard surface (account-deletion-cleanup.ts, reached through
-// ProductionDeletionScope["guards"]) types its lease as the minimal
-// {requestId, ownerId, fence, policyVersion} shape, while this scope's guards
-// validate the orchestrator's full DeletionLease (checkpoint list included).
-// The composer only ever passes a full DeletionLease at runtime; the exported
-// wrappers below bridge the two static shapes without changing behavior.
+// Legacy sibling proof adapters retain the four-field callback type. Real
+// composition and cleanup pass the full immutable DeletionLease, including
+// its validated checkpoint prefix; these guards still require that prefix.
 type GuardLease<G extends "assertLease" | "assertFrozen" | "assertReadyForAuthDeletion"> =
   Parameters<ProductionDeletionScope["guards"][G]>[0];
 

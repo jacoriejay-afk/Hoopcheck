@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {deletionSteps} from "../lib/server/account-deletion-orchestrator.ts";
 import { removeApprovedAccountMedia, removeApprovedAuthIdentity, blockAndRevokeApprovedSessions } from "../lib/server/account-deletion-cleanup.ts";
-const lease={requestId:"11111111-1111-4111-8111-111111111111",ownerId:"22222222-2222-4222-8222-222222222222",fence:"33333333-3333-4333-8333-333333333333",policyVersion:"fixture"};
+const lease={requestId:"11111111-1111-4111-8111-111111111111",ownerId:"22222222-2222-4222-8222-222222222222",fence:"33333333-3333-4333-8333-333333333333",policyVersion:"fixture",completed:deletionSteps.slice(0,6)};
 const object={id:"44444444-4444-4444-8444-444444444444",bucket:"profile-avatars",path:lease.ownerId+"/fixture.png",ownerId:lease.ownerId,version:"v1"};
 const plan={requestId:lease.requestId,ownerId:lease.ownerId,policyVersion:lease.policyVersion,objects:[object]};
 const missing={status:404,code:"user_not_found"};
@@ -133,4 +134,22 @@ test("private group media removal requires matching owner path and API readback"
  assert.deepEqual(f.calls,[]);
  assert.equal((await removeApprovedAccountMedia(f.admin,lease,{...plan,objects:[group]},f.guards)).confirmed,true);
  assert.deepEqual(f.calls,[["remove",group.bucket,[group.path]]]);
+});
+
+test("cleanup snapshots and freezes the exact checkpoint prefix before awaiting guards",async()=>{
+ const f=fixture(),source={...lease,completed:[...lease.completed]},expected=[...source.completed];
+ const assertSnapshot=async(current)=>{
+  assert.ok(Object.isFrozen(current)&&Object.isFrozen(current.completed));
+  assert.deepEqual(current.completed,expected);
+  assert.throws(()=>current.completed.push("remove_user_media"),TypeError);
+  source.completed.splice(0);
+ };
+ f.guards.assertLease=assertSnapshot;f.guards.assertFrozen=assertSnapshot;
+ assert.equal((await removeApprovedAccountMedia(f.admin,source,plan,f.guards)).confirmed,true);
+ assert.equal(f.calls.length,1);
+ for(const completed of [undefined,["wrong"],[deletionSteps[1]],new Array(1)]){
+  const g=fixture();
+  await assert.rejects(removeApprovedAccountMedia(g.admin,{...lease,completed},plan,g.guards),/Invalid deletion lease/);
+  assert.deepEqual(g.calls,[]);
+ }
 });

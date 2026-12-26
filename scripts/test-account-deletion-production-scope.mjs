@@ -4,6 +4,7 @@ let chain = Promise.resolve();
 const test = (name, fn) => nodeTest(name, async (t) => { let release; const gate = new Promise(r => release = r); const prev = chain; chain = gate; await prev; try { return await fn(t); } finally { release(); } });
 import assert from "node:assert/strict";
 import {productionDeletionScope} from "../lib/server/account-deletion-production-scope.ts";
+import {composePublicLaunchDeletionWorker} from "../lib/server/account-deletion-public-launch.ts";
 import {productionDeletionScopeComplete} from "../lib/server/account-deletion-production-adapter.ts";
 import {deletionSteps} from "../lib/server/account-deletion-orchestrator.ts";
 
@@ -324,4 +325,55 @@ test("cross-account lease cannot borrow another owner's fence", async (t) => {
   state.rpc.set("assert_account_deletion_worker", false);
   await assert.rejects(productionDeletionScope.guards.assertFrozen(lease(3, {ownerId: otherId})), /proof unavailable/);
   assert.ok(state.requests.every(r => !r.url.includes(otherId) || r.url.includes("rpc")));
+});
+
+test("actual production guards reject a four-field lease without the checkpoint prefix before any RPC",async(t)=>{
+ bindEnv(t);
+ const {completed,...withoutPrefix}=lease(6);
+ assert.equal(completed.length,6);
+ for(const guard of ["assertLease","assertFrozen","assertReadyForAuthDeletion"])
+  await assert.rejects(productionDeletionScope.guards[guard](withoutPrefix),/Invalid deletion lease/);
+ assert.deepEqual(state.requests,[]);
+});
+
+test("actual composer plus production guards preserve exact lease prefix through steps 4, 7 and 9",async(t)=>{
+ bindEnv(t);
+ const names=["ACCOUNT_DELETION_ARENA_ERASURE_ENABLED","ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED","HOOPCHECK_FEED_MEDIA_CLEANUP_CAPTURE_REQUIRED"];
+ const old=names.map(k=>process.env[k]);names.slice(0,2).forEach(k=>process.env[k]="true");delete process.env[names[2]];
+ t.after(()=>names.forEach((k,i)=>old[i]===undefined?delete process.env[k]:process.env[k]=old[i]));
+ const obj={id:"44444444-4444-4444-8444-444444444444",bucket:"profile-avatars",path:ownerId+"/fixture.png",ownerId,version:"v1"};
+ for(const [step,withObject,stale,badPrefix] of [[3,false,false,false],[6,false,false,false],[6,true,false,false],[8,false,false,false],[6,true,true,false],[6,true,false,true]]){
+  resetState();let current=withObject?obj:null,user=true,active=true;const checkpoints=[],effects=[],diagnostics=[];
+  if(stale)state.rpc.set("assert_account_deletion_worker",false);
+  const completed=deletionSteps.slice(0,step);if(badPrefix)completed[0]=deletionSteps[1];
+  const ok=data=>({data,error:null});
+  const admin={
+   rpc(name,args){
+    if(name==="claim_account_deletion_worker")return Promise.resolve(ok([{request_id:requestId,owner_id:ownerId,fence,policy_version:POLICY,completed}]));
+    if(name==="assert_account_deletion_worker")return Promise.resolve(ok(active));
+    if(name==="checkpoint_account_deletion_worker"){
+     checkpoints.push([args.p_step,args.p_receipt]);active=false;state.rpc.set("assert_account_deletion_worker",false);return Promise.resolve(ok(true));
+    }
+    if(name==="prepare_approved_deletion_reels")return Promise.resolve(ok({ok:true,provider_cleanup_required:false}));
+    if(name==="deletion_dm_media_cleanup_bridge")return Promise.resolve(ok(args.p_action==="confirm"?{confirmed:true,paths:[]}:[]));
+    if(name==="read_approved_deletion_storage")return {abortSignal:async()=>{
+     if(args.p_action==="plan")return ok({requestId,ownerId,policyVersion:POLICY,objects:current?[current]:[]});
+     if(args.p_action==="object")return ok(current);
+     return ok({requestId,ownerId,policyVersion:POLICY,action:args.p_action,absent:!current});
+    }};
+    return Promise.resolve(ok(true));
+   },
+   storage:{from:bucket=>({remove:async paths=>{assert.equal(bucket,obj.bucket);assert.deepEqual(paths,[obj.path]);effects.push("storage-remove");current=null;return ok([]);}})},
+   auth:{admin:{getUserById:async()=>user?ok({user:{id:ownerId}}):{data:{user:null},error:{status:404,code:"user_not_found"}},deleteUser:async(id,soft)=>{assert.equal(id,ownerId);assert.equal(soft,false);effects.push("auth-delete");user=false;return ok({});}}}
+  };
+  const scope={...productionDeletionScope,apple:{encryptionKey:"fixture",config:{}},completion:{key:Buffer.alloc(32),apiKey:"fixture",from:"privacy@hoopcheck.online"}};
+  const tick=composePublicLaunchDeletionWorker(admin,scope,{enabled:true,onDiagnostic:d=>diagnostics.push(d)});
+  const result=await tick();
+  if(stale||badPrefix){assert.deepEqual(checkpoints,[]);assert.deepEqual(effects,[]);assert.ok(["retry","error"].includes(result.status));continue;}
+  const receipt={3:"auth_sessions_absent_and_login_blocked",6:"approved_storage_and_provider_media_absent",8:"auth_absence_verified"}[step];
+  assert.deepEqual(checkpoints,[[deletionSteps[step],receipt]],JSON.stringify(diagnostics));
+  assert.deepEqual(effects,step===8?["auth-delete"]:withObject?["storage-remove"]:[]);
+  assert.ok(state.requests.some(r=>r.url.endsWith("/assert_account_deletion_worker")), "real production guards ran");
+  assert.equal(result.status,"retry","fixture ends exact lease after its one verified checkpoint");
+ }
 });

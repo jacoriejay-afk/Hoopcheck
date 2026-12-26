@@ -2,28 +2,37 @@
 // Never call from a request handler or accept plan paths from a mobile client.
 // Activation requires a real write freeze, fenced worker and reviewed provider scope.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {deletionSteps,type DeletionLease} from "./account-deletion-orchestrator.ts";
 
-type Lease = { requestId: string; ownerId: string; fence: string; policyVersion: string };
+type Lease = DeletionLease;
+// Sibling legacy proof adapters still expose a four-field callback shape.
+// Cleanup itself requires and preserves the full claim.
+type GuardLease = Pick<Lease,"requestId"|"ownerId"|"fence"|"policyVersion">;
 type ObjectRecord = { id: string; bucket: string; path: string; ownerId: string; version: string | null };
 type ApprovedMediaPlan = { requestId: string; ownerId: string; policyVersion: string; objects: readonly ObjectRecord[] };
 type Guards = {
-  assertLease: (lease: Lease) => Promise<void>;
-  assertFrozen: (lease: Lease) => Promise<void>;
+  assertLease: (lease: GuardLease) => Promise<void>;
+  assertFrozen: (lease: GuardLease) => Promise<void>;
   // Read actual catalog metadata, not a client-supplied media URL.
   readObject: (lease: Lease, bucket: string, path: string) => Promise<ObjectRecord | null>;
   assertNoRemainingMedia: (lease: Lease) => Promise<void>;
   // Must confirm the exact prior cleanup checkpoints, lawful retention
   // and no unresolved foreign key, storage or external-provider dependencies.
-  assertReadyForAuthDeletion: (lease: Lease) => Promise<void>;
+  assertReadyForAuthDeletion: (lease: GuardLease) => Promise<void>;
 };
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const userBuckets = new Set(["fan-group-images","feed-images","feed-videos","hoopfeed-private-images","hoopfeed-private-videos","hoopchat-attachments","hoopchat-group-private","hoopfeed-private-comment-media","player-verification-documents","profile-avatars","profile-claim-proofs","profile-private-covers"]);
 function validLease(l: Lease) {
-  if(typeof l.requestId!=="string"||!uuid.test(l.requestId)||typeof l.ownerId!=="string"||!uuid.test(l.ownerId)||typeof l.fence!=="string"||!uuid.test(l.fence)||typeof l.policyVersion!=="string"||!l.policyVersion.trim()||l.policyVersion.length>100)throw Error("Invalid deletion lease.");
+  if(typeof l.requestId!=="string"||!uuid.test(l.requestId)||typeof l.ownerId!=="string"||!uuid.test(l.ownerId)||typeof l.fence!=="string"||!uuid.test(l.fence)||typeof l.policyVersion!=="string"||!l.policyVersion.trim()||l.policyVersion.length>100||
+     !Array.isArray(l.completed)||l.completed.length>deletionSteps.length||
+     !Array.from(l.completed).every((step,index)=>step===deletionSteps[index]))throw Error("Invalid deletion lease.");
 }
 function immutableLease(l: Lease): Lease {
-  validLease(l);
-  return Object.freeze({requestId:l.requestId,ownerId:l.ownerId,fence:l.fence,policyVersion:l.policyVersion});
+  if(!Array.isArray(l?.completed))throw Error("Invalid deletion lease.");
+  // Validate the copied prefix, then pass the exact frozen claim to production guards.
+  const lease=Object.freeze({requestId:l.requestId,ownerId:l.ownerId,fence:l.fence,policyVersion:l.policyVersion,completed:Object.freeze(Array.from(l.completed))});
+  validLease(lease);
+  return lease;
 }
 function validObject(o: ObjectRecord, owner: string) {
   return !!o&&typeof o.id==="string"&&uuid.test(o.id)&&o.ownerId===owner&&userBuckets.has(o.bucket)&&

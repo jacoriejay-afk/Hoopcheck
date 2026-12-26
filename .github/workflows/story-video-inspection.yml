@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:17
+        image: docker.io/library/postgres@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
         env:
           POSTGRES_PASSWORD: fixture
           POSTGRES_DB: fixture
@@ -51,7 +51,47 @@ jobs:
         with:
           node-version: 22
       - name: Install local media tools
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        shell: bash
+        run: |
+          set -euo pipefail
+          needed=()
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then needed+=(ffmpeg); fi
+          if ! command -v psql >/dev/null; then needed+=(postgresql-client); fi
+          if (( ${#needed[@]} )); then
+            # Reorder only the runner's exact official Ubuntu mirrorlist. Keep the
+            # signed Ubuntu sources, suites, keyrings and all other repositories intact.
+            mirror_file=/etc/apt/apt-mirrors.txt
+            ubuntu_source=/etc/apt/sources.list.d/ubuntu.sources
+            mirror_backup=
+            mirror_refs=()
+            for apt_source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+              [[ -f "$apt_source" ]] || continue
+              if grep -Fq 'mirror+file:/etc/apt/apt-mirrors.txt' "$apt_source"; then
+                mirror_refs+=("$apt_source")
+              fi
+            done
+            if [[ ${#mirror_refs[@]} -eq 1 && "${mirror_refs[0]}" == "$ubuntu_source" && -f "$mirror_file" && ! -L "$mirror_file" ]] &&
+              grep -Fxq 'URIs: mirror+file:/etc/apt/apt-mirrors.txt' "$ubuntu_source" &&
+              cmp -s "$mirror_file" <(printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttps://archive.ubuntu.com/ubuntu/\tpriority:2\nhttps://security.ubuntu.com/ubuntu/\tpriority:3\n'); then
+              mirror_backup="$(mktemp "$RUNNER_TEMP/hc-story-apt-mirrors.XXXXXX")"
+              cp -- "$mirror_file" "$mirror_backup"
+              restore_apt_mirrors() {
+                sudo cp -- "$mirror_backup" "$mirror_file"
+                rm -f -- "$mirror_backup"
+              }
+              trap restore_apt_mirrors EXIT
+              printf 'https://archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://azure.archive.ubuntu.com/ubuntu/\tpriority:2\nhttps://security.ubuntu.com/ubuntu/\tpriority:3\n' | sudo tee "$mirror_file" >/dev/null
+            fi
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "${needed[@]}"
+            if [[ -n ${mirror_backup:-} ]]; then
+              restore_apt_mirrors
+              trap - EXIT
+            fi
+          fi
+          ffmpeg -version
+          ffprobe -version
+          psql --version
       - name: Decode locally generated video and verify worker contract
         run: node --test scripts/test-story-video-inspection.mjs scripts/test-story-video-transcode.mjs scripts/test-story-mux-moderation.mjs scripts/test-story-mux-cleanup.mjs ops/hoopstories-mux-smoke/story-mux-protected-preflight.test.mjs ops/hoopstories-mux-smoke/story-mux-paid-broker.test.mjs ops/hoopstories-mux-smoke/story-mux-cleanup-witness.test.mjs ops/hoopstories-mux-smoke/story-mux-cleanup-broker.test.mjs scripts/test-story-video-machine-scan.mjs
       - name: Synthetic PostgreSQL lifecycle fixture
@@ -72,9 +112,47 @@ jobs:
         with:
           node-version: 22
       - name: Install fixture dependencies
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg postgresql-client
+          set -euo pipefail
+          needed=()
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then needed+=(ffmpeg); fi
+          if ! command -v psql >/dev/null; then needed+=(postgresql-client); fi
+          if (( ${#needed[@]} )); then
+            # Reorder only the runner's exact official Ubuntu mirrorlist. Keep the
+            # signed Ubuntu sources, suites, keyrings and all other repositories intact.
+            mirror_file=/etc/apt/apt-mirrors.txt
+            ubuntu_source=/etc/apt/sources.list.d/ubuntu.sources
+            mirror_backup=
+            mirror_refs=()
+            for apt_source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+              [[ -f "$apt_source" ]] || continue
+              if grep -Fq 'mirror+file:/etc/apt/apt-mirrors.txt' "$apt_source"; then
+                mirror_refs+=("$apt_source")
+              fi
+            done
+            if [[ ${#mirror_refs[@]} -eq 1 && "${mirror_refs[0]}" == "$ubuntu_source" && -f "$mirror_file" && ! -L "$mirror_file" ]] &&
+              grep -Fxq 'URIs: mirror+file:/etc/apt/apt-mirrors.txt' "$ubuntu_source" &&
+              cmp -s "$mirror_file" <(printf 'http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttps://archive.ubuntu.com/ubuntu/\tpriority:2\nhttps://security.ubuntu.com/ubuntu/\tpriority:3\n'); then
+              mirror_backup="$(mktemp "$RUNNER_TEMP/hc-story-apt-mirrors.XXXXXX")"
+              cp -- "$mirror_file" "$mirror_backup"
+              restore_apt_mirrors() {
+                sudo cp -- "$mirror_backup" "$mirror_file"
+                rm -f -- "$mirror_backup"
+              }
+              trap restore_apt_mirrors EXIT
+              printf 'https://archive.ubuntu.com/ubuntu/\tpriority:1\nhttp://azure.archive.ubuntu.com/ubuntu/\tpriority:2\nhttps://security.ubuntu.com/ubuntu/\tpriority:3\n' | sudo tee "$mirror_file" >/dev/null
+            fi
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "${needed[@]}"
+            if [[ -n ${mirror_backup:-} ]]; then
+              restore_apt_mirrors
+              trap - EXIT
+            fi
+          fi
+          ffmpeg -version
+          ffprobe -version
+          psql --version
           npm ci --ignore-scripts
       - name: Signed private Story Storage round trip, local only
         shell: bash
