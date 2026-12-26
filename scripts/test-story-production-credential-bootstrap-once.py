@@ -310,8 +310,23 @@ class ProductionBoundaryTest(unittest.TestCase):
         self.assertIn("max_monthly_egress_bytes=0",q)
         self.assertIn("NOT EXISTS(SELECT FROM hoopcheck_story_inspection.supplemental_permits)",q)
         self.assertIn("NOT EXISTS(SELECT FROM hoopcheck_story_inspection.supplemental_requests)",q)
-        self.assertIn("extensions.gtrgm_out(extensions.gtrgm)",q)
-        self.assertIn("extensions.gtrgm_same(extensions.gtrgm,extensions.gtrgm,internal)",q)
+        canonical=m.canonical_identity()
+        for expected in ("n.nspname='extensions' AND p.proname='gtrgm_out' AND p.pronargs=1",
+                         "n.nspname='extensions' AND p.proname='gtrgm_same' AND p.pronargs=3",
+                         "p.proargtypes[0]","p.proargtypes[1]","p.proargtypes[2]",
+                         "tn.nspname='extensions' AND t.typname='gtrgm'",
+                         "tn.nspname='pg_catalog' AND t.typname='internal'",
+                         "THEN 'extensions.gtrgm'","THEN 'extensions.gtrgm, extensions.gtrgm, internal'"):
+            self.assertIn(expected,canonical)
+        self.assertIn(canonical,q)
+        self.assertNotIn("to_regprocedure",canonical)
+        self.assertNotIn("to_regtype",canonical)
+        restricted=m.proof_sql("hoopcheck-story-production-credential-bootstrap:12345:"+"a"*40)
+        self.assertNotIn("to_regprocedure",restricted)
+        self.assertNotIn("::regprocedure",restricted)
+        self.assertNotIn("::regtype",restricted)
+        self.assertIn(m.RAW_INACCESSIBLE_FUNC_MD5,restricted)
+        self.assertIn(m.DEFAULT_ACL_MD5,q)
     def test_no_login_or_credential_before_boundary(self):
         api=ExecuteFailureTest.Api()
         with patch.object(api,"supabase") as mint,patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",side_effect=m.Held("PRODUCTION_NOT_EXACT_HELD_BOUNDARY")),patch.object(m,"cleanup_source",return_value=True),patch.object(m,"run") as run:
