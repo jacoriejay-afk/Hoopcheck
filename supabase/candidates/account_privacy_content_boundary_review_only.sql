@@ -9,6 +9,39 @@ DO $$ BEGIN
  OR to_regprocedure('hoopcheck_follow_private.lock_graph()') IS NULL THEN
  RAISE EXCEPTION 'Follow privacy core prerequisites absent'; END IF;
 END $$;
+
+-- Exact verified production and isolated present-function preimages.
+DO $catalog$ BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=to_regprocedure('private.hoopfeed_can_read_author(uuid)') AND (
+    (md5(p.prosrc)='92f7b69a06a0342dc8d023e84f37e399' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS TRUE AND p.provolatile='s' AND p.proconfig=ARRAY['search_path=""']::text[] AND p.proacl::text='{postgres=X/postgres,authenticated=X/postgres}')
+    OR (md5(p.prosrc)='7f2721560de03908e105bc109312a6d2' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS TRUE AND p.provolatile='s' AND p.proconfig=ARRAY['search_path=""']::text[] AND p.proacl::text='{postgres=X/postgres,authenticated=X/postgres}'))) THEN RAISE EXCEPTION 'Exact catalog preimage missing/drifted: private.hoopfeed_can_read_author(uuid)'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=to_regprocedure('private.hoopfeed_can_read_post_author(uuid,boolean)') AND (
+    (md5(p.prosrc)='7d34263290816772c2bb32a89aedd139' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS TRUE AND p.provolatile='s' AND p.proconfig=ARRAY['search_path=""']::text[] AND p.proacl::text='{postgres=X/postgres,authenticated=X/postgres}'))) THEN RAISE EXCEPTION 'Exact catalog preimage missing/drifted: private.hoopfeed_can_read_post_author(uuid,boolean)'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=to_regprocedure('private.hoopfeed_can_read_reshare_source(uuid)') AND (
+    (md5(p.prosrc)='5876c74a3e8e844e5201b81bca1eb738' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS TRUE AND p.provolatile='s' AND p.proconfig=ARRAY['search_path=""']::text[] AND p.proacl::text='{postgres=X/postgres,authenticated=X/postgres}')
+    OR (md5(p.prosrc)='f048a438207cd98bec2acd5c04091a67' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS TRUE AND p.provolatile='s' AND p.proconfig=ARRAY['search_path=""']::text[] AND p.proacl::text='{postgres=X/postgres,authenticated=X/postgres}'))) THEN RAISE EXCEPTION 'Exact catalog preimage missing/drifted: private.hoopfeed_can_read_reshare_source(uuid)'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=to_regprocedure('public.can_view_fan_feed_post(uuid)') AND (
+    (md5(p.prosrc)='fc2b39667a854017ac9a20aa2df61a15' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS TRUE AND p.provolatile='s' AND p.proconfig=ARRAY['search_path=public']::text[] AND p.proacl::text='{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}')
+    OR (md5(p.prosrc)='bf33e6b9cf9ef4a5f1b2e83e28f914cf' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS TRUE AND p.provolatile='s' AND p.proconfig=ARRAY['search_path=public']::text[] AND p.proacl::text='{postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}'))) THEN RAISE EXCEPTION 'Exact catalog preimage missing/drifted: public.can_view_fan_feed_post(uuid)'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=to_regprocedure('public.get_fan_team_hub_posts(uuid,uuid)') AND (
+    (md5(p.prosrc)='a4136d73f62ff1563c7c9d48cb78282a' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS TRUE AND p.provolatile='s' AND p.proconfig=ARRAY['search_path=public']::text[] AND p.proacl::text='{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}'))) THEN RAISE EXCEPTION 'Exact catalog preimage missing/drifted: public.get_fan_team_hub_posts(uuid,uuid)'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=to_regprocedure('public.hoopfeed_send_share_atomic(uuid,uuid,uuid)') AND (
+    (md5(p.prosrc)='d0696b315554c75ab84c812ac32a05a3' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS FALSE AND p.provolatile='v' AND p.proconfig=ARRAY['search_path=""']::text[] AND p.proacl::text='{postgres=X/postgres,service_role=X/postgres}'))) THEN RAISE EXCEPTION 'Exact catalog preimage missing/drifted: public.hoopfeed_send_share_atomic(uuid,uuid,uuid)'; END IF;
+ -- Accept only a coherent audited origin tuple, not an arbitrary mixture.
+ IF NOT (
+   ((SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('private.hoopfeed_can_read_author(uuid)'))='92f7b69a06a0342dc8d023e84f37e399'
+     AND (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('private.hoopfeed_can_read_reshare_source(uuid)'))='5876c74a3e8e844e5201b81bca1eb738'
+     AND (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('public.can_view_fan_feed_post(uuid)'))='fc2b39667a854017ac9a20aa2df61a15')
+   OR
+   ((SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('private.hoopfeed_can_read_author(uuid)'))='7f2721560de03908e105bc109312a6d2'
+     AND (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('private.hoopfeed_can_read_reshare_source(uuid)'))='f048a438207cd98bec2acd5c04091a67'
+     AND (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('public.can_view_fan_feed_post(uuid)'))='bf33e6b9cf9ef4a5f1b2e83e28f914cf')
+ ) THEN RAISE EXCEPTION 'Mixed content catalog origin tuple; reconcile separately'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('public.team_fanfeed_posts') AND attname='author_id' AND NOT attisdropped)
+ OR to_regclass('public.hoopfeed_post_shares') IS NULL
+ THEN RAISE EXCEPTION 'Missing exact official FanFeed/share dependency baseline'; END IF;
+END $catalog$;
+
 CREATE FUNCTION private.hoopcheck_content_owner_allowed(p_owner uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=''
 AS $$ SELECT CASE WHEN public.hoopcheck_account_privacy_policy_active() IS FALSE THEN true
@@ -71,7 +104,6 @@ END $$;
 REVOKE ALL ON FUNCTION public.hoopcheck_review_privacy_allowed_ids(uuid,text,uuid[]) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.hoopcheck_review_privacy_allowed_ids(uuid,text,uuid[]) TO service_role;
 
-DO $$ BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('private.hoopfeed_can_read_author(uuid)')) IS DISTINCT FROM '92f7b69a06a0342dc8d023e84f37e399' THEN RAISE EXCEPTION 'Pinned legacy body mismatch: private.hoopfeed_can_read_author(uuid)'; END IF; END $$;
 create or replace function private.hoopfeed_can_read_author(p_author_id uuid)
 returns boolean language sql stable security definer set search_path = ''
 as $$
@@ -95,7 +127,6 @@ as $$
     )) AND private.hoopcheck_content_owner_allowed(p_author_id);
 $$;
 
-DO $$ BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('private.hoopfeed_can_read_post_author(uuid,boolean)')) IS DISTINCT FROM '7d34263290816772c2bb32a89aedd139' THEN RAISE EXCEPTION 'Pinned legacy body mismatch: private.hoopfeed_can_read_post_author(uuid,boolean)'; END IF; END $$;
 CREATE OR REPLACE FUNCTION private.hoopfeed_can_read_post_author(p_author_id uuid, p_community_visible boolean)
 returns boolean language sql stable security definer set search_path = ''
 as $$
@@ -115,8 +146,34 @@ as $$
     )) AND private.hoopcheck_content_owner_allowed(p_author_id);
 $$;
 
-DO $$ BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('public.can_view_fan_feed_post(uuid)')) IS DISTINCT FROM 'a4f20220c881e19ec14e10584411d2d8' THEN RAISE EXCEPTION 'Pinned legacy body mismatch: public.can_view_fan_feed_post(uuid)'; END IF; END $$;
-CREATE OR REPLACE FUNCTION public.can_view_fan_feed_post(p_post_id uuid)
+-- Actual Test present fan-post body keeps its existing subscriptions authority.
+-- Production must never regress membership_authorizations to subscriptions.
+DO $fan_variant$ BEGIN
+ IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='public.can_view_fan_feed_post(uuid)'::regprocedure)='fc2b39667a854017ac9a20aa2df61a15' THEN
+  EXECUTE $ddl$CREATE OR REPLACE FUNCTION public.can_view_fan_feed_post(p_post_id uuid)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+  select exists (
+    select 1
+    from public.fan_feed_posts fp
+    join public.profiles viewer on viewer.id=(select auth.uid()) and viewer.account_type='fan'
+    join public.membership_authorizations sub on sub.user_id=viewer.id
+    where fp.id=p_post_id and private.hoopcheck_content_owner_allowed(fp.author_id) and fp.status='approved' and fp.expires_at>now()
+      and sub.plan in ('pro','premium') and sub.status in ('active','trialing')
+        and (sub.current_period_end is null or sub.current_period_end > now())
+      and coalesce(sub.access_status,'active') in ('active','trialing','pro','premium')
+      and (
+        fp.author_id=viewer.id
+        or exists(select 1 from public.follow_relationships fr where fr.follower_id=viewer.id and fr.target_type='fan' and fr.target_id=fp.author_id)
+        or exists(select 1 from public.follow_relationships tr where tr.follower_id=viewer.id and tr.target_type='team' and tr.target_id=fp.team_id)
+      )
+  );
+$function$;$ddl$;
+ ELSIF (SELECT md5(prosrc) FROM pg_proc WHERE oid='public.can_view_fan_feed_post(uuid)'::regprocedure)='bf33e6b9cf9ef4a5f1b2e83e28f914cf' THEN
+  EXECUTE $ddl$CREATE OR REPLACE FUNCTION public.can_view_fan_feed_post(p_post_id uuid)
  RETURNS boolean
  LANGUAGE sql
  STABLE SECURITY DEFINER
@@ -137,9 +194,10 @@ AS $function$
         or exists(select 1 from public.follow_relationships tr where tr.follower_id=viewer.id and tr.target_type='team' and tr.target_id=fp.team_id)
       )
   );
-$function$;
+$function$;$ddl$;
+ ELSE RAISE EXCEPTION 'Fan post preimage drifted during review'; END IF;
+END $fan_variant$;
 
-DO $$ BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('public.get_fan_team_hub_posts(uuid,uuid)')) IS DISTINCT FROM '24291dd2a55d8fffc5803f5a99f62d66' THEN RAISE EXCEPTION 'Pinned legacy body mismatch: public.get_fan_team_hub_posts(uuid,uuid)'; END IF; END $$;
 CREATE OR REPLACE FUNCTION public.get_fan_team_hub_posts(p_team_id uuid, p_womens_team_id uuid DEFAULT NULL::uuid)
  RETURNS TABLE(id uuid, author_id uuid, body text, image_url text, created_at timestamp with time zone, expires_at timestamp with time zone, display_name text, avatar_url text)
  LANGUAGE sql
@@ -161,7 +219,7 @@ AS $function$
     and exists (
       select 1
       from public.profiles viewer
-      join public.subscriptions sub on sub.user_id = viewer.id
+      join public.membership_authorizations sub on sub.user_id = viewer.id
       where viewer.id = (select auth.uid())
         and viewer.account_type = 'fan'
         and sub.plan in ('pro','premium')
@@ -180,7 +238,6 @@ AS $function$
   limit 20;
 $function$;
 
-DO $$ BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('public.hoopfeed_send_share_atomic(uuid,uuid,uuid)')) IS DISTINCT FROM '7d80585664fe558422bb1bcf0e094160' THEN RAISE EXCEPTION 'Pinned legacy body mismatch: public.hoopfeed_send_share_atomic(uuid,uuid,uuid)'; END IF; END $$;
 CREATE OR REPLACE FUNCTION public.hoopfeed_send_share_atomic(
   p_post_id uuid, p_sender_id uuid, p_recipient_id uuid
 ) RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
@@ -249,7 +306,8 @@ USING (public.hoopcheck_account_privacy_policy_active() IS FALSE OR
 CREATE FUNCTION hoopcheck_follow_private.eligible_published_posts_count(p_owner uuid)
 RETURNS bigint LANGUAGE sql STABLE SECURITY DEFINER SET search_path=''
 AS $$
- SELECT CASE WHEN auth.uid() IS NULL OR NOT hoopcheck_follow_private.caller_ok()
+ SELECT CASE WHEN (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('private.hoopfeed_can_read_reshare_source(uuid)')) IS DISTINCT FROM '5876c74a3e8e844e5201b81bca1eb738'
+ OR auth.uid() IS NULL OR NOT hoopcheck_follow_private.caller_ok()
  OR NOT public.can_use_unified_hoopfeed() OR NOT private.hoopcheck_content_owner_allowed(p_owner)
  THEN NULL ELSE (
  SELECT count(*) FROM public.feed_posts p
