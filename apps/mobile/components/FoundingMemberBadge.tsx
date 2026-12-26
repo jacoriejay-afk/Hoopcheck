@@ -1,3 +1,4 @@
+import { nativeRawCapabilityAllowed, guardNativeRawHttp } from "../src/native/reviewRawEffects";
 import {useEffect,useState} from "react";
 import {Text} from "react-native";
 import {useEntryTheme} from "../src/theme";
@@ -10,7 +11,7 @@ export function FoundingMemberBadge({userId,activeScreen,revision,publicProfile=
  const theme=useEntryTheme();const [owner,setOwner]=useState<string|null>(null);
  const scope=(publicProfile?"profile:":"account:")+userId+":"+revision;
  useEffect(()=>{
-  if(process.env.EXPO_PUBLIC_HOOPCHECK_FOUNDING_MEMBER_ENABLED!=="true"||!userId||!activeScreen)return;
+  if(!nativeRawCapabilityAllowed("first-party-api")||process.env.EXPO_PUBLIC_HOOPCHECK_FOUNDING_MEMBER_ENABLED!=="true"||!userId||!activeScreen)return;
   let active=true;const abort=new AbortController(),deadline=setTimeout(()=>abort.abort(),8000);
   let viewerId:string|null=null;
   void (async()=>{
@@ -25,7 +26,7 @@ export function FoundingMemberBadge({userId,activeScreen,revision,publicProfile=
      const url=new URL(configured);
      if(url.protocol!=="https:"||url.username||url.password||url.pathname!=="/"||url.search||url.hash)return;
      url.pathname="/api/account/founding-member";
-     eligible=await readFoundingMember(url.toString(),session.access_token,abort.signal);
+     eligible=await guardNativeRawHttp(()=>readFoundingMember(url.toString(),session.access_token,abort.signal));
     }
     const current=await readWithDeadline(()=>supabase.auth.getSession());
     if(active&&!abort.signal.aborted&&!current.error&&current.data.session&&current.data.session.user.id===viewerId&&

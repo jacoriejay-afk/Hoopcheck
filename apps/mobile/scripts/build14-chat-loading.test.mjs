@@ -23,8 +23,8 @@ test("HoopChat starts with inbox and requires explicit, mode-scoped thread selec
   assert.match(drafts, /onAuthStateChange\(\(_event, session\) => store\.switchUser\(session\?\.user\.id \?\? null\)\)/);
   assert.match(drafts, /store\.switchUser\(null\)/);
   const store = read("../src/native/draftStore.ts");
-  assert.match(store, /owner = next; values = new Map\(\); notify\(\)/);
-  assert.match(store, /userId && userId === owner \? values\.get\(key\) \|\| "" : ""/);
+  assert.match(store, /generation\+\+;owner=next;values=new Map\(\);touched=new Set\(\);hydrating=false;notify\(\)/);
+  assert.match(store, /userId&&userId===owner\?values\.get\(key\)\|\|"":""/);
 });
 test("Home sections have bounded waits and preserve caller identity checks", () => {
   const home = read("../components/HomeCourtside.tsx");

@@ -1,5 +1,5 @@
 import {Platform} from "react-native";
-import * as SecureStore from "expo-secure-store";
+import * as SecureStore from "../lib/scopedSecureStore";
 import {sessionIdOf} from "../../../../lib/auth/mfa-core";
 import {supabase} from "../lib/supabase";
 import {decodeHomeTeamSnapshot,encodeHomeTeamSnapshot,sameHomeSnapshotIdentity,type HomeSnapshotIdentity,type SavedHomeTeam} from "./homeTeamSnapshot";

@@ -1,3 +1,4 @@
+import { reviewAdmission } from "../../../lib/server/apple/review-admission";
 import { randomBytes } from "node:crypto";
 
 export const dynamic = "force-dynamic";
@@ -12,9 +13,27 @@ const baseHeaders = {
   "Content-Type": "text/html; charset=utf-8",
 };
 
-export function GET() {
-  const siteKey = process.env.NEXT_PUBLIC_AUTH_TURNSTILE_SITE_KEY?.trim();
-  if (process.env.HOOPCHECK_NATIVE_CAPTCHA_ENABLED !== "true" || !siteKey || !/^[A-Za-z0-9_-]{1,128}$/.test(siteKey)) {
+export function GET(request: Request) {
+  const unavailable=()=>new Response("Security verification unavailable.", { status: 503, headers: baseHeaders });
+  let review: ReturnType<typeof reviewAdmission>;
+  try { review=reviewAdmission(process.env); } catch { return unavailable(); }
+  let siteKey: string | undefined;
+  if (review) {
+    // This is the sole unauthenticated review surface: an expiring pinned
+    // challenge page, never an identity or membership grant. Supabase's
+    // isolated Auth still validates and consumes the provider token.
+    if (request.url!==review.context.api+"/auth/native-captcha" ||
+        process.env.HOOPCHECK_APP_REVIEW_CAPTCHA_ENABLED!=="true") return unavailable();
+    siteKey=process.env.NEXT_PUBLIC_APP_REVIEW_TURNSTILE_SITE_KEY?.trim();
+    if (!siteKey || siteKey===process.env.NEXT_PUBLIC_AUTH_TURNSTILE_SITE_KEY?.trim()) return unavailable();
+  } else {
+    // Partial review configuration must never fall back to the ordinary key.
+    if (process.env.HOOPCHECK_APP_REVIEW_CAPTCHA_ENABLED!==undefined ||
+        process.env.NEXT_PUBLIC_APP_REVIEW_TURNSTILE_SITE_KEY!==undefined ||
+        process.env.HOOPCHECK_NATIVE_CAPTCHA_ENABLED!=="true") return unavailable();
+    siteKey=process.env.NEXT_PUBLIC_AUTH_TURNSTILE_SITE_KEY?.trim();
+  }
+  if (!siteKey || !/^[A-Za-z0-9_-]{1,128}$/.test(siteKey)) {
     return new Response("Security verification unavailable.", { status: 503, headers: baseHeaders });
   }
   const nonce = randomBytes(24).toString("base64");

@@ -38,7 +38,7 @@ function load(name, state, overrides = {}) {
     'react-native-reanimated': { default: { View: 'AnimatedView' }, FadeIn: { duration: () => ({}) }, FadeInUp: { duration: () => ({}) } },
     '../assets/hoopcheck-mark.png': 1,
     'expo-local-authentication': { authenticateAsync: async () => ({ success: true }) },
-    'expo-secure-store': { getItemAsync: async () => null },
+    '../src/lib/scopedSecureStore': { getItemAsync: async () => null },
     '../src/native/readDeadline': { readWithDeadline },
     '../src/native/lockPolicy': { lockScreenRequired, consumeFreshSignIn: () => false, backgroundRequiresLock: () => true },
     '../src/lib/supabase': { supabase: { auth: { signOut: async () => ({ error: null }) } } },
@@ -175,7 +175,7 @@ test('switching accounts conceals content and ignores Face ID completion for the
 
 test('a previously unlocked identity does not authorize the next identity', async () => {
   const keys = [];
-  const Component = load('AppLock', { ready: true, preferences: { appLock: true } }, { 'expo-secure-store': { getItemAsync: async key => { keys.push(key); return null; } } });
+  const Component = load('AppLock', { ready: true, preferences: { appLock: true } }, { '../src/lib/scopedSecureStore': { getItemAsync: async key => { keys.push(key); return null; } } });
   const tree = await render(Component, { authReady: true, protectedScreen: true, userId: 'user-a' });
   await act(async () => { tree.root.findAllByType('Pressable')[0].props.onPress(); await tick(); });
   assert.equal(tree.toJSON(), null);
@@ -217,7 +217,7 @@ test('foreground after five minutes relocks and background invalidates an in-fli
   const Component = load('AppLock', { ready: true, preferences: { appLock: true } }, {
     'react-native': { Platform: { OS: 'ios' }, Modal: 'Modal', Pressable: 'Pressable', Text: 'Text', View: 'View', AppState: { addEventListener: (_, fn) => { notify = fn; return { remove() {} }; } } },
     '../src/native/lockPolicy': { lockScreenRequired, consumeFreshSignIn: () => false, backgroundRequiresLock },
-    'expo-secure-store': { getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} },
+    '../src/lib/scopedSecureStore': { getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} },
     'expo-local-authentication': { authenticateAsync: () => ++calls === 1 ? Promise.resolve({ success: true }) : pending.promise },
   });
   const tree = await render(Component, { authReady: true, protectedScreen: true, userId: 'user-a' });

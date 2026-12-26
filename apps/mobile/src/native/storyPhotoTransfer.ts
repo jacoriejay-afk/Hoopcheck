@@ -1,3 +1,6 @@
+import { guardNativeFileAccess } from "./reviewRawEffects.ts";
+import { nativeEnvironment } from "../lib/runtimeEnvironment.ts";
+import { requireNativeCapability } from "../lib/reviewCapabilityBoundary";
 import { randomUUID } from "expo-crypto";
 import { File, Paths } from "expo-file-system";
 import { fetch as expoFetch } from "expo/fetch";
@@ -10,16 +13,17 @@ import { awaitAbortable } from "./awaitAbortable";
 import type { OwnStoryPhoto } from "./storyPhotoHandoff";
 import { resolveStoryPhoto } from "./storyPhotoReference";
 
-const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
+const origin = nativeEnvironment().apiOrigin?.trim() || "https://hoopcheck.online";
 const maxStoryBytes = 750_000;
 
 export async function prepareStoryPhoto(photo: OwnStoryPhoto, signal: AbortSignal, active: () => boolean) {
+  requireNativeCapability(nativeEnvironment(),"private-media");
   const current = () => !signal.aborted && active() && photo.expiresAt > Date.now();
   if (!current() || !resolveStoryPhoto(photo.owner, photo.reference, [photo.reference])) throw Error("This Story is no longer available.");
   const before = await awaitAbortable(() => supabase.auth.getSession(), signal, "Photo access could not be verified.");
   if (!current() || before.error || before.data.session?.user.id !== photo.owner) throw Error("Verify your account to open this photo.");
   const token = before.data.session.access_token;
-  const grant = await authorizedFeedMediaGrant(origin, process.env.EXPO_PUBLIC_SUPABASE_URL || "", token, photo.id,
+  const grant = await authorizedFeedMediaGrant(origin, nativeEnvironment().supabaseUrl || "", token, photo.id,
     photo.reference, signal, firstPartyJsonFetch);
   if (!current()) throw Error("This Story is no longer available.");
   const blob = await readFeedPhotoInMemory(grant.uri, signal, async url => {
@@ -45,7 +49,7 @@ export async function prepareStoryPhoto(photo: OwnStoryPhoto, signal: AbortSigna
 }
 
 export function storyPhotoFile(bytes: ArrayBuffer) {
-  const file = new File(Paths.cache, "hoopcheck-story-" + randomUUID() + ".jpg");
+  const file = guardNativeFileAccess(()=>new File(Paths.cache, "hoopcheck-story-" + randomUUID() + ".jpg"));
   function dispose() {
     try { if (file.exists) file.delete(); }
     catch { console.warn("Could not clear the temporary Story photo."); }

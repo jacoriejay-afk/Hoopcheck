@@ -1,3 +1,6 @@
+import {nativeFollowPrivacyEnabled} from "../../src/native/followPrivacyClient";
+import {useNativeLanguage} from "../../src/native/NativeLanguageProvider";
+import {followPrivacyText} from "../../../../lib/mobile-copy/follow-privacy-copy";
 import {ScrollView,View} from "react-native";
 import type {DirectDmRequest} from "../../../../lib/hoopchat/dm1-contract";
 import type {EntryTheme} from "../../src/theme";
@@ -10,8 +13,10 @@ export function DmRequests({requests,theme,busy,onAccept,onDecline,onBlock}:{
  requests:DirectDmRequest[];theme:EntryTheme;busy:boolean;
  onAccept:(item:DirectDmRequest)=>void;onDecline:(item:DirectDmRequest)=>void;onBlock:(item:DirectDmRequest)=>void;
 }){
+ const {language}=useNativeLanguage();
  const line={color:theme.foreground},muted={color:theme.muted};
  return <ScrollView contentContainerStyle={{padding:14,gap:12}}>
+  {nativeFollowPrivacyEnabled?<Text style={muted}>{followPrivacyText(language,"dmIndependent")}</Text>:null}
   {!requests.length?<Text style={muted}>No message requests right now.</Text>:null}
   {requests.map(item=><View key={item.id} style={{padding:12,gap:8,backgroundColor:theme.surface,borderRadius:12}}>
    <View style={{flexDirection:"row",alignItems:"center",gap:10}}>

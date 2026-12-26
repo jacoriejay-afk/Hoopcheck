@@ -1,7 +1,11 @@
+import type { ReviewContext } from "../../../../lib/auth/apple-review-context";
 export const NATIVE_CAPTCHA_URL = "https://hoopcheck.online/auth/native-captcha";
+export function nativeCaptchaUrl(review: ReviewContext | null = null) {
+  return review ? review.api + "/auth/native-captcha" : NATIVE_CAPTCHA_URL;
+}
 export type NativeCaptchaMessage = { status: "token"; token: string } | { status: "expired" | "error" };
-export function parseNativeCaptchaMessage(url: string, raw: string): NativeCaptchaMessage | null {
-  if (url !== NATIVE_CAPTCHA_URL || typeof raw !== "string" || raw.length > 3000) return null;
+export function parseNativeCaptchaMessage(url: string, raw: string, review: ReviewContext | null = null): NativeCaptchaMessage | null {
+  if (url !== nativeCaptchaUrl(review) || typeof raw !== "string" || raw.length > 3000) return null;
   try {
     const value: unknown = JSON.parse(raw);
     if (value === null || typeof value !== "object" || Array.isArray(value)) return null;

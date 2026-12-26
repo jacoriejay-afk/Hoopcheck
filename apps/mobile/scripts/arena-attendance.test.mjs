@@ -28,7 +28,8 @@ test("Arena submission is explicit, scoped and never grants chat access",()=>{
  assert.match(ui,/const canSubmit=allowed&&nativeArenaSubmissionEnabled/);
  assert.match(ui,/value.status!=="none"\|\|value.uncertain/);
  assert.match(ui,/token!==venueToken.current/);
- assert.match(ui,/await submitArenaCheckIn\(value.venue,value.consent,token,controller.signal\)/);
+ assert.match(ui,/const venue=value.venue,consent=value.consent/);
+ assert.match(ui,/await guardNativeRawHttp\(\(\)=>submitArenaCheckIn\(venue,consent,token,controller.signal\)\)/);
  assert.match(ui,/await sameSession\(\);\s+venueToken.current=null;setState/);
  assert.match(ui,/disabled=\{busy\|\|!value.consent\}/);
  assert.match(ui,/No GPS or background location is collected/);

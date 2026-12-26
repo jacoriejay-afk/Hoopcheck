@@ -18,7 +18,7 @@ test("all 19 locales supply their own social access, playback and camera strings
 test("real Feed and Reel playback use localized presentation without rewriting posts or captions",()=>{
  const feed=read("../app/feed.tsx"),web=read("../../../app/reels/ReelsViewer.tsx");
  assert.match(feed,/social\("feedChecking"\)/);
- assert.match(feed,/formatNativeFeedPostAge\(language,post\.created_at,now\)/);
+ assert.match(feed,/formatNativeFeedPostAge\(language,createdAt,now\)/);
  assert.match(feed,/direction:nativeDirection\(language\)/);
  assert.match(feed,/paddingStart: comment\.depth \? 8 : 0/);
  assert.match(feed,/socialText\(comment\.body\)/);

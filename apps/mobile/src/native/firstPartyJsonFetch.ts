@@ -1,3 +1,5 @@
+import { nativeEnvironment } from "../lib/runtimeEnvironment.ts";
+import { requireNativeCapability } from "../lib/reviewCapabilityBoundary";
 import { fetch as expoFetch } from "expo/fetch";
 import type { ExportMediaFetch } from "./accountExportMedia.ts";
 import type { ScopedPhotoReadFetch } from "../../../../lib/team-hq/scoped-group-photo-read.mjs";
@@ -7,17 +9,20 @@ import type { ScopedPhotoReadFetch } from "../../../../lib/team-hq/scoped-group-
 // This adapter never changes a URL, follows a redirect, or retries a mutation.
 import type { NativeJsonFetch, NativeTextFormFetch, NativeMediaFetch } from "./firstPartyJsonTypes.ts";
 
-export const firstPartyJsonFetch = ((url, init) =>
-  expoFetch(url, {
+export const firstPartyJsonFetch = (async (url, init) => {
+  requireNativeCapability(nativeEnvironment(),"first-party-api");
+  return expoFetch(url, {
     ...init,
     redirect: "error",
     credentials: "omit",
     headers: { ...init.headers, "Cache-Control": "no-store" },
-  })) satisfies NativeJsonFetch;
+  });
+}) satisfies NativeJsonFetch;
 
 // Only for the text-only FormData constructed by feedClient. File/Blob upload
 // compatibility is independently gated; do not route photo/video here.
 export const firstPartyTextFormFetch: NativeTextFormFetch = async (url, init) => {
+  requireNativeCapability(nativeEnvironment(),"publication");
   const response = await expoFetch(url, {
     ...init, redirect: "error", credentials: "omit",
     headers: { ...init.headers, "Cache-Control": "no-store" },
@@ -30,6 +35,7 @@ export const firstPartyTextFormFetch: NativeTextFormFetch = async (url, init) =>
 // send React Native's legacy URI descriptor to Expo fetch. Binary video PUTs
 // retain their separate file-backed transfer and acceptance boundary.
 export const firstPartyMediaFetch: NativeMediaFetch = async (url, init) => {
+  requireNativeCapability(nativeEnvironment(),"private-media");
   const target = String(url);
   const response = await expoFetch(target, {
     ...init, redirect: "error", credentials: "omit",
@@ -41,13 +47,17 @@ export const firstPartyMediaFetch: NativeMediaFetch = async (url, init) => {
 
 // Keep the stream intact: the shared scoped reader enforces the byte limit,
 // MIME, exact URL and account scope before returning a private data URI.
-export const firstPartyPhotoReadFetch: ScopedPhotoReadFetch = (url, init) =>
-  expoFetch(url, { ...init, redirect: "error", credentials: "omit", headers: { ...init.headers, "Cache-Control": "no-store" } });
+export const firstPartyPhotoReadFetch: ScopedPhotoReadFetch = async (url, init) => {
+  requireNativeCapability(nativeEnvironment(),"private-media");
+  return expoFetch(url, { ...init, redirect: "error", credentials: "omit", headers: { ...init.headers, "Cache-Control": "no-store" } });
+};
 
 // Retain the consolidated release candidate’s existing public type exports.
 export type { NativeJsonRequest, NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 
 // Preserve native binary response methods, but apply the same strict bearer
 // transport as the other first-party account export operations.
-export const firstPartyExportMediaFetch: ExportMediaFetch = (url, init) =>
-  expoFetch(url, { ...init, redirect: "error", credentials: "omit", headers: { ...init.headers, "Cache-Control": "no-store" } });
+export const firstPartyExportMediaFetch: ExportMediaFetch = async (url, init) => {
+  requireNativeCapability(nativeEnvironment(),"data-export");
+  return expoFetch(url, { ...init, redirect: "error", credentials: "omit", headers: { ...init.headers, "Cache-Control": "no-store" } });
+};

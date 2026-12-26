@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { nativeRawCapabilityAllowed, guardNativeRawHttp } from "../../src/native/reviewRawEffects";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, ScrollView, TextInput, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -9,6 +10,7 @@ import { useActiveScreen } from "../../src/native/useActiveScreen";
 import { useNetwork } from "../../src/native/network";
 import { useNativeAccount } from "../../src/native/useNativeAccount";
 import { canBrowsePlayers } from "../../src/native/playerProfiles";
+import { publicRouteSnapshotVisible } from "../../src/native/publicRouteRefresh";
 import { creatorCategories, filterPublicNetwork, readPublicNetwork, readPublicShowcase, type NetworkEntry, type NetworkKind } from "../../src/native/publicNetwork";
 
 const origin = process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online";
@@ -30,6 +32,9 @@ function NetworkContent({ kind }: { kind: NetworkKind | "safety" }) {
   const focused = useActiveScreen();
   const { offline, revision } = useNetwork();
   const [rows, setRows] = useState<NetworkEntry[]>([]);
+  const [loadedScope, setLoadedScope] = useState<string|null>(null);
+  const loadedScopeRef = useRef<string|null>(null);
+  const listScope = JSON.stringify([kind, revision]);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [refresh, setRefresh] = useState(0);
@@ -39,30 +44,41 @@ function NetworkContent({ kind }: { kind: NetworkKind | "safety" }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ id: string; entry: NetworkEntry | null; state: "ready" | "error" } | null>(null);
   useEffect(() => {
-    if (kind === "safety") return;
+    if (!nativeRawCapabilityAllowed("first-party-api")||kind === "safety") return;
     let live = true;
     const controller = new AbortController();
-    setRows([]); setLoading(true); setError(false);
+    // Keep only an already verified public directory during a same-scope pull.
+    // Focus/network changes and any failed read invalidate it immediately.
+    if (!publicRouteSnapshotVisible(listScope,loadedScopeRef.current,focused,offline,false)) {
+      loadedScopeRef.current=null; setLoadedScope(null); setRows([]);
+    }
+    setLoading(true); setError(false);
     if (!focused || offline) return;
     const timer = setTimeout(() => controller.abort(), 10000);
-    void readPublicNetwork(origin, kind, controller.signal).then(data => {
-      if (live && !controller.signal.aborted) setRows(data);
-    }).catch(() => { if (live) setError(true); }).finally(() => {
+    void guardNativeRawHttp(()=>readPublicNetwork(origin, kind, controller.signal)).then(data => {
+      if (live && !controller.signal.aborted) {
+        loadedScopeRef.current=listScope; setLoadedScope(listScope); setRows(data);
+      }
+    }).catch(() => { if (live) {
+      loadedScopeRef.current=null;setLoadedScope(null);setRows([]);setError(true);
+    } }).finally(() => {
       clearTimeout(timer); if (live) setLoading(false);
     });
     return () => { live = false; clearTimeout(timer); controller.abort(); };
-  }, [kind, focused, offline, revision, refresh]);
+  }, [kind, focused, offline, listScope, refresh]);
   useEffect(() => {
     setDetail(null);
-    if (kind === "safety" || !selectedId || !focused || offline) return;
+    if (!nativeRawCapabilityAllowed("first-party-api")||kind === "safety" || !selectedId || !focused || offline) return;
     let active = true;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
-    void readPublicShowcase(origin, kind, selectedId, controller.signal).then(entry => {
+    const showcaseId=selectedId;
+    void guardNativeRawHttp(()=>readPublicShowcase(origin, kind, showcaseId, controller.signal)).then(entry => {
       if (active && !controller.signal.aborted) setDetail({ id: selectedId, entry, state: "ready" });
     }).catch(() => { if (active) setDetail({ id: selectedId, entry: null, state: "error" }); }).finally(() => clearTimeout(timer));
     return () => { active = false; clearTimeout(timer); controller.abort(); };
   }, [kind, selectedId, focused, offline, revision, refresh]);
+  const listReady = publicRouteSnapshotVisible(listScope,loadedScope,focused,offline,error);
   const visible = useMemo(() => filterPublicNetwork(rows, query, filter), [rows, query, filter]);
   const title = kind === "agents" ? "Agents & Scouts" : kind === "creators" ? "Creators" : "Player Safety";
   const muted = { color: theme.muted, fontSize: 13, lineHeight: 19 };
@@ -95,7 +111,7 @@ function NetworkContent({ kind }: { kind: NetworkKind | "safety" }) {
   const filters: readonly (readonly [string, string])[] = kind === "agents" ? agentFilters : [["all", "All creators"], ...Object.entries(creatorCategories)];
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
     {header}
-    <FlatList data={offline || error || loading ? [] : visible} keyExtractor={row => row.id} initialNumToRender={8} maxToRenderPerBatch={8}
+    <FlatList data={listReady ? visible : []} keyExtractor={row => row.id} initialNumToRender={8} maxToRenderPerBatch={8}
       refreshing={loading && refresh > 0 && !offline} onRefresh={() => setRefresh(value => value + 1)}
       keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14, gap: 10, paddingBottom: 100 }}
       ListHeaderComponent={<View style={{ gap: 12 }}>
@@ -109,7 +125,7 @@ function NetworkContent({ kind }: { kind: NetworkKind | "safety" }) {
         {kind === "agents" ? <Button secondary onPress={() => router.push({ pathname: "/account/network", params: { kind: "safety" } })}>Player safety & confidential reporting</Button> : null}
       </View>}
       ListEmptyComponent={<View style={{ gap: 10, paddingVertical: 16 }}>
-        <Text accessibilityLiveRegion="polite" style={muted}>{offline ? "Reconnect to load published showcases." : loading ? "Loading published showcases…" : error ? "The directory is temporarily unavailable." : "No matching published showcases."}</Text>
+        <Text accessibilityLiveRegion="polite" style={muted}>{offline ? "Reconnect to load published showcases." : (loading || (!listReady && !error)) ? "Loading published showcases…" : error ? "The directory is temporarily unavailable." : "No matching published showcases."}</Text>
         {error && !offline ? <Button secondary onPress={() => setRefresh(value => value + 1)}>Retry</Button> : null}
       </View>}
       renderItem={({ item }) => <View style={{ gap: 6, paddingVertical: 10, borderBottomWidth: 1, borderColor: theme.border }}>
@@ -120,7 +136,7 @@ function NetworkContent({ kind }: { kind: NetworkKind | "safety" }) {
         {item.headline || item.description ? <Text numberOfLines={3} style={{ color: theme.foreground }}>{item.headline || item.description}</Text> : null}
         <Button secondary onPress={() => {setDetail(null);setSelectedId(item.id);}}>View public showcase</Button>
       </View>}
-      ListFooterComponent={rows.length === 200 && !offline && !error ? <Text style={muted}>Showing up to 200 published showcases.</Text> : null}
+      ListFooterComponent={rows.length === 200 && listReady ? <Text style={muted}>Showing up to 200 published showcases.</Text> : null}
     />
   </SafeAreaView>;
 }

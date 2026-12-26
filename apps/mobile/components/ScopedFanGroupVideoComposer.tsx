@@ -1,3 +1,4 @@
+import { guardNativeFileAccess } from "../src/native/reviewRawEffects";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Text, TextInput, View } from "react-native";
 import { File } from "expo-file-system";
@@ -104,7 +105,7 @@ export default function ScopedFanGroupVideoComposer({ membership }: { membership
           timer = setTimeout(() => { controller.abort(); reject(Error("Video upload timed out.")); }, 120000);
         }),
         (async () => {
-          const bytes = await new File(video.uri).arrayBuffer();
+          const bytes = await guardNativeFileAccess(()=>new File(video.uri)).arrayBuffer();
           if (bytes.byteLength !== video.size || bytes.byteLength > maxScopedVideoBytes) throw Error("Invalid MP4 size");
           const digest = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, new Uint8Array(bytes));
           if (controller.signal.aborted) throw Error("Canceled");

@@ -1,3 +1,4 @@
+import { ordinaryRawEffects, rawEffectsFor, isRawEffectModule } from "./review-raw-effects-fixture.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -37,11 +38,11 @@ function linkDependency(name) {
 function nativeLinks() {
   return compile("src/native/deepLinks.ts", linkDependency);
 }
-function destinationFixture() {
-  return compile("src/native/pendingDestination.ts", name => name === "./deepLinks.ts" ? nativeLinks() : linkDependency(name));
+function destinationFixture(runtime={mode:"ordinary",review:null}) {
+  return compile("src/native/pendingDestination.ts", name => isRawEffectModule(name)?rawEffectsFor(runtime):name === "./deepLinks.ts" ? nativeLinks() : linkDependency(name));
 }
 const theme = { foreground: "#191820", radius: { control: 12 }, spacing: { lg: 16 }, roles: {}, entityHero: { background: "#111827", ink: "#FFFFFF", muted: "#E5E7EB" }, type: { display: {fontFamily:"HoopCheckDisplay"}, ui:{fontFamily:"System"}, navigationTitle:{fontFamily:"HoopCheckDisplay",fontSize:24}, caption:{} } };
-function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), resumeStorage = new Map(), captchaToken, captchaError = false, darkTheme = false, showGuestWelcome = true, now } = {}) {
+function screen(path, { state = [], params = {}, segments = [], pathname = segments[0] === "index" ? "/" : "/" + segments.join("/"), configurationError = null, pendingDestination = null, fontsLoaded = true, supabase = {}, width = 393, fontScale = 1, platform = "ios", careerEnabled = false, careerStorage = new Map(), resumeStorage = new Map(), captchaToken, captchaError = false, darkTheme = false, showGuestWelcome = true, appearanceReady = true, appearanceError = "", now, reviewContext = null } = {}) {
   const calls = { push: [], replace: [], reset: [], foregroundReturns: [], alerts: [], oauthUrls: [], freshSignIns: 0, remembered: [], stateWrites: [], splashHold: 0, splashHide: 0 };
   const effects = [];
   const stateListeners = new Set();
@@ -99,6 +100,9 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/GlassSurface")) return { GlassSurface: "GlassSurface" };
     if (name.endsWith("/CourtsideHeroLight")) return { CourtsideHeroLight: "CourtsideHeroLight" };
     if (name.endsWith("/ArenaBrand")) return { ArenaBrand: "ArenaBrand" };
+    if(isRawEffectModule(name))return rawEffectsFor({mode:reviewContext?"apple-review":"ordinary",review:reviewContext});
+    if (name.endsWith("/lib/runtimeEnvironment")) return { nativeEnvironment: () => ({mode:reviewContext?"apple-review":"ordinary",review:reviewContext}) };
+    if (name.endsWith("/auth/apple-review-context")) return compile("../../lib/auth/apple-review-context.ts",dependency=>{throw Error("Unexpected context dependency "+dependency)});
     if (name.endsWith("/NativeCaptcha")) return { useNativeCaptcha: () => ({ challenge: null, requestToken: async () => { if (captchaError) throw new Error("Security check cancelled"); return captchaToken; } }) };
     if (name.endsWith("/AppleSignIn")) return { __esModule: true, default: "AppleSignIn" };
     if (name.endsWith("/native/startupWelcome")) return {StartupWelcomeContext:{Provider:"StartupWelcomeProvider"}};
@@ -130,7 +134,7 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/native/pendingDestination")) {
       // Use the actual persistence boundary, where the root's raw intent hints
       // are validated. Keep seeded callback destinations isolated per screen.
-      const store = destinationFixture();
+      const store = destinationFixture({mode:reviewContext?"apple-review":"ordinary",review:reviewContext});
       return { hasPendingDestination: () => typeof pendingDestination === "string" || store.hasPendingDestination(), takeDestination: () => (typeof pendingDestination === "function" ? pendingDestination() : pendingDestination) ?? store.takeDestination(), rememberDestination: value => {
         store.rememberDestination(value);
         const safe = store.takeDestination();
@@ -141,13 +145,13 @@ function screen(path, { state = [], params = {}, segments = [], pathname = segme
     if (name.endsWith("/native/signup-membership")) return compile("src/native/signup-membership.ts", require);
     if (name.endsWith("/native/careerSignup")) return compile("src/native/careerSignup.ts", require);
     if (name.endsWith("/native/socialSignup")) return compile("src/native/socialSignup.ts", require);
-    if (name === "@react-native-async-storage/async-storage") return { __esModule: true, default: { getItem: async key => storage.get(key) ?? null, setItem: async (key, value) => { storage.set(key, value); }, removeItem: async key => { storage.delete(key); } } };
+    if (name === "../src/lib/scopedAsyncStorage") return { __esModule: true, default: { getItem: async key => storage.get(key) ?? null, setItem: async (key, value) => { storage.set(key, value); }, removeItem: async key => { storage.delete(key); } } };
     if (name === "react-native-gesture-handler") return { GestureHandlerRootView: "GestureHandlerRootView" };
     if (name === "@gorhom/bottom-sheet") return { BottomSheetModalProvider: "BottomSheetModalProvider" };
     if (name === "expo-splash-screen") return { preventAutoHideAsync: async () => { calls.splashHold++; }, setOptions: () => {}, hideAsync: async () => { calls.splashHide++; } };
     if (name.endsWith("/native/storekit")) return { StoreKitProvider: "StoreKitProvider" };
     if (name.endsWith("/native/mfa")) return { MfaSessionProvider: "MfaSessionProvider" };
-    if (name.endsWith("/native/preferences")) return { DevicePreferences: "DevicePreferences" };
+    if (name.endsWith("/native/preferences")) return { DevicePreferences: "DevicePreferences", useDevicePreferences: () => ({ ready: appearanceReady, restoreError: appearanceError }) };
     if (name.endsWith("/native/drafts")) return { NativeDraftProvider: "NativeDraftProvider" };
     if (name.endsWith("/native/HomeCourtCache")) return { HomeCourtCacheProvider: "HomeCourtCacheProvider" };
     if (name.endsWith("/native/NativeAlertsBadge")) return { NativeAlertsBadgeProvider: "NativeAlertsBadgeProvider" };
@@ -363,6 +367,18 @@ test("the actual entry lays out before fonts and hands off without opening the a
   }
 });
 
+test("native appearance restore waits for themed frame but never opens unresolved auth", () => {
+  for (const [appearanceReady, appearanceError, expectedHide] of [[false, "", 0], [true, "", 1], [false, "unavailable", 1]]) {
+    const f=screen("app/_layout.tsx",{platform:"ios",fontsLoaded:false,appearanceReady,appearanceError,segments:["account"],pathname:"/account",state:[{ready:false,userId:null,error:null},true]});
+    assert.equal(f.nodes.find(node=>node.type==="AppLock").props.authReady,false);
+    f.effects[0]();
+    f.advanceFrame();f.advanceFrame();
+    assert.equal(f.calls.splashHide,expectedHide);
+    f.effects.at(-1)();
+    assert.deepEqual(f.calls.replace,[]);
+  }
+});
+
 test("layout does not interrupt callback exchange, but retains protected-route redirects", async () => {
   for (const [segments, signedIn, expected] of [
     [["auth", "callback"], true, []], [["auth", "callback"], false, []],
@@ -391,14 +407,14 @@ test("cold native Home never waits for saved-route storage and honors a pending 
   }
 });
 
-test("native warm windows notify on a protected route, and incoming links win", async () => {
+test("native warm windows preserve short stack, reset normal routes and honor incoming links", async () => {
   const state = [{ready:true,userId:"first",error:null}];
   const resumeStorage = new Map([["hoopcheck:last-primary-route:first","/feed"]]);
   let clock = new Date(2026,11,19,9).getTime();
   const options = {state,resumeStorage,now:()=>clock};
   const warm = screen("app/_layout.tsx",{...options,segments:["messages"]});
   warm.effects.forEach(effect=>effect());
-  for (const [absence,window] of [[2*60_000,"short"],[5*60_000+1,"medium"],[6*60*60_000,"long"]]) {
+  for (const [absence,window] of [[119999,"short"],[5*60_000+1,"medium"],[6*60*60_000,"long"]]) {
     warm.appState("background");
     clock += absence;
     warm.appState("active");
@@ -406,7 +422,7 @@ test("native warm windows notify on a protected route, and incoming links win", 
     assert.equal(warm.calls.foregroundReturns.at(-1)[0],"hoopcheck:foreground-return");
     assert.equal(warm.calls.foregroundReturns.at(-1)[1].window,window);
     assert.equal(warm.calls.foregroundReturns.at(-1)[1].owner,"first");
-    assert.deepEqual(warm.calls.reset,[]);
+    assert.equal(warm.calls.reset.length,absence>=120000?warm.calls.foregroundReturns.length-1:0);
     assert.deepEqual(warm.calls.replace,[]);
     assert.deepEqual(warm.calls.push,[]);
   }
@@ -421,7 +437,7 @@ test("native warm windows notify on a protected route, and incoming links win", 
   assert.deepEqual(cold.calls.replace,["/dashboard"]);
 });
 
-test("passive native Feed returns home at 30 seconds only after pending link checks", () => {
+test("normal native Feed returns home at 120 seconds only after pending link checks", () => {
   const state=[{ready:true,userId:"first",error:null}];
   const warm=(params={})=>{
     let clock=100_000;
@@ -432,25 +448,25 @@ test("passive native Feed returns home at 30 seconds only after pending link che
   };
   {
     const {f,resume}=warm();
-    resume(29_999);f.advanceFrame();f.advanceFrame();
+    resume(119_999);f.advanceFrame();f.advanceFrame();
     assert.deepEqual(f.calls.reset,[]);
     assert.equal(f.calls.foregroundReturns.at(-1)[1].window,"short");
-    resume(30_000);f.advanceFrame();
+    resume(120_000);f.advanceFrame();
     assert.deepEqual(f.calls.reset,[]);
     f.advanceFrame();
     assert.deepEqual(f.calls.reset,[{index:0,routes:[{name:"dashboard"}]}]);
-    assert.equal(f.calls.foregroundReturns.length,1);
+    assert.equal(f.calls.foregroundReturns.length,2);
   }
   {
     const {f,resume}=warm();
-    resume(30_000);f.advanceFrame();f.incomingLink();f.advanceFrame();
+    resume(120_000);f.advanceFrame();f.incomingLink();f.advanceFrame();
     assert.deepEqual(f.calls.reset,[]);
     assert.deepEqual(f.calls.foregroundReturns,[]);
   }
   {
     const {f,resume}=warm({post:"8cb74936-34e8-492a-b777-b6fa355308c6"});
-    resume(30_000);f.advanceFrame();f.advanceFrame();
-    assert.deepEqual(f.calls.reset,[],"explicit destination params win");
+    resume(120_000);f.advanceFrame();f.advanceFrame();
+    assert.deepEqual(f.calls.reset,[{index:0,routes:[{name:"dashboard"}]}],"a settled parameter is not a pending incoming destination");
   }
 });
 
@@ -513,6 +529,7 @@ test("denied, missing-code and misconfigured callbacks never exchange or redirec
 test("OS callback URL reaches native PKCE exchange rather than browser handoff", async () => {
   const links = nativeLinks();
   const intent = compile("app/+native-intent.tsx", name => {
+    if(isRawEffectModule(name))return ordinaryRawEffects;
     assert.equal(name, "../src/native/deepLinks"); return links;
   });
   const destination = intent.redirectSystemPath({ path: "hoopcheck://auth/callback?code=fixture-code", initial: true });
@@ -688,4 +705,17 @@ test("only a newly created email account sees the optional membership route; exa
     await f.nodes.find(n=>n.type==="Button"&&!n.props.secondary).props.onPress();
     assert.deepEqual(f.calls.replace,expected?[expected]:[]);
   }
+});
+
+// The isolated password sign-in path must not invoke raw profile/production services.
+test("review password sign-in navigates to the guarded bootstrap only for its signed Test owner",async()=>{
+ const owner="11111111-1111-4111-8111-111111111111",session="22222222-2222-4222-8222-222222222222";
+ const issuer="https://oibsppyngtbfaitlxlvl.supabase.co/auth/v1",clock=Math.floor(Date.now()/1000);
+ const reviewContext={issuer};
+ const makeToken=(iss,sub=owner)=>"head."+Buffer.from(JSON.stringify({iss,sub,session_id:session,role:"authenticated",aud:"authenticated",is_anonymous:false,aal:"aal1",iat:clock-10,exp:clock+100})).toString("base64url")+".fixture";
+ for(const [token,expected] of [[makeToken(issuer),true],[makeToken("https://ucbdceaieyenljcwlhnj.supabase.co/auth/v1"),false],[makeToken(issuer,session),false]]){
+  let raw=0;const f=screen("app/sign-in.tsx",{state:["test@example.com","fixture-password"],reviewContext,supabase:{from:()=>{raw++;throw Error("raw profile prohibited")},auth:{signInWithPassword:async()=>({data:{user:{id:owner}},error:null}),getSession:async()=>({data:{session:{user:{id:owner},access_token:token}},error:null})}}});
+  await f.nodes.find(n=>n.type==="Button"&&!n.props.secondary).props.onPress();
+  assert.equal(raw,0);assert.deepEqual(f.calls.replace,expected?["/dashboard"]:[]);assert.equal(f.calls.freshSignIns,expected?1:0);
+ }
 });

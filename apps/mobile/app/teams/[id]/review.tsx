@@ -1,3 +1,4 @@
+import { guardNativeRawHttp, nativeRawCapabilityAllowed } from "../../../src/native/reviewRawEffects";
 import { useHaptics } from "../../../src/native/haptics";
 import { requireOnline, useNetwork } from "../../../src/native/network";
 import { OfflineBanner } from "../../../components/OfflineBanner";
@@ -63,7 +64,7 @@ export default function TeamReviewScreen() {
     return()=>data.subscription.unsubscribe();
   },[]);
   useEffect(()=>{
-    if(!nativeExactSeasonReviewsEnabled||invalidated.current)return;
+    if(!nativeRawCapabilityAllowed("first-party-api")||!nativeExactSeasonReviewsEnabled||invalidated.current)return;
     let live=true;const generation=authVersion.current;const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),12000);
     setChoices(null);setSeason("");setCheckError("");setChecking(true);
@@ -71,7 +72,7 @@ export default function TeamReviewScreen() {
       if(!teamId||offline)throw Error("Reconnect to check verified seasons.");
       const {data:{session}}=await supabase.auth.getSession();
       if(!live||!observeIdentity(session?.user.id)||!session)return;
-      const seasons=await readNativeVerifiedSeasons(API_BASE_URL,session.access_token,teamId,directory,controller.signal);
+      const seasons=await guardNativeRawHttp(()=>readNativeVerifiedSeasons(API_BASE_URL,session.access_token,teamId,directory,controller.signal));
       const {data:after}=await supabase.auth.getSession();
       if(live&&generation===authVersion.current&&observeIdentity(after.session?.user.id)&&after.session?.user.id===session.user.id)setChoices({id:teamId,directory,userId:session.user.id,seasons});
     }catch{if(live&&!invalidated.current)setCheckError("Verified seasons could not load. Retry when connected.");}finally{clearTimeout(timeout);if(live&&!invalidated.current)setChecking(false);}})();
@@ -83,7 +84,7 @@ export default function TeamReviewScreen() {
   const submitLock=useRef(false);
 
   async function submitReview() {
-    if (submitLock.current||submitting||invalidated.current||!owner.current) return;
+    if (!nativeRawCapabilityAllowed("first-party-api")||submitLock.current||submitting||invalidated.current||!owner.current) return;
     const submittedVersion=authVersion.current;
     setError("");
     if (!teamId) { setError("This team could not be identified. Return to the team profile and try again."); return; }
@@ -115,7 +116,7 @@ export default function TeamReviewScreen() {
         return;
       }
       const target=nativeReviewTarget(directory,teamId);
-      const response = await traceFlow("posting", () => fetch(API_BASE_URL+target.path, {
+      const response = await traceFlow("posting", () => guardNativeRawHttp(()=>fetch(API_BASE_URL+target.path, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
@@ -126,7 +127,7 @@ export default function TeamReviewScreen() {
           is_anonymous: anonymous,
           ...ratings,
         }),
-      }));
+      })));
       const result: unknown = await response.json().catch(() => null);
       if(invalidated.current||submittedVersion!==authVersion.current)return;
       if (!response.ok) {

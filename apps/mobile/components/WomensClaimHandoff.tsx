@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import { useRef } from "react";
 import { Alert, Text } from "react-native";
 import * as WebBrowser from "expo-web-browser";
@@ -20,7 +21,7 @@ export function WomensClaimHandoff({ teamId }: { teamId: string }) {
   async function openClaim() {
     if (!url || pending.current) return;
     pending.current = true;
-    try { await WebBrowser.openBrowserAsync(url); }
+    try { await guardNativeExternalAction(()=>WebBrowser.openBrowserAsync(url)); }
     catch { Alert.alert("Unable to open HoopCheck", "Please retry when your connection is available."); }
     finally { pending.current = false; }
   }

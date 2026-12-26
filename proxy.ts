@@ -1,6 +1,7 @@
 import {attributedShareCardOpen} from "./lib/share-card";
 import { createClient } from "@supabase/supabase-js";
 import { requestMfaState } from "./lib/server/mfa-enforcement";
+import { reviewDeploymentGateway } from "./lib/server/apple/review-admission";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { GOOGLE_SIGNUP_COOKIE, GOOGLE_SIGNUP_PATH, GOOGLE_SIGNUP_ROLE } from "./lib/google-auth";
@@ -22,6 +23,14 @@ function isPendingBearer(header: string | null) {
 
 export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
+  // Existing /api matcher includes generic service-role, notification and
+  // provider handlers. Deny all non-admitted Review requests before any Auth
+  // client, handler, redirect or provider can be invoked. Ordinary deployments
+  // keep their exact prior logic; allowed Review routes still run MFA below.
+  if(reviewDeploymentGateway(request,path,process.env)==="deny"){
+    return NextResponse.json({error:"The isolated review account is unavailable."},
+      {status:403,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"}});
+  }
   if (path === "/recover-password" || path === "/reset-password") return NextResponse.next({ request });
   if (path.startsWith("/api/")) {
     // First-time Apple signup must store the verified authorization before

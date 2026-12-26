@@ -1,3 +1,5 @@
+import { guardNativeRawHttp } from "../src/native/reviewRawEffects";
+import { nativeEnvironment } from "../src/lib/runtimeEnvironment";
 import { BrandHeading } from "../components/BrandHeading";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeText, nativeDirection, type NativeLanguageKey } from "../src/native/languageCopy";
@@ -5,7 +7,7 @@ import { LanguagePicker, type AppLanguage } from "../components/LanguagePicker";
 import { useNativeCaptcha } from "../components/NativeCaptcha";
 import { rememberSignupMembership, signupMembershipRoute } from "../src/native/signup-membership";
 import { rememberCareerSignup } from "../src/native/careerSignup";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../src/lib/scopedAsyncStorage";
 import { recordFreshSignIn } from "../src/native/lockPolicy";
 import { useDevicePreferences } from "../src/native/preferences";
 import { Input, Button } from "../src/primitives";
@@ -115,6 +117,7 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
 
   async function createAccount() {
     if (submitting.current) return;
+    if (nativeEnvironment().mode !== "ordinary") { setErrorMessage("New account registration is unavailable in the isolated review environment."); return; }
     setErrorMessage("");
     if (supabaseConfigurationError) { setErrorMessage(supabaseConfigurationError); return; }
     if (firstName.trim().length < 2 || lastName.trim().length < 2) { setErrorMessage(t("invalidName")); return; }
@@ -177,12 +180,12 @@ function SignupForm({ socialIdentity }: { socialIdentity?: PendingSignup }) {
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 15000);
             try {
-              const response = await fetch(new URL("/rest/v1/rpc/" + rpc, origin).href, {
+              const response = await guardNativeRawHttp(()=>fetch(new URL("/rest/v1/rpc/" + rpc, origin).href, {
                 method: "POST",
                 headers: { apikey: key, Authorization: "Bearer " + token, "Content-Type": "application/json" },
                 body: JSON.stringify({ signup }),
                 signal: controller.signal,
-              });
+              }));
               if (!response.ok) {
                 const body: { code?: string } | null = await response.json().catch(() => null);
                 if (body?.code === "23505") throw new Error("username_taken");

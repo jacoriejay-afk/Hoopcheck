@@ -5,6 +5,8 @@ import { muxPilotCatalog } from "../../../../lib/hoopreels/mux-pilot";
 import { requestedReelId } from "../../../../lib/hoopreels/share-link";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
 
+import { privacyMediaIssueAllowed } from "../../../../lib/server/follow-content-privacy";
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const validId = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
@@ -99,7 +101,16 @@ export async function GET(request: Request) {
         new Set(posts.data.map(post=>post.id)).size!==posts.data.length) throw Error("Invalid reel visibility response");
     return posts.data.filter(post => post.status === "approved" && post.shared_post_id === null && post.expires_at === null && post.post_kind !== "story" && (!player || post.author_id===player) && !blocked.has(post.author_id) && !archived.has(post.id));
     }
-    const allowed = ids.length ? await readVisiblePosts() : [];
+    async function readIssuablePosts() {
+      const before = ids.length ? await readVisiblePosts() : [];
+      const gated = new Map<string,string>();
+      for (const post of before) {
+        if (!await privacyMediaIssueAllowed(manifestClient, post.author_id, false)) throw Error("Reel privacy unavailable");
+        gated.set(post.id,post.author_id);
+      }
+      return ids.length ? (await readVisiblePosts()).filter(post=>gated.get(post.id)===post.author_id) : [];
+    }
+    const allowed = await readIssuablePosts();
     const visibleIds = new Set(allowed.map(post => post.id));
     const catalog = await muxPilotCatalog({...process.env,HOOPREELS_MUX_PILOT_ASSETS:JSON.stringify(selected.filter(entry=>visibleIds.has(entry.postId)))}, account.user.id, undefined, undefined, user.id);
     if (player) {
@@ -114,7 +125,7 @@ export async function GET(request: Request) {
       const reviewed=new Map((await readManifest()).map(e=>[e.postId,JSON.stringify(e)]));
       const stillReviewed=new Set(manifest.filter(e=>reviewed.get(e.postId)===JSON.stringify(e)).map(e=>e.postId));
       const initial=new Set(allowed.map(post=>post.id));
-      const latest=ids.length ? await readVisiblePosts() : [];
+      const latest=await readIssuablePosts();
       if(!await readPlayerVisibility())return reply({configured:true,highlights:[]});
       if(!await sessionAllowed())return reply({error:"Account access could not be verified."},403);
       const visibleReviewed=latest.filter(post=>initial.has(post.id)&&stillReviewed.has(post.id));
@@ -144,7 +155,7 @@ export async function GET(request: Request) {
     // New blocks, archives, moderation removals and lost RLS access must not
     // inherit a previously prepared signed playback source.
     const initial = new Map(allowed.map(post=>[post.id,post.author_id]));
-    const latest = (await readVisiblePosts()).filter(post=>initial.get(post.id)===post.author_id);
+    const latest = (await readIssuablePosts()).filter(post=>initial.get(post.id)===post.author_id);
     const currentManifest=new Map((await readManifest()).map(e=>[e.postId,JSON.stringify(e)]));
     const stillReviewed=new Set(manifest.filter(e=>currentManifest.get(e.postId)===JSON.stringify(e)).map(e=>e.postId));
     // The final visibility read is asynchronous; recheck the session before

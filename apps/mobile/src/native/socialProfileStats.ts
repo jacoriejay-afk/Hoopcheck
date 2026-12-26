@@ -6,17 +6,29 @@ export function verifiedSocialCount(value: unknown): number | null {
   return typeof count === "number" && Number.isSafeInteger(count) && count >= 0 ? count : null;
 }
 export type SocialCounts = { posts: number | null; followers: number | null; following: number | null };
+export type ProfileStatCell = { key: "posts" | "followers" | "following"; label: string; value: number };
+/** The full stats-row cells for the player profile screen. Following comes
+ * from the privacy-guarded get_public_following_count RPC, whose zero for a
+ * non-owner is suppressed exactly like the follower zero below: a restricted
+ * profile's suppressed count is indistinguishable from a genuine zero. */
+export function profileStatCells(counts: SocialCounts, own: boolean): ProfileStatCell[] {
+  const posts = verifiedSocialCount(counts.posts);
+  const followers = own || counts.followers !== 0 ? verifiedSocialCount(counts.followers) : null;
+  const following = own || counts.following !== 0 ? verifiedSocialCount(counts.following) : null;
+  return [
+    ...(posts !== null ? [{ key: "posts" as const, label: countLabel(posts, "Post"), value: posts }] : []),
+    ...(followers !== null ? [{ key: "followers" as const, label: countLabel(followers, "Follower"), value: followers }] : []),
+    ...(following !== null ? [{ key: "following" as const, label: "Following", value: following }] : []),
+  ];
+}
 export function profileCountRows(counts: SocialCounts, own: boolean) {
   // The follower RPC returns zero for restricted targets too. A non-owner
   // zero cannot distinguish a genuine zero from a privacy-suppressed count.
-  const posts = verifiedSocialCount(counts.posts);
-  const followers = own || counts.followers !== 0 ? verifiedSocialCount(counts.followers) : null;
-  const following = own ? verifiedSocialCount(counts.following) : null;
-  return [
-    ...(posts !== null ? [{ label: countLabel(posts, "Post"), value: posts }] : []),
-    ...(followers !== null ? [{ label: countLabel(followers, "Follower"), value: followers }] : []),
-    ...(following !== null ? [{ label: "Following", value: following }] : []),
-  ];
+  // Following stays owner-only in this legacy row shape; the profile screen
+  // uses profileStatCells, which discloses the RPC-guarded following count.
+  return profileStatCells(counts, own)
+    .filter(cell => own || cell.key !== "following")
+    .map(({ label, value }) => ({ label, value }));
 }
 
 const highlightId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;

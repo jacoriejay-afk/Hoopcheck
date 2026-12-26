@@ -8,3 +8,12 @@ export function studioPublishedReels(catalog:NativeReelCatalog,owner:string,chec
  })).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)||a.id.localeCompare(b.id));
 }
 
+
+/** A successfully read held catalog is not evidence of an empty published grid. */
+export function studioReelReadOutcome(allowed:boolean,catalogRead:PromiseSettledResult<NativeReelCatalog|null>,receiptStatus:"fulfilled"|"rejected"){
+ const catalog=catalogRead.status==="fulfilled"?catalogRead.value:null;
+ return {
+  playbackPaused:allowed&&catalog?.configured===false,
+  complete:catalogRead.status==="fulfilled"&&receiptStatus==="fulfilled"&&(!allowed||catalog?.configured===true),
+ };
+}

@@ -1,3 +1,4 @@
+import { ordinaryRawEffects, isRawEffectModule } from "./review-raw-effects-fixture.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -29,7 +30,7 @@ test('navigating away closes the real Passport sheet and invalidates an in-fligh
  };
  const source=readFileSync(new URL('../components/PlayerPassport.tsx',import.meta.url),'utf8');
  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
- vm.runInNewContext(code,{exports,require:id=>stubs[id]||require(id)});
+ vm.runInNewContext(code,{exports,require:id=>isRawEffectModule(id)?ordinaryRawEffects:stubs[id]||require(id)});
  let tree;await act(async()=>{tree=create(React.createElement(exports.PlayerPassport,{player:{id:owner}}));});
  const click=async label=>{const button=tree.root.findAllByType('Button').find(node=>node.props.children===label);assert.ok(button);await act(async()=>button.props.onPress());};
  await click('Preview Player Passport');

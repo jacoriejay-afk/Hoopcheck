@@ -1,7 +1,7 @@
 import type { ReelSubmission } from "./reelSubmissionReceipts";
 
 export const studioOrange = "#FF5A1F";
-export const heldReelStatus = "Waiting — video processing isn't live yet.";
+export const heldReelStatus = "Waiting — publication not confirmed.";
 export function studioQueueReply(row: ReelSubmission): {label: string; reason?: string} {
   if (row.state === "eligible") return {label: "Ready to submit"};
   if (row.state === "withdrawn") return {label: "Withdrawn"};
@@ -11,7 +11,7 @@ export function studioQueueReply(row: ReelSubmission): {label: string; reason?: 
   };
   if (row.progress === "revoked") return {label: "Approval revoked"};
   if (row.progress === "unavailable") return {label: "Source unavailable"};
-  // The build does not have a verified live processing allowance. Legacy
-  // workflow progress and catalog eligibility are not publication receipts.
+  // Workflow progress and catalog eligibility are not publication receipts.
+  // Do not claim either disabled processing or successful publication here.
   return {label: heldReelStatus};
 }

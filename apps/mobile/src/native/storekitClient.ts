@@ -1,3 +1,5 @@
+import { reviewCohortHeaders } from "./reviewCohortClient";
+import { readReviewSession, reviewApiUrl, type ReviewContext } from "../../../../lib/auth/apple-review-context";
 import { appleProduct } from "../../../../lib/billing/apple-products";
 import { parseEffectiveMembership, type EffectiveMembership } from "../../../../lib/billing/membership";
 import { readWithDeadline } from "./readDeadline";
@@ -208,5 +210,28 @@ export function storeRequest(origin: string, request: typeof fetch = fetch): Sto
       if (!response.ok) throw Error("error" in value && typeof value.error === "string" ? value.error.slice(0, 500) : "Membership could not be verified. Please try again.");
       return value;
     } finally { clearTimeout(timer); }
+  };
+}
+
+// Future isolated entry uses the same genuine purchase transport with strict
+// issuer and receipt-route fencing. No production fallback or alternate origin.
+export function reviewStoreRequest(context: ReviewContext, request:typeof fetch=fetch):StoreRequest {
+  const guarded:typeof fetch=async(input,init)=>{
+    const expected=typeof input==="string"?input:input instanceof URL?input.toString():"";
+    if(!expected||new URL(expected).origin!==context.api)throw Error("Review membership request is unavailable.");
+    const headers=new Headers(init?.headers);
+    const token=headers.get("authorization")?.match(/^Bearer ([^\s]{1,16384})$/i)?.[1];
+    if(!token)throw Error("Review membership request is unavailable.");
+    const cohort=await reviewCohortHeaders(context,token,request,init?.signal??undefined);
+    headers.set("x-hoopcheck-review-cohort",cohort["x-hoopcheck-review-cohort"]);
+    const response=await request(input,{...init,headers,credentials:"omit"});
+    if(response.redirected || response.url!==expected)throw Error("Review membership response is unavailable.");
+    return response;
+  };
+  const send=storeRequest(context.api,guarded);
+  return async(path,token,body)=>{
+    readReviewSession(context,token);
+    reviewApiUrl(context,path);
+    return send(path,token,body);
   };
 }

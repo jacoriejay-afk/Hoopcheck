@@ -85,7 +85,7 @@ test('failed and timed-out settings reads preserve stored security settings and 
   const pending = deferred(); let getItem = () => pending.promise; const writes = []; let state;
   const { DevicePreferences, useDevicePreferences } = load('src/native/preferences.tsx', {
     './themePreference': { setThemePreference() {}, setGlassPreference() {} },
-    '@react-native-async-storage/async-storage': { default: { getItem: () => getItem(), setItem: async (...args) => writes.push(args) } },
+    '../lib/scopedAsyncStorage': { default: { getItem: () => getItem(), setItem: async (...args) => writes.push(args) } },
     './preferenceStore': { createPreferenceWriter, defaultPreferences, restorePreferences }, './readDeadline': { readWithDeadline },
   });
   function Observe() { state = useDevicePreferences(); return null; }

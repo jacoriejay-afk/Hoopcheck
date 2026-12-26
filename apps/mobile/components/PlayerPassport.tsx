@@ -1,3 +1,4 @@
+import { guardNativeFileAccess, guardNativeRawHttp, guardNativeExternalAction, nativeRawCapabilityAllowed } from "../src/native/reviewRawEffects";
 import { CourtsideHeroLight } from "./CourtsideHeroLight";
 import { useFocusEffect } from "expo-router";
 import { readWithDeadline } from "../src/native/readDeadline";
@@ -41,6 +42,7 @@ export function PlayerPassport({ player, inline = false }: { player: PlayerProfi
   const pass = selectPassportFields(passportFields(player, owner), disclosure);
   async function share() {
     if (locked.current || !owner) return;
+    if(!nativeRawCapabilityAllowed("data-export")){setError("Passport export is unavailable in the isolated review environment.");return;}
     locked.current = true; setBusy(true); setError("");
     const current = generation.current;
     try {
@@ -58,7 +60,7 @@ export function PlayerPassport({ player, inline = false }: { player: PlayerProfi
             const session = await readWithDeadline(() => supabase.auth.getSession());
             const token = session.data.session?.access_token;
             if (session.error || session.data.session?.user.id !== owner || !token || (exportToken !== undefined && token !== exportToken)) return null;
-            const verified = await requestNativeAccount(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online", token, controller.signal);
+            const verified = await guardNativeRawHttp(()=>requestNativeAccount(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online", token, controller.signal));
             const latest = await readWithDeadline(() => supabase.auth.getSession());
             if (controller.signal.aborted || latest.error || latest.data.session?.user.id !== owner || latest.data.session?.access_token !== token || verified.user.id !== owner || verified.user.accountType !== "player") return null;
             exportToken = token;
@@ -66,9 +68,9 @@ export function PlayerPassport({ player, inline = false }: { player: PlayerProfi
           } finally { clearTimeout(timer); }
         },
         available: async () => (await native())[1].isAvailableAsync(),
-        print: async html => (await (await native())[0].printToFileAsync({ html, width: 612, height: 792 })).uri,
-        share: async uri => (await native())[1].shareAsync(uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf", dialogTitle: "Share your Player Passport" }),
-        remove: async uri => { const { File } = (await native())[2]; new File(uri).delete(); },
+        print: async html => {const printer=(await native())[0];return (await guardNativeFileAccess(()=>printer.printToFileAsync({ html, width: 612, height: 792 }))).uri;},
+        share: async uri => {const sharing=(await native())[1];return guardNativeExternalAction(()=>sharing.shareAsync(uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf", dialogTitle: "Share your Player Passport" }));},
+        remove: async uri => { const { File } = (await native())[2]; guardNativeFileAccess(()=>new File(uri)).delete(); },
       });
       if (mounted.current && generation.current === current) haptic("posted");
     } catch (failure) {

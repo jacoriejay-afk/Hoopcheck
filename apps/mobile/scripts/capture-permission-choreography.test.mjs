@@ -16,7 +16,8 @@ test("only a first-use permission can open the OS ask; denial routes to Settings
 
 test("native camera waits for explicit, single-flight use and reads OS status on return",()=>{
   const camera=read("../components/HoopCheckCamera.native.tsx");
-  assert.equal([...camera.matchAll(/await requestPermission\(\)/g)].length,1);
+  assert.equal([...camera.matchAll(/await guardNativeDeviceAction\(\(\)=>requestPermission\(\)\)/g)].length,1);
+  assert.equal([...camera.matchAll(/\brequestPermission\(\)/g)].length,1);
   assert.match(camera,/async function allowCamera\(\)\{\s*if\([^\n]*cameraPermissionRequest.current[^\n]*cameraPermissionAction!=="request"[^\n]*\)return;\s*cameraPermissionRequest.current=true;/);
   assert.match(camera,/cameraPermissionAction==="settings"\?<CameraControl[^\n]*openPermissionSettings\(\)[^\n]*:<CameraControl[^\n]*allowCamera\(\)/);
   assert.match(camera,/if\(micPermissionAction==="settings"\)\{setMessage\(ct\("microphoneDenied"\)\);return;\}/);

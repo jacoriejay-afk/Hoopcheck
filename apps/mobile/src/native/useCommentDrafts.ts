@@ -1,6 +1,6 @@
 import {useCallback,useLayoutEffect,useState,useSyncExternalStore} from "react";
 import {Platform} from "react-native";
-import * as SecureStore from "expo-secure-store";
+import * as SecureStore from "../lib/scopedSecureStore";
 import {emptyCommentDrafts,type CommentDrafts} from "./commentDraftMemory";
 import {createNativeCommentDraftStore} from "./commentDraftStorage";
 

@@ -7,7 +7,9 @@ function compile(path, imports=()=>{throw Error('Unexpected dependency');}) {
  const out={exports:{}};new Function('require','exports','module',code)(imports,out.exports,out);return out.exports;
 }
 const catalog=compile('../../../lib/billing/apple-products.ts'), membership=compile('../../../lib/billing/membership.ts'), deadlines=compile('../src/native/readDeadline.ts');
-const {createStoreKitClient,storeProducts,storeRequest}=compile('../src/native/storekitClient.ts',name=>({'../../../../lib/billing/apple-products':catalog,'../../../../lib/billing/membership':membership,'./readDeadline':deadlines}[name]??(()=>{throw Error(name);})()));
+const reviewContext=compile('../../../lib/auth/apple-review-context.ts');
+const cohortClient=compile('../src/native/reviewCohortClient.ts',name=>{assert.equal(name,'../../../../lib/auth/apple-review-context');return reviewContext});
+const {createStoreKitClient,storeProducts,storeRequest,reviewStoreRequest}=compile('../src/native/storekitClient.ts',name=>({'../../../../lib/billing/apple-products':catalog,'../../../../lib/billing/membership':membership,'./readDeadline':deadlines,'./reviewCohortClient':cohortClient,'../../../../lib/auth/apple-review-context':reviewContext}[name]??(()=>{throw Error(name);})()));
 const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
 const signed='a'.repeat(40)+'.'+'b'.repeat(40)+'.'+'c'.repeat(80);
 const products=catalog.APPLE_PRODUCTS.map(p=>({id:p.id,title:p.plan,displayPrice:'$'+(p.usdMinor/100).toFixed(2),price:(p.usdMinor/100).toString(),currency:'USD',groupID:'8000',months:p.months,trialDays:0,appleIntroEligible:false}));
@@ -148,4 +150,27 @@ test('restore does not let an uncertain transaction block a later verified one',
 test('production preparation rejects a stale eligible trial response',async()=>{
  const denied=fixture({environment:'Production',intro:true,eligibility:'eligible'});await assert.rejects(denied.client.prepare(products[0]),/preparation/);assert.equal(denied.calls.some(c=>c[0]==='purchase'),false);
  const allowed=fixture({environment:'Production',intro:false,eligibility:'ineligible'});const prepared=await allowed.client.prepare(products[0]);assert.equal(prepared.hasTrial,false);await assert.rejects(allowed.client.purchase({...prepared,hasTrial:true}),/introductory offer/);assert.equal(allowed.calls.some(c=>c[0]==='purchase'),false);
+});
+
+test('isolated StoreKit transport refuses foreign issuer and redirects before exposing receipt response',async()=>{
+ const api='https://review.example.test',context=reviewContext.createAppleReviewContext({enabled:true,database:reviewContext.REVIEW_SUPABASE_ORIGIN,api,approvedApi:api});
+ const now=Math.floor(Date.now()/1000),claims={iss:context.issuer,aud:'authenticated',role:'authenticated',is_anonymous:false,sub:owner,
+  session_id:'33333333-3333-4333-8333-333333333333',iat:now-1,exp:now+600,aal:'aal1'};
+ const token=(extra={})=>'head.'+Buffer.from(JSON.stringify({...claims,...extra})).toString('base64url')+'.signature';
+ let calls=0,read=0,redirected=false,responseUrl=api+'/api/membership',cohortOwner=owner,cohortRedirected=false;
+ const fixtureProof='fixture.'+'a'.repeat(43);
+ const request=reviewStoreRequest(context,async(url,init)=>{
+  calls++;assert.equal(init.redirect,'error');assert.equal(init.cache,'no-store');
+  if(url===api+'/api/mobile/review/cohort')return{ok:true,status:200,url,redirected:cohortRedirected,json:async()=>({owner:cohortOwner,session:claims.session_id,proof:fixtureProof})};
+  assert.equal(url,api+'/api/membership');assert.equal(new Headers(init.headers).get('x-hoopcheck-review-cohort'),fixtureProof);
+  return{ok:true,status:200,url:responseUrl,redirected,json:async()=>{read++;return{owner,subscription:null}}};
+ });
+ await assert.rejects(request('/api/membership',token({iss:reviewContext.PRODUCTION_SUPABASE_ORIGIN+'/auth/v1'})));
+ await assert.rejects(request('https://hoopcheck.online/api/membership',token()));
+ await assert.rejects(request('/api/mobile/play/purchases/verify',token()));assert.equal(calls,0);
+ assert.equal((await request('/api/membership',token())).owner,owner);assert.equal(read,1);
+ redirected=true;await assert.rejects(request('/api/membership',token()));assert.equal(read,1);
+ redirected=false;responseUrl='https://hoopcheck.online/api/membership';await assert.rejects(request('/api/membership',token()));assert.equal(read,1);
+ cohortOwner=other;const before=calls;await assert.rejects(request('/api/membership',token()));assert.equal(calls,before+1);
+ cohortOwner=owner;cohortRedirected=true;await assert.rejects(request('/api/membership',token()));assert.equal(calls,before+2);
 });

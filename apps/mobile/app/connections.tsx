@@ -1,3 +1,4 @@
+import {nativeFollowPrivacyEnabled,readFollowAccountMode} from "../src/native/followPrivacyClient";
 import Svg, { Path } from "react-native-svg";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { useCallback, useState } from "react";
@@ -31,22 +32,23 @@ export default function ConnectionsScreen() {
     const deadline = setTimeout(() => controller.abort(), 15000);
     const load = async () => {
       if (!uid || !role || collectionDenied) { clearTimeout(deadline); return; }
-      if (mode === "followers" && role !== "fan" && role !== "player") { if (alive) setResult({ scope, rows: [], failed: false }); clearTimeout(deadline); return; }
+      if (!nativeFollowPrivacyEnabled && mode === "followers" && role !== "fan" && role !== "player") { if (alive) setResult({ scope, rows: [], failed: false }); clearTimeout(deadline); return; }
       try {
+        if(nativeFollowPrivacyEnabled&&kind!=="teams"){const gate=await readFollowAccountMode(uid,controller.signal);if(gate.status!=="ok"||controller.signal.aborted)throw Error("Connections unavailable");}
         const before = await readWithDeadline(() => supabase.auth.getSession());
         if (before.error || before.data.session?.user.id !== uid) throw new Error("Session changed");
         // Existing website RPC: read-only, no new tables, permissions or mutations.
-        const response = await supabase.rpc("get_public_follow_list", { p_mode: mode, p_target_type: mode === "followers" ? role === "fan" ? "fan" : "player" : null, p_target_id: mode === "followers" ? uid : null, p_user_id: mode === "following" ? uid : null }).setHeader("Authorization", `Bearer ${before.data.session.access_token}`).abortSignal(controller.signal);
+        const response = await supabase.rpc("get_public_follow_list", { p_mode: mode, p_target_type: mode === "followers" ? role === "fan" ? "fan" : role==="player"?"player":"account" : null, p_target_id: mode === "followers" ? uid : null, p_user_id: mode === "following" ? uid : null }).setHeader("Authorization", `Bearer ${before.data.session.access_token}`).abortSignal(controller.signal);
         const after = await readWithDeadline(() => supabase.auth.getSession());
         if (controller.signal.aborted || response.error || after.error || after.data.session?.user.id !== uid || after.data.session.access_token !== before.data.session.access_token) throw new Error("Connections unavailable");
-        const rows = mode === "followers" ? visibleFollowers(response.data, uid, role) : visibleConnections(response.data, role);
+        const rows = mode === "followers" ? visibleFollowers(response.data, uid, role,nativeFollowPrivacyEnabled) : visibleConnections(response.data, role,nativeFollowPrivacyEnabled&&kind!=="teams");
         if (alive) setResult({ scope, rows, failed: false });
       } catch { if (alive) setResult({ scope, rows: [], failed: true }); }
       finally { clearTimeout(deadline); }
     };
     void load();
     return () => { alive = false; controller.abort(); clearTimeout(deadline); };
-  }, [uid, role, mode, scope, collectionDenied, revision]));
+  }, [uid, role, mode, scope, collectionDenied, revision, kind]));
   const current = account && result?.scope === scope ? result : null;
   const loading = accountLoading || Boolean(account && !current);
   const shownRows = collectionDenied ? [] : filterCollection(current?.rows || [], kind);
@@ -58,7 +60,7 @@ export default function ConnectionsScreen() {
         <Text style={{ color: theme.muted, ...theme.type.body }}>{kind ? "Your existing visible follows. This is not a separate bookmark list." : role === "fan" ? "Teams and fans in your HoopCheck network." : "People and teams you follow. Private profiles are not listed."}</Text>
         {!kind ? <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: theme.spacing.sm }}>{(["following", "followers"] as const).map(value => <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: value === mode }} onPress={() => setMode(value)} style={({ pressed }) => ({ flex: 1, minHeight: 48, padding: theme.spacing.md, borderRadius: theme.radius.control, backgroundColor: mode === value ? theme.accentSurface : theme.surface, borderWidth: 1, borderColor: mode === value ? theme.accent : theme.border, opacity: pressed ? .7 : 1 })}><Text style={{ color: theme.foreground, fontWeight: "700" }}>{value === "following" ? "Following" : "Followers"}</Text></Pressable>)}</View> : null}
       </View>}
-      renderItem={({ item }) => { const path = item.target_type === "fan" ? null : connectionPath(item, role || ""); const content = <><View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: "transparent", alignItems: "center", justifyContent: "center" }}><Svg width={40} height={40} viewBox="0 0 100 100" style={{ position: "absolute" }}><Path d="M25 3H75L97 25V75L75 97H25L3 75V25Z" fill={theme.button} /></Svg><Text style={{ color: theme.onButton, fontWeight: "800" }}>{(item.display_name || "HC").slice(0, 1).toUpperCase()}</Text></View><View style={{ flex: 1, minWidth: 0 }}><Text style={{ color: theme.foreground, fontWeight: "700" }}>{item.display_name || "HoopCheck member"}</Text><Text style={{ color: theme.muted, ...theme.type.caption }}>{item.target_type === "team" ? "Team" : item.target_type === "fan" ? "Fan" : "Player"}</Text></View>{path ? <Text style={{ color: theme.accent }}>→</Text> : null}</>;
+      renderItem={({ item }) => { const path = item.target_type === "fan" ? null : connectionPath(item, role || ""); const content = <><View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: "transparent", alignItems: "center", justifyContent: "center" }}><Svg width={40} height={40} viewBox="0 0 100 100" style={{ position: "absolute" }}><Path d="M25 3H75L97 25V75L75 97H25L3 75V25Z" fill={theme.button} /></Svg><Text style={{ color: theme.onButton, fontWeight: "800" }}>{(item.display_name || "HC").slice(0, 1).toUpperCase()}</Text></View><View style={{ flex: 1, minWidth: 0 }}><Text style={{ color: theme.foreground, fontWeight: "700" }}>{item.display_name || "HoopCheck member"}</Text><Text style={{ color: theme.muted, ...theme.type.caption }}>{item.target_type === "team" ? "Team" : item.target_type === "fan" ? "Fan" : item.target_type==="account" ? item.account_type : "Player"}</Text></View>{path ? <Text style={{ color: theme.accent }}>→</Text> : null}</>;
         const style = { flexDirection: "row" as const, alignItems: "center" as const, gap: theme.spacing.md, padding: theme.spacing.md, minHeight: 64, borderRadius: theme.radius.control, backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.border };
         return path ? <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: item.target_type === "team" ? "/teams/[id]" : "/players/[id]", params: { id: item.target_type === "team" ? item.target_id : item.id || item.target_id } })} style={({ pressed }) => [style, { opacity: pressed ? .7 : 1 }]}>{content}</Pressable> : <View style={style}>{content}</View>;
       }}

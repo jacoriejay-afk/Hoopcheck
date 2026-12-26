@@ -101,6 +101,7 @@ const rows={
         if(rpc==='get_public_follow_list'&&args.p_user_id===user.id&&['following','followers'].includes(args.p_mode))return receipt([]);
         if(rpc==='get_own_review_count'&&role==='player'&&args.p_expected_owner===user.id)return receipt({owner_id:user.id,count:0});
         if(rpc==='get_follow_count'&&role==='player'&&args.p_target_type==='player'&&args.p_target_id===user.id)return receipt(0);
+        if(rpc==='get_public_following_count'&&role==='player'&&entry.route==='/players/'+user.id&&Object.keys(args).length===1&&args.p_user_id===user.id)return receipt(0);
         if(rpc==='search_directory_overview'&&Object.keys(args).length===0)return receipt({countries:['France']});
         if(rpc==='get_public_player_profile'&&args.p_user_id===ids.player)return receipt([{...rows.profiles[0],position:'PG',current_country:null,current_team:'Olympia Basketball Club',avatar_url:null,bio:'Synthetic public profile',free_agent:false}]);
         if(rpc==='is_player_country_public'&&args.p_user_id===ids.player)return receipt(false);

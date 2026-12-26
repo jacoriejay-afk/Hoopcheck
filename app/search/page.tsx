@@ -10,7 +10,7 @@ import Link from "next/link";
 import IntelligenceGuide from "../../components/IntelligenceGuide";
 import {useSearchHistory,SearchHistory} from "../../components/SearchHistory";
 import { useRouter, useSearchParams } from "next/navigation";
-import { supabase } from "../../lib/supabase";
+import { supabase, supabaseUrl } from "../../lib/supabase";
 import { directoryNameFilter } from "../../lib/directory/name-search";
 import PlayerContactButton from "../../components/PlayerContactButton";
 import FollowButton from "../../components/FollowButton";
@@ -22,6 +22,9 @@ import { categories, featureCategories, workspaceCategories, canDiscover } from 
 import { useWebMarketNavigationReady } from "../../components/useWebMarketNavigationReady";
 import { rankSearch, searchAliases } from "../../lib/directory/search-relevance";
 import { useGlobalGroupSearch } from "../../apps/mobile/src/native/useGlobalGroupSearch";
+import {usePeopleSearch} from "../../lib/social/use-people";
+import {personLabel,peopleOwnsUnifiedResults} from "../../lib/social/people-contract";
+import {peopleText} from "../../lib/mobile-copy/people-copy";
 import "./search.css";
 import TeamDirectoryRow from "../../components/TeamDirectoryRow";
 import TeamLogo from "../../components/TeamLogo";
@@ -127,6 +130,11 @@ function SearchContent() {
     return () => { active = false; };
   }, []);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const peopleEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_PEOPLE_DISCOVERY_ENABLED==="true"&&signedIn&&typeFilter==="all"&&!countryFilter&&!verifiedOnly;
+  const people=usePeopleSearch(supabase,userId,query,peopleEnabled,supabaseUrl);
+  const peopleRows=people.result?.status==="ok"?people.result.rows:[];
+  // People owns social identity in All; the explicit eligible Players filter remains a directory view.
+  const peopleOwnsAll=peopleOwnsUnifiedResults(people.active,people.loading,people.result?.status);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [selectedSuggestion, setSelectedSuggestion] = useState(-1);
   const [settledQuery, setSettledQuery] = useState("");
@@ -323,7 +331,7 @@ function SearchContent() {
 
   const rankPlayers=(items:Player[])=>rankSearch(items,query,item=>({primary:[item.display_name??"",item.username??""],secondary:[item.current_team??"",item.current_country??"",item.country??""]}));
   const rankDirectory=<T extends {name:string;country:string|null}>(items:T[])=>rankSearch(items,query,item=>({primary:[item.name],secondary:[item.country??""]}));
-  const visiblePlayers = resultsCurrent && roleReady && !isFanAccount && (typeFilter === "all" || typeFilter === "players")
+  const visiblePlayers = !peopleOwnsAll && resultsCurrent && roleReady && !isFanAccount && (typeFilter === "all" || typeFilter === "players")
     ? rankPlayers(players.filter((x) => (!verifiedOnly || x.player_verified === true) && (!countryFilter || x.country === countryFilter || x.current_country === countryFilter)))
     : [];
   const visibleCoaches = resultsCurrent && (typeFilter === "all" || typeFilter === "coaches")
@@ -356,7 +364,7 @@ function SearchContent() {
   const groupMatches=useGlobalGroupSearch(supabase,userId,searchInput,signedIn&&roleReady&&typeFilter==="all"&&!countryFilter&&!verifiedOnly&&process.env.NEXT_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED==="true"&&process.env.NEXT_PUBLIC_HOOPGROUPS_PRIVATE_ACCESS_ENABLED==="true"&&process.env.NEXT_PUBLIC_HOOPGROUPS_DIRECTORY_ENABLED==="true");
   const feedTerm=searchInput.trim().slice(0,100);
   const feedSearchLink=signedIn&&roleReady&&typeFilter==="all"&&!countryFilter&&!verifiedOnly&&feedTerm.length>=2&&!feedTerm.startsWith("@") ? "/feed?"+new URLSearchParams({q:feedTerm}) : null;
-  const totalResults = (roleReady && !isFanAccount ? visiblePlayers.length : 0) + visibleCoaches.length + visibleTeams.length + visibleWomensTeams.length + visibleLeagues.length + visibleWomensLeagues.length;
+  const totalResults = peopleRows.length + (roleReady && !isFanAccount ? visiblePlayers.length : 0) + visibleCoaches.length + visibleTeams.length + visibleWomensTeams.length + visibleLeagues.length + visibleWomensLeagues.length;
 
   const directoryLinks = [
     { href: "/teams", label: t("mensTeams"), count: overview?.mens },
@@ -366,6 +374,7 @@ function SearchContent() {
     { href: "/leagues", label: t("leagues"), count: overview?.leagues },
   ];
   const suggestionGroups = [
+    {label:peopleText(language,"people"),rows:peopleRows.slice(0,3).map(person=>({href:"/people/"+person.id,title:personLabel(person),detail:person.username?"@"+person.username:peopleText(language,person.role)}))},
     { label: t("teams"), rows: [
       ...visibleTeams.map(team => ({ href: `/teams/${team.id}`, title: team.name, detail: team.country })),
       ...visibleWomensTeams.map(team => ({ href: `/womens/${team.id}`, title: team.name, detail: team.country })),
@@ -404,7 +413,7 @@ function SearchContent() {
   const numberFormat = {format:formatNumber};
   const countryLabel=(value:string)=>directoryCountryLabel(language,value,countryFlag(value));
 
-  function rememberQuery() { history.remember(searchInput); }
+  function rememberQuery() { if(!people.active)history.remember(searchInput); }
 
   function showResults() {
     rememberQuery();
@@ -464,7 +473,7 @@ function SearchContent() {
                     : index <= 0 ? rows.length - 1 : index - 1);
                 }
               }}
-              placeholder={roleReady && !isFanAccount ? t("searchPeoplePlaceholder") : t("searchBasketballWorld")}
+              placeholder={peopleEnabled?peopleText(language,"placeholder"):roleReady && !isFanAccount ? t("searchPeoplePlaceholder") : t("searchBasketballWorld")}
             />
             {searchInput && <button type="button" aria-label={nativeFeatureText(language,"Clear search")} onClick={() => {
               setSearchInput("");
@@ -479,7 +488,7 @@ function SearchContent() {
                 <strong className="hc-live-search__label">{group.label}</strong>
                 {group.rows.map(row => {
                   const index = rows.indexOf(row);
-                  return <Link key={row.href} id={`search-option-${index}`} href={row.href}
+                  return <Link key={row.href} id={`search-option-${index}`} href={row.href} prefetch={row.href.startsWith("/people/")?false:undefined}
                     role="option" aria-selected={index === selectedSuggestion} tabIndex={-1}
                     onMouseDown={event => event.preventDefault()} onClick={rememberQuery}>
                     <span>{row.title}</span>{row.detail && <small>{row.detail}</small>}
@@ -561,13 +570,28 @@ function SearchContent() {
           {loading && <HoopLoading variant="inline" label={t("searchingHoopCheck")} />}
           {error && <div className="state-card error" role="alert"><p>{searchSurfaceText(language,error)}</p></div>}
 
-          {!loading && resultsCurrent && !error && totalResults === 0 && featureMatches.length===0 && groupMatches.length===0 && (
+          {!loading && !people.loading && (!people.active||people.result?.status!=="unavailable") && resultsCurrent && !error && totalResults === 0 && featureMatches.length===0 && groupMatches.length===0 && (
             <div className="state-card">
               <div className="eyebrow">{t("noMatches")}</div>
               <h3>{t("nothingFound")}</h3>
               <p>{t("tryDifferentSearch")}</p>
             </div>
           )}
+
+          {people.active&&people.result?.status!=="held"&&<section className="result-group" aria-label={peopleText(language,"people")}>
+            <div className="group-heading"><h3>{peopleText(language,"people")}</h3></div>
+            {people.loading?<HoopLoading variant="inline" label={t("searchingHoopCheck")}/>:people.result?.status==="unavailable"?<div role="status"><p>{searchSurfaceText(language,"partial")}</p><button type="button" className="btn dark" onClick={people.refresh}>{searchSurfaceText(language,"retry")}</button></div>:<>
+              {peopleRows.length?<div className="result-grid">{peopleRows.map(person=><Link key={person.id} href={"/people/"+person.id} prefetch={false} className="result-card" onClick={rememberQuery}>
+               {person.avatar?<img className="hc-connection-avatar" src={person.avatar} alt="" referrerPolicy="no-referrer"/>:null}
+               <h4>{personLabel(person)}</h4>{person.username&&person.name?<p className="muted">@{person.username}</p>:null}
+               <p>{peopleText(language,person.role)}</p><span className="result-link">{peopleText(language,"profile")}</span>
+              </Link>)}</div>:<p className="muted">{searchSurfaceText(language,"emptyDirectory")}</p>}
+              {(people.offset>0||people.result?.status==="ok"&&people.result.has_more)&&<nav className="actions" aria-label={peopleText(language,"people")}>
+               <button className="btn dark" type="button" disabled={!people.offset} onClick={people.previous}>{nativeFeatureText(language,"Previous")}</button>
+               <button className="btn dark" type="button" disabled={people.result?.status!=="ok"||!people.result.has_more} onClick={people.next}>{nativeFeatureText(language,"Next results")}</button>
+              </nav>}
+            </>}
+          </section>}
 
           {!loading && visiblePlayers.length > 0 && (
             <section className="result-group">

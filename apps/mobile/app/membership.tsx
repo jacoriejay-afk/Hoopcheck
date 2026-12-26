@@ -1,3 +1,5 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
+import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
 import { membershipAccessText } from "../../../lib/mobile-copy/membership-access-copy";
 import { accountStatusText, type AccountStatusKey } from "../../../lib/mobile-copy/account-status-copy";
 import { billingNoticeText, type BillingNotice } from "../../../lib/mobile-copy/billing-status-copy";
@@ -44,8 +46,10 @@ export default function MembershipScreen() {
   const [products, setProducts] = useState<StoreProduct[]>([]), [membership, setMembership] = useState<EffectiveMembership | null>(null);
   const [openingApple, setOpeningApple] = useState(false);
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [message, setMessage] = useState<BillingNotice>(""), [error, setError] = useState<AccountStatusKey | "">("");
+  useForegroundHomeResetProtection(busy);
   const [billingMonths,setBillingMonths]=useState<1|6|12>(1);
   const [prepared, setPrepared] = useState<PreparedPurchase | null>(null);
+  const preparedApplePlan = prepared ? appleProduct(prepared.product.id)?.plan : null;
   const [playRows, setPlayRows] = useState<PlayCatalogRow[]>([]), [playNotice, setPlayNotice] = useState<BillingNotice>("");
   const playGeneration = useRef(0), playBusy = useRef(false);
   const appleQuoteGeneration = useRef(0), focused = useRef(false);
@@ -185,7 +189,7 @@ export default function MembershipScreen() {
       </GlassCard></Reveal>
       <GlassCard style={{gap:8}} testID="membership-management">
         <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>{ft("Manage your membership")}</Text>
-      {android&&membership?.provider==="google_play"?<Button secondary onPress={()=>void Linking.openURL("https://play.google.com/store/account/subscriptions?package=online.hoopcheck.app").catch(()=>setMessage("Open Google Play to manage your subscription."))}>Manage Google Play subscription</Button>:null}
+      {android&&membership?.provider==="google_play"?<Button secondary onPress={()=>void guardNativeExternalAction(()=>Linking.openURL("https://play.google.com/store/account/subscriptions?package=online.hoopcheck.app")).catch(()=>setMessage("Open Google Play to manage your subscription."))}>Manage Google Play subscription</Button>:null}
       <Button secondary disabled={busy || loading} onPress={() => { if(!scopedAccount)retry(); if(!owner)security.retry?.();void load(); }}>{ft("Refresh membership")}</Button>
       {apple && store.supported && <Button secondary disabled={busy || !scopedAccount} onPress={() => void act(async live => {
         setPrepared(null); const result = await store.restore(); if (!live()) return;
@@ -234,6 +238,7 @@ export default function MembershipScreen() {
       </GlassCard>) : null}
       {apple && prepared && scopedAccount ? <GlassCard style={{ gap: 12 }}>
         <Text accessibilityRole="header" style={{ ...text, fontSize: 22, fontWeight: "800" }}>{ft("Confirm your membership")}</Text>
+        {preparedApplePlan ? <Text testID="apple-confirmation-plan" style={{ ...text, fontSize: 20, fontWeight: "800" }}>{preparedApplePlan === "premium" ? "Premium" : "Pro"} · {periods[prepared.product.months]}</Text> : null}
         <Text style={text}>{launchPurchaseText(language,prepared.hasTrial,prepared.product.displayPrice,periods[prepared.product.months])}</Text>
         {prepared.trialEligibility === "unverified" ? <Text style={muted}>{ft("Trial eligibility could not be verified. This purchase is at the regular price without a free trial.")}</Text> : null}
         <Text style={muted}>{launchAccountText(language,"appleRenewal")}</Text>

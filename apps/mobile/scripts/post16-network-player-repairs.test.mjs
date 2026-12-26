@@ -26,7 +26,7 @@ test("native network uses single stack title, fresh detail, and gated role actio
  const screen=readFileSync(new URL("../app/account/network.tsx",import.meta.url),"utf8");
  assert.match(screen,/<Stack.Screen options=\{\{ title \}\}/);
  assert.doesNotMatch(screen,/>[\s]*\{title\}<\/Text>/);
- assert.match(screen,/readPublicShowcase\(origin, kind, selectedId, controller.signal\)/);
+ assert.match(screen,/const showcaseId=selectedId;[\s\S]*?guardNativeRawHttp\(\(\)=>readPublicShowcase\(origin, kind, showcaseId, controller.signal\)\)/);
  assert.match(screen,/focused && !offline && detail\?\.id === selectedId/);
  assert.match(screen,/canBrowsePlayers\(account.user.accountType\)/);
  assert.doesNotMatch(screen,/View public showcase \(website\)/);

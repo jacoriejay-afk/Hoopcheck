@@ -1,3 +1,4 @@
+import { guardNativeRawHttp, nativeRawCapabilityAllowed } from "../../../src/native/reviewRawEffects";
 import { useHaptics } from "../../../src/native/haptics";
 import { requireOnline, useNetwork } from "../../../src/native/network";
 import { OfflineBanner } from "../../../components/OfflineBanner";
@@ -54,7 +55,7 @@ export default function CoachReviewScreen() {
     return () => data.subscription.unsubscribe();
   }, []);
   useEffect(() => {
-    if (invalidated.current) return;
+    if (!nativeRawCapabilityAllowed("first-party-api")||invalidated.current) return;
     let live = true; const generation = authVersion.current; const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     setCanWrite(null); setCheckError(""); setChecking(true);
@@ -63,7 +64,7 @@ export default function CoachReviewScreen() {
       if (!API_BASE_URL) throw Error("Review access is temporarily unavailable.");
       const { data: { session } } = await supabase.auth.getSession();
       if (!live || !observeIdentity(session?.user.id) || !session) return;
-      const access = await readReviewAccess(API_BASE_URL, session.access_token, coachId, controller.signal, fetch, "coach");
+      const access = await guardNativeRawHttp(()=>readReviewAccess(API_BASE_URL, session.access_token, coachId, controller.signal, fetch, "coach"));
       const { data: after } = await supabase.auth.getSession();
       if (live && generation === authVersion.current && observeIdentity(after.session?.user.id) && after.session?.user.id === session.user.id) setCanWrite(access.canWrite);
     } catch { if (live && !invalidated.current) setCheckError("Review eligibility could not load. Retry when connected."); } finally { clearTimeout(timeout); if (live && !invalidated.current) setChecking(false); } })();
@@ -72,7 +73,7 @@ export default function CoachReviewScreen() {
   useEffect(() => { if (error) haptic("error"); }, [error, haptic]);
 
   async function submitReview() {
-    if (submitting || invalidated.current || !owner.current) return;
+    if (!nativeRawCapabilityAllowed("first-party-api")||submitting || invalidated.current || !owner.current) return;
     const submittedVersion = authVersion.current;
     setError("");
     if (!coachId) { setError("This coach could not be identified. Return to the coach profile and try again."); return; }
@@ -91,11 +92,11 @@ export default function CoachReviewScreen() {
         setError("Your session has expired. Sign in again before submitting a review.");
         return;
       }
-      const response = await traceFlow("posting", () => fetch(API_BASE_URL + "/api/reviews", {
+      const response = await traceFlow("posting", () => guardNativeRawHttp(()=>fetch(API_BASE_URL + "/api/reviews", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(buildCoachReviewPayload(coachId, draft)),
-      }));
+      })));
       const result = await response.json().catch(() => ({})) as { error?: string; id?: string; status?: string };
       if (invalidated.current || submittedVersion !== authVersion.current) return;
       if (!response.ok) {

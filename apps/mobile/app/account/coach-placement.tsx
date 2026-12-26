@@ -1,3 +1,4 @@
+import { nativeRawCapabilityAllowed, guardNativeRawHttp } from "../../src/native/reviewRawEffects";
 import {useEffect,useRef,useState} from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
@@ -108,10 +109,10 @@ function PlacementContent({owner,eligible,premium}:{owner:string;eligible:boolea
   },"Request could not be confirmed. Refresh your requests before trying again.");
  }
  async function mayExportFollowUp(signal:AbortSignal){
-  if(!tracker||!verified||invalid)return false;
+  if(!nativeRawCapabilityAllowed("data-export")||!tracker||!verified||invalid)return false;
   const token=await identity(signal);
   const [account,coachProfile]=await Promise.all([
-   readWithDeadline(()=>requestNativeAccount(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",token,signal)),
+   readWithDeadline(()=>guardNativeRawHttp(()=>requestNativeAccount(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online",token,signal))),
    supabase.from("profiles").select("account_type,coach_verified,moderation_status").eq("id",owner).setHeader("Authorization","Bearer "+token).abortSignal(signal).maybeSingle(),
   ]);
   await identity(signal,token);

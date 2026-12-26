@@ -1,3 +1,4 @@
+import { guardNativeDeviceAction, guardNativeFileAccess } from "../src/native/reviewRawEffects";
 import {firstPartyMediaFetch} from "../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
 import {Text,TextInput,View,Platform} from "react-native";
@@ -12,7 +13,7 @@ import {scopedMembershipAuthTransition,type GroupMembership} from "../../../lib/
 import {validSubmissionText} from "../../../lib/team-hq/scoped-group-submission.mjs";
 import {requestScopedPhoto,validScopedPhotoFile} from "../../../lib/team-hq/scoped-group-photo.mjs";
 const enabled=process.env.EXPO_PUBLIC_FAN_GROUP_SCOPED_MEMBERSHIP_ACCEPTED==="true"&&process.env.EXPO_PUBLIC_FAN_GROUP_SCOPED_HISTORY_ACCEPTED==="true"&&process.env.EXPO_PUBLIC_FAN_GROUP_SCOPED_SUBMISSION_ACCEPTED==="true"&&process.env.EXPO_PUBLIC_FAN_GROUP_SCOPED_PHOTO_ACCEPTED==="true";
-function discard(photo:Photo,source:string){if(photo.uri===source)return;try{if(Platform.OS==="web"&&photo.uri.startsWith("blob:"))URL.revokeObjectURL(photo.uri);else if(Platform.OS!=="web"&&photo.uri.startsWith("file:")){const f=new File(photo.uri);if(f.exists)f.delete();}}catch{/* Best effort temporary cache cleanup. */}}
+function discard(photo:Photo,source:string){if(photo.uri===source)return;try{if(Platform.OS==="web"&&photo.uri.startsWith("blob:"))URL.revokeObjectURL(photo.uri);else if(Platform.OS!=="web"&&photo.uri.startsWith("file:")){const f=guardNativeFileAccess(()=>new File(photo.uri));if(f.exists)f.delete();}}catch{/* Best effort temporary cache cleanup. */}}
 export default function ScopedFanGroupPhotoComposer({membership}:{membership:GroupMembership}){
  const theme=useEntryTheme(),[caption,setCaption]=useState(""),[photo,setPhoto]=useState<Photo|null>(null),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[message,setMessage]=useState("");
  const selected=useRef<{photo:Photo;source:string}|null>(null),pending=useRef<AbortController|null>(null),owner=useRef(membership.userId),generation=useRef(0),active=useRef(true),picking=useRef(false);
@@ -21,7 +22,7 @@ export default function ScopedFanGroupPhotoComposer({membership}:{membership:Gro
  async function choose(){
   if(!enabled||!active.current||owner.current!==membership.userId||!membership.member||picking.current||pending.current||uncertain)return;
   const epoch=generation.current;picking.current=true;setBusy(true);setMessage("");
-  try{const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],quality:1,exif:false,base64:false});
+  try{const result=await guardNativeDeviceAction(()=>ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],quality:1,exif:false,base64:false}));
    if(result.canceled||!active.current||epoch!==generation.current)return;
    const asset=result.assets[0],next=await preparePhoto(asset);
    if(!active.current||epoch!==generation.current||!validScopedPhotoFile(next)){discard(next,asset.uri);return;}

@@ -1,3 +1,4 @@
+import {nativeFollowPrivacyEnabled} from "./followPrivacyClient";
 import {Platform} from "react-native";
 import {supabase} from "../lib/supabase";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,6 +44,6 @@ export async function readAuthorizedPlayer(viewer:PlayerViewer,id:string){
   return data;
 }
 export function prefetchPlayerProfile(viewer:PlayerViewer|undefined,id:string,offline:boolean){
-  if(offline||!viewer||Platform.OS==="web")return;
+  if(offline||!viewer||Platform.OS==="web"||nativeFollowPrivacyEnabled&&viewer.id!==id)return;
   void scope(viewer,id).then(caller=>liveReads.prefetch(caller.key,()=>authorizedDetails(viewer,id,caller.token))).catch(()=>{});
 }

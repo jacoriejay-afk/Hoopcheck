@@ -1,18 +1,20 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { randomUUID } from 'expo-crypto';
-import { getItemAsync, setItemAsync, WHEN_UNLOCKED_THIS_DEVICE_ONLY } from 'expo-secure-store';
+import { getItemAsync, setItemAsync, WHEN_UNLOCKED_THIS_DEVICE_ONLY } from '../lib/scopedSecureStore';
 import { supabase } from '../lib/supabase';
 import { sameAuthSessionToken } from '../../../../lib/auth/mfa-core';
 import { registerAdminPush, revokeAdminPush, reconcileAdminPush } from '../../../../lib/admin-ops/push-registration';
+import {nativeEnvironment} from '../lib/runtimeEnvironment';
 const key='hoopcheck.admin-push.installation.v1';
 const projectPattern=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-export const adminPushSupported=(Platform.OS==='ios'||Platform.OS==='android')&&process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_PUSH_NATIVE_ENABLED==='true'&&process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_PUSH_PROVIDER_ACCEPTED==='true';
+export const adminPushSupported=nativeEnvironment().mode === "ordinary" && (Platform.OS==='ios'||Platform.OS==='android')&&process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_PUSH_NATIVE_ENABLED==='true'&&process.env.EXPO_PUBLIC_HOOPCHECK_ADMIN_PUSH_PROVIDER_ACCEPTED==='true';
 let pending:Promise<string>|null=null;
 let serial:Promise<unknown>=Promise.resolve();
 function exclusive<T>(task:()=>Promise<T>){const next=serial.catch(()=>{}).then(task);serial=next;return next;}
 function installation(){return pending??=(async()=>{const old=await getItemAsync(key);if(old)return old;const id=randomUUID();await setItemAsync(key,id,{keychainAccessible:WHEN_UNLOCKED_THIS_DEVICE_ONLY});return id;})().finally(()=>{pending=null;});}
 async function session(uid:string,signal:AbortSignal,staff:boolean,anchor?:string){
+ if(nativeEnvironment().mode !== 'ordinary')throw Error('Admin push unavailable');
  const first=await supabase.auth.getSession();const s=first.data.session;
  if(signal.aborted||first.error||s?.user.id!==uid||(anchor&&!sameAuthSessionToken(anchor.slice(7),s.access_token)))throw Error('Session changed');
  const actual=await supabase.auth.getUser(s.access_token);
@@ -39,4 +41,4 @@ export async function refreshAdminPush(uid:string,signal:AbortSignal){if(!adminP
  const id=await getItemAsync(key);if(!id||signal.aborted)return;
  return reconcileAdminPush({...ports(uid,signal,anchor),registered:()=>adminPushStatus(uid,signal,anchor)},id,signal);
 });}
-export async function revokeAdminPushBeforeSignOut(){if(Platform.OS==='web')return;const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),5000);try{const r=await supabase.auth.getSession();const uid=r.data.session?.user.id;if(uid)await Promise.race([disableAdminPush(uid,ctrl.signal),new Promise<void>(resolve=>ctrl.signal.addEventListener('abort',()=>resolve(),{once:true}))]);}catch{/* server session and staff role guards remain authoritative */}finally{clearTimeout(timer);ctrl.abort();}}
+export async function revokeAdminPushBeforeSignOut(){if(nativeEnvironment().mode !== 'ordinary'||Platform.OS==='web')return;const ctrl=new AbortController();const timer=setTimeout(()=>ctrl.abort(),5000);try{const r=await supabase.auth.getSession();const uid=r.data.session?.user.id;if(uid)await Promise.race([disableAdminPush(uid,ctrl.signal),new Promise<void>(resolve=>ctrl.signal.addEventListener('abort',()=>resolve(),{once:true}))]);}catch{/* server session and staff role guards remain authoritative */}finally{clearTimeout(timer);ctrl.abort();}}

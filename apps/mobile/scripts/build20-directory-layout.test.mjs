@@ -32,5 +32,7 @@ test('universal search virtualizes its independently recycled group rows without
  assert.match(src,/keyExtractor=\{directoryRowKey\}/);
  assert.match(src,/ListHeaderComponent=\{<View[^>]*>[\s\S]*<Input/);
  assert.match(src,/searchResultPath\(group.kind, row.id\)/);
- assert.match(src,/group.kind !== "players" \|\| includePlayers/);
+ assert.match(src,/group.kind!=="players"\|\|includePlayers&&!peopleOwnsAll/);
+ assert.match(src,/peopleOwnsAll=peopleOwnsUnifiedResults\(people.active,people.loading,people.result\?\.status\)/);
+ assert.match(src,/focused&&!offline&&selectedKind==="all"&&!country&&!verifiedOnly/);
 });

@@ -9,6 +9,8 @@ import { OfflineBanner } from "../components/OfflineBanner";
 import { Skeleton } from "../components/Motion";
 import { RecentSearches, useRecentSearches } from "../components/RecentSearches";
 import { motion } from "../src/motion/config";
+import { useActiveScreen } from "../src/native/useActiveScreen";
+import { directoryBrowseDelay, visibleScopedDirectoryRows } from "../src/native/directoryRouteLoading";
 import { useEntryTheme, type EntryTheme } from "../src/theme";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, ActivityIndicator, Pressable, RefreshControl, StyleSheet, View } from "react-native";
@@ -19,6 +21,7 @@ import { supabase } from "../src/lib/supabase";
 
 type Coach = { id: string; name: string; country: string | null; city: string | null; website: string | null };
 const PAGE_SIZE = 30;
+const cleanCoachSearch=(search:string)=>search.trim().replace(/[^\p{L}\p{N} '\-]/gu," ").replace(/\s+/g," ").trim();
 
 export default function CoachesScreen() {
   const {language}=useNativeLanguage();
@@ -27,10 +30,12 @@ export default function CoachesScreen() {
   const styles = createStyles(theme);
   const router = useRouter();
   const { read, savedAt } = useCachedRead();
-  const { revision } = useNetwork();
+  const { revision, directoryRevision } = useNetwork();
+  const focused=useActiveScreen();
   const { recents, remember, remove, clear, error: historyError } = useRecentSearches();
   const requestId = useRef(0);
-  const paging = useRef(false);
+  const loadingRequest=useRef<number|null>(null);
+  const [loadedScope,setLoadedScope]=useState<string|null>(null);
   const [items, setItems] = useState<Coach[]>([]);
   const [term, setTerm] = useState("");
   const [appliedTerm, setAppliedTerm] = useState("");
@@ -39,23 +44,29 @@ export default function CoachesScreen() {
   const [error, setError] = useState("");
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
+  const currentScope=JSON.stringify([directoryRevision,cleanCoachSearch(term)]);
+  const visibleItems=visibleScopedDirectoryRows(currentScope,loadedScope,items);
 
   const load = useCallback(async (search: string, start = 0, append = false) => {
+    if(!focused||loadingRequest.current!==null)return;
     const currentRequest = ++requestId.current;
-    if (start === 0) setLoading(true);
+    loadingRequest.current=currentRequest;
+    setLoading(true);
     setError("");
-    const clean = search.trim().replace(/[^\p{L}\p{N} '\-]/gu, " ").replace(/\s+/g, " ").trim();
+    const clean=cleanCoachSearch(search);
+    const scope=JSON.stringify([directoryRevision,clean]);
     let query = supabase.from("coaches")
       .select("id,name,country,city,website")
       .eq("active", true)
       .order("name", { ascending: true }).order("id", { ascending: true })
       .range(start, start + PAGE_SIZE);
     if (clean) query = query.or(`name.ilike.%${clean}%,country.ilike.%${clean}%,city.ilike.%${clean}%`);
-    const { data, error: queryError } = await read(`coaches:${clean}:${start}`, () => query);
+    const { data, error: queryError } = await read(`coaches:${clean}:${start}`, () => query).catch(()=>({data:null,error:true}));
     if (currentRequest !== requestId.current) return;
+    loadingRequest.current=null;
     if (queryError) {
       setError("We couldn’t load coach records. Check your connection and try again.");
-      if (!append) setItems([]);
+      if (!append){setItems([]);setLoadedScope(null);setHasMore(false);setOffset(0);}
       setLoading(false);
       setRefreshing(false);
       return;
@@ -64,28 +75,27 @@ export default function CoachesScreen() {
     setHasMore(rows.length > PAGE_SIZE);
     const page = rows.slice(0, PAGE_SIZE);
     setItems(current => [...new Map([...(append ? current : []), ...page].map(row => [row.id, row])).values()]);
-    setOffset(start);
+    setOffset(start);setLoadedScope(scope);
     setLoading(false);
     setRefreshing(false);
-  }, [read]);
+  }, [read,focused,directoryRevision]);
 
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setAppliedTerm(term.trim());
-      void load(term, 0, false);
-    }, motion.searchDelay);
-    return () => { clearTimeout(timer); requestId.current += 1; };
-  }, [term, revision, load]);
+    if(!focused)return;
+    const first=()=>{setAppliedTerm(term.trim());void load(term,0,false);};
+    const delay=directoryBrowseDelay(cleanCoachSearch(term),motion.searchDelay);
+    const timer=delay?setTimeout(first,delay):undefined;
+    if(!delay)first();
+    return () => { clearTimeout(timer);requestId.current++;loadingRequest.current=null; };
+  }, [term, revision,directoryRevision, load,focused]);
 
   async function nextPage() {
-    if (paging.current || loading || refreshing || !hasMore) return;
-    paging.current = true;
-    setLoading(true);
-    try { await load(appliedTerm, offset + PAGE_SIZE, true); }
-    finally { paging.current = false; }
+    if(!focused||loadingRequest.current!==null||loading||refreshing||!hasMore||cleanCoachSearch(term)!==cleanCoachSearch(appliedTerm)||loadedScope!==currentScope)return;
+    await load(appliedTerm,offset+PAGE_SIZE,true);
   }
-  const refresh = () => { setRefreshing(true); void load(appliedTerm, 0, false); };
+  const refresh=()=>{if(!focused||loadingRequest.current!==null||cleanCoachSearch(term)!==cleanCoachSearch(appliedTerm))return;setRefreshing(true);void load(appliedTerm,0,false);};
+  const updateTerm=(value:string)=>{if(value===term)return;requestId.current++;loadingRequest.current=null;setTerm(value);setLoading(true);setRefreshing(false);setItems([]);setLoadedScope(null);setHasMore(false);setOffset(0);setError("");};
 
   return (
     <SafeAreaView edges={["left", "right", "bottom"]} style={styles.safe}>
@@ -100,14 +110,14 @@ export default function CoachesScreen() {
         <Text style={styles.title}>Find a coach</Text>
         <Text style={styles.subtitle}>Search available coach records by name or location. Verify a coach’s current role and contract details independently.</Text>
         <View style={styles.searchRow}>
-          <Input onSubmitEditing={() => remember(term)} value={term} onChangeText={value => { requestId.current++; setTerm(value); setLoading(true); setItems([]); setHasMore(false); }} returnKeyType="search" placeholder="Coach name, country or city" placeholderTextColor={theme.muted} style={styles.input} />
+          <Input onSubmitEditing={() => remember(term)} value={term} onChangeText={updateTerm} returnKeyType="search" placeholder="Coach name, country or city" placeholderTextColor={theme.muted} style={styles.input} />
         </View>
-        {!term ? <RecentSearches items={recents} onSelect={setTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
-        <Text style={styles.count}>{loading ? "Loading coaches…" : `${items.length}${hasMore ? "+" : ""} ${items.length === 1 && !hasMore ? "result" : "results"} shown`}</Text>
+        {!term ? <RecentSearches items={recents} onSelect={updateTerm} onRemove={remove} onClear={clear} error={historyError} /> : null}
+        <Text style={styles.count}>{(loading||loadedScope!==currentScope&&!error)&&!visibleItems.length ? "Loading coaches…" : error&&!visibleItems.length ? "Coach directory unavailable" : `${visibleItems.length}${hasMore ? "+" : ""} ${visibleItems.length === 1 && !hasMore ? "result" : "results"} shown`}</Text>
       </View>
-      {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={() => void load(appliedTerm)}><Text style={styles.retry}>{ft("Try again")}</Text></Pressable></View> : null}
+      {error ? <View style={styles.errorBox}><Text style={styles.error}>{error}</Text><Pressable onPress={refresh}><Text style={styles.retry}>{ft("Try again")}</Text></Pressable></View> : null}
           </>}
-          data={items}
+          data={visibleItems}
           keyExtractor={item => item.id}
           contentContainerStyle={[styles.list,Platform.OS==="ios"?{paddingBottom:100}:null]}
           ItemSeparatorComponent={DirectoryListSeparator}
@@ -122,8 +132,8 @@ export default function CoachesScreen() {
               </View>
             </GlassCard></CourtCardPress>
           )}
-          ListEmptyComponent={loading ? <Skeleton /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>{error?"Coach directory unavailable":appliedTerm?"No matching coaches":"No coach records available yet"}</Text><Text style={styles.emptyText}>{error?"Retry when you are connected.":appliedTerm?"Try another name or location.":"No sample or invented coaches are shown."}</Text></View>)}
-          ListFooterComponent={(loading && items.length === 0) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>Directory listings are not endorsements. Confirm current employment, references, and contract terms before making a decision.</Text>}
+          ListEmptyComponent={(loading||loadedScope!==currentScope&&!error) ? <Skeleton /> : (<View style={styles.empty}><Text style={styles.emptyTitle}>{error?"Coach directory unavailable":appliedTerm?"No matching coaches":"No coach records available yet"}</Text><Text style={styles.emptyText}>{error?"Retry when you are connected.":appliedTerm?"Try another name or location.":"No sample or invented coaches are shown."}</Text></View>)}
+          ListFooterComponent={(loadedScope!==currentScope||loading&&!visibleItems.length) ? null : hasMore ? <Button onPress={() => void nextPage()} style={styles.more}>{loading ? <ActivityIndicator color={theme.onButton} /> : <Text style={styles.moreText}>{ft("Load more")}</Text>}</Button> : <Text style={styles.footer}>Directory listings are not endorsements. Confirm current employment, references, and contract terms before making a decision.</Text>}
           onEndReachedThreshold={0.5}
           onEndReached={() => { if (hasMore && !loading && !refreshing) void nextPage(); }}
         />

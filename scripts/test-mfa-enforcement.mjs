@@ -13,6 +13,15 @@ function compile(path,imports=require){const compiled={exports:{}};const js=ts.t
 const core=compile('../lib/auth/mfa-core.ts');
 const enforcement=compile('../lib/server/mfa-enforcement.ts',name=>name==='../auth/mfa-core'?core:require(name));
 const workspaceAccess=compile('../lib/ambassador/session-access.ts');
+// Exercise the real review gateway in every proxy MFA scenario. The ordinary
+// fixture is not allowed to substitute a grant or ignore a review denial.
+const reviewContext=compile('../lib/auth/apple-review-context.ts');
+const reviewCohort=compile('../lib/server/apple/review-cohort-proof.ts');
+const reviewAdmission=compile('../lib/server/apple/review-admission.ts',name=>{
+ if(name==='../../auth/apple-review-context')return reviewContext;
+ if(name==='./review-cohort-proof')return reviewCohort;
+ return require(name);
+});
 test("web privacy requests pin the verified bearer and recheck the account before publishing", () => {
  const page = readFileSync(new URL("../app/privacy-center/page.tsx",import.meta.url),"utf8");
  assert.match(page,/getUser\(token\)/);
@@ -33,6 +42,7 @@ function fixture({aal='aal1',enrolled=true,invalid=false}={}){
   if(name==='@supabase/ssr')return{createServerClient:()=>client};
   if(name==='@supabase/supabase-js')return{createClient:()=>client};
   if(name==='./lib/server/mfa-enforcement')return enforcement;
+  if(name==='./lib/server/apple/review-admission')return reviewAdmission;
   if(name==='./lib/google-auth')return pendingSignup;
   if(name==='./lib/share-card')return shareCard;
   return require(name);
@@ -53,6 +63,18 @@ test('unverified credentials cannot assert their own AAL2 assurance',async()=>{
 });
 test('public webhooks do not acquire user sessions and keep their own signature checks',async()=>{
  const f=fixture();const response=await f.handler(new NextRequest('https://fixture.test/api/stripe/webhook'));assert.equal(response.headers.get('x-middleware-next'),'1');assert.equal(f.counts().verified,0);
+});
+test('partial App Review setup denies before even the original MFA Auth checks',async()=>{
+ const name='HOOPCHECK_APP_REVIEW_COHORT_READY', previous=process.env[name];
+ process.env[name]='true';
+ try{
+  const f=fixture({aal:'aal2'});
+  const response=await f.handler(new NextRequest('https://fixture.test/api/account/delete',{headers:{authorization:`Bearer ${f.credential}`}}));
+  assert.equal(response.status,403);
+  assert.equal((await response.json()).error,'The isolated review account is unavailable.');
+  assert.equal(response.headers.get('cache-control'),'private, no-store');
+  assert.deepEqual(f.counts(),{verified:0,tableReads:0});
+ }finally{if(previous===undefined)delete process.env[name];else process.env[name]=previous;}
 });
 test('SSR cookie API sessions require the same challenge',async()=>{
  const f=fixture();const response=await f.handler(new NextRequest('https://fixture.test/api/account/delete',{headers:{cookie:'sb-fixture-auth-token=fixture'}}));assert.equal(response.status,403);assert.equal((await response.json()).code,'mfa_required');

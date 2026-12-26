@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { feedMediaId, resolveFeedMedia } from "../../../../lib/feed-media-reference";
 
+import { legacyFeedCarrier, privacyMediaIssueAllowed } from "../../../../lib/server/follow-content-privacy";
+
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
@@ -28,7 +30,14 @@ export async function POST(request: Request) {
   const media = resolveFeedMedia(post.image_url ?? "", url, post.author_id, "image", post.team_id);
   if (!media) return NextResponse.json({ error: "Unsupported image" }, { status: 404 });
   const admin = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  const unchanged = async () => {
+    const current = await viewer.from("team_fanfeed_posts").select("image_url,author_id,team_id").eq("id", postId).eq("status", "published").maybeSingle();
+    return !current.error && !!current.data && JSON.stringify(current.data) === JSON.stringify(post);
+  };
+  const gate = () => privacyMediaIssueAllowed(admin, post.author_id, legacyFeedCarrier(media.bucket));
+  if (!await gate() || !await unchanged()) return NextResponse.json({ error: "Image unavailable" }, { status: 404 });
   const { data, error } = await admin.storage.from(media.bucket).createSignedUrl(media.path, 60);
   if (error || !data?.signedUrl) return NextResponse.json({ error: "Image unavailable" }, { status: 404 });
+  if (!await gate() || !await unchanged()) return NextResponse.json({ error: "Image unavailable" }, { status: 404 });
   return NextResponse.json({ url: data.signedUrl }, { headers: { "Cache-Control": "no-store" } });
 }

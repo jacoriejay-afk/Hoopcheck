@@ -169,6 +169,10 @@ export const legalDocuments = {
         "text": "We retain information for as long as reasonably necessary for the purpose for which it was collected, including operating the service, maintaining legitimate business and payment records, preventing fraud and abuse, resolving disputes, enforcing agreements, maintaining security records, and complying with legal obligations. We aim to avoid retaining personal information longer than reasonably necessary for these purposes."
       },
       {
+        "kind": "p",
+        "text": "Financial records are the one category with a fixed period. When an account is deleted, we keep only the minimum billing, tax, commission and dispute records the law requires — transaction and subscription identifiers, amounts, currency and the applicable financial period, without card numbers — for seven years after the close of the financial period in which the transaction occurred. These records are stored separately from the deleted account identity, are not used for ordinary product purposes, and are kept longer only where a legal hold applies."
+      },
+      {
         "kind": "h2",
         "text": "13. Account Deletion"
       },
@@ -405,6 +409,10 @@ export const legalDocuments = {
       {
         "kind": "p",
         "text": "We retain information for as long as reasonably necessary for the purpose for which it was collected, including operating the service, maintaining legitimate business and payment records, preventing fraud and abuse, resolving disputes, enforcing agreements, maintaining security records, and complying with legal obligations. We aim to avoid retaining personal information longer than reasonably necessary for these purposes."
+      },
+      {
+        "kind": "p",
+        "text": "Financial records are the one category with a fixed period. When an account is deleted, we keep only the minimum billing, tax, commission and dispute records the law requires — transaction and subscription identifiers, amounts, currency and the applicable financial period, without card numbers — for seven years after the close of the financial period in which the transaction occurred. These records are stored separately from the deleted account identity, are not used for ordinary product purposes, and are kept longer only where a legal hold applies."
       },
       {
         "kind": "h2",

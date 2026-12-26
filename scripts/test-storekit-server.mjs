@@ -1,10 +1,14 @@
+import './app-review-admission.test.mjs';
 import assert from 'node:assert/strict';import test from 'node:test';import {readFileSync}from'node:fs';import{createRequire}from'node:module';import{generateKeyPairSync}from'node:crypto';import ts from'typescript';
 const require=createRequire(import.meta.url);
 function compile(path,imports=require){const compiled={exports:{}};const source=ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','exports','module',source)(imports,compiled.exports,compiled);return compiled.exports;}
 const products=compile('../lib/billing/apple-products.ts');const stripeMode=compile('../lib/stripe-key-mode.ts');const core=compile('../lib/auth/mfa-core.ts');
+const reviewContext=compile('../lib/auth/apple-review-context.ts');
+const reviewAdmission=compile('../lib/server/apple/review-admission.ts',name=>name==='../../auth/apple-review-context'?reviewContext:name==='./review-cohort-proof'?compile('../lib/server/apple/review-cohort-proof.ts',require):require(name));
+const reviewOperation=compile('../lib/server/apple/review-operation.ts',name=>name==='server-only'?{}:name==='./review-admission'?reviewAdmission:require(name));
 const proofs=compile('../lib/server/apple/proofs.ts',name=>name==='server-only'?{}:name==='../../billing/apple-products'?products:require(name));
-const service=compile('../lib/server/apple/service.ts',name=>name==='server-only'?{}:name==='../../auth/mfa-core'?core:name==='../../stripe-key-mode'?stripeMode:name==='../../billing/apple-products'?products:name==='./proofs'?proofs:require(name));
-const http=compile('../lib/server/apple/http.ts',name=>name==='./proofs'?proofs:require(name));
+const service=compile('../lib/server/apple/service.ts',name=>name==='server-only'?{}:name==='../../auth/mfa-core'?core:name==='../../stripe-key-mode'?stripeMode:name==='../../billing/apple-products'?products:name==='./review-admission'?reviewAdmission:name==='./review-operation'?reviewOperation:name==='./proofs'?proofs:require(name));
+const http=compile('../lib/server/apple/http.ts',name=>name==='./review-admission'?reviewAdmission:name==='./review-operation'?reviewOperation:name==='./proofs'?proofs:require(name));
 const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
 const now=Date.now();
 const transaction=(extra={})=>({bundleId:products.APPLE_BUNDLE_ID,environment:'Sandbox',type:'Auto-Renewable Subscription',inAppOwnershipType:'PURCHASED',transactionId:'10001',originalTransactionId:'10000',appAccountToken:owner,appTransactionId:'9001',productId:'hoopcheck.pro.monthly',purchaseDate:now-86400000,expiresDate:now+6*86400000,signedDate:now,price:0,currency:'USD',offerType:1,offerDiscountType:'FREE_TRIAL',...extra});
@@ -221,7 +225,7 @@ test('privileged Apple request checks the exact bearer against an active unfroze
     assert.equal(options.global.headers.Authorization,'Bearer '+token);
     return{auth:{getUser:async supplied=>{assert.equal(supplied,token);return{data:{user:{id:owner,email_confirmed_at:new Date().toISOString(),factors:[]}},error:null};}},rpc:async name=>{assert.equal(name,'confirm_active_account_session');return{data:active,error:active===null?Error('unavailable'):null};}};
    }};
-   const candidate=compile('../lib/server/apple/service.ts',name=>name==='@supabase/supabase-js'?fake:name==='server-only'?{}:name==='../../auth/mfa-core'?core:name==='../../stripe-key-mode'?stripeMode:name==='../../billing/apple-products'?products:name==='./proofs'?proofs:require(name));
+   const candidate=compile('../lib/server/apple/service.ts',name=>name==='@supabase/supabase-js'?fake:name==='server-only'?{}:name==='../../auth/mfa-core'?core:name==='../../stripe-key-mode'?stripeMode:name==='../../billing/apple-products'?products:name==='./review-admission'?reviewAdmission:name==='./review-operation'?reviewOperation:name==='./proofs'?proofs:require(name));
    const request=new Request('https://fixture.invalid',{headers:{authorization:'Bearer '+token}});
    if(active===true){assert.equal((await candidate.appleRequest(request)).user.id,owner);assert.equal(calls.length,2);}
    else{await assert.rejects(candidate.appleRequest(request),error=>error.code==='account_unverified');assert.deepEqual(calls,[env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY]);}
@@ -299,7 +303,7 @@ test('held billing routes preserve owner-bound private responses and fail closed
  for(const config of [{enabled:false,environment:null},null,{enabled:"false",environment:null},{enabled:true,environment:null},{enabled:true,environment:"invalid"}]){
   const row={plan:'premium',status:'active',access_status:'premium',current_period_end:'2099-01-01T00:00:00Z',cancel_at_period_end:false,billing_interval:'year',provider:'stripe'};
   const f=fixture({tables:{apple_billing_config:config,membership_entitlements:{...row,stripe_subscription_id:'PRIVATE'}}});
-  const actualMembership=compile('../lib/server/apple/membership.ts',name=>name==='server-only'?{}:name==='../../billing/membership'?parser:name==='./proofs'?proofs:name==='./service'?service:require(name));
+  const actualMembership=compile('../lib/server/apple/membership.ts',name=>name==='server-only'?{}:name==='../../billing/membership'?parser:name==='./proofs'?proofs:name==='./service'?service:name==='./review-admission'?reviewAdmission:name==='./review-operation'?reviewOperation:require(name));
   const requestModes=[];
   const routeService={...service,appleRequest:async(request,requireEmail=true)=>{requestModes.push(requireEmail);assert.equal(new URL(request.url).searchParams.get('user'),other);return{scoped:f.db,db:f.db,user:{id:owner}};}};
   const imports=name=>name.endsWith('/apple/service')?routeService:name.endsWith('/apple/membership')?actualMembership:name.endsWith('/apple/http')?http:(()=>{throw Error(name);})();
@@ -328,7 +332,7 @@ test('anonymous identity cannot create a privileged billing client',async()=>{
     calls.push(key);assert.equal(key,env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);assert.equal(options.global.headers.Authorization,'Bearer '+token);
     return{auth:{getUser:async supplied=>{assert.equal(supplied,token);return{data:{user:{id:owner,email_confirmed_at:'2026-01-01T00:00:00Z',is_anonymous:anonymousUser,factors:[]}},error:null};}},rpc:async()=>{throw Error('Denied identity must not reach session RPC');}};
    }};
-   const candidate=compile('../lib/server/apple/service.ts',name=>name==='@supabase/supabase-js'?fake:name==='server-only'?{}:name==='../../auth/mfa-core'?core:name==='../../stripe-key-mode'?stripeMode:name==='../../billing/apple-products'?products:name==='./proofs'?proofs:require(name));
+   const candidate=compile('../lib/server/apple/service.ts',name=>name==='@supabase/supabase-js'?fake:name==='server-only'?{}:name==='../../auth/mfa-core'?core:name==='../../stripe-key-mode'?stripeMode:name==='../../billing/apple-products'?products:name==='./review-admission'?reviewAdmission:name==='./review-operation'?reviewOperation:name==='./proofs'?proofs:require(name));
    const request=new Request('https://fixture.invalid',{headers:{authorization:'Bearer '+token}});
    for(const requireEmail of [false,true])await assert.rejects(candidate.appleRequest(request,requireEmail),error=>error.code==='account_setup'&&error.status===403);
    assert.deepEqual(calls,[env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY]);

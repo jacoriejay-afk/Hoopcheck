@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import { useEffect, useState } from "react";
 import { firstPartyJsonFetch } from "../src/native/firstPartyJsonFetch";
 import { ScrollView, Share, Text, View } from "react-native";
@@ -47,7 +48,7 @@ export function PrivateWorkspace({kind}:{kind:WorkspaceKind}) {
     const code = data.dashboard.code;
     setShareError(null);
     try {
-      await Share.share({message:"Know who you’re signing with. Explore HoopCheck™ with my referral link. I may earn a commission if you subscribe.\nhttps://hoopcheck.online/referral/"+code});
+      await guardNativeExternalAction(()=>Share.share({message:"Know who you’re signing with. Explore HoopCheck™ with my referral link. I may earn a commission if you subscribe.\nhttps://hoopcheck.online/referral/"+code}));
     } catch {
       setShareError({owner,code});
     }

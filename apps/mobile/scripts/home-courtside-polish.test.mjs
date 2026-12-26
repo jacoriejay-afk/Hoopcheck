@@ -3,9 +3,10 @@ import {readFileSync} from "node:fs";
 import test from "node:test";
 const source=readFileSync(new URL("../components/HomeCourtside.tsx",import.meta.url),"utf8");
 const banner=readFileSync(new URL("../components/HomeWelcomeBanner.tsx",import.meta.url),"utf8");
-test("signed-in home keeps the original compact identity strip",()=>{
+test("signed-in Home restores a compact identity card without a giant promotional hero",()=>{
  const member=banner.slice(banner.indexOf('const greeting = nativeText(language,"welcomeBack")'));
- assert.match(member,/minHeight:44/);
+ assert.match(member,/minHeight=24\+Math.ceil\(84\*scale\)/);
+ assert.match(member,/<TipOffPanel testID="home-welcome-banner"/);
  assert.doesNotMatch(member,/size="hero"|guest-welcome-glass/);
 });
 test("Home keeps the Brief, real Feed preview and My Teams in order",()=>{

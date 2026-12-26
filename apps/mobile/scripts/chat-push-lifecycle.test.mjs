@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import { createChatPushReceipts, createChatPushRefreshQueue, createChatPushTapHandler, reconcileChatPush } from "../src/native/chatPushLifecycle.ts";
+import { createChatPushReceipts, createChatPushRefreshQueue, createChatPushTapHandler, reconcileChatPush, runChatPushRegistration } from "../src/native/chatPushLifecycle.ts";
 
 const denied = { granted: false, canAskAgain: true };
 const granted = { granted: true, canAskAgain: true };
@@ -175,10 +175,64 @@ test("push offer is available only after confirmed native value actions", () => 
  assert.match(push,/actionOwner !== ownerId \|\| scope\.aborted \|\| AppState\.currentState !== "active"/);
  assert.match(push,/reserveOffer\(allowed\)[\s\S]*Alert\.alert\("HoopChat notifications"/);
  assert.match(push,/reserveRequest\(allowed\)[\s\S]*requestPermissionsAsync/);
- assert.match(push,/firstValueGate\.hasFirstValue\(\)[\s\S]*await reconcileChatPush/);
+ assert.match(push,/firstValueGate\.hasFirstValue\(\)[\s\S]*await runChatPushRegistration/);
  assert.match(follow,/if\(verified&&!existing\)offerChatPushAfterFirstValue\(viewer\.id\)/);
  assert.match(legacy,/await sendConversationMessage[\s\S]*pendingMessages\.current\.delete\(selected\.id\);\s*offerChatPushAfterFirstValue\(userId\)/);
  assert.match(dm,/if\(await dm\.send\(retry\)\)offerChatPushAfterFirstValue\(owner\)/);
  const send=controller.slice(controller.indexOf("async function send("),controller.indexOf("async function safety("));
  assert.match(send,/message\.sender_id!==owner[\s\S]*return true;[\s\S]*}catch/);
+});
+
+test("registration status requires the signed registration receipt and never reveals raw errors",async()=>{
+  const signal=new AbortController().signal;
+  for(const [stage,options,wanted] of [
+    ["preference",{preference:async()=>{throw Error("private fixture");}},"preference_unverified"],
+    ["permission",{permission:async()=>{throw Error("private fixture");}},"permission_unavailable"],
+    ["provider",{token:async()=>{throw Error("private fixture");}},"token_unavailable"],
+    ["empty",{token:async()=>""},"token_unavailable"],
+    ["receipt",{sync:async()=>{throw Error("private fixture");}},"registration_unconfirmed"],
+    ["success",{},"registered"],
+  ]){
+    const {adapter}=port({permission:async()=>granted,...options});
+    assert.equal(await runChatPushRegistration(adapter,false,signal),wanted,stage);
+  }
+  const deniedRetry=port();
+  assert.equal(await runChatPushRegistration(deniedRetry.adapter,false,signal),"permission_required");
+  assert.deepEqual(deniedRetry.calls,["preference","permission",null]);
+});
+
+test("explicit retry coalesces with a foreground run but never invents a prompt, and abort settles the waiting UI",async()=>{
+  const ticks=()=>new Promise(resolve=>setImmediate(resolve));
+  const controller=new AbortController(),runs=[];
+  let finish;
+  const queue=createChatPushRefreshQueue(async(prompt,explicit)=>{
+    runs.push([prompt,explicit]);
+    if(runs.length===1) return new Promise(resolve=>{finish=resolve;});
+    return "registered";
+  },controller.signal);
+  const initial=queue();await ticks();
+  const retry=queue(false,true);
+  assert.equal(queue(),retry,"bounded shared queued promise");
+  finish("deferred");
+  assert.equal(await initial,"deferred");
+  assert.equal(await retry,"registered");
+  assert.deepEqual(runs,[[false,false],[false,true]]);
+  let late;
+  const aborted=createChatPushRefreshQueue(async()=>new Promise(resolve=>{late=resolve;}),controller.signal);
+  const started=aborted(false,true);await ticks();
+  const pending=aborted(false,true);
+  controller.abort();
+  assert.equal(await started,"interrupted");
+  assert.equal(await pending,"interrupted");
+  late("registered");
+  assert.equal(await aborted(false,true),"interrupted");
+});
+
+test("settings retry rechecks saved consent without prompting or falsely marking delivery",()=>{
+  const settings=readFileSync(new URL("../app/notifications.tsx",import.meta.url),"utf8");
+  assert.match(settings,/updatePush\(null,true\)/);
+  assert.match(settings,/refreshNativeChatPush\(uid,enabled===true,true\)/);
+  assert.match(settings,/Device registration confirmed\. Actual notification delivery is not yet verified\./);
+  const push=readFileSync(new URL("../src/native/nativeChatPush.tsx",import.meta.url),"utf8");
+  assert.match(push,/registration\?\.owner===owner \? registration\.sync\(prompt, explicit\) : Promise\.resolve\("deferred"\)/);
 });

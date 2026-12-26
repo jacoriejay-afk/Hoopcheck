@@ -13,6 +13,18 @@ export const courtChrome = {
 export const courtChromeOpacity = (opaque: boolean, material: string) =>
   opaque ? 1 : material === "clear" ? .75 : material === "tinted" ? .84 : .79;
 
+/**
+ * Only the older-iOS BlurView fallback needs a static contrast floor. The actual
+ * UIGlassEffect keeps its adaptive transparent material, and cards never sample live content.
+ * These opacity values preserve at least 4.5:1 foreground contrast even over white/black media
+ * in all three Tip-Off themes (see the measured palette test).
+ */
+export function legacyClearChromeFloor(nav: string, dark: boolean) {
+  const alpha = dark ? .70 : .60;
+  const [r,g,b]=[1,3,5].map(offset=>parseInt(nav.slice(offset,offset+2),16));
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+
 /** Reflections stay outside the reading area; the rim carries the HoopCheck orange. */
 export function chromeReflectionColors(dark: boolean, material: string) {
   const tinted = material === "tinted";

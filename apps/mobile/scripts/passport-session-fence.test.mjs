@@ -1,3 +1,4 @@
+import { ordinaryRawEffects } from "./review-raw-effects-fixture.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -8,13 +9,13 @@ const action=source.slice(source.indexOf('  async function share()'),source.inde
 const declaration=action.match(/let exportToken: string \| undefined;/)?.[0]??'';
 const callback=action.slice(action.indexOf('identity: async () => {')+'identity: '.length,action.indexOf('\n        available:')).trim().replace(/,$/,'');
 const js=ts.transpileModule(`${declaration}\nreturn (${callback});`,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-const create=new Function('owner','supabase','readWithDeadline','requestNativeAccount','process','current','generation','focused','mounted','AppState',js);
+const create=new Function('owner','supabase','readWithDeadline','requestNativeAccount','process','current','generation','focused','mounted','AppState','guardNativeRawHttp',js);
 const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
 const session=(id=owner,token='token-a')=>({data:{session:{user:{id},access_token:token}},error:null});
 const identity={id:owner,accountType:'player'};
 function fixture({sessions=[],verified=identity,afterVerify}={}){
  let i=0;const tokens=[];const scope={generation:{current:0},focused:{current:true},mounted:{current:true},app:{currentState:'active'}};
- const run=create(owner,{auth:{getSession:async()=>sessions[i++]??session()}},fn=>fn(),async(url,token)=>{tokens.push(token);afterVerify?.(scope);return {user:verified};},{env:{}},0,scope.generation,scope.focused,scope.mounted,scope.app);
+ const run=create(owner,{auth:{getSession:async()=>sessions[i++]??session()}},fn=>fn(),async(url,token)=>{tokens.push(token);afterVerify?.(scope);return {user:verified};},{env:{}},0,scope.generation,scope.focused,scope.mounted,scope.app,ordinaryRawEffects.guardNativeRawHttp);
  return {run,tokens,scope};
 }
 test('both verifications succeed with unchanged exact token',async()=>{const f=fixture();assert.deepEqual(await f.run(),identity);assert.deepEqual(await f.run(),identity);assert.deepEqual(f.tokens,['token-a','token-a']);});

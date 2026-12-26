@@ -30,10 +30,10 @@ test("Video Next opens a review not an export; only explicit consent for the sam
  assert.match(video,/previewFailed\?<Pressable[^\n]+accessibilityLabel=\{ft\("Retry video"\)\}[^\n]+setPreviewVersion/);
  assert.match(video,/draftAction\("save"\)/);
 });
-test("Photo Next and draft remain separate and in the full preview editor",()=>{
+test("Photo Next remains in the editor; the draft action lives in the review",()=>{
  const photo=read("HoopCamPhotoCanvas.native.tsx");
  assert.match(photo,/StyleSheet.absoluteFill/);
- assert.match(photo,/exportEdit\("draft"\)/);
+ assert.doesNotMatch(photo,/exportEdit\("draft"\)/);
  assert.match(photo,/flexGrow:1,flexBasis:96[\s\S]*onPress=\{\(\)=>void exportEdit\("next"\)\}/);
  assert.match(photo,/fit\?"Fill screen":"Fit entire photo"/);
 });

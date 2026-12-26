@@ -145,3 +145,6 @@ test("each project preflight is local even with delivery held and no registered 
   assert.equal(calls,0);
  }
 });
+
+// Run the scheduler adapter through the existing private-chat offline acceptance workflow.
+import "./test-private-chat-push-scheduler.mjs";

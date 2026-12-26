@@ -1,3 +1,4 @@
+import { guardNativeRawHttp, nativeRawCapabilityAllowed } from "../src/native/reviewRawEffects";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
@@ -18,10 +19,10 @@ export function StaffReelModeration({uid,ticket,onChanged}:{uid:string;ticket:{i
   const lock=useRef(false),live=useRef(false);
   const postId=target(ticket);
   useEffect(()=>{live.current=active&&account?.user.id===uid;return()=>{live.current=false;};},[active,account?.user.id,uid]);
-  if(!postId||!isFeedId(postId)||!isFeedId(ticket.id)||!active||account?.user.id!==uid)return null;
+  if(!nativeRawCapabilityAllowed("first-party-api")||!postId||!isFeedId(postId)||!isFeedId(ticket.id)||!active||account?.user.id!==uid)return null;
   async function hide(){
     const evidence=reason.trim();
-    if(lock.current||!live.current||!confirmed||!postId||evidence.length<25||evidence.length>1000)return;
+    if(!nativeRawCapabilityAllowed("first-party-api")||lock.current||!live.current||!confirmed||!postId||evidence.length<25||evidence.length>1000)return;
     lock.current=true;setBusy(true);setNotice("");
     const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);
     try{
@@ -36,7 +37,7 @@ export function StaffReelModeration({uid,ticket,onChanged}:{uid:string;ticket:{i
       if(row.error||!row.data||target(row.data)!==postId||!live.current||ctrl.signal.aborted)throw Error("Ticket changed.");
       const origin=new URL(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online");
       if(origin.protocol!=="https:"||origin.username||origin.password||origin.pathname!=="/"||origin.search||origin.hash)throw Error("Invalid API origin.");
-      const response=await fetch(new URL("/api/admin/reel-moderation",origin).toString(),{method:"POST",headers:{Authorization:header,"Content-Type":"application/json"},body:JSON.stringify({postId,ticketId:ticket.id,reason:evidence}),redirect:"error",cache:"no-store",signal:ctrl.signal});
+      const response=await guardNativeRawHttp(()=>fetch(new URL("/api/admin/reel-moderation",origin).toString(),{method:"POST",headers:{Authorization:header,"Content-Type":"application/json"},body:JSON.stringify({postId,ticketId:ticket.id,reason:evidence}),redirect:"error",cache:"no-store",signal:ctrl.signal}));
       const result=await response.json();
       if(!response.ok||result.hidden!==true)throw Error("Moderation not confirmed.");
       if(live.current){setReason("");setConfirmed(false);setNotice("Video hidden and audit recorded. The ticket still requires a separate status decision.");onChanged();}

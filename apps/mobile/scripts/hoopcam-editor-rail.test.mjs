@@ -15,10 +15,10 @@ test("HoopCam photo/video share one labeled rail while keeping original canvas a
   assert.match(source,/previous===id\?null:id|old===id\?null:id/);
  }
  assert.match(photo,/<Svg key=\{previewAttempt\}/);
- assert.match(photo,/exportEdit\("draft"\)/);assert.match(photo,/exportEdit\("next"\)/);
+ assert.doesNotMatch(photo,/exportEdit\("draft"\)/);assert.match(photo,/exportEdit\("next"\)/);
  assert.match(video,/studioToolsEnabled\?null:visibleTools\[0\]/);
  assert.match(video,/activeTool&&controls\?<ScrollView/);
  assert.match(video,/const previewKey=source\+":"\+previewVersion/);
  assert.match(video,/HoopCamVideoPreview key=\{previewKey\}/);
- assert.match(video,/disabled=\{busy\|\|!consent\}/);
+ assert.match(video,/disabled=\{busy\|\|!loaded\|\|previewFailed\} onPress=\{confirmRender\}/);
 });

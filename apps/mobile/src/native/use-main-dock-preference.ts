@@ -1,4 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../lib/scopedAsyncStorage";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { createDockPreferenceStore } from "./main-dock-preference";
 import { readWithDeadline } from "./readDeadline";

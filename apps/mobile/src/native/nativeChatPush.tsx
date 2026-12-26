@@ -3,16 +3,17 @@ import { Alert, AppState, Platform } from "react-native";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
 import { randomUUID } from "expo-crypto";
-import { getItemAsync, setItemAsync, WHEN_UNLOCKED_THIS_DEVICE_ONLY } from "expo-secure-store";
+import { getItemAsync, setItemAsync, WHEN_UNLOCKED_THIS_DEVICE_ONLY } from "../lib/scopedSecureStore";
 import { supabase } from "../lib/supabase";
 import { useNetwork } from "./network";
 import {adminPushSupported,revokeAdminPushBeforeSignOut} from "./adminPushDevice";
 import { readChatPushPreference, syncChatPushDevice } from "./chatPush";
 import { verifiedAlertSession, withAlertDeadline } from "./notifications";
 import { createFirstValuePushGate, devicePushPreference } from "./firstValueChatPush";
-import { createChatPushReceipts, createChatPushRefreshQueue, createChatPushTapHandler, isGenericChatPush, reconcileChatPush } from "./chatPushLifecycle";
+import { createChatPushReceipts, createChatPushRefreshQueue, createChatPushTapHandler, isGenericChatPush, runChatPushRegistration, type ChatPushRegistrationStatus } from "./chatPushLifecycle";
 
-const accepted = process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_NATIVE_ENABLED === "true" &&
+import {nativeEnvironment} from "../lib/runtimeEnvironment";
+const accepted = nativeEnvironment().mode === "ordinary" && process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_NATIVE_ENABLED === "true" &&
   process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PROVIDER_ACCEPTED === "true";
 export const chatPushDeviceSettingsAvailable = accepted && (Platform.OS === "ios" || Platform.OS === "android");
 const firstValueKey = "hoopcheck.chat-push.first-value.v1";
@@ -40,10 +41,10 @@ export function offerChatPushAfterFirstValue(owner: string) {
   firstValueOffer?.(owner);
 }
 
-let refreshRegistration: {owner:string;sync:(prompt?:boolean)=>void} | null = null;
-export function refreshNativeChatPush(owner:string,prompt = false) {
+let refreshRegistration: {owner:string;sync:(prompt?:boolean,explicit?:boolean)=>Promise<ChatPushRegistrationStatus>} | null = null;
+export function refreshNativeChatPush(owner:string,prompt = false,explicit = prompt): Promise<ChatPushRegistrationStatus> {
   const registration=refreshRegistration;
-  if(registration?.owner===owner)registration.sync(prompt);
+  return registration?.owner===owner ? registration.sync(prompt, explicit) : Promise.resolve("deferred");
 }
 const subscribers = new Set<(owner: string) => void>();
 export function subscribeChatPushRefresh(refresh: (owner: string) => void) {
@@ -52,7 +53,7 @@ export function subscribeChatPushRefresh(refresh: (owner: string) => void) {
 }
 
 export async function revokeNativeChatPushBeforeSignOut() {
-  if (Platform.OS === "web") return undefined;
+  if (nativeEnvironment().mode !== "ordinary" || Platform.OS === "web") return undefined;
   const resume = suspendRegistration?.();
   if(adminPushSupported)await revokeAdminPushBeforeSignOut();
   if (!accepted) return resume;
@@ -109,12 +110,12 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
       if (!projectId || !projectPattern.test(projectId)) return;
 
       const isForeground = () => AppState.currentState === "active" || AppState.currentState === null;
-      const sync = createChatPushRefreshQueue(prompt => bounded(async signal => {
+      const sync = createChatPushRefreshQueue((prompt, explicit) => bounded<ChatPushRegistrationStatus>(async signal => {
           // Automatic reconciliation still waits for the first-value gate.
           // An explicit owner-bound settings choice need not wait for a DM.
-          if (signal.aborted || !isForeground() || (!prompt && !await firstValueGate.hasFirstValue()) || signal.aborted || !isForeground()) return;
-          await reconcileChatPush({
-            preference: devicePushPreference(s=>readChatPushPreference(supabase, ownerId, null, s),firstValueGate,prompt,
+          if (signal.aborted || !isForeground() || (!prompt && !explicit && !await firstValueGate.hasFirstValue()) || signal.aborted || !isForeground()) return "deferred";
+          return await runChatPushRegistration({
+            preference: devicePushPreference(s=>readChatPushPreference(supabase, ownerId, null, s),firstValueGate,prompt||explicit,
               ()=>!scope.aborted&&AppState.currentState==="active"),
             async permission() {
               // Android 13 requires a channel before permission and token lookup.
@@ -140,7 +141,7 @@ export function NativeChatPush({ owner }: { owner: string | null }) {
               if (!s.aborted) await syncChatPushDevice(supabase, ownerId, id, token ? { platform, token } : null, s);
             },
           }, prompt, signal);
-        }),scope);
+        }).catch<ChatPushRegistrationStatus>(error => scope.aborted ? "interrupted" : error instanceof Error && error.message === "Alerts are taking too long. Try again." ? "timed_out" : "deferred"),scope);
 
       const checkPreference=()=>bounded(signal => readChatPushPreference(supabase, ownerId, null, signal));
       const receive = async (notice: import("expo-notifications").Notification) => {

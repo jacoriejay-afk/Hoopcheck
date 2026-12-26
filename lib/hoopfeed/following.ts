@@ -2,12 +2,13 @@ const FOLLOW_PAGE = 200;
 const MAX_PAGES = 10;
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
-type FollowKey = { target_type: "fan" | "player"; target_id: string };
+type FollowKey = { target_type: "fan" | "player" | "account"; target_id: string };
 
 /** Read a bounded, complete snapshot, or report failure rather than rendering a partial feed. */
 export async function readHoopFeedFollowing(
   page: (after: FollowKey | null, limit: number) => Promise<unknown>,
   signal: AbortSignal,
+  allowAccounts=false,
 ): Promise<string[]> {
   const ids = new Set<string>();
   let after: FollowKey | null = null;
@@ -20,7 +21,7 @@ export async function readHoopFeedFollowing(
       throw new Error("Following could not be verified");
     }
     for (const row of rows) {
-      if (!row || (row.target_type !== "fan" && row.target_type !== "player") || typeof row.target_id !== "string" || !uuid.test(row.target_id)) {
+      if (!row || (row.target_type !== "fan" && row.target_type !== "player" && (!allowAccounts || row.target_type!=="account")) || typeof row.target_id !== "string" || !uuid.test(row.target_id)) {
         throw new Error("Following could not be verified");
       }
       const key = row.target_type + ":" + row.target_id;

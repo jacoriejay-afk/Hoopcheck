@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import { DirectoryContextLink } from "./DirectoryContextLink";
 import { AppText as Text } from "./AppText";
 import { DirectoryListSeparator } from "./DirectoryListSeparator";
@@ -130,7 +131,7 @@ function TeamDirectoryContent({women}:{women:boolean}) {
   const shareTeam = (team:Team) => {
     const payload=publicDirectoryShare(women?"womens":"teams",team.id,team.name);
     if(!payload){Alert.alert(copy("shareFailed"));return;}
-    void Share.share(payload).catch(()=>Alert.alert(copy("shareFailed"),copy("retry")));
+    void guardNativeExternalAction(()=>Share.share(payload)).catch(()=>Alert.alert(copy("shareFailed"),copy("retry")));
   };
   const refresh = () => {
     if (loadingRequest.current !== null || cleanTeamSearch(term) !== cleanTeamSearch(appliedTerm)) return;

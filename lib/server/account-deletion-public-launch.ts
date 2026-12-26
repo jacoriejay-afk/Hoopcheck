@@ -37,7 +37,7 @@ const valid=(r:Awaited<ReturnType<Effect>>,receipt:string)=>{
 };
 const confirmed=(receipt:string)=>({confirmed:true as const,receipt});
 const count=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
-export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Scope,options:{enabled?:boolean;maxJobs?:number;allowReviewedCatalogRevocation?:boolean;runtimeGate?:()=>boolean}={}){
+export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Scope,options:{enabled?:boolean;maxJobs?:number;allowReviewedCatalogRevocation?:boolean;runtimeGate?:()=>boolean;onDiagnostic?:(diagnostic:{step:string;error:string;where?:string})=>void}={}){
  if(typeof input.policyVersion!=="string"||!input.policyVersion.trim()||input.policyVersion.length>100)throw Error("Deletion policy approval required.");
  for(const name of ["approveScope","freezeAllWrites","preserveBilling","removeProviderMedia","removeRemainingRows","verifyFullErasure","readUser"] as const)
   if(typeof input[name]!=="function")throw Error("Incomplete deletion composition.");
@@ -90,7 +90,7 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
   capture_completion_contact:completion.capture_completion_contact,
   freeze_account_writes:async(l,k)=>{valid(await scope.freezeAllWrites(l,k),"full_account_write_freeze_verified");await boundary(l,true);return confirmed("full_account_write_freeze_verified");},
   revoke_sessions:async(l)=>{const r=await blockAndRevokeApprovedSessions(admin,l,scope.guards,undefined,{allowReviewedCatalogRevocation:catalogAllowed});valid(r,"auth_sessions_absent_and_login_blocked");return r;},
-  preserve_lawful_billing_records:async(l,k)=>{valid(await scope.preserveBilling(l,k),"lawful_billing_retention_verified");return confirmed("lawful_billing_retention_verified");},
+  preserve_lawful_billing_records:async(l,k)=>{valid(await scope.preserveBilling(l,k),"lawful_billing_retention_proof_verified");return confirmed("lawful_billing_retention_proof_verified");},
   revoke_apple_authorizations:async(l)=>revokeDeletionAppleAuthorizations(admin,l,(envelope,owner,subject)=>revokeAppleAuthorization(envelope,owner,subject,scope.apple.encryptionKey,scope.apple.config,scope.apple.fetcher),()=>boundary(l,true)),
   remove_user_media:async(l,k)=>{
    await feedMediaCleanupGate(l,"erasure_ready");
@@ -176,6 +176,6 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
   await boundary(l,index>=2&&index<=7);
   return result;
  }])) as DeletionEffects;
- const tick=createDeletionWorkerTick({rpc:(name,args)=>{if(!enabled())throw Error("Deletion composition unavailable.");return admin.rpc(name,args);}},guarded,{enabled:optionsEnabled,maxJobs:options.maxJobs});
+ const tick=createDeletionWorkerTick({rpc:(name,args)=>{if(!enabled())throw Error("Deletion composition unavailable.");return admin.rpc(name,args);}},guarded,{enabled:optionsEnabled,maxJobs:options.maxJobs,onDiagnostic:options.onDiagnostic});
  return async(signal?:AbortSignal)=>!enabled()?{status:"disabled" as const,completed:0}:tick(signal);
 }

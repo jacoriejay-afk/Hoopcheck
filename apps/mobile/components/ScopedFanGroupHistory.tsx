@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import {useCallback,useEffect,useRef,useState} from "react";
 import {scopedFanCommentArgs,scopedFanCommentTarget,scopedFanCommentUrl} from "../../../lib/social/scoped-fan-comment-link";
 import {readExactScopedFanComment,useCommentChecks} from "../src/native/commentActions";
@@ -71,7 +72,7 @@ function ScopedFanGroupFeed({membership}:{membership:GroupMembership}){
   {(row.mediaKind === "photo" || row.mediaKind === undefined) && <ScopedFanGroupPhotoView directory={directory} clubId={clubId} userId={userId} groupId={membership.groupId} submissionId={row.id} mode="member"/>}
  </>}{postId&&checks.rows[row.id]?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
     <Button secondary disabled={Boolean(checks.pending[row.id])} onPress={()=>void checks.toggle(row.id)}>{checks.rows[row.id].checked?"Remove Check":"Check"} · {checks.rows[row.id].total}</Button>
-    <Button secondary onPress={()=>{const url=scopedFanCommentUrl(membership,postId,row.id);if(url)void Share.share({message:url}).catch(()=>setShareNote("Could not share this comment."));}}>Share comment</Button>
+    <Button secondary onPress={()=>{const url=scopedFanCommentUrl(membership,postId,row.id);if(url)void guardNativeExternalAction(()=>Share.share({message:url})).catch(()=>setShareNote("Could not share this comment."));}}>Share comment</Button>
    </View>:null}{checks.failure===row.id?<Text accessibilityRole="alert" style={{color:theme.muted}}>Could not update this Check.</Text>:null}<ScopedFanGroupReport key={membership.userId+":"+membership.groupId+":"+(postId??"posts")+":"+row.id} membership={membership} postId={postId??row.id} commentId={postId?row.id:undefined} authorId={row.authorId}/>{!postId&&<Button secondary disabled={busy} onPress={()=>void load(row.id,null)}>View comments</Button>}</GlassCard>)}
  {cursor&&<Button secondary disabled={busy} onPress={()=>void load(postId,cursor)}>Next page</Button>}</View>;
 }

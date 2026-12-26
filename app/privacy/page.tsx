@@ -68,6 +68,7 @@ export default function PrivacyPage() {
 
           <h2>12. Data Retention</h2>
           <p>We retain information for as long as reasonably necessary for the purpose for which it was collected, including operating the service, maintaining legitimate business and payment records, preventing fraud and abuse, resolving disputes, enforcing agreements, maintaining security records, and complying with legal obligations. We aim to avoid retaining personal information longer than reasonably necessary for these purposes.</p>
+          <p>Financial records are the one category with a fixed period. When an account is deleted, we keep only the minimum billing, tax, commission and dispute records the law requires — transaction and subscription identifiers, amounts, currency and the applicable financial period, without card numbers — for seven years after the close of the financial period in which the transaction occurred. These records are stored separately from the deleted account identity, are not used for ordinary product purposes, and are kept longer only where a legal hold applies.</p>
 
           <h2>13. Account Deletion</h2>
           <p>You can request account deletion through available account controls or the Privacy Request Center. A recorded request does not mean deletion is complete. When deletion is completed, personal information and user-uploaded files are removed or de-identified as appropriate, subject to applicable law and lawful retention. Apple and Google Play subscriptions are managed separately through their respective stores.</p>

@@ -70,7 +70,7 @@ test("Reel player fills the viewport and Android uses a composited texture",()=>
  assert.equal(reelVideoHeight(160,2),80);
  assert.equal(reelVideoHeight(1500,1),720);
  assert.ok(Number.isFinite(reelVideoHeight(NaN,NaN)));
- assert.match(source,/style=\{StyleSheet\.absoluteFill\} contentFit="cover"/);
+ assert.match(source,/style=\{StyleSheet\.absoluteFill\} contentFit="contain"/);
  assert.match(source,/surfaceType=\{Platform.OS==="android"\?"textureView":undefined\}/);
 });
 test("scrollable Feed access and Reel fallback retain their recovery controls in short viewports",()=>{

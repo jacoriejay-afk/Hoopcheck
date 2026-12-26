@@ -1,4 +1,4 @@
-import * as SecureStore from "expo-secure-store";
+import * as SecureStore from "../lib/scopedSecureStore";
 import {createPlayRecoveryJournal} from "./playRecoveryJournal";
 const key="hoopcheck.play.sandbox.recovery.v1";
 // No storage is accessed at import time. This singleton uses Android Keystore

@@ -8,6 +8,7 @@ export const motion = {
   tabSettle: 200,
   tabGlyphSettle: 130,
   tabIconPress: 0.97,
+  dockHoldScale: 0.94, // A slightly stronger, bounded Quick Court hold response.
   menuReveal: 140,
   progress: 180,
   fade: 140,

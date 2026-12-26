@@ -1,3 +1,4 @@
+import { guardNativeExternalAction, guardNativeFileAccess } from "../src/native/reviewRawEffects";
 import { useEffect, useRef, useState } from "react";
 import { Platform, Text, TextInput } from "react-native";
 import { randomUUID } from "expo-crypto";
@@ -28,11 +29,11 @@ export function CoachPlacementFollowUp({ canExport }: { canExport: (signal: Abor
       const content = placementFollowUpCalendar(date, randomUUID());
       if (Platform.OS === "web" || !await Sharing.isAvailableAsync() || !await canExport(controller.signal)) throw Error("Unavailable");
       if (controller.signal.aborted) return;
-      file = new File(Paths.cache, "hoopcheck-placement-follow-up-" + randomUUID() + ".ics");
+      file = guardNativeFileAccess(()=>new File(Paths.cache, "hoopcheck-placement-follow-up-" + randomUUID() + ".ics"));
       file.create({ overwrite: false });
       file.write(content);
       if (!await canExport(controller.signal) || controller.signal.aborted) throw Error("Unavailable");
-      await Sharing.shareAsync(file.uri, { mimeType: "text/calendar", UTI: "com.apple.ical.ics", dialogTitle: copy("export") });
+      const exportUri=file.uri;await guardNativeExternalAction(()=>Sharing.shareAsync(exportUri, { mimeType: "text/calendar", UTI: "com.apple.ical.ics", dialogTitle: copy("export") }));
     } catch {
       if (!controller.signal.aborted) setMessage(copy("exportError"));
     } finally {

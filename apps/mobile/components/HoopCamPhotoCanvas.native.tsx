@@ -1,3 +1,4 @@
+import { guardNativeFileAccess } from "../src/native/reviewRawEffects";
 import {nativeDirection} from "../src/native/languageCopy";
 import {HoopCamEditorToolRail} from "./HoopCamEditorToolRail";
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
@@ -25,7 +26,7 @@ import type {HoopCamPhotoCanvasProps} from "./HoopCamPhotoCanvas.types";
 
 type Tool="filter"|"draw"|"text"|"sticker"|"crop"|null;
 const tools:{id:Exclude<Tool,null>;icon:ComponentProps<typeof Ionicons>["name"];label:string}[]=[{id:"filter",icon:"color-palette-outline",label:"Looks"},{id:"draw",icon:"brush-outline",label:"Draw"},{id:"text",icon:"text-outline",label:"Text"},{id:"sticker",icon:"happy-outline",label:"Stickers"},{id:"crop",icon:"crop-outline",label:"Crop"}];
-export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onCommit,canSaveDraft}:HoopCamPhotoCanvasProps){
+export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onCommit}:HoopCamPhotoCanvasProps){
  const {language}=useNativeLanguage(),ct=(k:CameraEditorKey)=>cameraEditorText(language,k),st=(k:StudioCopyKey)=>hoopCamStudioText(language,k);
  const t=useEntryTheme(),insets=useSafeAreaInsets(),haptic=useHaptics();
  const [edit,setEdit]=useState<PhotoEdit>(emptyPhotoEdit),[tool,setTool]=useState<Tool>(null),[ink,setInk]=useState<HoopCamStroke["color"]>("orange");
@@ -91,6 +92,7 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
   const current=()=>live.current&&revision.current===id&&!scope.current.disabled&&scope.current.photo===photo.uri&&AppState.currentState==="active";
   let temporary:string|undefined,result:Photo|undefined,accepted=false;
   try{
+   guardNativeFileAccess(()=>undefined);
    const snapshot=editRef.current;if(!validPhotoEdit(snapshot))throw Error("Review your photo edits.");
    if(!photoEditChanged(snapshot)){if(!await onCommit(photo,action)&&current())throw Error("Photo action unavailable.");return;}
    const node=svg.current;if(!node)throw Error("The photo is still opening.");
@@ -99,7 +101,7 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
    // instead, preserving the complete image and all overlay coordinates.
    const base64=await readWithDeadline(()=>new Promise<string>((resolve,reject)=>{try{node.toDataURL(value=>typeof value==="string"&&value.length>0&&value.length<16_000_000?resolve(value):reject(Error("Photo export unavailable")));}catch(e){reject(e);}}),12000);
    if(!current())return;
-   const output=new File(Paths.cache,"hoopcam-photo-"+randomUUID()+".png");temporary=output.uri;output.create();output.write(base64.replace(/^data:image\/png;base64,/,"").replace(/\s/g,""),{encoding:"base64"});
+   const output=guardNativeFileAccess(()=>new File(Paths.cache,"hoopcam-photo-"+randomUUID()+".png"));temporary=output.uri;output.create();output.write(base64.replace(/^data:image\/png;base64,/,"").replace(/\s/g,""),{encoding:"base64"});
    if(!output.exists||output.size<1)throw Error("Photo export unavailable.");
    const dimensions=photoPngDimensions(base64);if(Math.abs((dimensions.width/dimensions.height)/(photo.width/photo.height)-1)>.06)throw Error("Photo export framing could not be verified.");
    result={...await preparePhoto({uri:output.uri,...dimensions}),originHint:photo.originHint};
@@ -152,7 +154,7 @@ export function HoopCamPhotoCanvas({photo,disabled,onBusy,onCrop,onRotate,onComm
   </GlassSurface>:null}
   <GlassSurface navigation branded style={{paddingHorizontal:12,paddingTop:8,paddingBottom:Math.max(8,insets.bottom),gap:6}}>
    {error?<Text accessibilityRole="alert" style={{color:t.foreground}}>{error}</Text>:null}
-   <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:8}}>{canSaveDraft?<Button secondary disabled={blocked} onPress={()=>void exportEdit("draft")}>{ct("saveDraft")}</Button>:null}<View style={{flexGrow:1,flexBasis:96}}><Button disabled={blocked} onPress={()=>void exportEdit("next")}>{exporting?st("preparing"):st("next")}</Button></View></View>
+   <View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:8}}><View style={{flexGrow:1,flexBasis:96}}><Button disabled={blocked} onPress={()=>void exportEdit("next")}>{exporting?st("preparing"):st("next")}</Button></View></View>
   </GlassSurface>
   </View>
  </View>;

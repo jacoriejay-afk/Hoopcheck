@@ -1,11 +1,14 @@
+import { nativeEnvironment } from "../lib/runtimeEnvironment.ts";
+import { nativeCapabilityAllowed, requireNativeCapability } from "../lib/reviewCapabilityBoundary";
 import {useEffect,useState} from "react";
 import {readWithDeadline} from "./readDeadline";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../lib/scopedAsyncStorage";
 import { randomUUID } from "expo-crypto";
 import {firstPartyJsonFetch} from "./firstPartyJsonFetch";
 import type {NativeJsonFetch} from "./firstPartyJsonTypes";
 import { publicationStorageKey,publicationIdPattern,resolvePublicationDetails,PublicationRecoveryRequired,sendJournaledPublication,createPublicationJournalObserver,type LocalPublicationState } from "./publicationReceiptCore";
 export const publicationReceiptsEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_FEED_PUBLICATION_RECEIPTS_ENABLED==="true";
+const publishingAllowed=nativeCapabilityAllowed(nativeEnvironment(),"publication");
 const locks=new Set<string>();
 const readJournal=(key:string)=>readWithDeadline(()=>AsyncStorage.getItem(key),8000);
 // Only reads are bounded. A timed-out write/remove could later resolve and
@@ -29,15 +32,17 @@ function observeNativePublicationJournal(owner:string,onState:(value:LocalPublic
 export function useNativePublicationJournal(owner:string|undefined,visible:boolean):LocalPublicationState{
  const [snapshot,setSnapshot]=useState<{owner:string;state:LocalPublicationState}|null>(null);
  useEffect(()=>{
-  if(!publicationReceiptsEnabled||!owner||!publicationIdPattern.test(owner)||!visible)return;
+  if(!publishingAllowed||!publicationReceiptsEnabled||!owner||!publicationIdPattern.test(owner)||!visible)return;
   return observeNativePublicationJournal(owner,state=>setSnapshot({owner,state}));
  },[owner,visible]);
+ if(!publishingAllowed)return "unknown";
  if(!publicationReceiptsEnabled)return "ready";
  if(owner&&!publicationIdPattern.test(owner))return "unknown";
  if(!visible||snapshot?.owner!==owner)return "working";
  return snapshot?.state??"working";
 }
 export async function sendWithPublicationReceipt<T>(owner:string,send:(id?:string)=>Promise<T>,onReserved?:(id:string)=>void):Promise<T>{
+ requireNativeCapability(nativeEnvironment(),"publication");
  if(!publicationReceiptsEnabled)return send();
  const storageKey=publicationStorageKey(owner);
  if(locks.has(storageKey))throw new PublicationRecoveryRequired();
@@ -47,6 +52,7 @@ export async function sendWithPublicationReceipt<T>(owner:string,send:(id?:strin
  }finally{locks.delete(storageKey);notifyJournal(storageKey);}
 }
 export async function recoverNativePublicationDetails(origin:string,owner:string,token:string,cancelMissing=true,expectedId?:string){
+ requireNativeCapability(nativeEnvironment(),"publication");
  const storageKey=publicationStorageKey(owner);
  if(locks.has(storageKey))throw Error("A publication is in progress.");
  locks.add(storageKey);notifyJournal(storageKey);

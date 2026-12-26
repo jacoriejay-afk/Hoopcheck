@@ -1,3 +1,4 @@
+import { guardNativeExternalAction, guardNativeFileAccess } from "./reviewRawEffects.ts";
 import {requireOptionalNativeModule} from "expo-modules-core";
 import {File, Paths} from "expo-file-system";
 import {randomUUID} from "expo-crypto";
@@ -66,7 +67,7 @@ export async function renderPrivateHighlight(sourceUri:string,scope:Scope):Promi
  if(scope.owner!==owner)throw unavailable();
  const video=prepareCameraVideo(sourceUri);
  if(video.type!=="video/mp4"&&video.type!=="video/quicktime")throw unavailable();
- const destination=new File(Paths.cache,"hoopcheck-highlight-"+randomUUID()+".mp4");
+ const destination=guardNativeFileAccess(()=>new File(Paths.cache,"hoopcheck-highlight-"+randomUUID()+".mp4"));
  if(destination.exists||!isCameraCacheFile(destination.uri)||sourceUri===destination.uri)throw unavailable();
  try{
   const edit=scope.edit?validateHoopCamEdit(scope.edit):null;
@@ -112,7 +113,7 @@ export async function sharePrivateHighlight(receipt:HighlightRenderReceipt,scope
  const owner=scope.owner;
  function assertReceipt(){
   if(scope.owner!==owner||!trustedReceipts.has(receipt)||trustedReceipts.get(receipt)!==owner||!isCameraCacheFile(receipt.uri)||receipt.uri===receipt.sourceUri)throw unavailable();
-  const file=new File(receipt.uri);
+  const file=guardNativeFileAccess(()=>new File(receipt.uri));
   if(!file.exists||file.size!==receipt.sizeBytes)throw unavailable();
  }
  await allowed(scope);
@@ -124,7 +125,7 @@ export async function sharePrivateHighlight(receipt:HighlightRenderReceipt,scope
   await allowed(scope);
   // Discard, account changes and file removal can happen during either await.
   assertReceipt();
-  await Sharing.shareAsync(receipt.uri,{mimeType:"video/mp4",UTI:"public.mpeg-4",dialogTitle:"Share HoopCheck highlight"});
+  await guardNativeExternalAction(()=>Sharing.shareAsync(receipt.uri,{mimeType:"video/mp4",UTI:"public.mpeg-4",dialogTitle:"Share HoopCheck highlight"}));
  }finally{sharingReceipts.delete(receipt);}
 }
 /** Only an in-process, owner-bound branded receipt can enter an explicit composer.
@@ -133,7 +134,7 @@ export async function privateHighlightPublicationVideo(receipt:HighlightRenderRe
  const owner=scope.owner;
  const assertReceipt=()=>{
   if(scope.owner!==owner||!trustedReceipts.has(receipt)||trustedReceipts.get(receipt)!==owner||!isCameraCacheFile(receipt.uri)||receipt.uri===receipt.sourceUri||sharingReceipts.has(receipt))throw unavailable();
-  const file=new File(receipt.uri);
+  const file=guardNativeFileAccess(()=>new File(receipt.uri));
   if(!file.exists||file.size!==receipt.sizeBytes)throw unavailable();
  };
  await allowed(scope);assertReceipt();

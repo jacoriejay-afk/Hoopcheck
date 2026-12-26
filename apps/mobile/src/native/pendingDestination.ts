@@ -1,3 +1,4 @@
+import { nativeRawCapabilityAllowed } from "./reviewRawEffects.ts";
 import {preSignTeamFromQuery,preSignTeamHref} from "../../../../lib/pre-sign/checks.ts";
 import {correctionRecordFromQuery} from "./dataCorrection.ts";
 import { conversationLinkId } from "./hoopChatLink.ts";
@@ -6,6 +7,7 @@ import { supportTopic } from "./supportTopic.ts";
 
 let pending: string | null = null;
 export function rememberDestination(path: string) {
+  if(!nativeRawCapabilityAllowed("external-navigation")) { pending=null;return; }
   if (path.length > 8192 || !path.startsWith("/") || path.startsWith("//")) return;
   try {
     const url = new URL(path, "https://hoopcheck.online");
@@ -70,9 +72,9 @@ export function rememberDestination(path: string) {
   } catch { /* Untrusted links cannot retain credentials or affect sign-in. */ }
 }
 export function takeDestination(): string | null {
-  const path = pending;
+  const path = nativeRawCapabilityAllowed("external-navigation") ? pending : null;
   pending = null;
   return path;
 }
 
-export function hasPendingDestination(): boolean { return pending !== null; }
+export function hasPendingDestination(): boolean { return nativeRawCapabilityAllowed("external-navigation") && pending !== null; }

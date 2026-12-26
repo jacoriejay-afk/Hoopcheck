@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import { profileActionText } from "../../../lib/mobile-copy/profile-actions-copy";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { useState } from "react";
@@ -14,7 +15,7 @@ export function ShareSheet({ title, path, onHero = false }: { title: string; pat
   const [error, setError] = useState(false);
   const url = `https://hoopcheck.online${path}`;
   async function share() {
-    try { await Share.share({ title, message: `${title}\nShared via HoopCheck™\n${url}` }); }
+    try { await guardNativeExternalAction(()=>Share.share({ title, message: `${title}\nShared via HoopCheck™\n${url}` })); }
     catch { setError(true); }
   }
   return <>

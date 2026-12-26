@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../../src/native/reviewRawEffects";
 import { arenaApiEndpoint } from "../../src/native/arenaApiEndpoint";
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import {useEffect,useRef,useState} from "react";
@@ -35,7 +36,7 @@ export default function AttendancePrivacy(){
    const initial=await awaitAbortable(()=>supabase.auth.getSession(),signal,"Unavailable"),token=initial.data.session?.access_token;
    if(initial.error||initial.data.session?.user.id!==owner||!token||!current()||signal.aborted)throw Error("Session changed");
    const assertCurrent=async()=>{const next=await awaitAbortable(()=>supabase.auth.getSession(),signal,"Unavailable");if(next.error||next.data.session?.user.id!==owner||next.data.session?.access_token!==token||!current()||signal.aborted)throw Error("Session changed");};
-   if(action==="share"){if(!value.page)throw Error("No page");await assertCurrent();await Share.share({message:arenaExportText(value.page),title:"My private attendance export"});return;}
+   if(action==="share"){const page=value.page;if(!page)throw Error("No page");await assertCurrent();await guardNativeExternalAction(()=>Share.share({message:arenaExportText(page),title:"My private attendance export"}));return;}
    const endpoint=arenaApiEndpoint("arena-self-privacy");
    const response=await awaitAbortable(()=>firstPartyJsonFetch(endpoint,{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(action),signal,cache:"no-store",redirect:"error"}),signal,"Unavailable");
    if(!response.ok||response.redirected||response.url!==endpoint)throw Error("Unavailable");

@@ -1,3 +1,4 @@
+import { nativeEnvironment } from "../lib/runtimeEnvironment.ts";
 import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { AppState, Platform } from "react-native";
 import nativeStoreKit from "../../modules/hoopcheck-storekit";
@@ -5,11 +6,12 @@ import { supabase } from "../lib/supabase";
 import { useMfaSession } from "./mfa";
 import { useNativeAccount } from "./useNativeAccount";
 import { useNetwork } from "./network";
-import { createStoreKitClient, storeRequest } from "./storekitClient";
+import { createStoreKitClient, storeRequest, reviewStoreRequest } from "./storekitClient";
 const Context = createContext<ReturnType<typeof createStoreKitClient> | null>(null);
 type Snapshot = { security: ReturnType<typeof useMfaSession>; account: ReturnType<typeof useNativeAccount>; network: ReturnType<typeof useNetwork> };
 function createRuntime(initial: Snapshot) {
   let snapshot = initial, refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  const runtime = nativeEnvironment();
   const client = createStoreKitClient({
     native: Platform.OS === "ios" ? nativeStoreKit : null,
     purchasesAvailable: Platform.OS === "ios" && Number.parseFloat(String(Platform.Version)) >= 16,
@@ -17,7 +19,7 @@ function createRuntime(initial: Snapshot) {
       const { data, error } = await supabase.auth.getSession();
       return !error && data.session ? { id: data.session.user.id, token: data.session.access_token } : null;
     },
-    request: storeRequest(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online"),
+    request: runtime.review ? reviewStoreRequest(runtime.review) : storeRequest(runtime.apiOrigin?.trim() || "https://hoopcheck.online"),
     available: () => !snapshot.network.offline && snapshot.security.phase === "ready" && AppState.currentState === "active",
     onSynced: () => {
       // Multiple receipts from one restore cause one account refresh.

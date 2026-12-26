@@ -4,6 +4,7 @@ import { test } from "node:test";
 import React from "react";
 import { act, create } from "react-test-renderer";
 import ts from "typescript";
+import { chromeMaximumWidth,iosChromeGutter } from "../src/native/secondaryChrome.ts";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 function component(name, { source = name, width = 320, fontScale = 1.7, language = "ar", platform = "ios", feedback = [] } = {}) {
@@ -19,7 +20,7 @@ function component(name, { source = name, width = 320, fontScale = 1.7, language
     "../src/native/useActiveScreen": { useActiveScreen: () => true },
     "../src/native/haptics":{useHaptics:()=>kind=>feedback.push(kind)},
     "../src/editorialType":{useEditorialType:()=>()=>({fontSize:15})},
-    "../src/native/secondaryChrome": { chromeMaximumWidth: 638 },
+    "../src/native/secondaryChrome": { chromeMaximumWidth,iosChromeGutter },
     "../src/native/courtChrome": { courtChrome: { ink: "#fff" } },
     "../src/theme": { useEntryTheme: () => ({ dark: false, chrome: {ink: "#171410"}, background: "#fff", accentText:"#9f350f",accentSurface:"#fad7c3",foreground:"#171410",muted:"#615c66",border:"#ddd",radius:{control:22},spacing: { xs: 4, sm: 8 }, touch: { prominent: 50 }, courtside: { navigation: { touchTarget: 44, iconSize: 23 } } }) },
     "../src/native/NativeLanguageProvider": { useNativeLanguage: () => ({ language }) },
@@ -46,10 +47,11 @@ test("320 dp RTL header fits the original mark independently of the action and s
   assert.equal(tree.root.findByType("GlassSurface").props.style.direction, "rtl");
   assert.equal(tree.root.findByType("GlassSurface").props.edgeTracer, "header");
   assert.equal(tree.root.findByProps({ testID: "orange-identity-header" }).props.style.paddingLeft, 15);
+  assert.equal(tree.root.findByProps({ testID: "orange-identity-header" }).props.style.paddingRight, 15);
   assert.equal(tree.root.findByProps({ testID: "orange-identity-header" }).props.style.paddingTop, 50);
   assert.ok(tree.root.findByType("BrandMark"));
   const measure = width => act(async () => layout().props.onLayout({ nativeEvent: { layout: { width } } }));
-  await measure(107);
+  await measure(107.9);
   assert.equal(tree.root.findAllByType("BrandLockup").length, 0);
   await measure(108);
   assert.ok(tree.root.findByType("BrandLockup"));
@@ -63,6 +65,9 @@ test("320 dp scaled RTL page title stays complete and can grow around its traili
   const title = "إعدادات الملفّ الشخصي وإدارة البيانات";
   let tree;
   await act(async () => { tree = create(React.createElement(Header, { title, onBack() {}, trailing: React.createElement("SaveAction") })); });
+  const header=tree.root.findByProps({testID:"native-page-header"});
+  assert.equal(header.props.style.paddingLeft,15);
+  assert.equal(header.props.style.paddingRight,15);
   const heading = tree.root.findByType("BrandHeading");
   assert.equal(heading.props.children, title);
   assert.equal(heading.props.accessibilityLabel, title);

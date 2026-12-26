@@ -1,7 +1,8 @@
+import { nativeEnvironment } from "../lib/runtimeEnvironment";
 import * as Sentry from "@sentry/react-native";
 import { nativeTelemetryDsn, privateEvent } from "./telemetryPrivacy";
 
-const dsn = nativeTelemetryDsn(process.env.EXPO_PUBLIC_SENTRY_DSN);
+const dsn = nativeEnvironment().mode === "ordinary" ? nativeTelemetryDsn(process.env.EXPO_PUBLIC_SENTRY_DSN) : undefined;
 Sentry.init({
   dsn,
   enabled: Boolean(dsn),

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { usePathname } from "next/navigation";
 import { useAuthState } from "./AuthProvider";
+import {useFollowPendingCount} from "../lib/follow-account-web";
 import { useLanguage } from "./LanguageProvider";
 
 import {readUnreadNotificationCount,verifiedAlertSession,withAlertDeadline} from "../apps/mobile/src/native/notifications";
@@ -85,7 +86,9 @@ export function HeaderAlertsLink() {
   const {signedIn,userId}=useAuthState();
   const {t}=useLanguage();
   const [badge,setBadge]=useState<{owner:string;count:number}|null>(null);
+  const pending=useFollowPendingCount(signedIn&&userId?userId:null);
   const unread=signedIn&&badge?.owner===userId?badge.count:0;
+  const totalUnread=signedIn&&userId?unread+pending:0;
   useEffect(()=>{
     let active=true,revision=0;
     // Preserve the current owner's verified badge while refreshing on route changes.
@@ -118,8 +121,8 @@ export function HeaderAlertsLink() {
   },[signedIn,userId,pathname]);
 
   if(!signedIn)return null;
-  return <Link href="/notifications" aria-label={unread?String(unread)+" "+t("alerts"):t("alerts")} aria-current={pathname==="/notifications"?"page":undefined} className="hc-header-icon hc-connected-alerts">
-    <TabIcon label="Alerts"/>{unread>0?<span className="hc-connected-alert-count">{unread>99?"99+":unread}</span>:null}
+  return <Link href="/notifications" aria-label={totalUnread?String(totalUnread)+" "+t("alerts"):t("alerts")} aria-current={pathname==="/notifications"?"page":undefined} className="hc-header-icon hc-connected-alerts">
+    <TabIcon label="Alerts"/>{totalUnread>0?<span className="hc-connected-alert-count">{totalUnread>99?"99+":totalUnread}</span>:null}
   </Link>;
 }
 

@@ -1,9 +1,10 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import { PremiumOfferCompare } from "../components/PremiumOfferCompare";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useActiveScreen } from "../src/native/useActiveScreen";
 import { GlassSurface } from "../components/GlassSurface";
 import { useEffect, useRef, useState } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../src/lib/scopedAsyncStorage";
 import { Linking, Platform, Pressable, ScrollView, View } from "react-native";
 import { AppText as Text } from "../components/AppText";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -99,7 +100,7 @@ function PreSignChecklist({team,storageKey,owner}:{team:PreSignTeam|null;storage
             <Text accessibilityRole="header" style={{ color: theme.foreground, ...theme.type.section }}>{check.title}</Text>
             <Text style={{ color: theme.muted, ...theme.type.body }}>{check.detail}</Text>
             {check.id==="pay"&&team?.directory==="men"&&owner?<PreSignPayHistory key={owner+team.id} teamId={team.id} owner={owner}/>:null}
-            <Pressable accessibilityRole="link" accessibilityLabel={label} onPress={() => {setLinkError("");if(research.kind==="web")void Linking.openURL(research.url).catch(()=>setLinkError("The website could not open. Try again or browse the club in HoopCheck."));else router.push(research.destination);}} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}>
+            <Pressable accessibilityRole="link" accessibilityLabel={label} onPress={() => {setLinkError("");if(research.kind==="web")void guardNativeExternalAction(()=>Linking.openURL(research.url)).catch(()=>setLinkError("The website could not open. Try again or browse the club in HoopCheck."));else router.push(research.destination);}} style={{minHeight:44,flexDirection:"row",alignItems:"center",gap:8}}>
               <Text style={{color:theme.accentText,fontWeight:"700",flex:1,minWidth:0}}>{label}</Text><Ionicons accessible={false} name="arrow-forward" size={16} color={theme.accent}/>
             </Pressable>
             <Pressable

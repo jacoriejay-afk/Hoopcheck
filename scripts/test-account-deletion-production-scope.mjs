@@ -41,6 +41,10 @@ function resetState() {
     ambassador: {grants: 0, attributions: 0, commissions: 0, payouts: 0, audit: 0},
     complete_retention_proof: false, provider_reconciliation_required: true,
   });
+  state.rpc.set("deletion_billing_retention_preserve", {recorded: true, inventory_digest: "a".repeat(32), streams: {stripe: {status: "unreconciled", count: 1}, apple: {status: "unreconciled", count: 0}, play: {status: "empty_attested", count: 0}, ambassador: {status: "empty_attested", count: 0}}});
+  // Default proof posture is fail-closed: unverified. Tests opt into a
+  // verified proof explicitly via verifiedProof().
+  state.rpc.set("deletion_billing_retention_proof", {verified: false, policy_version: POLICY, retention_policy_version: "hoopcheck-billing-retention-v1-owner-approved-20261225", retention_rule: "F5-20261225", inventory_digest: "a".repeat(32), streams: {stripe: {status: "unreconciled", retained: 1}, apple: {status: "unreconciled", retained: 0}, play: {status: "empty_attested", retained: 0}, ambassador: {status: "empty_attested", retained: 0}}});
 }
 
 const json = (value, status = 200, headers = {}) =>
@@ -105,6 +109,10 @@ const lease = (completedCount, overrides = {}) => ({
   completed: deletionSteps.slice(0, completedCount), ...overrides,
 });
 const keyFor = step => requestId + ":" + step;
+
+function verifiedProof() {
+  state.rpc.set("deletion_billing_retention_proof", {verified: true, policy_version: POLICY, retention_policy_version: "hoopcheck-billing-retention-v1-owner-approved-20261225", retention_rule: "F5-20261225", inventory_digest: "b".repeat(32), streams: {stripe: {status: "preserved_reconciled", retained: 1}, apple: {status: "preserved_reconciled", retained: 0}, play: {status: "empty_attested", retained: 0}, ambassador: {status: "empty_attested", retained: 0}}});
+}
 
 test("reviewed scope is registered, complete and policy-bound", () => {
   assert.notEqual(productionDeletionScope, null);
@@ -171,7 +179,49 @@ test("preserveBilling holds count-only evidence without deleting or issuing a re
   assert.ok(!state.requests.some(r => r.method === "DELETE"), "billing step must not delete anything");
   const calls = state.requests.filter(r => r.url.includes("/rpc/")).map(r => new URL(r.url).pathname.split("/").at(-1));
   assert.equal(calls.filter(name => name === "deletion_billing_inventory").length, 1);
-  assert.deepEqual(calls.slice(-3), ["assert_account_deletion_worker", "verify_approved_deletion_account_frozen", "assert_account_deletion_worker"], "fence and freeze rechecked before hold");
+  assert.equal(calls.filter(name => name === "deletion_billing_retention_preserve").length, 1);
+  assert.equal(calls.filter(name => name === "deletion_billing_retention_proof").length, 1);
+  assert.deepEqual(calls.slice(0, 3), ["assert_account_deletion_worker", "verify_approved_deletion_account_frozen", "assert_account_deletion_worker"], "fence and freeze proven before the billing step");
+});
+
+test("preserveBilling confirms only on a verified retention proof", async (t) => {
+  bindEnv(t);
+  verifiedProof();
+  assert.deepEqual(await productionDeletionScope.preserveBilling(lease(4), keyFor("preserve_lawful_billing_records")),
+    {confirmed: true, receipt: "lawful_billing_retention_proof_verified"});
+  const calls = state.requests.filter(r => r.url.includes("/rpc/")).map(r => new URL(r.url).pathname.split("/").at(-1));
+  assert.deepEqual(calls.slice(-3), ["assert_account_deletion_worker", "verify_approved_deletion_account_frozen", "assert_account_deletion_worker"], "fence and freeze rechecked before confirmation");
+});
+
+test("preserveBilling rejects malformed or unverified proof evidence", async (t) => {
+  bindEnv(t);
+  const goodProof = {verified: true, policy_version: POLICY, retention_policy_version: "hoopcheck-billing-retention-v1-owner-approved-20261225", retention_rule: "F5-20261225", inventory_digest: "b".repeat(32), streams: {stripe: {status: "preserved_reconciled", retained: 1}, apple: {status: "preserved_reconciled", retained: 0}, play: {status: "empty_attested", retained: 0}, ambassador: {status: "empty_attested", retained: 0}}};
+  const {ambassador: _ambassador, ...streamsWithoutAmbassador} = goodProof.streams;
+  const malformed = [
+    null,
+    {},
+    {...goodProof, verified: "true"},
+    {...goodProof, retention_policy_version: "other-v9"},
+    {...goodProof, retention_rule: "F5-OTHER"},
+    {...goodProof, inventory_digest: "xyz"},
+    {...goodProof, streams: streamsWithoutAmbassador},
+    {...goodProof, streams: {...goodProof.streams, extra: {status: "empty_attested", retained: 0}}},
+    {...goodProof, streams: {...goodProof.streams, stripe: {status: "bogus", retained: 1}}},
+    {...goodProof, streams: {...goodProof.streams, stripe: {status: "preserved_reconciled", retained: -1}}},
+  ];
+  for (const value of malformed) {
+    state.rpc.set("deletion_billing_retention_proof", value);
+    await assert.rejects(productionDeletionScope.preserveBilling(lease(4), keyFor("preserve_lawful_billing_records")), /incomplete/);
+  }
+  // A well-formed but unverified proof still refuses with the standing hold.
+  state.rpc.set("deletion_billing_retention_proof", {...goodProof, verified: false});
+  await assert.rejects(productionDeletionScope.preserveBilling(lease(4), keyFor("preserve_lawful_billing_records")), /not a verified/);
+  state.rpcError.add("deletion_billing_retention_preserve");
+  await assert.rejects(productionDeletionScope.preserveBilling(lease(4), keyFor("preserve_lawful_billing_records")), /unavailable/);
+  state.rpcError.delete("deletion_billing_retention_preserve");
+  state.rpcError.add("deletion_billing_retention_proof");
+  await assert.rejects(productionDeletionScope.preserveBilling(lease(4), keyFor("preserve_lawful_billing_records")), /unavailable/);
+  assert.ok(!state.requests.some(r => r.method === "DELETE"), "no proof failure may trigger deletion");
 });
 
 test("preserveBilling rejects malformed or unreviewed inventory evidence", async (t) => {

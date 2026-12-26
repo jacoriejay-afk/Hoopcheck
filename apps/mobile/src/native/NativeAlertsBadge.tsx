@@ -1,3 +1,4 @@
+import {nativeFollowPrivacyEnabled,readFollowAccountMode} from "./followPrivacyClient";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { AppState, DeviceEventEmitter, Platform } from "react-native";
 import { FOREGROUND_RETURN_EVENT, shouldRefreshOnForeground, type ForegroundReturn } from "./foregroundReturn";
@@ -7,12 +8,15 @@ import { readUnreadNotificationCount, verifiedAlertSession, withAlertDeadline } 
 import { useNetwork } from "./network";
 
 const Badge=createContext(0);
+const followListeners=new Set<(owner:string,count:number)=>void>();
+export function publishFollowRequestBadge(owner:string,count:number){for(const listener of followListeners)listener(owner,count);}
 const listeners=new Set<(owner:string,count?:number)=>void>();
 export function publishAlertsBadge(owner:string,count?:number){for(const listener of listeners)listener(owner,count);}
 
 /** Never guess from the first notifications page or share another account's count. */
 export function NativeAlertsBadgeProvider({owner,visible,children}:{owner:string|null;visible:boolean;children:ReactNode}){
   const {offline}=useNetwork();
+  const [follow,setFollow]=useState<{owner:string;count:number}|null>(null);
   const [result,setResult]=useState<{owner:string;count:number}|null>(null);
   useEffect(()=>{
     if(!owner||offline)return;
@@ -64,6 +68,15 @@ export function NativeAlertsBadgeProvider({owner,visible,children}:{owner:string
     const periodic=visible?setInterval(()=>{if(Date.now()-activeSince>=30_000)void refresh();},30_000):null;
     return ()=>{active=false;if(periodic!==null)clearInterval(periodic);onActive.remove();foreground.remove();data.subscription.unsubscribe();push();listeners.delete(apply);};
   },[owner,offline,visible]);
-  return <Badge.Provider value={result?.owner===owner&&!offline?result.count:0}>{children}</Badge.Provider>;
+  useEffect(()=>{
+    if(!nativeFollowPrivacyEnabled||!owner||offline||!visible)return;
+    let alive=true,loading=false,revision=0;const controller=new AbortController();
+    const apply=(id:string,count:number)=>{if(alive&&id===owner&&Number.isSafeInteger(count)&&count>=0){revision++;setFollow({owner,count});}};
+    const refresh=async()=>{if(!alive||loading||AppState.currentState!=="active")return;loading=true;const rev=revision;try{const value=await readFollowAccountMode(owner,controller.signal);if(alive&&rev===revision)setFollow(value.status==="ok"&&value.pending_count!==null?{owner,count:value.pending_count}:null);}finally{loading=false;}};
+    followListeners.add(apply);const auth=supabase.auth.onAuthStateChange((_event,session)=>{if(session?.user.id!==owner){revision++;setFollow(null);}});
+    const foreground=AppState.addEventListener("change",state=>{if(state==="active")void refresh();});
+    void refresh();const poll=setInterval(()=>void refresh(),30000);return()=>{alive=false;controller.abort();clearInterval(poll);foreground.remove();auth.data.subscription.unsubscribe();followListeners.delete(apply);setFollow(null);};
+  },[owner,offline,visible]);
+  return <Badge.Provider value={(result?.owner===owner&&!offline?result.count:0)+(nativeFollowPrivacyEnabled&&follow?.owner===owner&&!offline?follow.count:0)}>{children}</Badge.Provider>;
 }
 export function useNativeAlertsBadge(){return useContext(Badge);}

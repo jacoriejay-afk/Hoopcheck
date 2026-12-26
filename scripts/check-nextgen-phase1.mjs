@@ -15,7 +15,12 @@ const agents=read("app/api/network/agents/route.ts");
 assert.match(agents,/profiles!agent_showcases_profile_id_fkey!inner\(/,"agent showcase must join public owner profile, not reviewer");
 assert.doesNotMatch(agents,/profiles!inner\(/,"public agent showcase join must be unambiguous");
 assert.match(agents,/\.in\("profiles\.account_type",\["agent","scout"\]\)/);
-assert.match(agents,/identity_checked:p\.identity_verification_status==="verified"/);
+// Verified identity is still the source fact, but a locked account must not
+// reveal verification/agency metadata even when the showcase is opted in.
+assert.match(agents,/identity_checked:\(!accountView\|\|accountView\.content_allowed\)&&p\.identity_verification_status==="verified"/);
+const agentViewRecheck=agents.indexOf("if(recheckAccountView)accountView=await recheckAccountView();");
+assert.ok(agentViewRecheck>=0&&agentViewRecheck<agents.indexOf("const people="),"recheck signed account visibility before serializing agent showcase details");
+assert.match(agents,/country:accountView&&!accountView\.content_allowed\?null:row\.country/);
 assert.match(agents,/display_name:row\.public_name/);
 const creators=read("app/api/network/creators/route.ts");
 assert.match(creators,/display_name:row\.public_name/);
@@ -81,6 +86,6 @@ for (const [studio, collection, row, response] of [
     studio+": public links require confirmed server visibility");
 }
 
-assert.match(read("app/api/network/agents/route.ts"),/professionally_reviewed:row\.review_status==="approved"&&Boolean\(row\.reviewed_at\)/);
+assert.match(agents,/professionally_reviewed:\(!accountView\|\|accountView\.content_allowed\)&&row\.review_status==="approved"&&Boolean\(row\.reviewed_at\)/);
 
 console.log("NEXTGEN Phase 1: privacy, roles, opt-in and routing invariants passed.");

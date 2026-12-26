@@ -53,6 +53,7 @@ test("review access GET returns a caller-private reason for the exact eligible o
       "../../../lib/career/verified-review-season":{exactSeasonReviewsEnabled:()=>!!fixture.exact,listVerifiedReviewSeasons:async(db,who,which,source)=>{checks++;assert.equal(db,scoped);assert.equal(who,owner);assert.equal(which,team);assert.equal(source,"womens_teams");return fixture.seasons;}},
       "../../../lib/season-derivation":{resolveTeamSeasonFromMemberships:async()=>null},
       "../../../lib/auth/mfa-core":{assuranceForVerifiedUser:()=>({required:false})},
+      "../../../lib/server/follow-content-privacy":compile("lib/server/follow-content-privacy.ts"),
     });
     const r=await GET(new Request("https://fixture.invalid/api/review-access?entityType="+(fixture.type??"team")+"&entityId="+team,{headers:fixture.guest?{}:{Authorization:"Bearer fixture"}}));
     const body=await r.json();

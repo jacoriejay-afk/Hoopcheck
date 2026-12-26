@@ -39,8 +39,8 @@ test("the dock is the HoopCam door and interrupted launch remains pending",()=>{
  // One-door rule: the tab-bar centre button is the HoopCam entry; the feed
  // header carries no duplicate camera door (story creation stays contextual).
  assert.doesNotMatch(feed,/testID="feed-hoopcam"/);
- assert.match(route,/<PrivateVideoCapture purpose="highlight" direct reelDraft=.*fromFeed=/);
- assert.match(screen,/if\(!direct\|\|directReady\|\|!accessVerified\|\|!routeFocused\|\|!foreground/);
+ assert.match(route,/<PrivateVideoCapture purpose="highlight" direct reelDraft=.*fromFeed=.*uploadOnly=\{uploadOnly\}/);
+ assert.match(screen,/if\(!direct\|\|uploadOnly\|\|directReady\|\|!accessVerified\|\|!routeFocused\|\|!foreground/);
  assert.match(screen,/await verifyHoopCamEntry\(supabase,owner,\(\)=>current\(epoch\),undefined,controller\.signal\);\s*if\(!current\(epoch\)\)return "interrupted"/);
  assert.match(screen,/outcome!=="interrupted"\)setDirectReady\(true\)/);
 });
@@ -61,6 +61,6 @@ test("direct HoopCam never renders the standalone options screen",()=>{
 
 test("cancelled Reel capture keeps the Studio fallback and stays video only",()=>{
  const screen=readFileSync(new URL("../components/PrivateVideoCapture.tsx",import.meta.url),"utf8");
- assert.match(screen,/leaveCapture=\(\)=>\{focused\.current=false;setRouteFocused\(false\);interrupt\(\);if\(router\.canGoBack\(\)\)router\.back\(\);else router\.replace\(reelDraft\?"\/account\/creator-studio":/);
- assert.match(screen,/<HoopCheckCamera key=\{open\} videoOnly=\{reelDraft\}/);
+ assert.match(screen,/leaveCapture=\(\)=>\{focused\.current=false;setRouteFocused\(false\);interrupt\(\);if\(router\.canGoBack\(\)\)router\.back\(\);else router\.replace\(reelDraft\|\|resumePhotoDraft\?"\/account\/creator-studio":/);
+ assert.match(screen,/<HoopCheckCamera key=\{open\} hintOwner=\{owner\} videoOnly=\{reelDraft\}/);
 });

@@ -7,7 +7,7 @@ import { Onboarding } from "./Onboarding";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Modal, Platform, Pressable, Text, View } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
-import * as SecureStore from "expo-secure-store";
+import * as SecureStore from "../src/lib/scopedSecureStore";
 import { backgroundRequiresLock, consumeFreshSignIn, lockScreenRequired } from "../src/native/lockPolicy";
 import { readWithDeadline } from "../src/native/readDeadline";
 import { useDevicePreferences } from "../src/native/preferences";

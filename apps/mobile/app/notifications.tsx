@@ -1,3 +1,5 @@
+import {FollowRequestsSection} from "../components/FollowRequestsSection";
+import {nativeFollowPrivacyEnabled} from "../src/native/followPrivacyClient";
 import { BrandMoment } from "../components/BrandMoment";
 import {privateGroupNoticeCopy} from "../../../lib/mobile-copy/private-group-notification-copy";
 import {privateNativeGroupNotificationsEnabled} from "../src/native/privateGroupNotificationFlags";
@@ -11,6 +13,7 @@ import {settingsAlertText} from "../../../lib/mobile-copy/settings-alert-copy";
 import {formatNativeDate,formatNativeNumber} from "../src/native/languageFormat";
 import { chatPushDeviceSettingsAvailable, refreshNativeChatPush, subscribeChatPushRefresh } from "../src/native/nativeChatPush";
 import {readChatPushPreference} from "../src/native/chatPush";
+import type {ChatPushRegistrationStatus} from "../src/native/chatPushLifecycle";
 import { useHaptics } from "../src/native/haptics";
 import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
 import { InstantPressable } from "../components/InstantPressable";
@@ -37,6 +40,18 @@ import { ALERT_FILTERS, type AlertFilter } from "../../../lib/alerts/list";
 const tagOrigin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 import { refreshGroupAlertsForInbox,appendNotificationPage, markNotificationsRead, verifiedAlertSession, withAlertDeadline, noticeMatches, noticeSearchMatches, notificationPath, readNotifications, readUnreadNotificationCount, NOTIFICATION_PAGE_SIZE, type Notice } from "../src/native/notifications";
 
+const registrationMessage: Record<ChatPushRegistrationStatus,string> = {
+  registered: "Device registration confirmed. Actual notification delivery is not yet verified.",
+  disabled: "Chat push is no longer enabled.",
+  permission_required: "Device notifications are not allowed. Check iPhone or Android notification settings.",
+  deferred: "Device registration has not started. Retry when HoopCheck is open and connected.",
+  interrupted: "Device registration was interrupted. Retry when ready.",
+  preference_unverified: "Chat push preference could not be verified for device registration.",
+  permission_unavailable: "Device notification permission could not be checked.",
+  token_unavailable: "Device notification service could not provide a registration token.",
+  registration_unconfirmed: "Device registration could not be confirmed.",
+  timed_out: "Device registration is taking too long. Retry when connected.",
+};
 const pushEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PREFERENCES_ENABLED==="true";
 const NO_NOTICES: Notice[] = [];
 const noticeKey = (item: Notice) => item.id;
@@ -91,6 +106,8 @@ export default function Notifications() {
   const [pushMessage,setPushMessage]=useState("");
   const pushLock=useRef<number|null>(null);
 
+  const [followRefresh,setFollowRefresh]=useState(0);
+  const [followOwner,setFollowOwner]=useState<string|null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -129,7 +146,7 @@ export default function Notifications() {
     if (previousOwner) {
       setRefreshing(true);
     } else {
-      owner.current = null;
+      owner.current = null;setFollowOwner(null);
       setTotalUnread(null); setTagAlert(null); setPushPreference(null); setPushMessage("");
       setHasMore(false); setRows([]); setLoading(true); setRefreshing(false);
     }
@@ -144,7 +161,7 @@ export default function Notifications() {
         return {uid:scope.uid,items:await readNotifications(supabase,scope.uid,undefined,scope),groupsRefreshed};
       });
       if (current !== generation.current||!focused.current) return;
-      owner.current = uid; setRows(items); setHasMore(items.length === NOTIFICATION_PAGE_SIZE);
+      owner.current = uid; setFollowOwner(uid); setRows(items); setHasMore(items.length === NOTIFICATION_PAGE_SIZE);
       if(!groupsRefreshed)setError("New HoopGroups activity could not be refreshed. Earlier alerts are still available.");
       void refreshUnread(uid,current);
       if(identityTagsEnabled&&mentionLookupEnabled){
@@ -159,7 +176,7 @@ export default function Notifications() {
       }
     } catch (failure) {
       if (current === generation.current) {
-        owner.current = null;
+        owner.current = null;setFollowOwner(null);
         setRows([]); setHasMore(false); setTotalUnread(null); setTagAlert(null); setPushPreference(null); setPushMessage("");
         setFailed(true); setError(failure instanceof Error ? failure.message : "Alerts could not load. Try again.");
       }
@@ -186,6 +203,9 @@ export default function Notifications() {
   }), [flushPushRefresh]);
   useEffect(() => { if (!loading && !refreshing) flushPushRefresh(); }, [loading, refreshing, flushPushRefresh]);
   useFocusEffect(useCallback(() => {
+    // Embedded HoopChat owns its own reads. Keep Activity network work and
+    // private receipts scoped to the actual Activity tab as well as route focus.
+    if(section!=="activity")return;
     focused.current = true; void load();
     let previousAppState=AppState.currentState;
     const foreground = AppState.addEventListener("change", state => {
@@ -195,15 +215,15 @@ export default function Notifications() {
       queuedPushRefresh.current = owner.current;
       flushPushRefresh();
     });
-    return () => { foreground.remove(); focused.current = false; generation.current++; queuedPushRefresh.current=null;owner.current = null;setTotalUnread(null);setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); };
-  }, [flushPushRefresh, load, setFilter, setQuery, setPushMessage]));
+    return () => { foreground.remove(); focused.current = false; generation.current++; queuedPushRefresh.current=null;owner.current = null;setTotalUnread(null);setFollowOwner(null);setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all"); setLoading(true);setRefreshing(false);setHasMore(false);setFailed(false);setError(""); };
+  }, [section,flushPushRefresh, load, setFilter, setQuery, setPushMessage]));
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       const action = hoopChatAuthAction(event, owner.current, session?.user.id ?? null);
       if (action === "ignore") return;
       setTotalUnread(null);
-      generation.current++; queuedPushRefresh.current=null;owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all");
+      generation.current++; queuedPushRefresh.current=null;owner.current = null;setTagAlert(null);setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false); setRows([]);setFollowOwner(null); marking.current=false;paging.current=false;setBusy(false);setLoadingOlder(false); setQuery(""); setFilter("all");
       clearTimeout(timer);
       if (action === "clear") {
         setLoading(false); setRefreshing(false); setFailed(true); setError("Sign in to view your alerts.");
@@ -289,15 +309,24 @@ export default function Notifications() {
     } catch (failure) { if (current === generation.current) setError(failure instanceof Error ? failure.message : "Activity could not be opened."); }
     finally { if(current===generation.current){marking.current = false; setBusy(false); if(!navigated)flushPushRefresh();} }
   }
-  async function updatePush(enabled:boolean|null){
+  async function updatePush(enabled:boolean|null,retryDevice=false){
     const uid=owner.current,rev=generation.current;
     if(!pushEnabled||offline||!uid||reading.current===rev||pushLock.current===rev)return;
     pushLock.current=rev;setPushBusy(true);setPushMessage("");
     try{
       const value=await withAlertDeadline(signal=>readChatPushPreference(supabase,uid,enabled,signal));
       if(rev!==generation.current||owner.current!==uid||!focused.current)return;
-      if (enabled !== null) refreshNativeChatPush(uid,value);
-      setPushPreference(value);setPushMessage(enabled===null?"Preference checked.":value?"Preference saved. Device registration and provider acceptance are required for delivery.":"Push disabled and registered devices revoked.");
+      setPushPreference(value);
+      if (value && chatPushDeviceSettingsAvailable && (enabled===true || retryDevice)) {
+        setPushMessage("Preference enabled. Checking device registration…");
+        const status=await refreshNativeChatPush(uid,enabled===true,true);
+        if(rev!==generation.current||owner.current!==uid||!focused.current)return;
+        if(status==="disabled")setPushPreference(false);
+        setPushMessage(registrationMessage[status]);
+      } else {
+        if (enabled===false) void refreshNativeChatPush(uid,false);
+        setPushMessage(enabled===null?"Preference checked.":value?"Preference saved. Device registration and provider acceptance are required for delivery.":"Push disabled and registered devices revoked.");
+      }
     }catch{if(rev===generation.current&&owner.current===uid){setPushPreference(null);setPushMessage("Push preference could not be verified.");}}
     finally{
       if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current){setPushBusy(false);flushPushRefresh();}}
@@ -349,15 +378,16 @@ export default function Notifications() {
     {section !== "activity"
       ? <MessagesScreen embedded mode={section === "chat" ? "conversations" : "requests"} />
       : <FlashList style={{flex:1}} ListHeaderComponent={<View style={{ gap: 8, paddingBottom: 9 }}>
+      {nativeFollowPrivacyEnabled&&followOwner?<FollowRequestsSection key={followOwner} owner={followOwner} refresh={followRefresh}/>:null}
       <View testID="alerts-activity-board" style={{flexDirection:"row",alignItems:"center",gap:stackActivityAction?7:10,flexWrap:stackActivityAction?"wrap":"nowrap",borderBottomWidth:1,borderBottomColor:theme.border,paddingVertical:7}}>
         <View accessible={false} importantForAccessibility="no-hide-descendants" style={{minWidth:49,minHeight:48,paddingHorizontal:5,justifyContent:"center",alignItems:"center",borderBottomWidth:2,borderBottomColor:theme.accent}}>
           <Ionicons accessible={false} name="notifications-outline" size={22} color={theme.accentText}/>
         </View>
-        <Text accessibilityLiveRegion="polite" style={{color:theme.foreground,...theme.type.body,flex:stackActivityAction?undefined:1,flexGrow:1,flexBasis:stackActivityAction?"70%":undefined,minWidth:0,fontWeight:"700"}}>{loading ? "" : `${totalUnread===null||offline?`${loadedAlertLabel(language)} · `:""}${copy.unread}: ${count(unreadCount)} · ${loadedAlertLabel(language)}: ${count(items.length)}`}</Text>
+        <Text accessibilityLiveRegion="polite" style={{color:theme.foreground,...theme.type.body,flex:stackActivityAction?undefined:1,flexGrow:1,flexBasis:stackActivityAction?"70%":undefined,minWidth:0,minHeight:24,fontWeight:"700"}}>{loading ? copy.checking : failed ? settingsAlertText(language,"alertsUnavailable") : `${totalUnread===null||offline?`${loadedAlertLabel(language)} · `:""}${copy.unread}: ${count(unreadCount)} · ${loadedAlertLabel(language)}: ${count(items.length)}`}</Text>
         <Pressable accessibilityRole="button" disabled={!canMarkAll} accessibilityState={{disabled:!canMarkAll}} onPress={()=>void markAll()} style={{minHeight:44,minWidth:44,maxWidth:stackActivityAction?"100%":"35%",flexBasis:stackActivityAction?"100%":undefined,justifyContent:"center",paddingHorizontal:6}}><Text style={{color:canMarkAll?theme.accentText:theme.muted,fontSize:12,fontWeight:"700",textAlign:"center"}}>{busy?ft("Loading…"):ft("Mark all as read")}</Text></Pressable>
       </View>
       {identityTagsEnabled&&mentionLookupEnabled&&!loading&&!failed&&!offline&&tagAlert&&tagAlert.count>0?<View style={{gap:6,borderWidth:1,borderColor:theme.border,borderRadius:12,padding:10}}><Text style={{color:theme.foreground,fontWeight:"800"}}>HoopFeed tag and collaboration requests</Text><Text style={{color:theme.muted}}>{tagAlert.count} pending {tagAlert.count===1?"request":"requests"} in the loaded list. Review them before accepting.</Text><Button secondary onPress={()=>{if(focused.current&&tagAlert.owner===owner.current)router.push({pathname:"/feed",params:{tags:"requests"}});}}>Review requests</Button></View>:null}
-      {pushEnabled&&!loading&&!failed&&!offline?<View style={{gap:6}}><Pressable accessibilityRole="button" accessibilityState={{expanded:pushSettingsOpen}} onPress={()=>setPushSettingsOpen(v=>!v)} style={{minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text style={{color:theme.foreground,fontWeight:"700",flex:1}}>Private HoopChat push preference</Text><Ionicons name={pushSettingsOpen?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>{pushSettingsOpen?<><Text style={{color:theme.muted}}>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</Text><Button secondary disabled={pushBusy || refreshing} onPress={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</Button>{chatPushDeviceSettingsAvailable&&pushPreference===true?<Button secondary onPress={()=>void Linking.openSettings().catch(()=>setPushMessage("Couldn’t open device settings. Open Settings and select HoopCheck."))}>Open device notification settings</Button>:null}{pushMessage?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{pushMessage}</Text>:null}</>:null}</View>:null}
+      {pushEnabled&&!loading&&!failed&&!offline?<View style={{gap:6}}><Pressable accessibilityRole="button" accessibilityState={{expanded:pushSettingsOpen}} onPress={()=>setPushSettingsOpen(v=>!v)} style={{minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text style={{color:theme.foreground,fontWeight:"700",flex:1}}>Private HoopChat push preference</Text><Ionicons name={pushSettingsOpen?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>{pushSettingsOpen?<><Text style={{color:theme.muted}}>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</Text><Button secondary disabled={pushBusy || refreshing} onPress={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</Button>{chatPushDeviceSettingsAvailable&&pushPreference===true?<Button secondary disabled={pushBusy || refreshing} onPress={()=>void updatePush(null,true)}>Retry device registration</Button>:null}{chatPushDeviceSettingsAvailable&&pushPreference===true?<Button secondary onPress={()=>void Linking.openSettings().catch(()=>setPushMessage("Couldn’t open device settings. Open Settings and select HoopCheck."))}>Open device notification settings</Button>:null}{pushMessage?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{pushMessage}</Text>:null}</>:null}</View>:null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{ALERT_FILTERS.map(([value]) => <Pressable key={value} accessibilityRole="button" aria-pressed={filter === value} accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={{ minHeight: 44, minWidth: 44, maxWidth: "100%", alignItems: "center", justifyContent: "center", paddingHorizontal: 9, borderBottomWidth:filter===value?2:1,borderBottomColor:filter===value?theme.accent:theme.border, backgroundColor:filter===value?theme.accentSurface:"transparent" }}><Text style={{ color: filter === value ? theme.accentText : theme.foreground, fontSize: 12, textAlign: "center" }}>{copy[value]}</Text></Pressable>)}</View>
       <View style={{flexDirection:"row",alignItems:"center",gap:8,borderBottomWidth:1,borderBottomColor:theme.border,paddingHorizontal:10}}>
         <Ionicons name="search-outline" size={18} color={theme.muted}/>
@@ -366,7 +396,7 @@ export default function Notifications() {
       </View>
       {query.trim() ? <Text accessibilityLiveRegion="polite" style={{color:theme.muted,fontSize:12}}>{loadedAlertLabel(language)}: {count(visibleItems.length)}{hasMore ? ` · ${copy.searchOlder}` : ""}</Text> : null}
       {error ? <Text accessibilityRole="alert" style={{ color: theme.muted }}>{error}</Text> : null}
-    </View>} data={visibleItems} keyboardShouldPersistTaps="handled" keyExtractor={noticeKey} ItemSeparatorComponent={NoticeSeparator} contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 5, paddingBottom: 20 }} ListFooterComponent={hasMore && !offline && !failed ? <View style={{ paddingVertical: 12, gap: 6 }}><Button secondary disabled={loadingOlder || loading || refreshing || busy} onPress={() => void loadOlder()}>{loadingOlder ? copy.loadingOlder : copy.loadOlder}</Button>{error ? <Text accessibilityRole="alert" style={{color:theme.muted}}>{error}</Text> : null}</View> : null} refreshControl={<RefreshControl refreshing={loading || refreshing} onRefresh={() => void load(true)} />} renderItem={renderNotice} onEndReached={prefetchOlder} onEndReachedThreshold={0.6} ListEmptyComponent={loading ? <ContentLoadingPlaceholder variant="inbox" label={copy.checking} /> : <View style={{ gap: 12, padding:20,alignItems:"flex-start",borderBottomWidth:1,borderBottomColor:theme.border }}>{!offline && !failed && !hasFilters && !hasMore ? <BrandMoment kind="empty" /> : <Ionicons name="notifications-outline" size={30} color={theme.accentText}/>}<Text style={{ color: theme.foreground,...theme.type.section }}>{offline ? settingsAlertText(language,"alertsOffline") : failed ? settingsAlertText(language,"alertsUnavailable") : hasFilters ? (hasMore ? `${copy.noMatches}. ${copy.searchOlder}` : query.trim() ? copy.noMatches : copy.noCategory) : copy.noAlerts}</Text>{!offline && (failed ? <Button secondary onPress={() => void load()}>{copy.retry}</Button> :
+    </View>} data={visibleItems} keyboardShouldPersistTaps="handled" keyExtractor={noticeKey} ItemSeparatorComponent={NoticeSeparator} contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 5, paddingBottom: 20 }} ListFooterComponent={hasMore && !offline && !failed ? <View style={{ paddingVertical: 12, gap: 6 }}><Button secondary disabled={loadingOlder || loading || refreshing || busy} onPress={() => void loadOlder()}>{loadingOlder ? copy.loadingOlder : copy.loadOlder}</Button>{error ? <Text accessibilityRole="alert" style={{color:theme.muted}}>{error}</Text> : null}</View> : null} refreshControl={<RefreshControl refreshing={loading || refreshing} onRefresh={() => {setFollowRefresh(v=>v+1);void load(true);}} />} renderItem={renderNotice} onEndReached={prefetchOlder} onEndReachedThreshold={0.6} ListEmptyComponent={loading ? <ContentLoadingPlaceholder variant="inbox" label={copy.checking} /> : <View style={{ gap: 12, padding:20,alignItems:"flex-start",borderBottomWidth:1,borderBottomColor:theme.border }}>{!offline && !failed && !hasFilters && !hasMore ? <BrandMoment kind="empty" /> : <Ionicons name="notifications-outline" size={30} color={theme.accentText}/>}<Text style={{ color: theme.foreground,...theme.type.section }}>{offline ? settingsAlertText(language,"alertsOffline") : failed ? settingsAlertText(language,"alertsUnavailable") : hasFilters ? (hasMore ? `${copy.noMatches}. ${copy.searchOlder}` : query.trim() ? copy.noMatches : copy.noCategory) : copy.noAlerts}</Text>{!offline && (failed ? <Button secondary onPress={() => void load()}>{copy.retry}</Button> :
       hasFilters ? <Button secondary onPress={() => { setQuery(""); setFilter("all"); }}>{ft("Clear filters")}</Button> :
       rows.length === 0 && <Button secondary onPress={() => router.push("/teams")}>{language==="en"?"Find teams":ft("Teams")}</Button>)}</View>} />}
   </SafeAreaView>;

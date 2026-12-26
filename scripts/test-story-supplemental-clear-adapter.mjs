@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {runStorySupplementalClearWorker} from '../lib/hoopfeed/story-supplemental-clear-worker.mjs';
 import {decideStoryClearFinish,validateStoryClearTranscript} from '../lib/hoopfeed/story-supplemental-clear-adapter.mjs';
 import {createStorySupplementalClearBroker} from '../lib/hoopfeed/story-supplemental-clear-broker.mjs';
@@ -118,4 +120,32 @@ test('broker: clear finish is pair-bound, identity-bound, and the capped finish 
  assert.equal(await broker.finishMachineScanClear({...receipt,job_id:id(9)}),false);
  assert.equal(await broker.finishMachineScan(receipt),false);
  assert.equal(calls.filter(([t])=>t==='machine').length,1);
+});
+
+// Execute the real entry point in a clean child environment. Every supplied
+// value is synthetic; the deliberately invalid DSN ensures that even a
+// regressed runner cannot open a DB connection or reach a media provider.
+const clearRunner=fileURLToPath(new URL('./run-story-supplemental-clear-scan.mjs',import.meta.url));
+function clearRunnerResult(env, args=[id(1),id(6),'10']){
+ const r=spawnSync(process.execPath,[clearRunner,...args],{encoding:'utf8',timeout:10000,env:{
+  HOOPCHECK_STORY_CLEAR_SCAN_ENABLED:'true',
+  HOOPCHECK_STORY_CLEAR_SCAN_DB_URL:'invalid-fixture-only',
+  OPENAI_API_KEY:'fixture-only',SUPABASE_SERVICE_ROLE_KEY:'fixture-only',
+  ...env
+ }});
+ assert.equal(r.error,undefined);return {status:r.status,stdout:r.stdout.trim(),stderr:r.stderr.trim()};
+}
+const prodClearEnv={NEXT_PUBLIC_SUPABASE_URL:'https://ucbdceaieyenljcwlhnj.supabase.co',HOOPCHECK_APPROVED_PRODUCTION_MEDIA_PROJECT_URL:'https://ucbdceaieyenljcwlhnj.supabase.co',HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED:'true',HOOPCHECK_STORY_CLEAR_SCAN_PRODUCTION_RUN_ENABLED:'true'};
+const isolatedClearEnv={NEXT_PUBLIC_SUPABASE_URL:'https://oibsppyngtbfaitlxlvl.supabase.co',HOOPCHECK_APPROVED_ISOLATED_MEDIA_PROJECT_URL:'https://oibsppyngtbfaitlxlvl.supabase.co'};
+test('runner: even exact approved production pin hard-refuses before reading credentials or validating a job',()=>{
+ const held={status:0,stdout:'story_clear_scan: held (isolated only)',stderr:''};
+ assert.deepEqual(clearRunnerResult(prodClearEnv),held);
+ assert.deepEqual(clearRunnerResult({...prodClearEnv,OPENAI_API_KEY:'',SUPABASE_SERVICE_ROLE_KEY:'',HOOPCHECK_STORY_CLEAR_SCAN_DB_URL:''},[]),held);
+});
+test('runner: disabled, mismatched target, and isolated invalid-input behavior stay fail-closed',()=>{
+ const unavailable={status:1,stdout:'',stderr:'story_clear_scan: unavailable'};
+ assert.deepEqual(clearRunnerResult({...prodClearEnv,HOOPCHECK_STORY_CLEAR_SCAN_ENABLED:'false'}),{status:0,stdout:'story_clear_scan: disabled',stderr:''});
+ assert.deepEqual(clearRunnerResult({...prodClearEnv,HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED:'false'}),unavailable);
+ assert.deepEqual(clearRunnerResult({...prodClearEnv,HOOPCHECK_APPROVED_PRODUCTION_MEDIA_PROJECT_URL:isolatedClearEnv.NEXT_PUBLIC_SUPABASE_URL}),unavailable);
+ assert.deepEqual(clearRunnerResult(isolatedClearEnv),unavailable);
 });
