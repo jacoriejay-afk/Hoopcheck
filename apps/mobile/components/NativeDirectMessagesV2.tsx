@@ -17,7 +17,7 @@ import {useNativeAccount} from "../src/native/useNativeAccount";
 import {useDmPresence} from "../src/native/useDmPresence";
 import {useEntryTheme} from "../src/theme";
 import {Button,Input} from "../src/primitives";
-import {offerChatPushAfterFirstValue} from "../src/native/nativeChatPush";
+import {offerChatPushAfterFirstValue,subscribeChatPushRefresh} from "../src/native/nativeChatPush";
 import {AppText as Text} from "./AppText";
 import {Sheet} from "./Sheet";
 import {ProfileAvatar} from "./ProfileAvatar";
@@ -44,6 +44,11 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
  const onConfirmedSend=useCallback(()=>offerChatPushAfterFirstValue(owner),[owner]);
  const nativeTextDrafts=useNativeThreadDraftAccess(owner);
  const dm=useDirectMessages({nativeTextDrafts,client:supabase,owner,online,active,requestsEnabled:nativeDmRequestsEnabled,makeId:randomUUID,legacy,v2:true,onConfirmedSend});
+ // Only refresh the verified, visible owner; never use notification payload as message data.
+ useEffect(()=>{
+  if(!active||!online)return;
+  return subscribeChatPushRefresh(recipient=>{if(recipient===owner)void dm.refresh();});
+ },[active,online,owner,dm.refresh]);
  useForegroundHomeResetProtection(Boolean(dm.busy||dm.pending||dm.outboxEntries.length));
  useDmPresence(supabase,owner,active&&online);
  const [safety,setSafety]=useState<"report"|"block"|null>(null),[reason,setReason]=useState(""),[notice,setNotice]=useState("");
