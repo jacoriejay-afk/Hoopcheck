@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { mobileWorkspaceAccess } from "../../../../lib/ambassador/mobile-access";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
-import { reviewAdmission, reviewRequestSession, confirmReviewRequest, requireReviewRequestProof, requireReviewDatabaseKey } from "../../../../lib/server/apple/review-admission";
+import { reviewAdmission, reviewRequestSession, confirmReviewRequest, requireReviewRequestProof, requireReviewDatabaseKey, requireReviewSessionLease } from "../../../../lib/server/apple/review-admission";
 export const dynamic = "force-dynamic";
 // Leave room for the native client's 15-second deadline and final session read.
 const REQUIRED_READ_LIMIT_MS = 9_000;
@@ -168,6 +168,7 @@ export async function GET(request: Request) {
             assuranceForVerifiedUser(match[1],auth.user).required) throw Error("Review account unverified");
         const active=await Promise.race([scoped.rpc("confirm_active_account_session"),requiredDeadline]);
         if(active.error || active.data!==true || controller.signal.aborted) throw Error("Review session unavailable");
+        await Promise.race([requireReviewSessionLease(scoped,review,request,reviewAnchor),requiredDeadline]);
         const billing=await Promise.race([scoped.from("apple_billing_config").select("enabled,environment").eq("singleton",true).maybeSingle(),requiredDeadline]);
         if(billing.error || billing.data?.enabled!==true || billing.data.environment!=="Sandbox")throw Error("Review billing environment unavailable");
         confirmReviewRequest(review,reviewAnchor,auth.user.id,match[1]);
@@ -190,7 +191,7 @@ export async function GET(request: Request) {
       subscriptionRead,
       scoped.rpc("get_current_user_admin_role"),
     ]), requiredDeadline]);
-    clearTimeout(timer);
+    if(!review)clearTimeout(timer);
     if (controller.signal.aborted) return failure(reference, stage, "ACCOUNT_SERVICE_UNAVAILABLE", 503);
     // A token can expire after Auth admitted the request but before the Data API
     // validates the same bearer. Preserve other permission and outage failures.
@@ -208,9 +209,11 @@ export async function GET(request: Request) {
       try {
         confirmReviewRequest(review,reviewAnchor,auth.user.id,match[1]);
         requireReviewRequestProof(review,request,reviewAnchor);
-        if(role.data!==null || ["suspended","banned","removed"].includes(profile.data.moderation_status||"") || (subscription.data && (!("provider" in subscription.data) || subscription.data.provider!=="apple")))throw Error("Review account restricted");
+        await Promise.race([requireReviewSessionLease(scoped,review,request,reviewAnchor),requiredDeadline]);
+        if(controller.signal.aborted || role.data!==null || ["suspended","banned","removed"].includes(profile.data.moderation_status||"") || (subscription.data && (!("provider" in subscription.data) || subscription.data.provider!=="apple")))throw Error("Review account restricted");
       } catch { return failure(reference,"review-entitlements","AUTH_INVALID",403); }
     }
+    if(review)clearTimeout(timer);
     const entitlements = getHoopCheckEntitlements({ accountType: profile.data.account_type, subscription: subscription.data, isAdmin: role.data === "admin", playerVerified: profile.data.player_verified === true });
     const workspaces = await workspaceWithinGrace(workspaceRead, controller, () => {
       console.warn("[mobile-bootstrap]", JSON.stringify({ reference, stage: "workspace-timeout", code: "WORKSPACE_GRANTS_UNAVAILABLE" }));

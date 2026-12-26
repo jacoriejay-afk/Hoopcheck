@@ -24,7 +24,7 @@ async function exclusive<T>(owner:string,work:()=>Promise<T>){
  if(locks.has(owner))throw unavailable();
  locks.add(owner);try{return await work();}finally{locks.delete(owner);}
 }
-type Manifest={version:1;owner:string;extension:"mp4"|"mov";size:number;edit:HoopCamEdit;savedAtMs?:number;durationMs?:number};
+type Manifest={version:1;owner:string;extension:"mp4"|"mov";size:number;edit:HoopCamEdit;publishCaption?:string;savedAtMs?:number;durationMs?:number};
 export type PrivateHoopCamDraftSummary={savedAtMs:number|null;durationMs:number|null};
 const savedTime=(x:unknown):number|null=>typeof x==="number"&&Number.isSafeInteger(x)&&x>=946684800000&&x<=Date.now()+60000?x:null;
 const clipDuration=(x:unknown):number|null=>typeof x==="number"&&Number.isSafeInteger(x)&&x>=1&&x<=3600000?x:null;
@@ -32,7 +32,10 @@ function parseManifest(value:unknown,owner:string):Manifest{
  if(!value||typeof value!=="object"||Array.isArray(value))throw unavailable();
  const m=value as Manifest;
  if(m.version!==1||m.owner!==owner||!["mp4","mov"].includes(m.extension)||!Number.isSafeInteger(m.size)||m.size<1||m.size>50*1024*1024)throw unavailable();
- return {version:1,owner,extension:m.extension,size:m.size,edit:validateHoopCamEdit(m.edit),savedAtMs:savedTime(m.savedAtMs)??undefined,durationMs:clipDuration(m.durationMs)??undefined};
+ // The post caption is separate from the short, rendered overlay. Legacy
+ // manifests have no post caption; an explicit empty string is valid.
+ if(m.publishCaption!==undefined&&(typeof m.publishCaption!=="string"||m.publishCaption.length>2000))throw unavailable();
+ return {version:1,owner,extension:m.extension,size:m.size,edit:validateHoopCamEdit(m.edit),...(m.publishCaption!==undefined?{publishCaption:m.publishCaption}:{}),savedAtMs:savedTime(m.savedAtMs)??undefined,durationMs:clipDuration(m.durationMs)??undefined};
 }
 const MAX_DRAFTS=5;
 const LEGACY_DRAFT="legacy";
@@ -76,7 +79,7 @@ async function sameSession(owner:string,token:string,current:()=>boolean){
 }
 /** Explicit cache-only save. Up to five independent, owner-scoped clips.
  * No media paths or publication consent are returned to the shelf. */
-export async function savePrivateHoopCamDraft(owner:string,uri:string,edit:HoopCamEdit,current:()=>boolean,durationMs?:number){
+export async function savePrivateHoopCamDraft(owner:string,uri:string,edit:HoopCamEdit,current:()=>boolean,durationMs?:number,publishCaption?:string){
  return exclusive(owner,async()=>{
   const token=await verify(owner,current);
   const video=prepareCameraVideo(uri);
@@ -84,7 +87,7 @@ export async function savePrivateHoopCamDraft(owner:string,uri:string,edit:HoopC
   const id=randomUUID().toLowerCase();
   if(!isPrivateHoopCamDraftId(id)||id===LEGACY_DRAFT)throw unavailable();
   const dir=guardNativeFileAccess(()=>new Directory(folder(owner),"collection",id));
-  const metadata=parseManifest({version:1,owner,extension:video.type==="video/mp4"?"mp4":"mov",size:video.size,edit,savedAtMs:Date.now(),durationMs},owner);
+  const metadata=parseManifest({version:1,owner,extension:video.type==="video/mp4"?"mp4":"mov",size:video.size,edit,publishCaption,savedAtMs:Date.now(),durationMs},owner);
   if(dir.exists)throw unavailable();
   let created=false;
   try{
@@ -135,7 +138,7 @@ export async function restorePrivateHoopCamDraft(owner:string,current:()=>boolea
    const video=prepareCameraVideo(target.uri);
    if(video.size!==metadata.size)throw unavailable();
    await sameSession(owner,token,current);
-   return {uri:video.uri,edit:metadata.edit};
+   return {uri:video.uri,edit:metadata.edit,publishCaption:metadata.publishCaption??""};
   }catch(error){discardCameraFile(target.uri);throw error;}
  });
 }

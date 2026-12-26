@@ -24,7 +24,7 @@ function fixture(options = {}) {
       if (table === "profiles" && options.profileGate) await options.profileGate();
       return { data: table === 'apple_billing_config' ? (options.reviewDbConfig||{enabled:true,environment:'Sandbox'}) : table === 'profiles' ? (options.noProfile ? null : { account_type: options.accountType || 'player', display_name: 'Fixture', player_verified: true }) : (options.subscription || null), error: options.missingEntitlements && table === 'membership_entitlements' ? { code: '42P01', message: 'relation membership_entitlements does not exist' } : options.postgrestError ?? (options.queryError ? new Error('private database error') : null) };
     } }; return chain; },
-    rpc: async name => { calls.push(['rpc',name]); if(name==='confirm_active_account_session')return {data:options.activeReviewSession!==false,error:null}; return { data: options.role ?? null, error: options.roleError ? new Error('Role unavailable') : null }; },
+    rpc: async (name,args) => { calls.push(['rpc',name]); if(name==='app_review_has_session_lease'){calls.push(['lease',args]);return {data:options.reviewLease!==false && !(options.revokeReviewLeaseAfterRead&&calls.filter(c=>c[0]==='lease').length>1),error:options.reviewLeaseError??null};} if(name==='confirm_active_account_session')return {data:options.activeReviewSession!==false,error:null}; return { data: options.role ?? null, error: options.roleError ? new Error('Role unavailable') : null }; },
   };
   const { GET } = compile('../app/api/mobile/bootstrap/route.ts', name => {
     if (name === 'next/server') return { NextResponse: { json: (body, init) => Response.json(body, init) } };
@@ -255,6 +255,12 @@ test("isolated review bootstrap enforces genuine account admission and returns a
     }
     const stale=fixture({...fixtureOptions,activeReviewSession:false});assert.equal((await stale.get(token())).status,403);
     assert.equal(stale.calls.some(c=>c[0]==="select"),false);
+    for(const opts of [{reviewLease:false},{reviewLeaseError:{code:"PGRST202"}}]){
+      const disabled=fixture({...fixtureOptions,...opts});assert.equal((await disabled.get(token())).status,403);
+      assert.equal(disabled.calls.some(c=>c[0]==="select"),false);
+    }
+    const revoked=fixture({...fixtureOptions,revokeReviewLeaseAfterRead:true});assert.equal((await revoked.get(token())).status,403);
+    assert.equal(revoked.calls.filter(c=>c[0]==="lease").length,2);
     const staff=fixture({...fixtureOptions,role:"admin"});assert.equal((await staff.get(token())).status,403);
     const wrongDb=fixture({...fixtureOptions,reviewDbConfig:{enabled:true,environment:"Production"}});assert.equal((await wrongDb.get(token())).status,403);
     const wrongSource=fixture({...fixtureOptions,subscription:{plan:"premium",provider:"manual",status:"active"}});assert.equal((await wrongSource.get(token())).status,403);
@@ -266,5 +272,7 @@ test("isolated review bootstrap enforces genuine account admission and returns a
     assert.deepEqual(body.workspaces,{owner:false,ambassador:false});
     assert.ok(pro.calls.some(c=>JSON.stringify(c)===JSON.stringify(["eq","membership_entitlements","user_id",id])));
     assert.equal(pro.calls.some(c=>c[0]==="workspace"),false);
+    const verified=cohortProof.verifyReviewCohort(reviewAdmission.reviewCohortFor(a,process.env),reviewContext.readReviewSession(a.context,token().slice(7),now),fixtureOptions.reviewProof,now);
+    assert.deepEqual(pro.calls.filter(c=>c[0]==="lease"),Array.from({length:2},()=>["lease",{p_generation:config.HOOPCHECK_APP_REVIEW_COHORT_GENERATION,p_expires_at_ms:verified.expiresAt}]));
   }finally{for(const[k,v]of Object.entries(previous))v===undefined?delete process.env[k]:process.env[k]=v;}
 });

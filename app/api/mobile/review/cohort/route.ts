@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { assuranceForVerifiedUser } from "../../../../../lib/auth/mfa-core";
 import { readReviewSession } from "../../../../../lib/auth/apple-review-context";
 import { confirmReviewRequest, reviewAdmission, reviewCohortFor, requireReviewDatabaseKey } from "../../../../../lib/server/apple/review-admission";
-import { issueVerifiedReviewCohort } from "../../../../../lib/server/apple/review-cohort-proof";
+import { issueVerifiedReviewCohort, verifyReviewCohort } from "../../../../../lib/server/apple/review-cohort-proof";
 
 export const dynamic="force-dynamic";
 const reply=(body:unknown,status:number)=>Response.json(body,{status,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"}});
@@ -46,6 +46,19 @@ export async function POST(request:Request) {
        current.expiresAt!==admission.expiresAt)return deny();
     confirmReviewRequest(current,session,data.user.id,token);
     const proof=issueVerifiedReviewCohort(currentCohort,session);
+    const issued=verifyReviewCohort(currentCohort,session,proof);
+    // The private registry must bind this exact generation/session/proof
+    // expiry using real signed caller Auth. Missing/disabled/revoked broker
+    // is denial, never issuance with a client-only HMAC substitute.
+    const bound=await scoped.rpc("app_review_bind_session_lease",{p_proof:proof});
+    if(bound.error||bound.data!==true||request.signal.aborted)return deny();
+    const lease=await scoped.rpc("app_review_has_session_lease",{p_generation:currentCohort.generation,p_expires_at_ms:issued.expiresAt});
+    if(lease.error||lease.data!==true||request.signal.aborted)return deny();
+    const finalAdmission=reviewAdmission(process.env);
+    if(!finalAdmission)return deny();
+    const finalCohort=reviewCohortFor(finalAdmission,process.env);
+    confirmReviewRequest(finalAdmission,session,data.user.id,token);
+    verifyReviewCohort(finalCohort,session,proof);
     return reply({proof,owner:session.owner,session:session.session},200);
   }catch{return deny();}
 }

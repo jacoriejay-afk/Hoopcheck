@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { verifyReviewCohort, type ReviewCohort } from "./review-cohort-proof";
 import { createAppleReviewContext, readReviewSession, type ReviewContext, type ReviewSession } from "../../auth/apple-review-context";
 
@@ -80,7 +81,21 @@ export function requireReviewRequestProof(admission: ReviewAdmission, request: R
   const current=reviewAdmission(env,now);
   if(!current||current.owner!==admission.owner||current.context.issuer!==admission.context.issuer||
      current.context.api!==admission.context.api)return deny();
-  return verifyReviewCohort(reviewCohortFor(current,env),anchor,request.headers.get("x-hoopcheck-review-cohort"),now);
+  const cohort=reviewCohortFor(current,env);
+  return Object.freeze({...verifyReviewCohort(cohort,anchor,request.headers.get("x-hoopcheck-review-cohort"),now),generation:cohort.generation});
+}
+
+// Database-authoritative lease is supplementary to the current HMAC proof.
+// Caller supplies the ordinary signed Test client, never the service client.
+// Exact generation + proof expiry must already be bound. No direct feature
+// access follows from a successful lease check; resource policy is separate.
+export async function requireReviewSessionLease(scoped:Pick<SupabaseClient,"rpc">,admission:ReviewAdmission,request:Request,anchor:ReviewSession,env=process.env) {
+  if(request.signal.aborted)return deny();
+  const proof=requireReviewRequestProof(admission,request,anchor,env);
+  const lease=await scoped.rpc("app_review_has_session_lease",{p_generation:proof.generation,p_expires_at_ms:proof.expiresAt});
+  if(lease.error||lease.data!==true||request.signal.aborted)return deny();
+  const current=requireReviewRequestProof(admission,request,anchor,env);
+  if(current.generation!==proof.generation||current.expiresAt!==proof.expiresAt||current.owner!==proof.owner||current.session!==proof.session)return deny();
 }
 
 // Pins must be independently obtained from the isolated project in an

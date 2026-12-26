@@ -190,7 +190,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
   try{
    if(action==="save"&&local){
     const edit=validateHoopCamEdit({preset,caption,filter,trim:parseHoopCamTrim(trimStart,trimEnd),speed,sticker,drawing,floatingText,spotlight});
-    await savePrivateHoopCamDraft(owner,local,edit,valid,Math.round(playhead.durationSeconds*1000));
+    await savePrivateHoopCamDraft(owner,local,edit,valid,Math.round(playhead.durationSeconds*1000),publishCaption);
     if(valid()){if(reelDraft&&!resumeSavedDraft)leaveCapture();else setMessage(ct("draftSaved"));}
    }else if(action==="restore"){
     const restored=await restorePrivateHoopCamDraft(owner,valid,selectedDraftId);
@@ -198,7 +198,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
     if(!valid()||draft.current){discardCameraFile(restored.uri);return;}
     captureEpoch.current.invalidate();setOpen(null);
     setRestoredReelDraft(reelDraft&&resumeSavedDraft&&selectedDraftId?{id:selectedDraftId,uri:restored.uri}:null);
-    const edit=restored.edit;draft.current=restored.uri;setUri(restored.uri);setPlayhead({durationSeconds:0,currentSeconds:0});setPreset(edit.preset);setCaption(edit.caption);setFilter(edit.filter??"original");setSpeed(edit.speed??100);setSticker(edit.sticker);setDrawing(edit.drawing??[]);setFloatingText(edit.floatingText);setSpotlight(edit.spotlight);setTrimStart(edit.trim?String(edit.trim.startMs/1000):"");setTrimEnd(edit.trim?String(edit.trim.endMs/1000):"");clearEditHistory();setConsent(false);setMessage("");
+    const edit=restored.edit;setPublishCaption(restored.publishCaption);draft.current=restored.uri;setUri(restored.uri);setPlayhead({durationSeconds:0,currentSeconds:0});setPreset(edit.preset);setCaption(edit.caption);setFilter(edit.filter??"original");setSpeed(edit.speed??100);setSticker(edit.sticker);setDrawing(edit.drawing??[]);setFloatingText(edit.floatingText);setSpotlight(edit.spotlight);setTrimStart(edit.trim?String(edit.trim.startMs/1000):"");setTrimEnd(edit.trim?String(edit.trim.endMs/1000):"");clearEditHistory();setConsent(false);setMessage("");
    }else if(action==="delete"){
     await deletePrivateHoopCamDraft(owner,valid,selectedDraftId);if(valid())setMessage(ct("draftDeleted"));
    }
@@ -516,7 +516,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
     <GlassSurface navigation branded style={{paddingHorizontal:12,paddingTop:8,paddingBottom:Math.max(insets.bottom,8),gap:8}}>
      {previewFailed?<Text accessibilityRole="alert" style={{color:t.foreground}}>{ft("This video couldn’t open. Try again.")}</Text>:null}
      {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}
-     {!branded&&loaded&&reelDraft&&restoredReelDraft?.uri===uri?<ReelDraftPublishGate draftId={restoredReelDraft.id}/>:null}
+     {!branded&&loaded&&reelDraft&&restoredReelDraft?.uri===uri?<ReelDraftPublishGate draftId={restoredReelDraft.id} draftCaption={{value:publishCaption,onChange:setPublishCaption,label:ft("What’s on your mind?"),disabled:busy||!accessVerified}}/>:null}
      {!branded?<View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",gap:6}}>
        {reelDraft||message&&consent?<Button secondary disabled={busy||open!==null} onPress={()=>void draftAction("save")}>{ct("saveDraft")}</Button>:null}{!reelDraft?<Button disabled={busy||!loaded||previewFailed} onPress={confirmRender}>{busy?ct("rendering"):hoopCamStudioText(language,"next")}</Button>:null}
       </View>:null}

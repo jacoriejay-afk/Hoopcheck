@@ -98,14 +98,14 @@ test('actual appleRequest fails before Auth on wrong issuer/owner/host and befor
   delete process.env.VERCEL_TARGET_ENV;
   Object.assign(process.env,config,{NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture',SUPABASE_SERVICE_ROLE_KEY:'sb_secret_fixture'});
   try {
-    let calls=[], verify=true, verifiedOwner=owner, confirmed=true, active=true, mfa=false;
+    let calls=[], verify=true, verifiedOwner=owner, confirmed=true, active=true, mfa=false, lease=true, leaseError=null, revokedDuringLease=false, leaseArgs=[];
     class Err extends Error { constructor(code,status,message){super(message);this.code=code;this.status=status;}}
     const service=compile('../lib/server/apple/service.ts',name=>({
       'server-only':{},'@supabase/supabase-js':{createClient:(url,key)=>{
         calls.push([url,key]);
         if(key==='sb_secret_fixture')return {service:true};
         return {auth:{getUser:async token=>({data:{user:verify?{id:verifiedOwner,email_confirmed_at:confirmed?'present':null}:null},error:null})},
-          rpc:async name=>({data:name==='confirm_active_account_session'?active:null,error:null})};
+          rpc:async (name,args)=>{if(name==='app_review_has_session_lease'){leaseArgs.push(args);if(revokedDuringLease)process.env.HOOPCHECK_APP_REVIEW_COHORT_GENERATION='fixture-generation-002';return{data:lease,error:leaseError};}return{data:name==='confirm_active_account_session'?active:null,error:null};}};
       }},stripe:{},'../../stripe-key-mode':{},'node:crypto':{},
       '../../auth/mfa-core':{assuranceForVerifiedUser:()=>({required:mfa})},'../../billing/apple-products':{},
       './proofs':{AppleBillingError:Err},'./review-admission':admission,
@@ -125,8 +125,23 @@ test('actual appleRequest fails before Auth on wrong issuer/owner/host and befor
       assert.deepEqual(calls,[[context.database,'sb_publishable_fixture']]);
     }
     verify=true;confirmed=true;mfa=false;active=true;verifiedOwner=owner;calls=[];
+    for(const alter of [()=>lease=false,()=>leaseError={code:"PGRST202"},()=>revokedDuringLease=true]){
+      Object.assign(process.env,config);lease=true;leaseError=null;revokedDuringLease=false;calls=[];alter();
+      await assert.rejects(service.appleRequest(request()),{code:'apple_review_unavailable'});
+      assert.deepEqual(calls,[[context.database,'sb_publishable_fixture']]);
+    }
+    Object.assign(process.env,config);lease=true;leaseError=null;revokedDuringLease=false;calls=[];leaseArgs=[];
     assert.equal((await service.appleRequest(request())).user.id,owner);
+    assert.deepEqual(leaseArgs,[{p_generation:config.HOOPCHECK_APP_REVIEW_COHORT_GENERATION,p_expires_at_ms:proof.verifyReviewCohort(admission.reviewCohortFor(admission.reviewAdmission(config,now),config),core.readReviewSession(context,jwt(),now),issued,now).expiresAt}]);
     assert.deepEqual(calls,[[context.database,'sb_publishable_fixture'],[context.database,'sb_secret_fixture']]);
+    // Normal isolated QA and ordinary production never call the Review lease RPC.
+    for(const key of Object.keys(config).filter(k=>k.startsWith("HOOPCHECK_APP_REVIEW_")))delete process.env[key];
+    lease=false;leaseArgs=[];calls=[];
+    assert.equal((await service.appleRequest(request(jwt(),api+'/api/mobile/purchases/config',null))).user.id,owner);
+    assert.deepEqual(leaseArgs,[]);assert.deepEqual(calls,[[context.database,'sb_publishable_fixture'],[context.database,'sb_secret_fixture']]);
+    process.env.NEXT_PUBLIC_SUPABASE_URL=core.PRODUCTION_SUPABASE_ORIGIN;process.env.VERCEL_ENV='production';calls=[];leaseArgs=[];
+    assert.equal((await service.appleRequest(request(jwt({iss:core.PRODUCTION_SUPABASE_ORIGIN+'/auth/v1'}),'https://hoopcheck.online/api/mobile/purchases/config',null))).user.id,owner);
+    assert.deepEqual(leaseArgs,[]);assert.deepEqual(calls,[[core.PRODUCTION_SUPABASE_ORIGIN,'sb_publishable_fixture'],[core.PRODUCTION_SUPABASE_ORIGIN,'sb_secret_fixture']]);
   } finally {
     for(const [k,v] of Object.entries({...old,...keysBefore}))v===undefined?delete process.env[k]:process.env[k]=v;
   }
