@@ -1,4 +1,5 @@
 // Source-only isolated provider fixture successor. Common GitHub checks copied from reviewed source cbd553f2, no existing scope modified.
+import {makeWriteOnceEntry} from "./dm-provider-write-once-entry.mjs";
 import * as jose from "npm:jose@6.1.3";
 import {createClient} from "npm:@supabase/supabase-js@2.76.1";
 const PROJECT="oibsppyngtbfaitlxlvl", ORIGIN="https://"+PROJECT+".supabase.co";
@@ -80,15 +81,15 @@ const email=(b,slot)=>'dm-provider-'+b.permit+'-'+slot+'@example.invalid';
 const expectedMarker=(b,slot)=>({dm_provider_fixture_permit:b.permit,dm_provider_fixture_slot:slot});
 export function scopeFromEnvironment(env){
  const eid=env('DM_PROVIDER_FIXTURE_ENVIRONMENT_ID');
- must(env('DM_PROVIDER_FIXTURE_ENABLED')==='true'&&typeof eid==='string'&&/^[1-9][0-9]{0,14}$/.test(eid)&&Number.isSafeInteger(Number(eid))&&![31927340379,31927514934].includes(Number(eid)));
+ must(env('DM_PROVIDER_FIXTURE_ENABLED')==='true'&&env('DM_PROVIDER_WRITE_ONCE_ENABLED')==='true'&&typeof eid==='string'&&/^[1-9][0-9]{0,14}$/.test(eid)&&Number.isSafeInteger(Number(eid))&&![31927340379,31927514934].includes(Number(eid)));
  return Object.freeze({kind:'dm-provider',slug:'hc-dm-provider-fixture-oidc-once',env:'hoopcheck-dm-provider-isolated-once',eid:Number(eid),workflow:'.github/workflows/dm-provider-fixture-signed-test.yml',job:'provider-fixture'});
 }
 function shape(b){
  if(!validBody(b))return false;
- const extras=b.action==='create'?['slot','password']:b.action==='activate'?['owner_token','peer_token']:b.action==='revoke'?['slot','token']:[];
+ const extras=b.action==='create'?['slot','password']:['activate','execute_write_once'].includes(b.action)?['owner_token','peer_token']:b.action==='revoke'?['slot','token']:[];
  const token=t=>typeof t==='string'&&t.length<=14000&&/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(t);
- return exactKeys(b,[...BASE,...extras])&&['config','claim','create','activate','stop','revoke','close'].includes(b.action)&&
- (b.action!=='create'||SLOTS.includes(b.slot)&&PASS.test(b.password))&&(b.action!=='activate'||token(b.owner_token)&&token(b.peer_token)&&b.owner_token!==b.peer_token)&&(b.action!=='revoke'||SLOTS.includes(b.slot)&&token(b.token));
+ return exactKeys(b,[...BASE,...extras])&&['config','claim','create','activate','execute_write_once','stop','revoke','close'].includes(b.action)&&
+ (b.action!=='create'||SLOTS.includes(b.slot)&&PASS.test(b.password))&&(!['activate','execute_write_once'].includes(b.action)||token(b.owner_token)&&token(b.peer_token)&&b.owner_token!==b.peer_token)&&(b.action!=='revoke'||SLOTS.includes(b.slot)&&token(b.token));
 }
 const safe=r=>{must(r&&!r.error&&r.data!==null&&r.data!==undefined);return r.data};
 const exactUser=(u,b,slot,id)=>record(u)&&UUID.test(u.id)&&(!id||u.id===id)&&u.email===email(b,slot)&&u.email_confirmed_at&&u.role==='authenticated'&&u.aud==='authenticated'&&u.is_anonymous===false&&u.app_metadata?.dm_provider_fixture_permit===b.permit&&u.app_metadata?.dm_provider_fixture_slot===slot;
@@ -107,11 +108,12 @@ export function handler({env=Deno.env.get}={}){
    // no borrowed Owner/Market permit or GitHub PAT.
    if(b.action!=='config')await githubReview(scope,b);
    const keys=managed(env);if(b.action==='config')return response({publishable:keys.publishable});
-   let deadline=Date.now()+20000;
+   if(b.action==='execute_write_once')must(env('DM_PROVIDER_WRITE_ONCE_ENABLED')==='true');
+   let deadline=Date.now()+(b.action==='execute_write_once'?35000:20000);
    const guardedFetch=(input,init={})=>{
     const u=new URL(typeof input==='string'?input:input.url??input),method=init.method??'GET';
     must(u.origin===ORIGIN&&!u.username&&!u.password&&!u.hash&&
-      ((method==='POST'&&u.pathname==='/rest/v1/rpc/dm_provider_fixture_bootstrap_step'&&!u.search)||(method==='POST'&&u.pathname==='/auth/v1/admin/users'&&!u.search)||(method==='GET'&&u.pathname==='/auth/v1/user'&&!u.search)||(method==='POST'&&u.pathname==='/auth/v1/logout'&&u.search==='?scope=global')));
+      ((method==='POST'&&['/rest/v1/rpc/dm_provider_fixture_bootstrap_step','/rest/v1/rpc/dm_provider_write_once_step'].includes(u.pathname)&&!u.search)||(method==='POST'&&u.pathname==='/auth/v1/admin/users'&&!u.search)||(method==='GET'&&u.pathname==='/auth/v1/user'&&!u.search)||(method==='POST'&&u.pathname==='/auth/v1/logout'&&u.search==='?scope=global')));
     const ms=Math.min(9000,deadline-Date.now());must(ms>0);
     return fetch(input,{...init,redirect:'error',cache:'no-store',signal:AbortSignal.any([...(init.signal?[init.signal]:[]),AbortSignal.timeout(ms)])});
    };
@@ -138,6 +140,25 @@ export function handler({env=Deno.env.get}={}){
     const r=await step('activate',{p_session:x.session_id,p_peer_session:y.session_id,p_exp:Math.min(x.exp,y.exp)});
     must(r.phase==='active');return response({receipt:r});
    }
+   if(b.action==='execute_write_once'){
+    const actualOwner=safe(await admin.auth.getUser(b.owner_token)).user,actualPeer=safe(await admin.auth.getUser(b.peer_token)).user;
+    must(exactUser(actualOwner,b,'uploader')&&exactUser(actualPeer,b,'peer'));
+    const x=claims(b.owner_token,actualOwner),y=claims(b.peer_token,actualPeer);
+    const pin={permit_id:b.permit,run_id:b.run,revision:b.revision};
+    const verifyActor=async a=>{
+     const slot=a.id===actualOwner.id?'uploader':'peer';
+     const u=safe(await admin.auth.getUser(a.token)).user;
+     return exactUser(u,b,slot,a.id)&&claims(a.token,u).session_id===a.session;
+    };
+    const entry=makeWriteOnceEntry({enabled:true,pin,proof:b.proof,keys,
+      owner:{id:x.sub,session:x.session_id,token:b.owner_token},peer:{id:y.sub,session:y.session_id,token:b.peer_token},
+      verifyActor,rpc:async(name,args)=>safe(await admin.rpc(name,args)),
+      fetchImpl:(url,init)=>{
+       const ms=Math.min(9000,deadline-Date.now());must(ms>0);
+       return fetch(url,{...init,signal:AbortSignal.any([init.signal,AbortSignal.timeout(ms)])});
+      }});
+    const result=await entry();return response({result});
+   }
    if(b.action==='stop')return response({receipt:await step('stop')});
    if(b.action==='revoke'){
     const stopped=await step('stop');must(stopped.phase==='stopped');
@@ -145,7 +166,13 @@ export function handler({env=Deno.env.get}={}){
     const u=safe(await admin.auth.getUser(b.token)).user;must(exactUser(u,b,b.slot,id));claims(b.token,u,false);
     must(!(await admin.auth.admin.signOut(b.token,'global')).error);return response({revoked:true});
    }
-   if(b.action==='close')return response({receipt:await step('close')});
+   if(b.action==='close'){
+    // New write-once lane closes only after the trusted receipt is finished,
+    // old permit retired and both sessions independently absent. No account deletion.
+    const rr=safe(await admin.rpc('dm_provider_write_once_step',{p_permit:b.permit,p_run:b.run,p_revision:b.revision,p_proof:b.proof,p_action:'close',p_object:null,p_version:null,p_digest:null,p_path:null}));
+    must(record(rr)&&rr.permit_id===b.permit&&rr.run_id===b.run&&rr.revision===b.revision&&rr.phase==='closed'&&rr.deadline>Date.now());
+    return response({receipt:rr});
+   }
    throw Error('held');
   }catch{return Response.json({error:'held'},{status:403,headers:{'Cache-Control':'no-store'}})}
  };

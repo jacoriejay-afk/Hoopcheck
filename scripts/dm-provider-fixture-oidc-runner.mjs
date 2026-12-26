@@ -4,7 +4,7 @@
 import {randomBytes,createHash,createHmac} from 'node:crypto';
 import {setTimeout as wait} from 'node:timers/promises';
 import {createClient} from '@supabase/supabase-js';
-import {createRunner,protectedHTTP,ORIGIN} from './dm-provider-only-acceptance.mjs';
+const ORIGIN='https://oibsppyngtbfaitlxlvl.supabase.co';
 const REPO='jacoriejay-afk/Hoopcheck',ENDPOINT=ORIGIN+'/functions/v1/hc-dm-provider-fixture-oidc-once';
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const SHA=/^[0-9a-f]{40}$/,RUN=/^[1-9][0-9]{0,19}$/;
@@ -67,9 +67,12 @@ try{
  await createActor('uploader');await createActor('peer');
  const owner=actors.get('uploader'),peer=actors.get('peer');
  const active=await edge('activate',{owner_token:owner.token,peer_token:peer.token});must(active.receipt.phase==='active');
- const io=protectedHTTP({env:{...env,HOOPCHECK_PROVIDER_PROOF_ENABLED:'true',HOOPCHECK_PROVIDER_PROOF_PROJECT:'oibsppyngtbfaitlxlvl',HOOPCHECK_PROVIDER_PROOF_ENVIRONMENT:'hoopcheck-dm-provider-isolated-once',PROVIDER_PROOF_PUBLISHABLE_KEY:pk,PROVIDER_PROOF_OWNER_ACCESS_TOKEN:owner.token,PROVIDER_PROOF_PEER_ACCESS_TOKEN:peer.token}});
- const execute=createRunner({enabled:true,...io});
- const result=await execute({permit_id:permit,run_id:run,revision});console.log(JSON.stringify(result));completed=true;
+ const executed=await edge('execute_write_once',{owner_token:owner.token,peer_token:peer.token});
+ const result=executed.result;must(result?.status==='passed-write-once-synthetic'&&result.permit_id===permit&&result.run_id===run&&result.revision===revision&&result.digest==='2e9b06dc65a4dec84a3eb3124553ec93ca27c78221e64ab2177d0f1412cfcb20'&&UUID.test(result.id??'')&&/^[A-Za-z0-9._:-]{1,256}$/.test(result.version??''));
+ const receiptKeys=['status','permit_id','run_id','revision','digest','id','version'];
+ must(Object.keys(result).length===receiptKeys.length&&receiptKeys.every(k=>Object.hasOwn(result,k)));
+ // Never log an unfiltered Edge payload or an opaque allocation path.
+ console.log(JSON.stringify(Object.fromEntries(receiptKeys.map(k=>[k,result[k]]))));completed=true;
 }catch{console.error('Synthetic provider fixture held; no automatic retries.');process.exitCode=1}
 finally{
  if(started){
