@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import {useLanguage} from "./LanguageProvider";
 import {followPrivacyText} from "../lib/mobile-copy/follow-privacy-copy";
+import {peopleText} from "../lib/mobile-copy/people-copy";
 import {readMode,setMode} from "../lib/follow-account-web";
 export default function FollowAccountPrivacy({owner}:{owner:string}) {
   const {language}=useLanguage(),t=(key:Parameters<typeof followPrivacyText>[1])=>followPrivacyText(language,key);
@@ -19,7 +20,7 @@ export default function FollowAccountPrivacy({owner}:{owner:string}) {
     catch{if(run===rev.current){setFailed(true);setValue(null);}}finally{lock.current=false;setBusy(false);}
   }
   return <section className="settings-card" id="follow-account-privacy"><h2>{t("privateAccount")}</h2>
-    {current&&<><p>{current.mode==="private"?t("privateExplanation"):t("publicExplanation")}</p>
+    {current&&<><p>{current.mode==="private"?t("privateExplanation"):t("publicExplanation")}</p><p>{peopleText(language,"discoverable")}</p>
       <button className={"toggle "+(current.mode==="private"?"on":"")} role="switch" aria-checked={current.mode==="private"} disabled={busy} onClick={()=>void toggle()}>{t("privateAccount")}</button></>}
     {!current&&<p role="status">{failed?t("unavailable"):t("checking")}</p>}
     {failed&&<><p role="alert">{t("changeUnconfirmed")}</p><button type="button" onClick={()=>setRetry(v=>v+1)}>{t("retry")}</button></>}

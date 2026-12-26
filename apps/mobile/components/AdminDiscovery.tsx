@@ -15,10 +15,10 @@ import {AdminSafetyCenter} from "./AdminSafetyCenter";
 
 const origin="https://hoopcheck.online";
 const staffLinks=[
-  ["Support inbox","/admin/support"],["Safety center","/admin/safety-center"],["Basketball directory","/admin/directory"],
-  ["Reviews","/admin/reviews"],["HoopGroups moderation","/admin/hoopgroups"],["Team claims","/admin/claims"]
+  ["Full support inbox","/admin/support"],["Basketball directory","/admin/directory"],
+  ["Review moderation","/admin/reviews"],["HoopGroups moderation","/admin/hoopgroups"],["Team claims","/admin/claims"]
 ] as const;
-type ToolPath="/admin"|typeof staffLinks[number][1];
+type ToolPath=typeof staffLinks[number][1];
 
 async function verifyStaff(uid:string, signal:AbortSignal, adminOnly=false){
   const before=await readWithDeadline(()=>readStableMfaSession(supabase,uid));
@@ -69,13 +69,15 @@ export function AdminDiscoveryEntry(){
 export function AdminDiscoveryWorkspace(){
   const router=useRouter(),theme=useEntryTheme(),{uid,staff,checking,retry}=useStaffAccess();
   const active=useRef<AbortController|null>(null),[opening,setOpening]=useState(false),[error,setError]=useState("");
+  const [websiteOwner,setWebsiteOwner]=useState<string|null>(null);
+  const showWebsite=Boolean(staff&&uid===staff.uid&&websiteOwner===staff.uid);
   useLayoutEffect(()=>{
-    setOpening(false);setError("");
+    setOpening(false);setError("");setWebsiteOwner(null);
     return()=>{active.current?.abort();active.current=null;};
-  },[uid]);
+  },[uid,staff?.uid]);
   async function openWebsite(path:ToolPath){
-    if(!staff||!uid||active.current)return;
-    if(path!=="/admin"&&!staffLinks.some(([,href])=>href===path))return;
+    if(!staff||!uid||uid!==staff.uid||!showWebsite||active.current)return;
+    if(!staffLinks.some(([,href])=>href===path))return;
     const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),15000);
     active.current=controller;setOpening(true);setError("");
     try{
@@ -88,14 +90,19 @@ export function AdminDiscoveryWorkspace(){
   if(checking)return <Text accessibilityRole="progressbar" style={{color:theme.muted}}>Checking staff access…</Text>;
   if(!staff)return <View style={{gap:8}}><Text style={{color:theme.foreground}}>Admin tools require verified staff access and an authenticator session.</Text><Button secondary onPress={()=>router.push("/account/security")}>Account security</Button>{uid?<Button secondary onPress={retry}>Check access again</Button>:null}</View>;
   return <View style={{gap:16}}>
-    <AdminSafetyCenter key={staff.uid}/>
+    <View testID="native-admin-tools" style={{gap:8}}>
+      <Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:26}}>Admin Control Center</Text>
+      <Text style={{color:theme.muted}}>Manage system health, safety reports and available staff tools here in HoopCheck.</Text>
+      <AdminSafetyCenter key={staff.uid} showAccessState/>
+    </View>
     {staff.owner?<Button secondary onPress={()=>router.push("/account/owner-hq")}>Owner HQ</Button>:null}
     <View style={{gap:8}}>
-      <Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:21}}>Staff tools on the website</Text>
-      <Text style={{color:theme.muted}}>These tools open HoopCheck in your browser. Sign in with your staff account and verify your authenticator there if prompted.</Text>
-      <Button secondary disabled={opening} onPress={()=>void openWebsite("/admin")}>Open web Admin Control Center</Button>
-      {staffLinks.map(([title,href])=><Button key={href} secondary disabled={opening} onPress={()=>void openWebsite(href)}>{title}</Button>)}
-      {error?<Text accessibilityRole="alert" style={{color:theme.accentText}}>{error}</Text>:null}
+      <Button testID="admin-website-disclosure" secondary disabled={opening} accessibilityState={{expanded:showWebsite}} onPress={()=>{setError("");setWebsiteOwner(showWebsite?null:staff.uid);}}>Additional website tools</Button>
+      {showWebsite?<View testID="admin-website-tools" style={{gap:8}}>
+        <Text style={{color:theme.muted}}>These specialist tools require the website. Opening one uses your browser, where you may need to sign in and verify your authenticator separately.</Text>
+        {staffLinks.map(([title,href])=><Button key={href} secondary disabled={opening} onPress={()=>void openWebsite(href)}>{title} (website)</Button>)}
+        {error?<Text accessibilityRole="alert" style={{color:theme.accentText}}>{error}</Text>:null}
+      </View>:null}
     </View>
   </View>;
 }

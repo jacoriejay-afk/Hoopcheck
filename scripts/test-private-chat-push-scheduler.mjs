@@ -120,3 +120,48 @@ test("exact cron job runs against fake HTTP transport in disposable CI PostgreSQ
   assert.equal(response.status,200);
  }
 });
+
+test("exact deployed held diagnostic validates locally without database or provider calls",async()=>{
+ const readSource=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+ const asModule=source=>"data:text/javascript;base64,"+Buffer.from(source).toString("base64");
+ const provider=asModule(readSource("scripts/expo-private-chat-push-provider.mjs"));
+ const worker=asModule(readSource("scripts/private-chat-push-worker.mjs").replace("./expo-private-chat-push-provider.mjs",provider));
+ const runner=asModule(readSource("scripts/run-private-chat-push.mjs")
+  .replace("./expo-private-chat-push-provider.mjs",provider)
+  .replace("./private-chat-push-worker.mjs",worker));
+ const handler=asModule(readSource("supabase/functions/private-chat-push-scheduler/handler.mjs"));
+ const fakeClient=asModule("export const createClient=()=>{throw Error('Unexpected database client')};");
+ const entry=asModule(readSource("supabase/functions/private-chat-push-scheduler/index-diagnostic.ts")
+  .replace("npm:@supabase/supabase-js@2.76.1",fakeClient)
+  .replace("../../../scripts/run-private-chat-push.mjs",runner)
+  .replace("./handler.mjs",handler));
+ const priorDeno=Object.getOwnPropertyDescriptor(globalThis,"Deno"),priorFetch=Object.getOwnPropertyDescriptor(globalThis,"fetch");
+ let networkCalls=0,serve,fixtureEnv;
+ Object.defineProperty(globalThis,"Deno",{configurable:true,value:{env:{toObject:()=>fixtureEnv},serve:fn=>{serve=fn;}}});
+ Object.defineProperty(globalThis,"fetch",{configurable:true,writable:true,value:async()=>{networkCalls++;throw Error("Unexpected network");}});
+ try{
+  await import(entry);
+  assert.equal(typeof serve,"function");
+  const jwt=(role="service_role",ref=project)=>["e30",Buffer.from(JSON.stringify({role,ref})).toString("base64url"),"fake"].join(".");
+  const baseline={...env,SUPABASE_SERVICE_ROLE_KEY:jwt(),HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN:"synthetic-not-a-real-token"};
+  const check=async(mode,changes,status,code,badHmac=false)=>{
+   fixtureEnv={...baseline,...changes};
+   const nowTimestamp=String(Math.floor(Date.now()/1000));
+   const response=await serve(req(badHmac?"b".repeat(64):signed(nowTimestamp,project,secret,mode),nowTimestamp,"POST",mode));
+   assert.equal(response.status,status);
+   assert.deepEqual(await response.json(),{code});
+  };
+  await check("receipt",{},200,"configuration_validated_only");
+  await check("receipt",{HOOPCHECK_EXPO_PUSH_ACCESS_TOKEN:""},503,"expo_token_format");
+  await check("receipt",{SUPABASE_SERVICE_ROLE_KEY:jwt("anon")},503,"service_key_role");
+  await check("receipt",{SUPABASE_SERVICE_ROLE_KEY:jwt("service_role","ucbdceaieyenljcwlhnj")},503,"service_key_project");
+  await check("send",{},503,"receipt_only");
+  await check("both",{},503,"receipt_only");
+  await check("receipt",{},401,"unauthorized",true);
+  await check("receipt",{HOOPCHECK_PRIVATE_CHAT_PUSH_SCHEDULER_ENABLED:"false"},503,"held");
+  assert.equal(networkCalls,0);
+ }finally{
+  if(priorDeno)Object.defineProperty(globalThis,"Deno",priorDeno);else delete globalThis.Deno;
+  if(priorFetch)Object.defineProperty(globalThis,"fetch",priorFetch);else delete globalThis.fetch;
+ }
+});

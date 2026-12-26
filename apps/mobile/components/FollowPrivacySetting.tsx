@@ -7,6 +7,7 @@ import {useEntryTheme} from "../src/theme";
 import {useNetwork} from "../src/native/network";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {followPrivacyText} from "../../../lib/mobile-copy/follow-privacy-copy";
+import {peopleText} from "../../../lib/mobile-copy/people-copy";
 import {readFollowAccountMode,changeFollowAccountMode,type FollowAccountMode,type FollowMode} from "../src/native/followPrivacyClient";
 import {publishFollowRequestBadge} from "../src/native/NativeAlertsBadge";
 export function FollowPrivacySetting({owner}:{owner:string}){
@@ -42,6 +43,6 @@ export function FollowPrivacySetting({owner}:{owner:string}){
  }
  if(result?.status==="held")return null;
  return <View style={{padding:12,gap:6}}>
-  {result?.status==="ok"&&result.mode?<><View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12}}><Text style={{color:theme.foreground,flex:1,fontSize:17}}>{t("privateAccount")}</Text><Switch accessibilityLabel={t("privateAccount")} disabled={busy||offline} value={result.mode==="private"} onValueChange={toggle}/></View><Text style={{color:theme.muted}}>{t("privateExplanation")}</Text></>:<><Text style={{color:theme.muted}}>{offline||result?t("privacyUnavailable"):t("loading")}</Text>{!offline&&result?<Button secondary onPress={()=>setRetry(n=>n+1)}>{t("retry")}</Button>:null}</>}
+  {result?.status==="ok"&&result.mode?<><View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12}}><Text style={{color:theme.foreground,flex:1,fontSize:17}}>{t("privateAccount")}</Text><Switch accessibilityLabel={t("privateAccount")} disabled={busy||offline} value={result.mode==="private"} onValueChange={toggle}/></View><Text style={{color:theme.muted}}>{t("privateExplanation")}</Text><Text style={{color:theme.muted}}>{peopleText(language,"discoverable")}</Text></>:<><Text style={{color:theme.muted}}>{offline||result?t("privacyUnavailable"):t("loading")}</Text>{!offline&&result?<Button secondary onPress={()=>setRetry(n=>n+1)}>{t("retry")}</Button>:null}</>}
  </View>;
 }
