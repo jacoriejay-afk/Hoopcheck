@@ -1,3 +1,4 @@
+import {followPrivacyText} from "../../../lib/mobile-copy/follow-privacy-copy";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useEntryTheme } from "../src/theme";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
@@ -25,7 +26,7 @@ export function NativePlayerInfoStrip({ player, own, onAddYours }: {
       return <View key={cell.key} style={{ flex: 1, minWidth: 0, borderStartWidth: 1, borderStartColor: theme.border, paddingStart: 9, gap: 3 }}>
         {label}
         {cell.value !== null
-          ? <Text selectable style={{ color: theme.foreground, ...theme.type.body, fontWeight: "600" }}>{cell.value}</Text>
+          ? <Text selectable style={{ color: theme.foreground, ...theme.type.body, fontWeight: "600" }}>{cell.key==="status"&&cell.value==="Free agent"?followPrivacyText(language,"freeAgent"):cell.value}</Text>
           : <Pressable accessibilityRole="button" accessibilityLabel={`${nativeFeatureText(language, cell.label)}: ${nativeFeatureText(language, "Add yours")}`} onPress={onAddYours} style={{ minHeight: 32, justifyContent: "center" }}><Text style={{ color: theme.accentText, ...theme.type.body, fontWeight: "600" }}>{nativeFeatureText(language, "Add yours")}</Text></Pressable>}
       </View>;
     })}

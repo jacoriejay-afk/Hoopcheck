@@ -1,3 +1,6 @@
+import {nativeFollowPrivacyEnabled,readProfileFollowView,readProfileCardSelection,type FollowProfileView} from "../../src/native/followPrivacyClient";
+import {NativeFollowRequestAction} from "../../components/NativeFollowRequestAction";
+import {followPrivacyText} from "../../../../lib/mobile-copy/follow-privacy-copy";
 import { guardNativeExternalAction, guardNativeRawHttp } from "../../src/native/reviewRawEffects";
 import { useDetailHeaderInset } from "../../src/native/use-detail-header-inset";
 import { useNativeVolume01Display } from "../../components/Volume01Rewards";
@@ -40,7 +43,7 @@ import { useHaptics } from "../../src/native/haptics";
 import { useNetwork, requireOnline } from "../../src/native/network";
 import { ContentLoadingPlaceholder } from "../../components/ContentLoadingPlaceholder";
 import { useEntryTheme, type EntryTheme } from "../../src/theme";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, RefreshControl, Share, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { AppText as Text } from "../../components/AppText";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -85,6 +88,11 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
   const [refreshing, setRefreshing] = useState(false);
   const [refreshId, setRefreshId] = useState(0);
   const [followRevision,setFollowRevision]=useState(0);
+  const [followView,setFollowView]=useState<FollowProfileView|null>(null);
+  const [followBusy,setFollowBusy]=useState(false);
+  const followGateRevision=nativeFollowPrivacyEnabled?followRevision:0;
+  const followAllowed=!nativeFollowPrivacyEnabled||id===viewerId||(!followBusy&&followView?.status==="ok"&&followView.content_allowed);
+  const profileContentAllowed=!nativeFollowPrivacyEnabled||Boolean(followAllowed&&!offline);
   const [player, setPlayer] = useState<PlayerProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -93,7 +101,8 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
   const [reportSubmitting, setReportSubmitting] = useState(false);
   const reportInFlight = useRef(false);
   const activeScreen=useActiveScreen();
-  const seasonalDisplay=useNativeVolume01Display(viewerId,id,activeScreen&&!offline&&player?.id===id);
+  useLayoutEffect(()=>{if(nativeFollowPrivacyEnabled&&id!==viewerId){setFollowView(null);setLoading(true);}},[activeScreen,id,viewerId,refreshId,revision,offline,followGateRevision]);
+  const seasonalDisplay=useNativeVolume01Display(viewerId,id,activeScreen&&!offline&&player?.id===id&&profileContentAllowed);
   const seasonalColor=styleColor(seasonalDisplay),seasonalLabel=displayLabel(seasonalDisplay);
   const [confirmBlock,setConfirmBlock]=useState(false),[blockBusy,setBlockBusy]=useState(false),[blockError,setBlockError]=useState("");
   const blockLock=useRef(false),live=useRef(false);
@@ -102,17 +111,29 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
 
   useEffect(() => {
     let active = true;
+    const controller=new AbortController();
     async function load() {
       setError("");
       try {
         if(offline)throw Error("Profile unavailable.");
         if(!active)return;
-        const result = await readAuthorizedPlayer({ id: viewerId, accountType }, id);
+        let view:FollowProfileView|null=null;
+        if(nativeFollowPrivacyEnabled){setFollowView(null);setLoading(true);view=await readProfileFollowView(viewerId,id,controller.signal);if(!active)return;if(view.status!=="ok"&&id!==viewerId)throw Error("Profile unavailable.");}
+        let result = await readAuthorizedPlayer({ id: viewerId, accountType }, id);
+        if (!active) return;
+        if(nativeFollowPrivacyEnabled&&id!==viewerId&&result&&view?.status==="ok"){
+          const card=await readProfileCardSelection(viewerId,id,controller.signal);
+          const latest=await readProfileFollowView(viewerId,id,controller.signal);
+          if(!active)return;if(latest.status!=="ok"||latest.content_allowed!==view.content_allowed||latest.relationship!==view.relationship||latest.target_mode!==view.target_mode)throw Error("Profile unavailable.");
+          view=latest;
+          if(card)result={...result,current_team_id:card.teamId,current_team_womens:card.womens,current_team:card.freeAgent?null:card.teamName??result.current_team,free_agent:card.freeAgent};
+        }
         if (!active) return;
         setPlayer(result);
+        if(nativeFollowPrivacyEnabled)setFollowView(view);
         if (!result) setError("This profile is unavailable for your account.");
       } catch (failure) {
-        if (active) { setPlayer(null); setError(failure instanceof BlockedPlayerProfile?"This account is blocked. Manage blocked accounts in Settings.":"This profile could not be verified. Reconnect and try again."); }
+        if (active) { setPlayer(null); setFollowView(null); setError(failure instanceof BlockedPlayerProfile?"This account is blocked. Manage blocked accounts in Settings.":"This profile could not be verified. Reconnect and try again."); }
       }
       if (!active) return;
       setLoading(false);
@@ -120,8 +141,8 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
     }
     if (!id) { setError("This profile link is invalid."); setLoading(false); }
     else if (activeScreen) void load();
-    return () => { active = false; };
-  }, [id, revision, refreshId, offline, viewerId, accountType, activeScreen]);
+    return () => { active = false; controller.abort(); };
+  }, [id, revision, refreshId, offline, viewerId, accountType, activeScreen, followGateRevision]);
 
   async function blockProfile(){
     if(blockLock.current||!live.current||!player||player.id!==id||id===viewerId||!isFeedId(id)||offline)return;
@@ -196,7 +217,7 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
   // stacked "Share profile" link and "Share card" button that used to sit
   // in the hero.
   const shareProfile = () => {
-    if (!player) return;
+    if (!player || (nativeFollowPrivacyEnabled&&id!==viewerId&&followView?.status!=="ok")) return;
     void guardNativeExternalAction(()=>Share.share({ title: name, message: `${name}\nShared via HoopCheck™\nhttps://hoopcheck.online/players/${player.id}` })).catch(() => {});
   };
   return (
@@ -218,28 +239,30 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
                         {player.player_verified ? <Ionicons accessible={false} accessibilityLabel="Verified player" name="checkmark-circle" size={19} color={theme.accentText}/> : null}
                       </View>
                       <Text style={{...theme.type.metadata,color:theme.muted}}>{player.position ? `Professional player · ${player.position}` : "Professional player"}</Text>
+                      {player.free_agent===true&&nativeFollowPrivacyEnabled&&!profileContentAllowed?<Text style={{...theme.type.metadata,color:theme.foreground}}>{followPrivacyText(language,"freeAgent")}</Text>:null}
                       {player.current_team?.trim() ? (player.current_team_id ? <Pressable accessibilityRole="link" accessibilityLabel={`Current team: ${player.current_team.trim()}`} onPress={() => router.push(player.current_team_womens ? {pathname:"/womens/[id]",params:{id:player.current_team_id as string}} : {pathname:"/teams/[id]",params:{id:player.current_team_id as string}})} style={{minHeight:32,justifyContent:"center"}}><Text style={{...theme.type.metadata,color:theme.accentText,fontWeight:"700"}}>{player.current_team.trim()} →</Text></Pressable> : <Text style={{...theme.type.metadata,color:theme.foreground}}>{player.current_team.trim()}</Text>) : null}
-                      {player.country?<Text accessibilityLabel={`Nationality: ${player.country}`} style={{...theme.type.metadata,color:theme.foreground}}>{[countryFlag(player.country),player.country].filter(Boolean).join(" ")}</Text>:null}
+                      {profileContentAllowed&&player.country?<Text accessibilityLabel={`Nationality: ${player.country}`} style={{...theme.type.metadata,color:theme.foreground}}>{[countryFlag(player.country),player.country].filter(Boolean).join(" ")}</Text>:null}
                     </View>
                   </View>
-                  {seasonalLabel&&<Text style={{color:theme.accentText,fontWeight:"800",fontSize:12}}>VOL. 01 · {seasonalLabel}</Text>}
-              {player.id===id&&viewerId?<PublicPremiumProfileBadge viewer={viewerId} profileId={player.id} active={activeScreen&&!offline}/>:null}
-                  <FoundingMemberBadge key={viewerId+":"+player.id} userId={player.id} activeScreen={activeScreen&&!offline&&account?.user.id===viewerId} revision={refreshId+revision} publicProfile={player.id!==viewerId} />
+                  {profileContentAllowed&&seasonalLabel&&<Text style={{color:theme.accentText,fontWeight:"800",fontSize:12}}>VOL. 01 · {seasonalLabel}</Text>}
+              {profileContentAllowed&&player.id===id&&viewerId?<PublicPremiumProfileBadge viewer={viewerId} profileId={player.id} active={activeScreen&&!offline}/>:null}
+                  {profileContentAllowed?<FoundingMemberBadge key={viewerId+":"+player.id} userId={player.id} activeScreen={activeScreen&&!offline&&account?.user.id===viewerId} revision={refreshId+revision} publicProfile={player.id!==viewerId} />:null}
                 </TipOffPanel>
                 {player.bio?.trim()?<View style={{gap:4,paddingTop:7}}>
                   <Text style={{...theme.type.caption,color:theme.muted,fontWeight:"700"}}>{nativeFeatureText(language,"Bio")}</Text>
                   <Text selectable style={{...theme.type.body,color:theme.foreground}}>{player.bio.trim()}</Text>
                 </View>:null}
               </View>
-              {activeScreen&&!offline&&account?.user.id===viewerId?<NativePlayerSocialStats key={JSON.stringify([viewerId,accountType,id,refreshId,revision,followRevision,account.features.canReadHoopFeed])} viewerId={viewerId} profileId={id} canReadPosts={account.features.canReadHoopFeed} revealInitial={refreshId===0&&revision===0} onPostsPress={canReadPosts?()=>setProfileTab("Posts"):undefined} onFollowersPress={ownPlayerProfile?()=>router.push({pathname:"/connections",params:{view:"followers"}}):undefined} onFollowingPress={ownPlayerProfile?()=>router.push("/connections"):undefined}/>:null}
-              <NativePlayerInfoStrip player={player} own={ownPlayerProfile} onAddYours={() => router.push("/account/edit")} />
+              {activeScreen&&!offline&&account?.user.id===viewerId?<NativePlayerSocialStats key={JSON.stringify([viewerId,accountType,id,refreshId,revision,followRevision,account.features.canReadHoopFeed])} viewerId={viewerId} profileId={id} canReadPosts={account.features.canReadHoopFeed&&profileContentAllowed} followView={nativeFollowPrivacyEnabled?followView:undefined} allowHighlights={profileContentAllowed} revealInitial={refreshId===0&&revision===0} onPostsPress={canReadPosts&&profileContentAllowed?()=>setProfileTab("Posts"):undefined} onFollowersPress={ownPlayerProfile?()=>router.push({pathname:"/connections",params:{view:"followers"}}):undefined} onFollowingPress={ownPlayerProfile?()=>router.push("/connections"):undefined}/>:null}
+              {profileContentAllowed?<NativePlayerInfoStrip player={player} own={ownPlayerProfile} onAddYours={() => router.push("/account/edit")} />:null}
               <View style={{flexDirection:"row",gap:theme.spacing.sm,alignItems:"flex-start"}}>
                 {player.id === viewerId && accountType === "player" ? <View style={{flex:1}}><Button onPress={() => router.push("/account/edit")}>Edit Profile</Button></View> : null}
                 {identityTagsEnabled && mentionLookupEnabled && activeScreen && !offline && player.id===viewerId && accountType==="player" && account?.user.id===viewerId && account.user.accountType==="player" && account.features.canReadHoopFeed ? <View style={{flex:1}}><Button secondary onPress={()=>{if(live.current)router.push({pathname:"/feed",params:{tags:"accepted"}});}}>Tagged</Button></View> : null}
-                {activeScreen&&!offline&&account?.user.id===viewerId&&player.id!==viewerId?<View testID="player-profile-follow-action" style={{flex:1}}><NativePlayerFollow key={viewerId+":"+player.id} viewer={viewer} profileId={player.id} onChange={()=>setFollowRevision(n=>n+1)}/></View>:null}
+                {activeScreen&&!offline&&account?.user.id===viewerId&&player.id!==viewerId?<View testID="player-profile-follow-action" style={{flex:1}}>{nativeFollowPrivacyEnabled?followView?.status==="ok"?<NativeFollowRequestAction owner={viewerId} target={player.id} receipt={followView} onInvalidate={()=>setFollowBusy(true)} onRefresh={()=>{setFollowView(null);setFollowBusy(false);setFollowRevision(n=>n+1);}}/>:null:<NativePlayerFollow key={viewerId+":"+player.id} viewer={viewer} profileId={player.id} onChange={()=>setFollowRevision(n=>n+1)}/>}</View>:null}
                 {nativeBasicDmEnabled&&activeScreen&&!offline&&player.id!==viewerId?<View style={{flex:1}}><Button secondary onPress={()=>router.push({pathname:"/messages",params:{dm:"1",peer:player.id}})}>Message</Button></View>:null}
               </View>
             </View>
+            {!profileContentAllowed&&nativeFollowPrivacyEnabled?<View style={{gap:8,paddingVertical:20}}><Ionicons name="lock-closed-outline" size={24} color={theme.accentText}/><Text style={styles.body}>{followView?.status==="ok"&&followView.target_mode==="private"?followPrivacyText(language,"lockNote"):followPrivacyText(language,"unavailable")}</Text></View>:<>
             <View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:fontScale>1.15||width<370?"wrap":"nowrap",borderBottomWidth:1,borderColor:theme.border}}>{visibleProfileTabs.map(item=><Pressable key={item} accessibilityRole="tab" accessibilityState={{selected:profileTab===item}} onPress={()=>{if(item!==profileTab){haptic("tab");setProfileTab(item);}}} style={{minHeight:48,flex:1,minWidth:fontScale>1.15||width<370?110:0,justifyContent:"center",alignItems:"center",paddingHorizontal:6,paddingVertical:6,borderRadius:10,backgroundColor:profileTab===item?theme.accentSurface:"transparent",borderBottomWidth:2,borderBottomColor:profileTab===item?theme.accent:"transparent"}}><Text style={{color:profileTab===item?theme.accentText:theme.muted,fontWeight:"700",textAlign:"center",fontSize:13}}>{item==="Posts"?feedInteractionText(language,"posts"):nativeFeatureText(language,item)}</Text></Pressable>)}</View>
             <SwipePanel tabs={visibleProfileTabs} value={profileTab} onChange={setProfileTab} style={{minHeight:180}}>
             {profileTab==="Posts"&&(activeScreen||viewerId===id)&&!offline&&canReadPosts?<NativeProfilePosts key={JSON.stringify([viewerId,id,refreshId,revision])} viewerId={viewerId} profileId={id} active={activeScreen}/>:null}
@@ -269,7 +292,7 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
             {profileTab==="Career" && player.id===viewerId && accountType==="player" && account?.user.id===viewerId && account.user.accountType==="player" ? <Pressable accessibilityRole="link" accessibilityLabel={nativeFeatureText(language,"Add a season")} onPress={() => router.push("/account/career-history")} style={{minHeight:48,flexDirection:"row",alignItems:"center",gap:8}}><Ionicons accessible={false} name="add-circle-outline" size={20} color={theme.accentText}/><Text style={{color:theme.accentText,fontWeight:"700"}}>{nativeFeatureText(language,"Add a season")}</Text></Pressable> : null}
             {process.env.EXPO_PUBLIC_HOOPCHECK_PLAYER_ACHIEVEMENTS_ENABLED==="true"&&profileTab==="Career"&&activeScreen&&!offline&&account?.user.id===viewerId?<NativePlayerAchievements viewer={viewerId} player={player.id}/>:null}
             {activeScreen && player.id === viewerId && account?.user.id === viewerId && account.user.accountType === "player" && account.tier === "premium" ? <PrivateContractCountdown key={viewerId} /> : null}
-            </View></SwipePanel>
+            </View></SwipePanel></>}
             {player.id !== viewerId ? <GlassCard style={styles.reportCard}>
               <Text style={styles.sectionTitle}>Safety and reporting</Text>
               <Button secondary disabled={blockBusy} onPress={()=>setConfirmBlock(v=>!v)}>Block account</Button>
@@ -310,7 +333,7 @@ function PlayerProfileDetails({ viewer, id, initialMediaTab, passportPreview, he
               </Sheet>
               {!reporting&&reportMessage ? <Text accessibilityRole="alert" style={styles.reportMessage}>{reportMessage}</Text> : null}
             </GlassCard> : null}
-            <Text style={styles.footer}>Public profile fields follow the player’s privacy and moderation settings. Verified team links are visible only to their owner here. Verify roster and free-agent status independently.</Text>
+            <Text style={styles.footer}>{nativeFollowPrivacyEnabled?followPrivacyText(language,"teamSelfReported"):"Public profile fields follow the player’s privacy and moderation settings. Verified team links are visible only to their owner here. Verify roster and free-agent status independently."}</Text>
           </>
         ) : null}
       </ScrollView>

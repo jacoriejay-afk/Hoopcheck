@@ -1,3 +1,6 @@
+import {nativeFollowPrivacyEnabled} from "../src/native/followPrivacyClient";
+import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
+import {followPrivacyText} from "../../../lib/mobile-copy/follow-privacy-copy";
 import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
 import {useNativeThreadDraftAccess} from "../src/native/drafts";
@@ -47,6 +50,7 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
  const send=async (retry=false)=>{if(await dm.send(retry))offerChatPushAfterFirstValue(owner);};
  const [safety,setSafety]=useState<"report"|"block"|null>(null),[reason,setReason]=useState(""),[notice,setNotice]=useState("");
  const selectedFromProfile=useRef<string|null>(null);
+ const {language}=useNativeLanguage();
  const [tab,setTab]=useState<"inbox"|"requests">("inbox");
  const selfPeer=dmIsSelf(owner,peer);
  const begin=dm.begin;
@@ -103,6 +107,7 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
      {nativeDmRequestsEnabled&&dm.offer?<View style={{gap:8}}><Text style={line}>Send a message request to {dm.offer.display_name}?</Text>
        <Button disabled={dm.busy} onPress={dm.sendRequest}>Send request</Button><Button secondary onPress={dm.cancelRequest}>Cancel</Button></View>:null}
      {nativeDmRequestsEnabled&&tab==="requests"?<View style={{gap:8}}>
+      {nativeFollowPrivacyEnabled?<Text style={{color:theme.muted}}>{followPrivacyText(language,"dmIndependent")}</Text>:null}
       {dm.requestError?<View style={{gap:5}}><Text accessibilityRole="alert" style={{color:theme.error}}>{dm.requestError}</Text><Button secondary onPress={()=>void dm.reloadRequests()}>Retry requests</Button></View>:null}
       {dm.requests.map(request=><View key={request.id} style={{padding:12,gap:8,backgroundColor:theme.surface,borderRadius:12}}>
        <Text style={{...line,fontWeight:"700"}}>{request.displayName}</Text>

@@ -9,7 +9,7 @@ test("profile routes remount all private view and report state when target or vi
   assert.match(source,/passportPreview=\{section==="passport"&&id===viewer.id\}/);
   assert.match(source,/initialMediaTab=\{section==="posts"\?"Posts":section==="reels"\?"Reels":null\}/);
   assert.match(source,/if\s*\(!active\)\s*return;[\s\S]{0,180}?setPlayer\(result\)/);
-  assert.match(source,/return \(\) => \{ active = false; \}/);
+  assert.match(source,/return \(\) => \{ active = false; controller\.abort\(\); \}/);
 });
 test("profile reporting validates current profile and exact viewer before sending",()=>{
   const report=source.slice(source.indexOf("async function submitReport()"),source.indexOf("const name = player"));

@@ -11,6 +11,8 @@ import { webLanguageNames } from "../../components/WebLanguagePicker";
 import { useLanguage, type Language } from "../../components/LanguageProvider";
 import { useTheme } from "../../components/ThemeProvider";
 import ThemeToast from "../../components/ThemeToast";
+import FollowAccountPrivacy from "../../components/FollowAccountPrivacy";
+import {followAccountsEnabled} from "../../lib/follow-account-web-contract";
 import BlockedAccountsSettings from "../../components/BlockedAccountsSettings";
 import { normalizeThemePreference } from "../../lib/theme-preference";
 
@@ -153,6 +155,7 @@ export default function SettingsPage() {
               <Link href="/account/security">{t("security")}</Link>
             </div>
           </section>
+          {followAccountsEnabled&&owner&&<FollowAccountPrivacy key={owner} owner={owner}/>}
           <BlockedAccountsSettings />
         </div>
         <ThemeToast className="settings-save" tone={saving ? "info" : saveMessage ? "error" : "success"}>{saving ? t("saving") : saveMessage || t("saved") + " " + t("otherPreferencesAutoSave")}</ThemeToast>

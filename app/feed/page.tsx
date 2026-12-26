@@ -41,6 +41,7 @@ import { publicationStorageKey,resolvePublication,requirePublicationAck,recovery
 import { classifyFeedPublication } from "../../apps/mobile/src/native/publicationResult";
 import {ARENA_SHARE_KEY,readArenaShareHandoff} from "../../apps/mobile/src/native/arenaShareDraft";
 import {verified,assertCurrentScope} from "../../lib/verified-scope";
+import {followAccountsEnabled} from "../../lib/follow-account-web-contract";
 import {hoopFeedAge,readHoopFeedFollowing} from "../../lib/hoopfeed/following";
 import "./feed-organization.css";
 import "../hoopfeed-shared.css";
@@ -266,13 +267,13 @@ function AccountFeed({expectedOwner}:{expectedOwner:string|null}) {
       if (!scope || scope.owner !== owner || controller.signal.aborted) throw new Error("Account verification failed");
       const ids = await readHoopFeedFollowing(async (after, limit) => {
         const query = supabase.from("follow_relationships").select("target_type,target_id").eq("follower_id", scope.owner)
-          .in("target_type", ["player", "fan"]).order("target_type").order("target_id").limit(limit)
+          .in("target_type", followAccountsEnabled?["account","player","fan"]:["player","fan"]).order("target_type").order("target_id").limit(limit)
           .setHeader("Authorization", scope.bearer).abortSignal(controller.signal);
         if (after) query.or(`target_type.gt.${after.target_type},and(target_type.eq.${after.target_type},target_id.gt.${after.target_id})`);
         const result = await query;
         if (result.error || !Array.isArray(result.data)) throw new Error("Following lookup failed");
         return result.data;
-      }, controller.signal);
+      }, controller.signal,followAccountsEnabled);
       await assertCurrentScope(scope);
       if (followingRequest.current !== controller || controller.signal.aborted) return;
       setFollowingIds(ids);

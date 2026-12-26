@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { HoopIcon } from "./HoopCheckUI";
 import Link from "next/link";
+import AccountFollowButton from "./AccountFollowButton";
+import { followAccountsEnabled,isPersonFollow } from "../lib/follow-account-web-contract";
 import { useLanguage } from "./LanguageProvider";
 
-type Props = { targetType: "team" | "player" | "league" | "fan"; targetId: string; variant?: "default" | "club"; showCount?: boolean; showNotifications?: boolean; compact?: boolean; onCountChange?: (count: number) => void; controlledFollowing?: boolean; onFollowingChange?: (following: boolean) => void };
+type Props = { targetType: "team" | "player" | "league" | "fan" | "account"; targetId: string; variant?: "default" | "club"; showCount?: boolean; showNotifications?: boolean; compact?: boolean; onCountChange?: (count: number) => void; controlledFollowing?: boolean; onFollowingChange?: (following: boolean) => void };
 
-export default function FollowButton({ targetType, targetId, variant = "default", showCount = true, showNotifications = true, compact = false, onCountChange, controlledFollowing, onFollowingChange }: Props) {
+function LegacyFollowButton({ targetType, targetId, variant = "default", showCount = true, showNotifications = true, compact = false, onCountChange, controlledFollowing, onFollowingChange }: Props) {
   const { formatNumber, t } = useLanguage();
   const [ownFollowing, setFollowing] = useState(false);
   const following = controlledFollowing ?? ownFollowing;
@@ -174,4 +176,10 @@ export default function FollowButton({ targetType, targetId, variant = "default"
       {notice && <span role="status" aria-live="polite" className="hc-action-toast">{notice}</span>}
     </div>
   );
+}
+
+export default function FollowButton(props:Props){
+  if(followAccountsEnabled&&isPersonFollow(props.targetType))return <AccountFollowButton key={props.targetId} {...props}/>;
+  if(props.targetType==="account")return null;
+  return <LegacyFollowButton {...props}/>;
 }
