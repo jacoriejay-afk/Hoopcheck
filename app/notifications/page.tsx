@@ -12,6 +12,9 @@ import { supabase } from "../../lib/supabase";
 import HoopLoading from "../../components/HoopLoading";
 import WatchButton from "../../components/WatchButton";
 import { HoopIcon } from "../../components/HoopCheckUI";
+import FollowRequestsInbox from "../../components/FollowRequestsInbox";
+import {followAccountsEnabled,useFollowPendingCount} from "../../lib/follow-account-web";
+import {followPrivacyText} from "../../lib/mobile-copy/follow-privacy-copy";
 import HoopChatInbox from "../../components/HoopChatInbox";
 import {settingsAlertText} from "../../lib/mobile-copy/settings-alert-copy";
 import {localizedAlerts,alertCategory,alertDirection,loadedAlertLabel} from "../../lib/alerts/localized-copy";
@@ -45,7 +48,8 @@ export default function NotificationsPage(){
   const [retryKey,setRetryKey]=useState(0);
   const [filter,setFilter]=useState<AlertFilter>("all");
   const [query,setQuery]=useState("");
-  const [section,setSection]=useState<"alerts"|"messages">("alerts");
+  const [section,setSection]=useState<"alerts"|"messages"|"follows">("alerts");
+  const pendingFollows=useFollowPendingCount();
   const refreshUnread=useCallback(async (uid:string, rev:number)=>{
     const request=++unreadRevision.current;
     const count=await withAlertDeadline(async signal=>
@@ -53,7 +57,7 @@ export default function NotificationsPage(){
     ).catch(()=>null);
     if(rev===generation.current&&owner.current===uid&&request===unreadRevision.current)setTotalUnread(count);
   },[]);
-  useEffect(()=>{if(new URLSearchParams(window.location.search).get("tab")==="messages")setSection("messages");},[]);
+  useEffect(()=>{const tab=new URLSearchParams(window.location.search).get("tab");if(tab==="messages")setSection("messages");else if(followAccountsEnabled&&tab==="follows")setSection("follows");},[]);
   useEffect(()=>{
     let timer:ReturnType<typeof setTimeout>|undefined;
     let tagCheck:AbortController|undefined;
@@ -157,7 +161,9 @@ export default function NotificationsPage(){
       {(["alerts","messages"] as const).map(tab=><button key={tab} type="button" aria-pressed={section===tab} onClick={()=>{
         setSection(tab);const next=new URL(window.location.href);next.searchParams.set("tab",tab);window.history.replaceState(null,"",next.pathname+next.search+next.hash);
       }}>{tab==="alerts"?ft("Alerts"):emptyCopy.messages}</button>)}
+      {followAccountsEnabled&&<button type="button" aria-pressed={section==="follows"} onClick={()=>{setSection("follows");const next=new URL(window.location.href);next.searchParams.set("tab","follows");window.history.replaceState(null,"",next.pathname+next.search+next.hash);}}>{followPrivacyText(language,"followRequests")}{pendingFollows>0&&" · "+formatNumber(pendingFollows)}</button>}
     </nav>
+    {followAccountsEnabled&&section==="follows"&&<FollowRequestsInbox/>}
     {section==="alerts"&&loading&&<HoopLoading label={emptyCopy.checking} />}
     {section==="alerts"&&tagAlert&&tagAlert.count>0&&<aside className="card" aria-label="HoopFeed requests">
       <p>{tagAlert.count} pending tag or collaboration {tagAlert.count===1?"request":"requests"}</p>

@@ -125,6 +125,7 @@ test("review access performs live authorization before using service credentials
    "../../../lib/membership-tier":{getHoopCheckEntitlements},
    "../../../lib/career/verified-review-season":{exactSeasonReviewsEnabled:()=>false},
    "../../../lib/auth/mfa-core":{assuranceForVerifiedUser},
+   "../../../lib/server/follow-content-privacy":await import(url(read("lib/server/follow-content-privacy.ts"))),
   };
   const route = {};
   new Function("require","exports","process",source)(name=>imports[name],route,{env:appEnv});

@@ -5,6 +5,8 @@ import {
   isShareTokenShape, hashShareToken, tokenIsLive, buildPublicPassportView,
 } from "../../../../../lib/passport-share-tokens.mjs";
 
+import { publicShareOwnerAllowed } from "../../../../../lib/server/follow-content-privacy";
+
 // AT-3 public resolve: unauthenticated, verified-entries-only.
 // Every failure mode returns the same 404 shape — the endpoint is not an
 // existence oracle. The token row is re-read on every request and responses
@@ -53,6 +55,7 @@ export async function GET(request: Request, context: { params: Promise<{ token: 
     return notFound();
   }
   const playerId = tokenResult.data.player_id as string;
+  if (!await publicShareOwnerAllowed(service, playerId)) return notFound();
   const [profileResult, stopsResult, affiliationsResult] = await Promise.all([
     service.from("profiles")
       .select("account_type,moderation_status,profile_visibility,display_name,position,player_verified")
@@ -71,6 +74,8 @@ export async function GET(request: Request, context: { params: Promise<{ token: 
     verifiedTeamIds: (affiliationsResult.data ?? []).map(row => row.team_id as string),
     expiresAt: tokenResult.data.expires_at as string,
   });
-  if (!view) return notFound();
+  if (!view || !await publicShareOwnerAllowed(service, playerId)) return notFound();
+  const finalToken = await service.from("passport_share_tokens").select("id,player_id,scope,expires_at,revoked_at").eq("token_hash",tokenHash).maybeSingle();
+  if (finalToken.error || !finalToken.data || JSON.stringify(finalToken.data)!==JSON.stringify(tokenResult.data) || !tokenIsLive(finalToken.data,Date.now())) return notFound();
   return NextResponse.json(view, { headers });
 }

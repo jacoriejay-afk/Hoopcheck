@@ -4,7 +4,7 @@ export type PlayerInfoCell = { key: "experience" | "team" | "status"; label: str
 
 /** The profile info strip cells: Pro Experience · Current Team · Status.
  * Status derives only from existing profile data — the free-agent flag the
- * editor and directory already use, and the recorded current team. The
+ * editor and directory already use. A self-reported team never proves a signed contract. The
  * Player Market's opt-in availability has no per-profile read, so it is
  * never guessed here. A null value means "not recorded": the strip renders
  * it as an "Add yours" prompt on the owner's own profile and omits the
@@ -14,6 +14,6 @@ export function playerInfoCells(player: PlayerProfile): PlayerInfoCell[] {
   return [
     { key: "experience", label: "Pro experience", value: player.years_pro !== null && player.years_pro > 0 ? `${player.years_pro} ${player.years_pro === 1 ? "year" : "years"}` : null },
     { key: "team", label: "Current team", value: team },
-    { key: "status", label: "Status", value: player.free_agent === true ? "Free agent" : team ? "Signed" : null },
+    { key: "status", label: "Status", value: player.free_agent === true ? "Free agent" : null },
   ];
 }
