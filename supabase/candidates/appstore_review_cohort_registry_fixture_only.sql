@@ -69,6 +69,52 @@ ALTER TABLE hoopcheck_review_private.sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE hoopcheck_review_private.resources ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON ALL TABLES IN SCHEMA hoopcheck_review_private FROM PUBLIC,anon,authenticated,service_role;
 
+-- Terminal review registries are fixture-only until the protected retention
+-- and deletion contract is separately reviewed. A retired subject must never
+-- disappear into the ordinary QA path, including before its first enrollment.
+-- Only a fresh server-verified lease binder may extend an unrevoked session
+-- in the operational design; this trigger additionally prevents backwards
+-- lease changes and irreversible-state resurrection. The existing one-cohort
+-- schema remains unchanged: a future generation requires separate review.
+CREATE FUNCTION hoopcheck_review_private.registry_terminal()
+RETURNS trigger LANGUAGE plpgsql SET search_path='' AS $terminal$
+BEGIN
+ IF TG_OP IN ('DELETE','TRUNCATE') THEN RAISE EXCEPTION 'Review registry is terminal'; END IF;
+ IF TG_TABLE_NAME='subjects' THEN
+  IF OLD.retired_at IS NOT NULL OR NEW.retired_at IS NULL
+  OR OLD.owner_id IS DISTINCT FROM NEW.owner_id
+  OR OLD.designated_at IS DISTINCT FROM NEW.designated_at
+  THEN RAISE EXCEPTION 'Review subject is terminal'; END IF;
+ ELSIF TG_TABLE_NAME='sessions' THEN
+  IF OLD.revoked_at IS NOT NULL
+  OR OLD.owner_id IS DISTINCT FROM NEW.owner_id
+  OR OLD.generation IS DISTINCT FROM NEW.generation
+  OR OLD.session_id IS DISTINCT FROM NEW.session_id
+  THEN RAISE EXCEPTION 'Review session is terminal'; END IF;
+  IF NEW.revoked_at IS NOT NULL THEN
+   IF OLD.bound_at IS DISTINCT FROM NEW.bound_at OR OLD.expires_at IS DISTINCT FROM NEW.expires_at
+   THEN RAISE EXCEPTION 'Review session is terminal'; END IF;
+  ELSIF NEW.bound_at<OLD.bound_at OR NEW.expires_at<=OLD.expires_at
+  THEN RAISE EXCEPTION 'Review session is terminal'; END IF;
+ ELSIF TG_TABLE_NAME IN ('enrollments','resources') THEN
+  IF OLD.revoked_at IS NOT NULL OR NEW.revoked_at IS NULL
+  OR (to_jsonb(OLD)-'revoked_at') IS DISTINCT FROM (to_jsonb(NEW)-'revoked_at')
+  THEN RAISE EXCEPTION 'Review registry is terminal'; END IF;
+ ELSE RAISE EXCEPTION 'Review registry is terminal';
+ END IF;
+ RETURN NEW;
+END $terminal$;
+REVOKE ALL ON FUNCTION hoopcheck_review_private.registry_terminal() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER subjects_terminal BEFORE UPDATE OR DELETE ON hoopcheck_review_private.subjects FOR EACH ROW EXECUTE FUNCTION hoopcheck_review_private.registry_terminal();
+CREATE TRIGGER enrollments_terminal BEFORE UPDATE OR DELETE ON hoopcheck_review_private.enrollments FOR EACH ROW EXECUTE FUNCTION hoopcheck_review_private.registry_terminal();
+CREATE TRIGGER sessions_terminal BEFORE UPDATE OR DELETE ON hoopcheck_review_private.sessions FOR EACH ROW EXECUTE FUNCTION hoopcheck_review_private.registry_terminal();
+CREATE TRIGGER resources_terminal BEFORE UPDATE OR DELETE ON hoopcheck_review_private.resources FOR EACH ROW EXECUTE FUNCTION hoopcheck_review_private.registry_terminal();
+CREATE TRIGGER subjects_terminal_truncate BEFORE TRUNCATE ON hoopcheck_review_private.subjects FOR EACH STATEMENT EXECUTE FUNCTION hoopcheck_review_private.registry_terminal();
+CREATE TRIGGER enrollments_terminal_truncate BEFORE TRUNCATE ON hoopcheck_review_private.enrollments FOR EACH STATEMENT EXECUTE FUNCTION hoopcheck_review_private.registry_terminal();
+CREATE TRIGGER sessions_terminal_truncate BEFORE TRUNCATE ON hoopcheck_review_private.sessions FOR EACH STATEMENT EXECUTE FUNCTION hoopcheck_review_private.registry_terminal();
+CREATE TRIGGER resources_terminal_truncate BEFORE TRUNCATE ON hoopcheck_review_private.resources FOR EACH STATEMENT EXECUTE FUNCTION hoopcheck_review_private.registry_terminal();
+
+
 -- This check returns only whether the current signed identity is a registered
 -- review subject; no arbitrary owner ID lookup. It returns true after revocation
 -- or retirement, so future restrictive policies cannot fall back to QA.
