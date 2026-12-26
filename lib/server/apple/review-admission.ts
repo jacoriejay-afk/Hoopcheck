@@ -57,3 +57,30 @@ export function reviewWriteOwner(env: Record<string, string | undefined>, owner:
   const admission = reviewAdmission(env, now);
   if (admission && (environment !== "Sandbox" || owner !== admission.owner)) return deny();
 }
+
+/** Explicit server-owned, read-only approval of one synthetic women's club.
+ * Never derive this scope from the requested target or a receipt claim.
+ * Separate isolated dataset approval and deployment config are prerequisites.
+ */
+export function reviewClubReadAdmission(env: Record<string, string | undefined>, now = Date.now()) {
+  const admission = reviewAdmission(env, now);
+  const entityType = env.HOOPCHECK_APP_REVIEW_REVIEWS_ENTITY_TYPE;
+  const entityId = env.HOOPCHECK_APP_REVIEW_REVIEWS_ENTITY_ID;
+  if (!admission) {
+    if (entityType !== undefined || entityId !== undefined) return deny();
+    return null;
+  }
+  if (entityType !== "womens-team" || typeof entityId !== "string" || !uuid.test(entityId)) return deny();
+  return Object.freeze({ admission, entityType: "womens-team" as const, entityId });
+}
+
+export function reviewClubReadSession(scope: NonNullable<ReturnType<typeof reviewClubReadAdmission>>, requestUrl: string, token: string, now = Date.now()): ReviewSession {
+  const url = new URL(requestUrl);
+  const admission = scope.admission;
+  if (url.origin !== admission.context.api || url.username || url.password || url.hash ||
+      url.pathname !== "/api/review-access" || url.search !== "?entityType=womens-team&entityId=" + scope.entityId ||
+      admission.expiresAt <= now) return deny();
+  const session = readReviewSession(admission.context, token, now);
+  if (session.owner !== admission.owner) return deny();
+  return session;
+}

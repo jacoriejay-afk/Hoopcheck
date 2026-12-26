@@ -6,6 +6,7 @@ import { exactSeasonReviewsEnabled,listVerifiedReviewSeasons } from "../../../li
 import { resolveTeamSeasonFromMemberships } from "../../../lib/season-derivation";
 import type { TeamReviewEligibility } from "../../../lib/career/team-review-eligibility";
 import { assuranceForVerifiedUser } from "../../../lib/auth/mfa-core";
+import { reviewClubReadAdmission, reviewClubReadSession, confirmReviewRequest } from "../../../lib/server/apple/review-admission";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,11 @@ export async function GET(request: Request) {
     const authorization = request.headers.get("authorization");
     const bearer = authorization?.match(/^Bearer\s+(\S{1,16384})$/i)?.[1];
     if (authorization !== null && !bearer) return denied("Sign in again.", 401);
+    // A Review deployment requires the separately approved exact synthetic target and
+    // server-owned enrollment before creating even the scoped Auth client.
+    const reviewScope = reviewClubReadAdmission(process.env);
+    if (reviewScope && !bearer) return denied("The isolated review account is unavailable.", 403);
+    const reviewAnchor = reviewScope && bearer ? reviewClubReadSession(reviewScope, request.url, bearer) : null;
     const scoped = bearer ? createClient(supabaseUrl, anonKey, {
       global: { headers: { Authorization: `Bearer ${bearer}` } },
       auth: { autoRefreshToken: false, persistSession: false },
@@ -41,20 +47,35 @@ export async function GET(request: Request) {
     if (bearer && (!user?.email_confirmed_at || identity?.error)) return denied("Sign in again.", 401);
     if (bearer && user && assuranceForVerifiedUser(bearer, user).required) return denied("Verify your authenticator to continue.", 403);
 
+    if (reviewScope && (!user || !reviewAnchor || user.id !== reviewScope.admission.owner || user.is_anonymous === true)) return denied("The isolated review account is unavailable.", 403);
+
     let accountType = "";
     let profile: { account_type?: string; basketball_type?: string | null; player_verified?: boolean; selected_womens_team_id?: string | null; moderation_status?: string } | null = null;
-    let subscription: { plan?: string; status?: string; access_status?: string | null; current_period_end?: string | null } | null = null;
+    let subscription: { plan?: string; status?: string; access_status?: string | null; current_period_end?: string | null; provider?: string | null } | null = null;
     let isAdmin = false;
     if (user && scoped) {
       const [profileResult, subscriptionResult, active, staff] = await Promise.all([
         scoped.from("profiles").select("account_type,basketball_type,player_verified,selected_womens_team_id,moderation_status").eq("id", user.id).maybeSingle(),
-        scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", user.id).maybeSingle(),
+        reviewScope
+          ? scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end,provider").eq("user_id", user.id).maybeSingle()
+          : scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", user.id).maybeSingle(),
         scoped.rpc("confirm_active_account_session"),
         scoped.rpc("is_current_user_admin_or_moderator"),
       ]);
       if (profileResult.error || subscriptionResult.error || active.error || staff.error) return denied("Review access could not be verified.", 503);
       if (active.data !== true || !profileResult.data || ["suspended", "banned", "removed"].includes(profileResult.data.moderation_status)) {
         return denied("Reviews are unavailable for this account.", 403);
+      }
+      if (reviewScope) {
+        if (!bearer || !reviewAnchor || user.is_anonymous === true || staff.data !== false ||
+            profileResult.data.account_type !== "fan" ||
+            (subscriptionResult.data && (!("provider" in subscriptionResult.data) || subscriptionResult.data.provider !== "apple"))) {
+          return denied("The isolated review account is unavailable.", 403);
+        }
+        confirmReviewRequest(reviewScope.admission, reviewAnchor, user.id, bearer);
+        const billing = await scoped.from("apple_billing_config").select("enabled,environment").eq("singleton", true).maybeSingle();
+        if (billing.error || billing.data?.enabled !== true || billing.data.environment !== "Sandbox") return denied("The isolated review account is unavailable.", 403);
+        confirmReviewRequest(reviewScope.admission, reviewAnchor, user.id, bearer);
       }
       profile = profileResult.data;
       subscription = subscriptionResult.data;
@@ -77,10 +98,12 @@ export async function GET(request: Request) {
     const table = entityType === "womens-team" ? "womens_team_reviews" : "reviews";
 
     const teamTarget = entityType === "team" || entityType === "womens-team";
-    const exactSeasonRequired = exactSeasonReviewsEnabled() && teamTarget;
+    const exactSeasonRequired = !reviewScope && exactSeasonReviewsEnabled() && teamTarget;
     let verifiedSeasons: string[] = [];
     let teamReviewEligibility: TeamReviewEligibility | null = null;
-    if (teamTarget) {
+    if (reviewScope) {
+      canWrite = false;
+    } else if (teamTarget) {
       canWrite = false;
       // Use submission entitlements without the staff read-access override.
       if (accountType === "player" && user && scoped) {
@@ -124,12 +147,24 @@ export async function GET(request: Request) {
       return NextResponse.json(response, { headers });
     }
 
+    if (reviewScope) {
+      if (!user || !scoped || !bearer || !reviewAnchor) return denied("The isolated review account is unavailable.", 403);
+      const active = await scoped.rpc("confirm_active_account_session");
+      if (active.error || active.data !== true) return denied("The isolated review account is unavailable.", 403);
+      confirmReviewRequest(reviewScope.admission, reviewAnchor, user.id, bearer);
+    }
     const db = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } });
     const { data: rawRows, error: rowsError } = await db.from(table)
       .select(fullRead ? (entityType === "womens-team" ? "id,title,body,overall_rating,created_at,is_anonymous" : reviewColumns) : "overall_rating")
-      .eq(targetColumn, entityId).eq("status", "approved")
+      .eq(targetColumn, reviewScope?.entityId ?? entityId).eq("status", "approved")
       .order("created_at", { ascending: false });
     if (rowsError) throw rowsError;
+    if (reviewScope) {
+      if (!user || !scoped || !bearer || !reviewAnchor) return denied("The isolated review account is unavailable.", 403);
+      const active = await scoped.rpc("confirm_active_account_session");
+      if (active.error || active.data !== true) return denied("The isolated review account is unavailable.", 403);
+      confirmReviewRequest(reviewScope.admission, reviewAnchor, user.id, bearer);
+    }
     const rows = (rawRows || []) as unknown as Array<Record<string, unknown>>;
     const summary = calculateReviewSummary(rows, fullRead && entityType !== "womens-team");
     response.summary = {
