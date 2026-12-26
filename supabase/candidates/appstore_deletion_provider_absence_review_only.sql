@@ -20,7 +20,7 @@ BEGIN
    JOIN hoopcheck_deletion_private.frozen_accounts f ON f.request_id=w.request_id AND f.owner_id=p_owner
    JOIN hoopcheck_deletion_private.reel_erasure_receipts c ON c.request_id=w.request_id AND c.policy_version=w.policy_version
    JOIN hoopcheck_deletion_private.worker_receipts a ON a.request_id=w.request_id AND a.step_number=6 AND a.receipt='apple_revocations_verified'
-   WHERE w.request_id=p_request AND r.user_id=p_owner AND w.fence=p_fence AND w.policy_version=p_policy AND w.next_step IN (9,10))
+   WHERE w.request_id=p_request AND r.user_id=p_owner AND w.fence=p_fence AND w.policy_version=p_policy AND w.next_step IN (7,9,10))
   AND NOT EXISTS(SELECT FROM hoopcheck_apple_private.authorization_vault WHERE owner_id=p_owner)
   AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.apple_revocation_receipts WHERE request_id=p_request)
   AND NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.work WHERE owner_id=p_owner)
