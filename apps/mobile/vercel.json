@@ -2,6 +2,7 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
+      "fix/native-chat-push-inbox-refresh-20261226": false,
       "review/apple-review-atomic-writer-20261226": false,
       "review/chat-push-registration-status-20261226": false,
       "review/follow-privacy-player-profile-20261226": false,
