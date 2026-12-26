@@ -145,3 +145,6 @@ test("each project preflight is local even with delivery held and no registered 
   assert.equal(calls,0);
  }
 });
+
+// Composed DM2 source/queue/retirement fixture (targeted local CI only).
+import "../supabase/candidates/tests/dm2_os_push_isolated.mjs";

@@ -11,3 +11,16 @@ test("reconnection and event bursts do not refresh during a mutation; next tick 
  q.request();q.dispose();await delay();assert.equal(calls,2);
  q.request();await delay();assert.equal(calls,2);
 });
+
+import {readFileSync} from "node:fs";
+test("foreground push refresh uses the existing scoped coordinator and tears down with transport",()=>{
+ const screen=readFileSync(new URL("../app/messages.tsx",import.meta.url),"utf8");
+ assert.match(screen,/subscribeChatPushRefresh\(owner=>\{if\(owner===userId&&active\(\)\)queue\.request\(\);\}\)/);
+ assert.match(screen,/alive=false;unsubscribePush\(\);queue\.dispose\(\)/);
+});
+test("both native Direct Messages views refresh only the visible signed-in recipient",()=>{
+ for(const path of ["../components/NativeDirectMessages.tsx","../components/NativeDirectMessagesV2.tsx"]){
+  const screen=readFileSync(new URL(path,import.meta.url),"utf8");
+  assert.match(screen,/if\(!active\|\|!online\)return;\s*return subscribeChatPushRefresh\(recipient=>\{if\(recipient===owner\)void dm\.refresh\(\);\}\);/);
+ }
+});

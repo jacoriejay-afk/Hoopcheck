@@ -1,7 +1,7 @@
 import { guardNativeDeviceAction, guardNativeRawHttp, guardNativeFileAccess } from "../src/native/reviewRawEffects";
 import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
 import {NativeDirectMessages,nativeBasicDmEnabled} from "../components/NativeDirectMessages";
-import {offerChatPushAfterFirstValue} from "../src/native/nativeChatPush";
+import {offerChatPushAfterFirstValue,subscribeChatPushRefresh} from "../src/native/nativeChatPush";
 import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
 import {socialSurfaceLayout} from "../src/native/socialSurfaceLayout";
 import {ConversationList,type ConversationListHandle} from "../components/chat/ConversationList";
@@ -481,6 +481,8 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
       const queue=createChatRefreshCoordinator(active,()=>mutationLocked.current||inboxLoading.current,()=>{
         void load(true).then(()=>{if(active()&&!mutationLocked.current&&threadScope&&selectedRequestId)void loadThread(threadScope,selectedRequestId,userId,undefined,true);});
       });
+      // A verified generic push is a wake-up only; all message reads stay account-scoped.
+      const unsubscribePush=subscribeChatPushRefresh(owner=>{if(owner===userId&&active())queue.request();});
       const updateTopic=threadScope&&selectedRequestId?`native-hoopchat:${selectedRequestId}`:null;
       // A failed unsubscribe may leave an old topic attached; never subscribe twice. Polling still refreshes.
       const topicFree=(value:string)=>!supabase.getChannels().some(current=>current.topic===`realtime:${value}`);
@@ -507,7 +509,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
       const timer=setInterval(queue.request,25_000);
       queue.request();
       return()=>{
-        alive=false;queue.dispose();clearInterval(timer);indicator?.clear();
+        alive=false;unsubscribePush();queue.dispose();clearInterval(timer);indicator?.clear();
         if(channelRef.current?.scope===threadScope){channelRef.current=null;typingRef.current=null;}
         const leaving=[channel,typingChannel].filter(value=>value!==null);
         return Promise.all(leaving.map(value=>supabase.removeChannel(value))).then(()=>undefined);
