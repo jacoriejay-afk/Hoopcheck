@@ -22,9 +22,9 @@ const jwt=(override={})=>"fixture."+Buffer.from(JSON.stringify({iss:context.issu
 test("actual endpoint is default-dark and requires the exact signed ordinary Test session, not a provider or service role",async()=>{
   const before=Object.fromEntries([...Object.keys(env),"VERCEL_TARGET_ENV"].map(k=>[k,process.env[k]]));
   Object.assign(process.env,env);delete process.env.VERCEL_TARGET_ENV;
-  let calls=[],active=true,role=null,verified=true,verifiedOwner=owner,email=true,anonymous=false,revokeDuringRead=false,mfa=false;
+  let calls=[],active=true,role=null,verified=true,verifiedOwner=owner,email=true,anonymous=false,revokeDuringRead=false,mfa=false,bind=true,lease=true,revokeDuringLease=false,leaseArgs=[];
   const route=compile("../app/api/mobile/review/cohort/route.ts",name=>({
-    "@supabase/supabase-js":{createClient:(host,key)=>{calls.push(["client",host,key]);return {auth:{getUser:async token=>{calls.push("auth");return{data:{user:verified?{id:verifiedOwner,email_confirmed_at:email?"confirmed":null,is_anonymous:anonymous,factors:mfa?[{id:other,status:"verified",factor_type:"totp"}]:[]}:null},error:null}}},rpc:async name=>{calls.push(name);if(revokeDuringRead)process.env.HOOPCHECK_APP_REVIEW_COHORT_GENERATION="fixture-generation-002";return{data:name==="confirm_active_account_session"?active:role,error:null}}}}},
+    "@supabase/supabase-js":{createClient:(host,key)=>{calls.push(["client",host,key]);return {auth:{getUser:async token=>{calls.push("auth");return{data:{user:verified?{id:verifiedOwner,email_confirmed_at:email?"confirmed":null,is_anonymous:anonymous,factors:mfa?[{id:other,status:"verified",factor_type:"totp"}]:[]}:null},error:null}}},rpc:async (name,args)=>{calls.push(name);if(revokeDuringRead||revokeDuringLease&&name==="app_review_has_session_lease")process.env.HOOPCHECK_APP_REVIEW_COHORT_GENERATION="fixture-generation-002";if(name==="app_review_bind_session_lease"||name==="app_review_has_session_lease")leaseArgs.push([name,args]);return{data:name==="confirm_active_account_session"?active:name==="app_review_bind_session_lease"?bind:name==="app_review_has_session_lease"?lease:role,error:null}}}}},
     "../../../../../lib/auth/mfa-core":authCore,"../../../../../lib/auth/apple-review-context":core,
     "../../../../../lib/server/apple/review-admission":enrollment,"../../../../../lib/server/apple/review-cohort-proof":proofs
   })[name]??(()=>{throw Error(name)})());
@@ -42,11 +42,19 @@ test("actual endpoint is default-dark and requires the exact signed ordinary Tes
       assert.deepEqual(calls[0],["client",context.database,"sb_publishable_fixture"]);
     }
     active=true;role=null;verified=true;verifiedOwner=owner;email=true;anonymous=false;revokeDuringRead=false;mfa=false;Object.assign(process.env,env);calls=[];
+    for(const alter of [()=>bind=false,()=>lease=false,()=>revokeDuringLease=true]){
+      bind=true;lease=true;revokeDuringLease=false;Object.assign(process.env,env);calls=[];alter();
+      assert.equal((await route.POST(req())).status,403);
+      assert.ok(calls.includes("app_review_bind_session_lease"));
+    }
+    bind=true;lease=true;revokeDuringLease=false;Object.assign(process.env,env);calls=[];leaseArgs=[];
     const res=await route.POST(req());assert.equal(res.status,200);assert.equal(res.headers.get("Cache-Control"),"private, no-store");
     const body=await res.json();assert.equal(body.owner,owner);assert.equal(body.session,session);
     const a=enrollment.reviewAdmission(env);
     const anchor=core.readReviewSession(context,jwt());
     assert.doesNotThrow(()=>enrollment.requireReviewRequestProof(a,new Request(api+"/api/membership",{headers:{"x-hoopcheck-review-cohort":body.proof}}),anchor,env));
-    assert.deepEqual(calls,[["client",context.database,"sb_publishable_fixture"],"auth","confirm_active_account_session","get_current_user_admin_role"]);
+    assert.deepEqual(calls,[["client",context.database,"sb_publishable_fixture"],"auth","confirm_active_account_session","get_current_user_admin_role","app_review_bind_session_lease","app_review_has_session_lease"]);
+    const verifiedProof=proofs.verifyReviewCohort(enrollment.reviewCohortFor(a,env),anchor,body.proof);
+    assert.deepEqual(leaseArgs,[["app_review_bind_session_lease",{p_proof:body.proof}],["app_review_has_session_lease",{p_generation:env.HOOPCHECK_APP_REVIEW_COHORT_GENERATION,p_expires_at_ms:verifiedProof.expiresAt}]]);
   }finally{for(const[k,v]of Object.entries(before))v===undefined?delete process.env[k]:process.env[k]=v;}
 });

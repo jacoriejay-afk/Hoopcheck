@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { assuranceForVerifiedUser } from "../../auth/mfa-core";
 import { APPLE_PRODUCTS, appleProduct, canPurchaseAppleMembership } from "../../billing/apple-products";
 import { appleServices, AppleBillingError, type AppleServices } from "./proofs";
-import { reviewAdmission, reviewRequestSession, confirmReviewRequest, reviewWriteOwner, requireReviewRequestProof, reviewCohortFor, requireReviewDatabaseKey } from "./review-admission";
+import { reviewAdmission, reviewRequestSession, confirmReviewRequest, reviewWriteOwner, requireReviewRequestProof, reviewCohortFor, requireReviewDatabaseKey, requireReviewSessionLease } from "./review-admission";
 export async function appleRequest(request: Request, requireConfirmedEmail=true) {
   const token=request.headers.get("authorization")?.match(/^Bearer ([^\s]{1,16384})$/i)?.[1];
   const url=process.env.NEXT_PUBLIC_SUPABASE_URL,key=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,secret=process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -34,7 +34,7 @@ export async function appleRequest(request: Request, requireConfirmedEmail=true)
   if(review && anchor) {
     const role=await scoped.rpc("get_current_user_admin_role");
     if(role.error||role.data!==null) throw new AppleBillingError("apple_review_unavailable",403,"The isolated review account is unavailable.");
-    try { confirmReviewRequest(review,anchor,data.user.id,token); requireReviewRequestProof(review,request,anchor); }
+    try { confirmReviewRequest(review,anchor,data.user.id,token); await requireReviewSessionLease(scoped,review,request,anchor); }
     catch { throw new AppleBillingError("apple_review_unavailable",403,"The isolated review account is unavailable."); }
   }
   const db=createClient(url,secret,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});

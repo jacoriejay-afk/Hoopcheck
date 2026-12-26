@@ -30,3 +30,15 @@ test("root never mounts the dock on the canonical HoopCam route, including the e
  assert.match(layout,/import \{ mainDockRoutes \} from "\.\.\/src\/native\/mainDock"/);
  assert.match(layout,/pathname\.replace\(\/\\\/\+\$\/, ""\) !== mainDockRoutes\.camera \? <TabBar \/>/);
 });
+
+test("video share caption is persisted/restored separately and Studio restores it without opening publishing",()=>{
+ const screen=read("components/PrivateVideoCapture.tsx"),gate=read("components/ReelDraftPublishGate.tsx"),publisher=read("components/HoopCamFeedPublisher.tsx");
+ assert.match(screen,/await savePrivateHoopCamDraft\(owner,local,edit,valid,Math.round\(playhead.durationSeconds\*1000\),publishCaption\)/);
+ assert.match(screen,/if\(!valid\(\)\|\|draft.current\)[\s\S]*setPublishCaption\(restored.publishCaption\);draft.current=restored.uri/);
+ assert.match(screen,/restoredReelDraft\?\.uri===uri\?<ReelDraftPublishGate draftId=\{restoredReelDraft.id\} draftCaption=\{\{value:publishCaption,onChange:setPublishCaption,/);
+ assert.match(screen,/caption=\{publishCaption\} setCaption=\{setPublishCaption\}/);
+ assert.match(publisher,/value=\{caption\} onChangeText=\{setCaption\}/);
+ assert.match(gate,/draftCaption\?<TextInput[\s\S]*value=\{draftCaption.value\} onChangeText=\{draftCaption.onChange\} editable=\{!draftCaption.disabled\} maxLength=\{2000\}/);
+ assert.match(gate,/<Button disabled>Post<\/Button>/);
+ assert.doesNotMatch(gate,/fetch|upload|onPress=.*Post/);
+});
