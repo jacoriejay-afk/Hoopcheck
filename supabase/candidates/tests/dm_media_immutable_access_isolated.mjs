@@ -79,7 +79,7 @@ await db.exec(`CREATE ROLE hoopcheck_dm_immutable_scan_login LOGIN NOINHERIT;
 // Mock transport separately checks real session_user/effective identity echoes.
 const loginCheck=async()=>(await query(DM_IMMUTABLE_LOGIN_CHECK_SQL.replace(/\bsession_user\b/g,'current_user')))[0];
 const expectedLogin={login_role:'hoopcheck_dm_immutable_scan_login',effective_role:'hoopcheck_dm_immutable_scan_login',
- limited_login:true,exact_membership:true,no_direct_rpc:true,no_direct_rows:true,exact_executor_rpcs:true};
+ limited_login:true,exact_membership:true,no_direct_rpc:true,no_direct_rows:true,no_extra_application_access:false,exact_executor_rpcs:true};
 const asLogin=async fn=>{
  await db.exec('BEGIN; SET LOCAL ROLE hoopcheck_dm_immutable_scan_login');
  try{await fn();}finally{await db.exec('ROLLBACK');}
@@ -106,7 +106,38 @@ await db.exec('REVOKE SELECT(id) ON storage.objects FROM hoopcheck_dm_immutable_
 await asLogin(async()=>assert.equal((await loginCheck()).exact_executor_rpcs,false));
 await db.exec('REVOKE EXECUTE ON FUNCTION hoop_dm_private.claim_dm_media_scan(uuid) FROM hoopcheck_dm_immutable_moderator');
 await asLogin(async()=>assert.deepEqual(await loginCheck(),expectedLogin));
-console.log('PASS exact isolated custom LOGIN/SET-only role and no direct data or legacy RPC grants.');
+console.log('PASS isolated custom LOGIN/SET-only role and DM-specific grants; broader PUBLIC privileges remain held.');
+// The baseline fixture intentionally keeps PUBLIC app helpers, matching a
+// real hosted overgrant. Broader callable/data/CREATE privileges must hold the
+// runtime even when the legacy DM-specific predicates pass. In this isolated
+// transaction only, with no provider and no hosted database, narrow the public
+// namespace and prove the global guard independently, then restore everything.
+await db.exec(`BEGIN;
+ REVOKE USAGE ON SCHEMA public FROM PUBLIC;
+ CREATE SCHEMA dm_egress_guard_fixture;
+ CREATE FUNCTION dm_egress_guard_fixture.unrelated_rpc() RETURNS bool LANGUAGE sql SECURITY DEFINER AS $$select true$$;
+ CREATE TABLE dm_egress_guard_fixture.queue(id int);
+ CREATE SEQUENCE dm_egress_guard_fixture.counter;
+ SET LOCAL ROLE hoopcheck_dm_immutable_scan_login;`);
+try{
+ assert.equal((await loginCheck()).no_extra_application_access,true);
+ await db.exec('RESET ROLE; GRANT USAGE ON SCHEMA dm_egress_guard_fixture TO PUBLIC; SET LOCAL ROLE hoopcheck_dm_immutable_scan_login');
+ const extraRpc=await loginCheck();
+ assert.equal(extraRpc.no_extra_application_access,false);
+ assert.equal(extraRpc.exact_executor_rpcs,true);
+ assert.equal(extraRpc.no_direct_rows,true);
+ await db.exec('RESET ROLE; REVOKE EXECUTE ON FUNCTION dm_egress_guard_fixture.unrelated_rpc() FROM PUBLIC; GRANT SELECT(id) ON dm_egress_guard_fixture.queue TO hoopcheck_dm_immutable_scan_login; SET LOCAL ROLE hoopcheck_dm_immutable_scan_login');
+ assert.equal((await loginCheck()).no_extra_application_access,false);
+ await db.exec('RESET ROLE; REVOKE SELECT(id) ON dm_egress_guard_fixture.queue FROM hoopcheck_dm_immutable_scan_login; GRANT USAGE ON SEQUENCE dm_egress_guard_fixture.counter TO hoopcheck_dm_immutable_moderator; SET LOCAL ROLE hoopcheck_dm_immutable_scan_login');
+ assert.equal((await loginCheck()).no_extra_application_access,false);
+ await db.exec('RESET ROLE; REVOKE USAGE ON SEQUENCE dm_egress_guard_fixture.counter FROM hoopcheck_dm_immutable_moderator; GRANT CREATE ON SCHEMA dm_egress_guard_fixture TO hoopcheck_dm_immutable_moderator; SET LOCAL ROLE hoopcheck_dm_immutable_scan_login');
+ assert.equal((await loginCheck()).no_extra_application_access,false);
+ await db.exec('RESET ROLE; REVOKE CREATE ON SCHEMA dm_egress_guard_fixture FROM hoopcheck_dm_immutable_moderator; SET LOCAL ROLE hoopcheck_dm_immutable_scan_login');
+ assert.equal((await loginCheck()).no_extra_application_access,true);
+}finally{await db.exec('ROLLBACK');}
+await asLogin(async()=>assert.deepEqual(await loginCheck(),expectedLogin));
+console.log('PASS exact all-application-schema guard refuses PUBLIC routines/column/sequence/CREATE; rollback preserved fixture ACLs.');
+
 
 // Disposable fixture only: simulate future explicitly approved release of the hold
 // so corrected positive and negative media boundaries are exercised independently.

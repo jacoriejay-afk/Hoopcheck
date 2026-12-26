@@ -91,7 +91,7 @@ test("owned classifier byte copies wiped even on error",async()=>{
 
 const isolatedUrl="postgresql://"+DM_ISOLATED_SCAN_DB_USER+":fixture@"+DM_ISOLATED_SCAN_DB_HOST+":5432/postgres";
 const exactLogin={login_role:DM_IMMUTABLE_SCAN_LOGIN,effective_role:DM_IMMUTABLE_SCAN_LOGIN,limited_login:true,
- exact_membership:true,no_direct_rpc:true,no_direct_rows:true,exact_executor_rpcs:true};
+ exact_membership:true,no_direct_rpc:true,no_direct_rows:true,no_extra_application_access:true,exact_executor_rpcs:true};
 test("isolated transport refuses every other host/role, direct/transaction and defaults off",async()=>{
  let calls=0;const factory=()=>{calls++;throw Error("unexpected")};
  assert.equal(await openIsolatedDmScanTransport("irrelevant",{dbFactory:factory}),null);
@@ -128,7 +128,7 @@ test("isolated transport verifies restricted login and effective role for every 
 });
 test("missing role properties, unsafe grants or wrong identity stop before role elevation or RPC",async()=>{
  for(const patch of [{login_role:"postgres"},{effective_role:"postgres"},{limited_login:false},{exact_membership:false},
-  {no_direct_rpc:false},{no_direct_rows:false},{exact_executor_rpcs:false},{exact_executor_rpcs:null}]){
+  {no_direct_rpc:false},{no_direct_rows:false},{no_extra_application_access:false},{no_extra_application_access:null},{no_extra_application_access:undefined},{exact_executor_rpcs:false},{exact_executor_rpcs:null}]){
   const calls=[],t=await openIsolatedDmScanTransport(isolatedUrl,{enabled:true,dbFactory:()=>({
    begin:fn=>fn({unsafe:async q=>{calls.push(q);return q===DM_IMMUTABLE_LOGIN_CHECK_SQL?[{...exactLogin,...patch}]:[]}}),end:async()=>{}})});
   await assert.rejects(t.claim(id(1)));
