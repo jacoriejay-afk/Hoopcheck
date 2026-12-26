@@ -110,10 +110,13 @@ export async function chooseCoverPhotoSource():Promise<CoverPhotoSource|null> {
   return {uri,width,height};
 }
 export async function chooseVideo(): Promise<Video | null> {
-  // SDK 54 may need access to the original iOS video. Limited library access is
-  // sufficient; never request a camera or microphone for library uploads.
-  const permission = await guardNativeDeviceAction(()=>ImagePicker.requestMediaLibraryPermissionsAsync());
-  if (!permission.granted && permission.accessPrivileges !== "limited") throw new MediaPermissionError("Allow photo-library access in Settings to choose a video, then try again.");
+  // Android's system visual-media picker grants access to the selected URI.
+  // A separate library request is unnecessary and can require legacy storage
+  // access on older Android versions. Keep the existing iOS permission path.
+  if (Platform.OS !== "android") {
+    const permission = await guardNativeDeviceAction(()=>ImagePicker.requestMediaLibraryPermissionsAsync());
+    if (!permission.granted && permission.accessPrivileges !== "limited") throw new MediaPermissionError("Allow photo-library access in Settings to choose a video, then try again.");
+  }
   const result = await guardNativeDeviceAction(()=>ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], allowsEditing: true, videoMaxDuration: 180, videoExportPreset: ImagePicker.VideoExportPreset.HighestQuality, exif: false, base64: false }));
   if (result.canceled) return null;
   const asset = result.assets[0];
