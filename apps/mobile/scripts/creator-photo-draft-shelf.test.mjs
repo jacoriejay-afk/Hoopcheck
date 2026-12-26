@@ -40,8 +40,9 @@ test("photo tile is owner/focus fenced, no cache, explicit photo-only restore in
  assert.match(shelf,/readPrivatePhotoDraftSummary\(owner,current\)/);
  assert.match(shelf,/const \[photoFocusOwner,setPhotoFocusOwner\]=useState<string\|null>\(null\)/);
  assert.match(shelf,/currentScope\.current=scope;setPhotoFocusOwner\(owner\)/);
- assert.match(shelf,/if\(session\?\.user\.id!==owner\)\{scope\.active=false;setPhotoFocusOwner\(null\)/);
+ assert.match(shelf,/if\(session\?\.user\.id!==owner\)\{scope\.active=false;coversController\.abort\(\);setPhotoFocusOwner\(null\)/);
  assert.match(shelf,/currentScope\.current=null;setPhotoFocusOwner\(null\);setPhoto\(null\);setPhotoStatus\("pending"\)/);
+ assert.match(shelf,/return\(\)=>\{scope\.active=false;coversController\.abort\(\);if\(currentScope\.current===scope\)/);
  assert.match(shelf,/photo\?\.owner===owner&&photoFocusOwner===owner/);
  assert.match(shelf,/if\(current\(\)\)\{setPhoto\(summary\?\{owner,\.\.\.summary/);
  assert.match(shelf,/scope\?\.active&&scope\.owner===owner&&!scope\.busy&&onNewDraft\)router\.push\(\{pathname:"\/account\/highlight-camera",params:\{photoDraft:"1"\}\}\)/);
