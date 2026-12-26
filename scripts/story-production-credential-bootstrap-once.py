@@ -488,6 +488,82 @@ def restricted_proof_output(rc,out):
             "RESTRICTED_PROOF_STAGE_SEQUENCE_INVALID")
     login_proof(("\n".join(rows[i] for i in (2,4,7))+"\n").encode())
 
+# Provider guidance: an idle Supavisor cache can retain the previous SCRAM
+# verifier for this username. A correct new password may require a fresh
+# connection; a failed SCRAM exchange itself cannot be replayed.
+# https://supabase.com/kb/troubleshooting/supavisor-error-password-authentication-failed-after-password-rotation
+# https://github.com/supabase/supavisor/pull/1213
+RESTRICTED_RECONNECT_WAIT=16
+RESTRICTED_RECONNECT_MARGIN=65
+
+def restricted_auth_reconnect_eligible(rc,out,err):
+    # libpq startup failure only. Allow exactly the official FATAL message
+    # for the pinned role and host/port (possibly repeated for IPv4 addresses).
+    # No stage output, timeout, successful connection, SQL error, TLS/DNS
+    # error, other role, unknown hint or extra line qualifies. Never log stderr.
+    if rc!=2 or out!=b"" or not isinstance(err,bytes) or not 0<len(err)<=4096:
+        return False
+    try: lines=err.decode("ascii").splitlines()
+    except UnicodeError:return False
+    if not lines or len(lines)>12:return False
+    address=r"((?:[0-9]{1,3}\.){3}[0-9]{1,3})"
+    expected=(r'(?:psql: error: )?connection to server at "'+re.escape(HOST)+r'" \('+address+
+        r'\), port 5432 failed: FATAL:  password authentication failed for user "(?:'+re.escape(LOGIN)+
+        r'|'+re.escape(LOGIN+"."+REF)+r')"')
+    hint="HINT:  The password for this user was recently changed. Retry the connection."
+    seen=0;after_failure=False
+    for line in lines:
+        matched=re.fullmatch(expected,line)
+        if matched and all(0<=int(part)<=255 for part in matched.group(1).split(".")):
+            seen+=1;after_failure=True
+        elif after_failure and line==hint:
+            after_failure=False
+        else:return False
+    return seen>0
+
+def restricted_connection_attempt(marker,env):
+    try:
+        p=subprocess.run(PBASE+["-f","-"],env=env,input=restricted_proof_script(marker),
+            capture_output=True,timeout=20,start_new_session=True)
+    except (OSError,subprocess.TimeoutExpired):return -1,b"",False
+    # Stderr is never returned, printed or persisted; only the fixed bool.
+    return p.returncode,p.stdout,restricted_auth_reconnect_eligible(p.returncode,p.stdout,p.stderr)
+
+def prove_restricted_connection(api,marker,pw,ca,source_id,admin_identity,expiry,deadline):
+    env=pg_env(LOGIN,pw,ca,True)
+    rc,out,can_reconnect=restricted_connection_attempt(marker,env)
+    if can_reconnect:
+        # At most ONE additional psql invocation, same in-memory password.
+        # No second creation/mint, password change, auth fallback or role replay.
+        require(rc==2 and out==b"","RESTRICTED_RECONNECT_CLASSIFICATION_HELD")
+        ensure_time(expiry,RESTRICTED_RECONNECT_WAIT+RESTRICTED_RECONNECT_MARGIN)
+        require(deadline-time.monotonic()>RESTRICTED_RECONNECT_WAIT+RESTRICTED_RECONNECT_MARGIN,
+            "RESTRICTED_RECONNECT_OPERATOR_EXPIRING")
+        print("RESTRICTED_AUTH_FAILURE_ONE_BOUNDED_RECONNECT_WAIT",flush=True)
+        time.sleep(RESTRICTED_RECONNECT_WAIT)
+        ensure_time(expiry,RESTRICTED_RECONNECT_MARGIN)
+        require(deadline-time.monotonic()>RESTRICTED_RECONNECT_MARGIN,"RESTRICTED_RECONNECT_OPERATOR_EXPIRING")
+        # All read-only checks after the wait and immediately before any
+        # reconnect. Preserve the exact owner/run's source/target protections,
+        # single acknowledged temporary operator, attributable new login, full
+        # original held boundary and absent destination. No mutation here.
+        api.owner()
+        env_check(api,SOURCE_PATH,SOURCE_ENV,source_id)
+        require(names(api,SOURCE_PATH)=={SB_SECRET,GH_SECRET},"RESTRICTED_RECONNECT_SOURCE_DRIFT")
+        env_check(api,TARGET_PATH,TARGET_ENV,TARGET_ID)
+        target_absent(api)
+        require(cli_identity(api)==[admin_identity],"RESTRICTED_RECONNECT_OPERATOR_DRIFT")
+        require(state_of_login(api,marker)=={"exists":True,"own":True,"can_login":True},
+            "RESTRICTED_RECONNECT_ROLE_DRIFT")
+        require(read_db(api,"SELECT "+installed_with_login(marker)+" IS TRUE AS ready")==[{"ready":True}],
+            "RESTRICTED_RECONNECT_HELD_BOUNDARY_DRIFT")
+        target_absent(api)
+        ensure_time(expiry,RESTRICTED_RECONNECT_MARGIN)
+        require(deadline-time.monotonic()>RESTRICTED_RECONNECT_MARGIN,"RESTRICTED_RECONNECT_OPERATOR_EXPIRING")
+        rc,out,again=restricted_connection_attempt(marker,env)
+        require(not again,"RESTRICTED_AUTH_FAILED_AFTER_ONE_RECONNECT")
+    restricted_proof_output(rc,out)
+
 def login_proof(output):
     lines=output.decode("utf-8","replace").strip().splitlines()
     require(len(lines)==3 and lines[0].split("|")==[LOGIN,LOGIN,"t","t","t"],"RESTRICTED_LOGIN_PROOF_FAILED")
@@ -607,8 +683,7 @@ def execute(api,ca,lib,source_id,expiry,marker):
         state=state_of_login(api,marker)
         require(state=={"exists":True,"own":True,"can_login":True},"ROLE_CREATION_READBACK_HELD")
         created=True
-        rc,out=run(PBASE+["-f","-"],pg_env(LOGIN,pw,ca,True),restricted_proof_script(marker),timeout=20)
-        restricted_proof_output(rc,out)
+        prove_restricted_connection(api,marker,pw,ca,source_id,admin_identity,expiry,deadline)
         require(read_db(api,"SELECT "+installed_with_login(marker)+" IS TRUE AS ready")==[{"ready":True}],"PRODUCTION_POST_CREATE_BOUNDARY_DRIFT")
         dsn=("postgresql://"+LOGIN+"."+REF+":"+urllib.parse.quote(pw,safe="")+"@"+HOST+":5432/postgres").encode()
         secret_transfer(api,lib,dsn,outcome,expiry)

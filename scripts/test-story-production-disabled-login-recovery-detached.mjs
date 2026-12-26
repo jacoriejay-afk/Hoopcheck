@@ -11,7 +11,7 @@ const generate=(pins={})=>{
   return JSON.parse(p.stdout);
 };
 const original=generate(), {login,executor,marker}=original;
-assert.ok(original.pre.includes('31053::oid')&&original.pre.includes('31054::oid')&&original.pre.includes('31055::oid')&&original.pre.includes('30999::oid'));
+assert.ok(original.pre.includes('31064::oid')&&original.pre.includes('31065::oid')&&original.pre.includes('31066::oid')&&original.pre.includes('30999::oid'));
 assert.ok(original.full.includes('story_production_credential_only_hold')&&original.full.includes('finish_clear_scan_receipt'));
 assert.ok(original.template.endsWith('ROLLBACK;'));
 assert.equal((original.template.match(/DROP ROLE /g)||[]).length,1);
