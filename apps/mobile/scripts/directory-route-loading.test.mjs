@@ -60,8 +60,11 @@ test("search retains caller/role scopes, public-only cache and exact failure rec
  assert.match(s,/const currentResult=result\?\.term === term && result.scope === scope && result.filtersKey === filtersKey && result.offsets === offsets/);
  assert.match(s,/presentation==="refresh"\?state\("loading"\):""/);
  assert.match(s,/presentation==="initial" \? <Skeleton/);
- assert.match(s,/presentation==="settled" && result\?\.offsets/);
+ assert.match(s,/presentation==="settled" && !people.loading && \(!people.active\|\|people.result\?\.status!=="unavailable"\) && peopleRows.length===0 && result\?\.offsets/);
+ assert.match(s,/const disk=peopleEnabled\|\|term.trim\(\).startsWith\("@"\)\|\|selectedKind==="players"/);
  assert.match(s,/publicCachedSearchGroups\(/);
- assert.match(s,/group.kind !== "players" \|\| includePlayers/);
+ assert.match(s,/group.kind!=="players"\|\|includePlayers&&!peopleOwnsAll/);
+ assert.match(s,/peopleOwnsAll=peopleOwnsUnifiedResults\(people.active,people.loading,people.result\?\.status\)/);
+ assert.match(s,/focused&&!offline&&selectedKind==="all"&&!country&&!verifiedOnly/);
  assert.match(s,/publicTeams=groups.filter\(group=>group.kind==="teams"\|\|group.kind==="women"\)/);
 });
