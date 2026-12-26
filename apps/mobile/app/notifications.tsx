@@ -13,6 +13,7 @@ import {settingsAlertText} from "../../../lib/mobile-copy/settings-alert-copy";
 import {formatNativeDate,formatNativeNumber} from "../src/native/languageFormat";
 import { chatPushDeviceSettingsAvailable, refreshNativeChatPush, subscribeChatPushRefresh } from "../src/native/nativeChatPush";
 import {readChatPushPreference} from "../src/native/chatPush";
+import type {ChatPushRegistrationStatus} from "../src/native/chatPushLifecycle";
 import { useHaptics } from "../src/native/haptics";
 import { ContentLoadingPlaceholder } from "../components/ContentLoadingPlaceholder";
 import { InstantPressable } from "../components/InstantPressable";
@@ -39,6 +40,18 @@ import { ALERT_FILTERS, type AlertFilter } from "../../../lib/alerts/list";
 const tagOrigin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 import { refreshGroupAlertsForInbox,appendNotificationPage, markNotificationsRead, verifiedAlertSession, withAlertDeadline, noticeMatches, noticeSearchMatches, notificationPath, readNotifications, readUnreadNotificationCount, NOTIFICATION_PAGE_SIZE, type Notice } from "../src/native/notifications";
 
+const registrationMessage: Record<ChatPushRegistrationStatus,string> = {
+  registered: "Device registration confirmed. Actual notification delivery is not yet verified.",
+  disabled: "Chat push is no longer enabled.",
+  permission_required: "Device notifications are not allowed. Check iPhone or Android notification settings.",
+  deferred: "Device registration has not started. Retry when HoopCheck is open and connected.",
+  interrupted: "Device registration was interrupted. Retry when ready.",
+  preference_unverified: "Chat push preference could not be verified for device registration.",
+  permission_unavailable: "Device notification permission could not be checked.",
+  token_unavailable: "Device notification service could not provide a registration token.",
+  registration_unconfirmed: "Device registration could not be confirmed.",
+  timed_out: "Device registration is taking too long. Retry when connected.",
+};
 const pushEnabled=process.env.EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PREFERENCES_ENABLED==="true";
 const NO_NOTICES: Notice[] = [];
 const noticeKey = (item: Notice) => item.id;
@@ -296,15 +309,24 @@ export default function Notifications() {
     } catch (failure) { if (current === generation.current) setError(failure instanceof Error ? failure.message : "Activity could not be opened."); }
     finally { if(current===generation.current){marking.current = false; setBusy(false); if(!navigated)flushPushRefresh();} }
   }
-  async function updatePush(enabled:boolean|null){
+  async function updatePush(enabled:boolean|null,retryDevice=false){
     const uid=owner.current,rev=generation.current;
     if(!pushEnabled||offline||!uid||reading.current===rev||pushLock.current===rev)return;
     pushLock.current=rev;setPushBusy(true);setPushMessage("");
     try{
       const value=await withAlertDeadline(signal=>readChatPushPreference(supabase,uid,enabled,signal));
       if(rev!==generation.current||owner.current!==uid||!focused.current)return;
-      if (enabled !== null) refreshNativeChatPush(uid,value);
-      setPushPreference(value);setPushMessage(enabled===null?"Preference checked.":value?"Preference saved. Device registration and provider acceptance are required for delivery.":"Push disabled and registered devices revoked.");
+      setPushPreference(value);
+      if (value && chatPushDeviceSettingsAvailable && (enabled===true || retryDevice)) {
+        setPushMessage("Preference enabled. Checking device registration…");
+        const status=await refreshNativeChatPush(uid,enabled===true,true);
+        if(rev!==generation.current||owner.current!==uid||!focused.current)return;
+        if(status==="disabled")setPushPreference(false);
+        setPushMessage(registrationMessage[status]);
+      } else {
+        if (enabled===false) void refreshNativeChatPush(uid,false);
+        setPushMessage(enabled===null?"Preference checked.":value?"Preference saved. Device registration and provider acceptance are required for delivery.":"Push disabled and registered devices revoked.");
+      }
     }catch{if(rev===generation.current&&owner.current===uid){setPushPreference(null);setPushMessage("Push preference could not be verified.");}}
     finally{
       if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current){setPushBusy(false);flushPushRefresh();}}
@@ -365,7 +387,7 @@ export default function Notifications() {
         <Pressable accessibilityRole="button" disabled={!canMarkAll} accessibilityState={{disabled:!canMarkAll}} onPress={()=>void markAll()} style={{minHeight:44,minWidth:44,maxWidth:stackActivityAction?"100%":"35%",flexBasis:stackActivityAction?"100%":undefined,justifyContent:"center",paddingHorizontal:6}}><Text style={{color:canMarkAll?theme.accentText:theme.muted,fontSize:12,fontWeight:"700",textAlign:"center"}}>{busy?ft("Loading…"):ft("Mark all as read")}</Text></Pressable>
       </View>
       {identityTagsEnabled&&mentionLookupEnabled&&!loading&&!failed&&!offline&&tagAlert&&tagAlert.count>0?<View style={{gap:6,borderWidth:1,borderColor:theme.border,borderRadius:12,padding:10}}><Text style={{color:theme.foreground,fontWeight:"800"}}>HoopFeed tag and collaboration requests</Text><Text style={{color:theme.muted}}>{tagAlert.count} pending {tagAlert.count===1?"request":"requests"} in the loaded list. Review them before accepting.</Text><Button secondary onPress={()=>{if(focused.current&&tagAlert.owner===owner.current)router.push({pathname:"/feed",params:{tags:"requests"}});}}>Review requests</Button></View>:null}
-      {pushEnabled&&!loading&&!failed&&!offline?<View style={{gap:6}}><Pressable accessibilityRole="button" accessibilityState={{expanded:pushSettingsOpen}} onPress={()=>setPushSettingsOpen(v=>!v)} style={{minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text style={{color:theme.foreground,fontWeight:"700",flex:1}}>Private HoopChat push preference</Text><Ionicons name={pushSettingsOpen?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>{pushSettingsOpen?<><Text style={{color:theme.muted}}>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</Text><Button secondary disabled={pushBusy || refreshing} onPress={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</Button>{chatPushDeviceSettingsAvailable&&pushPreference===true?<Button secondary onPress={()=>void Linking.openSettings().catch(()=>setPushMessage("Couldn’t open device settings. Open Settings and select HoopCheck."))}>Open device notification settings</Button>:null}{pushMessage?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{pushMessage}</Text>:null}</>:null}</View>:null}
+      {pushEnabled&&!loading&&!failed&&!offline?<View style={{gap:6}}><Pressable accessibilityRole="button" accessibilityState={{expanded:pushSettingsOpen}} onPress={()=>setPushSettingsOpen(v=>!v)} style={{minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:8}}><Text style={{color:theme.foreground,fontWeight:"700",flex:1}}>Private HoopChat push preference</Text><Ionicons name={pushSettingsOpen?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>{pushSettingsOpen?<><Text style={{color:theme.muted}}>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</Text><Button secondary disabled={pushBusy || refreshing} onPress={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</Button>{chatPushDeviceSettingsAvailable&&pushPreference===true?<Button secondary disabled={pushBusy || refreshing} onPress={()=>void updatePush(null,true)}>Retry device registration</Button>:null}{chatPushDeviceSettingsAvailable&&pushPreference===true?<Button secondary onPress={()=>void Linking.openSettings().catch(()=>setPushMessage("Couldn’t open device settings. Open Settings and select HoopCheck."))}>Open device notification settings</Button>:null}{pushMessage?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{pushMessage}</Text>:null}</>:null}</View>:null}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>{ALERT_FILTERS.map(([value]) => <Pressable key={value} accessibilityRole="button" aria-pressed={filter === value} accessibilityState={{ selected: filter === value }} onPress={() => setFilter(value)} style={{ minHeight: 44, minWidth: 44, maxWidth: "100%", alignItems: "center", justifyContent: "center", paddingHorizontal: 9, borderBottomWidth:filter===value?2:1,borderBottomColor:filter===value?theme.accent:theme.border, backgroundColor:filter===value?theme.accentSurface:"transparent" }}><Text style={{ color: filter === value ? theme.accentText : theme.foreground, fontSize: 12, textAlign: "center" }}>{copy[value]}</Text></Pressable>)}</View>
       <View style={{flexDirection:"row",alignItems:"center",gap:8,borderBottomWidth:1,borderBottomColor:theme.border,paddingHorizontal:10}}>
         <Ionicons name="search-outline" size={18} color={theme.muted}/>

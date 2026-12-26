@@ -11,6 +11,7 @@ function compile(path, imports=()=>{throw Error('unexpected import')}) {
 const core=compile('../lib/auth/apple-review-context.ts');
 const proof=compile('../lib/server/apple/review-cohort-proof.ts',name=>{assert.equal(name,'node:crypto');return crypto;});
 const admission=compile('../lib/server/apple/review-admission.ts',name=>name==='../../auth/apple-review-context'?core:name==='./review-cohort-proof'?proof:name==='node:crypto'?crypto:(()=>{throw Error(name)})());
+const operation=compile('../lib/server/apple/review-operation.ts',name=>name==='server-only'?{}:name==='./review-admission'?admission:name==='node:crypto'?crypto:(()=>{throw Error(name)})());
 const owner='11111111-1111-4111-8111-111111111111';
 const other='22222222-2222-4222-8222-222222222222';
 const session='33333333-3333-4333-8333-333333333333';
@@ -108,7 +109,7 @@ test('actual appleRequest fails before Auth on wrong issuer/owner/host and befor
           rpc:async (name,args)=>{if(name==='app_review_has_session_lease'){leaseArgs.push(args);if(revokedDuringLease)process.env.HOOPCHECK_APP_REVIEW_COHORT_GENERATION='fixture-generation-002';return{data:lease,error:leaseError};}return{data:name==='confirm_active_account_session'?active:null,error:null};}};
       }},stripe:{},'../../stripe-key-mode':{},'node:crypto':{},
       '../../auth/mfa-core':{assuranceForVerifiedUser:()=>({required:mfa})},'../../billing/apple-products':{},
-      './proofs':{AppleBillingError:Err},'./review-admission':admission,
+      './proofs':{AppleBillingError:Err},'./review-admission':admission,'./review-operation':operation,
     })[name]??(()=>{throw Error(name);})());
     const issued=proof.issueVerifiedReviewCohort(admission.reviewCohortFor(admission.reviewAdmission(config,now),config),core.readReviewSession(context,jwt(),now),now);
     const request=(token=jwt(),url=api+'/api/mobile/purchases/config',cohort=issued)=>new Request(url,{headers:{Authorization:'Bearer '+token,...(cohort?{'x-hoopcheck-review-cohort':cohort}:{})}});
@@ -154,23 +155,36 @@ test('actual synchronization refuses wrong signed owner before provider and expi
     class Err extends Error { constructor(code,status,message){super(message);this.code=code;this.status=status;}}
     const service=compile('../lib/server/apple/service.ts',name=>({
       'server-only':{},'@supabase/supabase-js':{},stripe:{},'../../stripe-key-mode':{},'node:crypto':{},
-      '../../auth/mfa-core':{},'../../billing/apple-products':{},'./proofs':{AppleBillingError:Err},'./review-admission':admission,
+      '../../auth/mfa-core':{},'../../billing/apple-products':{},'./proofs':{AppleBillingError:Err},'./review-admission':admission,'./review-operation':operation,
     })[name]??(()=>{throw Error(name);})());
     const calls=[];
     const db={from:()=>{const q={select:()=>q,eq:()=>q,maybeSingle:async()=>({data:{enabled:true,environment:'Sandbox'},error:null})};return q;},
-      rpc:async (name,args)=>{calls.push(['db',name,args.p_user,args.p_environment]);return{error:null,data:{acknowledged:true,status:'active'}};}};
+      rpc:async()=>{throw Error('Review must never use ordinary service writer');}};
+    const anchor=core.readReviewSession(context,jwt(),now),a=admission.reviewAdmission(config,now);
+    const issued=proof.issueVerifiedReviewCohort(admission.reviewCohortFor(a,config),anchor,now);
+    const req=new Request(api+'/api/mobile/purchases/sync',{headers:{'x-hoopcheck-review-cohort':issued}});
+    const scoped={rpc:async(name,args)=>{
+      calls.push(['signed',name,args]);
+      return {error:null,data:name==='app_review_begin_apple_operation'?true:{acknowledged:true,status:'active'}};
+    }};
+    const writer=operation.reviewWrites(scoped,a,req,anchor);
     const observed={originalTransactionId:'original',transactionId:'tx',purchaseDate:now-1000,appAccountToken:owner};
     let expireDuringStatus=false;
     const provider={environment:'Sandbox',verifyTransaction:async (proof,user)=>{calls.push(['provider',user]);return observed;},
       currentStatus:async()=>{if(expireDuringStatus)process.env.HOOPCHECK_APP_REVIEW_EXPIRES_AT=new Date(now-100).toISOString();return observed;}};
-    await assert.rejects(service.synchronizeApple(db,other,'synthetic',provider),{code:'apple_review_unavailable'});
-    await assert.rejects(service.synchronizeApple(db,owner,'synthetic',{...provider,environment:'Production'}),{code:'apple_review_unavailable'});
+    await assert.rejects(service.synchronizeApple(db,other,'synthetic',provider,writer),{code:'apple_review_unavailable'});
+    await assert.rejects(service.synchronizeApple(db,owner,'synthetic',{...provider,environment:'Production'},writer),{code:'apple_review_unavailable'});
+    await assert.rejects(service.synchronizeApple(db,owner,'synthetic',provider),/isolated review/);
     assert.deepEqual(calls,[]);
-    assert.equal((await service.synchronizeApple(db,owner,'synthetic',provider)).acknowledged,true);
-    assert.deepEqual(calls,[['provider',owner],['db','apple_record_membership',owner,'Sandbox']]);
+    assert.equal((await service.synchronizeApple(db,owner,'synthetic',provider,writer)).acknowledged,true);
+    assert.deepEqual(calls.map(c=>c.slice(0,2)),[['signed','app_review_begin_apple_operation'],['provider',owner],['signed','app_review_commit_apple_operation']]);
+    const ticket=calls[0][2].p_ticket, payload=calls[2][2].p_payload;
+    assert.deepEqual(JSON.parse(payload).slice(0,7),[1,ticket,owner,session,config.HOOPCHECK_APP_REVIEW_COHORT_GENERATION,calls[0][2].p_expires_at_ms,'record']);
+    assert.equal(JSON.parse(payload)[7].p_user,owner);assert.equal(JSON.parse(payload)[7].p_environment,'Sandbox');
+    assert.equal(calls[2][2].p_mac,crypto.createHmac('sha256',admission.reviewCohortFor(a,config).key).update('hoopcheck/apple-review/operation/v1\0').update(payload).digest('hex'));
     calls.length=0;expireDuringStatus=true;
-    await assert.rejects(service.synchronizeApple(db,owner,'synthetic',provider),{code:'apple_review_unavailable'});
-    assert.deepEqual(calls,[['provider',owner]]);
+    await assert.rejects(service.synchronizeApple(db,owner,'synthetic',provider,writer),{code:'apple_review_unavailable'});
+    assert.deepEqual(calls.map(c=>c.slice(0,2)),[['signed','app_review_begin_apple_operation'],['provider',owner]]);
   } finally {
     for(const [k,v] of Object.entries(old))v===undefined?delete process.env[k]:process.env[k]=v;
   }

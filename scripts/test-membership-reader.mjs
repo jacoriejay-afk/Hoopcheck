@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';import{test}from'node:test';import{readFileSync}from'node:fs';import ts from'typescript';
+import assert from 'node:assert/strict';import{test}from'node:test';import{readFileSync}from'node:fs';import ts from'typescript';import * as crypto from'node:crypto';
 function compile(path,imports=()=>{throw Error('Unexpected dependency');}){const out={exports:{}};const code=ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','module','exports',code)(imports,out,out.exports);return out.exports;}
 const membership=compile('../lib/billing/membership.ts');const mfaCore=compile('../lib/auth/mfa-core.ts');const{createMembershipReader}=compile('../lib/billing/client-membership-core.ts',name=>name==='./membership'||name==='./membership.ts'?membership:name.endsWith('mfa-core.ts')?mfaCore:null);
 const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
@@ -29,19 +29,22 @@ test('HTML, empty and truncated JSON responses fail closed and allow a fresh ret
 class FixtureAppleError extends Error { constructor(code,status,message){super(message);this.code=code;this.status=status;} }
 const context=compile('../lib/auth/apple-review-context.ts');
 const reviewAdmission=compile('../lib/server/apple/review-admission.ts',name=>name==='../../auth/apple-review-context'?context:name==='./review-cohort-proof'?compile('../lib/server/apple/review-cohort-proof.ts',n=>n==='node:crypto'?crypto:null):name==='node:crypto'?crypto:null);
+const cohortProof=compile('../lib/server/apple/review-cohort-proof.ts',name=>name==='node:crypto'?crypto:null);
+const reviewOperation=compile('../lib/server/apple/review-operation.ts',name=>name==='server-only'?{}:name==='./review-admission'?reviewAdmission:name==='node:crypto'?crypto:null);
 const serverMembership=compile('../lib/server/apple/membership.ts',name=>{
  if(name==='server-only')return {};
  if(name==='../../billing/membership')return membership;
  if(name==='./proofs')return {AppleBillingError:FixtureAppleError,appleServices:()=>{throw Error('Disabled provider must not be called');}};
  if(name==='./review-admission')return reviewAdmission;
+ if(name==='./review-operation')return reviewOperation;
  if(name==='./service')return {refreshAppleMemberships:()=>{throw Error('Disabled provider must not refresh');}};
  throw Error(name);
 });
 function membershipServerFixture(row,options={}){
  const calls=[];
  const db={from(table){if(table==='apple_memberships'&&options.review){return{select(){return this},eq(){return this},order(){return this},async limit(){return{data:[],error:null}}}}assert.equal(table,'apple_billing_config');return {select(){return this;},eq(){return this;},async maybeSingle(){return {data:options.missingConfig?null:options.config??{enabled:false,environment:null},error:null};}};}};
- const scoped={from(table){assert.equal(table,'membership_entitlements');calls.push(table);return {select(){return this;},eq(key,value){assert.equal(key,'user_id');assert.equal(value,owner);return this;},async maybeSingle(){return {data:row,error:options.readError?Error('PRIVATE'):null};}};}};
- return {calls,read:()=>serverMembership.readEffectiveMembership(scoped,db,owner)};
+ const scoped={rpc:async(name)=>{assert.equal(name,'app_review_has_session_lease');return {data:options.lease!==false,error:null}},from(table){assert.equal(table,'membership_entitlements');calls.push(table);return {select(){return this;},eq(key,value){assert.equal(key,'user_id');assert.equal(value,owner);return this;},async maybeSingle(){return {data:row,error:options.readError?Error('PRIVATE'):null};}};}};
+ const writer=options.makeWriter?.(scoped);return {calls,read:()=>serverMembership.readEffectiveMembership(scoped,db,owner,writer)};
 }
 test('server membership preserves canonical legacy projection and never returns extra fields',async()=>{
  for(const provider of ['stripe','manual','apple']){
@@ -71,11 +74,16 @@ test('isolated reviewer membership read is Apple Sandbox sourced and cannot reve
  const config={HOOPCHECK_APP_REVIEW_BILLING_ENABLED:'true',HOOPCHECK_APP_REVIEW_ACCOUNT_ID:owner,
    HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now+3600000).toISOString(),HOOPCHECK_APP_REVIEW_API_ORIGIN:api,
    HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:api,APPLE_IAP_ENABLED:'true',APPLE_IAP_ENVIRONMENT:'Sandbox',
-   NEXT_PUBLIC_SUPABASE_URL:context.REVIEW_SUPABASE_ORIGIN,VERCEL_ENV:'preview'};
+   NEXT_PUBLIC_SUPABASE_URL:context.REVIEW_SUPABASE_ORIGIN,VERCEL_ENV:'preview',HOOPCHECK_APP_REVIEW_COHORT_READY:'true',HOOPCHECK_APP_REVIEW_COHORT_GENERATION:'fixture-generation-001',HOOPCHECK_APP_REVIEW_COHORT_HMAC_KEY:Buffer.alloc(32,7).toString('base64')};
  const previous=Object.fromEntries([...Object.keys(config),'VERCEL_TARGET_ENV'].map(k=>[k,process.env[k]]));
  delete process.env.VERCEL_TARGET_ENV;Object.assign(process.env,config);
  try{
-  const options={config:{enabled:true,environment:'Sandbox'},review:true};
+  const a=reviewAdmission.reviewAdmission(config),anchor={owner,session:other,expiresAt:now+600000};
+  const proof=cohortProof.issueVerifiedReviewCohort(reviewAdmission.reviewCohortFor(a,config),anchor,now);
+  const req=new Request(api+'/api/membership',{headers:{'x-hoopcheck-review-cohort':proof}});
+  const options={config:{enabled:true,environment:'Sandbox'},review:true,makeWriter:scoped=>reviewOperation.reviewWrites(scoped,a,req,anchor)};
+  await assert.rejects(membershipServerFixture(subscription,{...options,makeWriter:undefined}).read(),/isolated review/);
+  await assert.rejects(membershipServerFixture(subscription,{...options,lease:false}).read());
   assert.equal((await membershipServerFixture(subscription,options).read()).provider,'apple');
   assert.equal(await membershipServerFixture(null,options).read(),null);
   for(const provider of ['manual','stripe','google_play'])await assert.rejects(membershipServerFixture({...subscription,provider},options).read());

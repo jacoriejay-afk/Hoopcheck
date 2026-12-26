@@ -172,6 +172,7 @@ export async function persistAppleStatus(db:SupabaseClient,user:string,observed:
   return saveAppleStatus(db,user,current,observed,services,writer,ticket);
 }
 async function saveAppleStatus(db:SupabaseClient,user:string,current:Awaited<ReturnType<AppleServices["currentStatus"]>>,observed:Awaited<ReturnType<AppleServices["verifyTransaction"]>>,services:AppleServices,writer?:ReviewWrites,ticket?:Awaited<ReturnType<ReviewWrites["begin"]>>) {
+  assertAppleReviewOwner(user,services.environment);
   writer=requireReviewWriter(writer);
   if(current.offerDiscountType==="FREE_TRIAL" && current.status===1 && current.expiresDate>Date.now()){
     if(writer)throw new AppleBillingError("apple_review_unavailable",403,"Review trial processing is unavailable.");
