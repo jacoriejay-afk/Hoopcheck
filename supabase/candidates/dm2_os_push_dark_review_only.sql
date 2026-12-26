@@ -11,13 +11,53 @@ BEGIN
  OR (SELECT md5(pg_get_functiondef(oid)) FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_push_private.eligible(uuid,uuid,uuid)')) IS DISTINCT FROM 'fb50c86156ed2e12e7c6cec9adbe0801'
  OR (SELECT md5(pg_get_functiondef(oid)) FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_push_private.queue_notice()')) IS DISTINCT FROM '1b7e7de2cf17b5b0ec2d17384def5d58'
  OR (SELECT md5(pg_get_functiondef(oid)) FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_push_private.queue_group_notice()')) IS DISTINCT FROM 'e45164731a5255deed82bed4e6e9b8b8'
- OR to_regprocedure('hoop_dm_private.notice_eligible(uuid,uuid,uuid,text)') IS NULL
- OR to_regprocedure('hoop_dm_private.retire_dm2_source_notice(uuid,uuid,uuid)') IS NULL
+ -- Exact reviewed #1786 source/retirement dependencies, not merely names.
+ OR EXISTS (SELECT FROM (VALUES
+  ('hoop_dm_private.notice_eligible(uuid,uuid,uuid,text)','08861e3f5c820888ef572ab83c87d33a',false),
+  ('public.hoop_dm_notice_visible(uuid,uuid,uuid,text)','f3c8ec842f1b6ace90cd20d8292af352',true),
+  ('hoop_dm_private.guard_dm2_notice_update()','a911ca2b5b513a5cac3c0ccd3bc62274',false),
+  ('hoop_dm_private.enqueue_dm2_notice()','f17aec9c7c15598c69324acd0739553c',false),
+  ('hoop_dm_private.retire_dm2_source_notice(uuid,uuid,uuid)','98b73259f856e336436b89f0198480b3',false),
+  ('hoop_dm_private.retire_dm2_conversation_notices()','86b1b4734946b366b1955bd49f2b7f4e',false),
+  ('hoop_dm_private.retire_dm2_deleted_message_notice()','8b0668408369aa70d9b568b254c85500',false)
+ ) x(fn,definition_hash,authenticated_execute) WHERE NOT EXISTS(
+  SELECT FROM pg_proc p WHERE p.oid=to_regprocedure(x.fn)
+  AND md5(pg_get_functiondef(p.oid))=x.definition_hash
+  AND p.proowner=(SELECT proowner FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_push_private.eligible(uuid,uuid,uuid)'))
+  AND NOT has_function_privilege('anon',p.oid,'EXECUTE')
+  AND NOT has_function_privilege('service_role',p.oid,'EXECUTE')
+  AND has_function_privilege('authenticated',p.oid,'EXECUTE')=x.authenticated_execute))
  OR NOT EXISTS(SELECT FROM hoop_dm_private.notice_config WHERE singleton AND enabled IS FALSE)
- OR NOT EXISTS(SELECT FROM pg_constraint WHERE conrelid='public.notifications'::regclass AND conname='hoop_dm_notice_pair')
- OR NOT EXISTS(SELECT FROM pg_trigger WHERE tgrelid='hoop_dm_private.messages'::regclass AND tgname='enqueue_dm2_notice' AND tgdeferrable AND tginitdeferred AND NOT tgisinternal)
- OR NOT EXISTS(SELECT FROM pg_constraint WHERE conrelid='hoopcheck_push_private.deliveries'::regclass AND confrelid='public.notifications'::regclass AND contype='f' AND confdeltype='c')
- OR NOT EXISTS(SELECT FROM pg_constraint WHERE conrelid='hoopcheck_push_private.provider_tickets'::regclass AND confrelid='hoopcheck_push_private.deliveries'::regclass AND contype='f' AND confdeltype='c')
+ OR NOT EXISTS(SELECT FROM pg_constraint WHERE conrelid='public.notifications'::regclass
+  AND conname='hoop_dm_notice_pair' AND contype='c' AND convalidated
+  AND md5(pg_get_constraintdef(oid))='8c099078fe34f9ac9488872e8b604f5a')
+ OR NOT EXISTS(SELECT FROM pg_policy p WHERE p.polrelid='public.notifications'::regclass
+  AND p.polname='hoop_dm_notice_recipient' AND NOT p.polpermissive AND p.polcmd='*'
+  AND p.polroles=ARRAY[(SELECT oid FROM pg_roles WHERE rolname='authenticated')]
+  AND pg_get_expr(p.polqual,p.polrelid)='((target_type <> ''dm2_conversation''::text) OR hoop_dm_notice_visible(user_id, target_id, id, notification_type))'
+  AND pg_get_expr(p.polwithcheck,p.polrelid)=pg_get_expr(p.polqual,p.polrelid))
+ OR EXISTS(SELECT FROM (VALUES
+  ('hoop_dm_private.messages','enqueue_dm2_notice','hoop_dm_private.enqueue_dm2_notice()',5,true),
+  ('public.notifications','guard_dm2_notice_update','hoop_dm_private.guard_dm2_notice_update()',19,false),
+  ('hoop_dm_private.conversations','retire_dm2_conversation_notices','hoop_dm_private.retire_dm2_conversation_notices()',11,false),
+  ('hoop_dm_private.messages','retire_dm2_deleted_message_notice','hoop_dm_private.retire_dm2_deleted_message_notice()',11,false)
+ ) x(rel,trigger_name,fn,trigger_type,deferred) WHERE NOT EXISTS(
+  SELECT FROM pg_trigger t WHERE t.tgrelid=to_regclass(x.rel)
+  AND t.tgname=x.trigger_name AND t.tgfoid=to_regprocedure(x.fn)
+  AND t.tgtype=x.trigger_type AND t.tgenabled='O' AND NOT t.tgisinternal
+  AND t.tgdeferrable=x.deferred AND t.tginitdeferred=x.deferred
+  AND t.tgnargs=0 AND t.tgqual IS NULL))
+ -- A cascade on some other column of the same table cannot prove erasure.
+ OR NOT EXISTS(SELECT FROM pg_constraint c WHERE c.conrelid='hoopcheck_push_private.deliveries'::regclass
+  AND c.confrelid='public.notifications'::regclass AND c.contype='f' AND c.confdeltype='c' AND c.convalidated
+  AND c.conkey=ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid=c.conrelid AND attname='notice_id' AND NOT attisdropped)]
+  AND c.confkey=ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid=c.confrelid AND attname='id' AND NOT attisdropped)])
+ OR NOT EXISTS(SELECT FROM pg_constraint c WHERE c.conrelid='hoopcheck_push_private.provider_tickets'::regclass
+  AND c.confrelid='hoopcheck_push_private.deliveries'::regclass AND c.contype='f' AND c.confdeltype='c' AND c.convalidated
+  AND c.conkey=ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid=c.conrelid AND attname='notice_id' AND NOT attisdropped),
+                     (SELECT attnum FROM pg_attribute WHERE attrelid=c.conrelid AND attname='device_id' AND NOT attisdropped)]
+  AND c.confkey=ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid=c.confrelid AND attname='notice_id' AND NOT attisdropped),
+                      (SELECT attnum FROM pg_attribute WHERE attrelid=c.confrelid AND attname='device_id' AND NOT attisdropped)])
  THEN RAISE EXCEPTION 'Exact DM2 notice, push and retirement parity required'; END IF;
 END $guard$;
 CREATE TABLE hoopcheck_push_private.dm2_config(singleton boolean PRIMARY KEY CHECK(singleton),enabled boolean NOT NULL DEFAULT false);

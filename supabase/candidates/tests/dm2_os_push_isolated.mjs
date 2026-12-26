@@ -12,6 +12,30 @@ const snapshots=[
 ];
 const [source,retirement]=snapshots.map(([path])=>read(path));
 const candidate=read("../dm2_os_push_dark_review_only.sql");
+// Guard regression uses the real candidate preflight, not a mock. Each
+// deliberate catalog drift must be rejected before any candidate DDL.
+const guard=candidate.slice(candidate.indexOf("DO $guard$"),candidate.indexOf("END $guard$;")+"END $guard$;".length);
+const guardDrifts=[
+ "CREATE OR REPLACE FUNCTION hoop_dm_private.notice_eligible(p_message uuid,p_conversation uuid,p_recipient uuid,p_kind text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$ SELECT true $$;",
+ "ALTER TABLE hoopcheck_push_private.deliveries DROP CONSTRAINT deliveries_notice_id_fkey; ALTER TABLE hoopcheck_push_private.deliveries ADD CONSTRAINT wrong_fk FOREIGN KEY(device_id) REFERENCES public.notifications(id) ON DELETE CASCADE;",
+ "ALTER TABLE hoopcheck_push_private.provider_tickets DROP CONSTRAINT provider_tickets_notice_id_device_id_fkey; ALTER TABLE hoopcheck_push_private.provider_tickets ADD CONSTRAINT wrong_fk FOREIGN KEY(device_id,notice_id) REFERENCES hoopcheck_push_private.deliveries(notice_id,device_id) ON DELETE CASCADE;",
+ "GRANT EXECUTE ON FUNCTION hoop_dm_private.notice_eligible(uuid,uuid,uuid,text) TO authenticated;",
+ "ALTER TABLE hoop_dm_private.conversations DISABLE TRIGGER retire_dm2_conversation_notices;"
+];
+function guardRegressions(){
+ const delimiter="$guard_regression$";
+ assert.ok(!guard.includes(delimiter));
+ // PL/pgSQL nested exception block is a subtransaction: each mutation and
+ // the failed preflight are rolled back atomically before the original fixture.
+ return guardDrifts.map(drift=>{
+   assert.ok(!drift.includes(delimiter));
+   return "DO $regression$ BEGIN BEGIN EXECUTE "+delimiter+drift+delimiter+
+    "; EXECUTE "+delimiter+guard+delimiter+
+    "; RAISE EXCEPTION 'DM2 stale prerequisite was admitted' USING ERRCODE='XX000';"+
+    " EXCEPTION WHEN raise_exception THEN IF SQLERRM<>'Exact DM2 notice, push and retirement parity required' THEN RAISE; END IF;"+
+    " END; END $regression$;";
+ }).join("\n");
+}
 const pushDefs=read("./fixtures/private_chat_push_installed_20261226.fixture.sql");
 const blobHash=content=>createHash("sha1").update("blob "+Buffer.byteLength(content)+"\0").update(content).digest("hex");
 test("DM2 OS push fixture pins both reviewed prerequisite SQL files and remains rollback-only",()=>{
@@ -56,7 +80,7 @@ test("composed real DM2 notice, push and retirement SQL in CI fixture",{
  "CREATE TABLE hoopcheck_push_private.group_config(singleton boolean PRIMARY KEY,enabled boolean); INSERT INTO hoopcheck_push_private.group_config VALUES(true,false);",
  pushDefs,
  "CREATE TRIGGER queue_private_group_os_push AFTER INSERT ON public.notifications FOR EACH ROW WHEN (((new.target_type = 'private_group_event'::text) AND (new.notification_type = 'private_group_message'::text))) EXECUTE FUNCTION hoopcheck_push_private.queue_group_notice();",
- unwrap(candidate),read("./fixtures/dm2_os_push_cases.fixture.sql"),"ROLLBACK;"].join("\n");
+ guardRegressions(),unwrap(candidate),read("./fixtures/dm2_os_push_cases.fixture.sql"),"ROLLBACK;"].join("\n");
  const child=spawnSync("psql",["-X","-h","127.0.0.1","-U","postgres","-d","fixture","-v","ON_ERROR_STOP=1","-A","-t","-q"],{
   input:sql,encoding:"utf8",timeout:45000,env:{PATH:process.env.PATH,PGPASSWORD:"fixture"}
  });
