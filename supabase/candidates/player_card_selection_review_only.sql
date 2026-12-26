@@ -7,6 +7,16 @@ DO $$ BEGIN
     to_regprocedure('hoopcheck_follow_private.known_target(uuid,uuid)') IS NULL THEN
  RAISE EXCEPTION 'Profile privacy prerequisites absent'; END IF;
 END $$;
+
+-- Exact verified production and isolated present-function preimages.
+DO $catalog$ BEGIN
+ IF to_regprocedure('hoopcheck_security.player_profile(uuid)') IS NOT NULL
+ THEN RAISE EXCEPTION 'Unexpected alternate player profile helper; stop for explicit review'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM pg_proc p WHERE p.oid=to_regprocedure('public.get_public_player_profile(uuid)') AND (
+    (md5(p.prosrc)='d9cd27d5b6e426397674d48184530b24' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS FALSE AND p.provolatile='s' AND p.proconfig=ARRAY['search_path=public']::text[] AND p.proacl::text='{postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}')
+    OR (md5(p.prosrc)='36564aeb9bc190f3682b8cb5405bb631' AND pg_get_userbyid(p.proowner)='postgres' AND p.prosecdef IS FALSE AND p.provolatile='s' AND p.proconfig=ARRAY['search_path=public']::text[] AND p.proacl::text='{=X/postgres,postgres=X/postgres,anon=X/postgres,authenticated=X/postgres,service_role=X/postgres}'))) THEN RAISE EXCEPTION 'Exact catalog preimage missing/drifted: public.get_public_player_profile(uuid)'; END IF;
+END $catalog$;
+
 -- Identity remains available only when legacy caller visibility and the new
 -- account relationship gate allow it. Private content metadata is separately
 -- masked. This helper is caller-bound, no arbitrary viewer parameter.
@@ -18,7 +28,10 @@ AS $$ SELECT CASE WHEN public.hoopcheck_account_privacy_policy_active() IS FALSE
  WHEN COALESCE(auth.jwt()->>'role','anon')='anon' THEN hoopcheck_follow_private.known_target(NULL,p_owner)
  ELSE false END $$;
 REVOKE ALL ON FUNCTION hoopcheck_security.player_identity_allowed(uuid) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION hoopcheck_security.player_identity_allowed(uuid) TO anon,authenticated;
+-- Existing public profile RPC ACL already authorizes service_role; maintain
+-- dark behavior through these narrow caller-bound helpers only. Active null
+-- service subject fails closed; no table grant or owner override.
+GRANT EXECUTE ON FUNCTION hoopcheck_security.player_identity_allowed(uuid) TO anon,authenticated,service_role;
 -- Caller-bound wrapper in the already-exposed restricted security schema;
 -- do not grant anon new USAGE on private.
 CREATE FUNCTION hoopcheck_security.player_content_allowed(p_owner uuid)
@@ -27,65 +40,17 @@ AS $$ SELECT CASE WHEN public.hoopcheck_account_privacy_policy_active() IS FALSE
  WHEN hoopcheck_security.player_identity_allowed(p_owner) THEN private.hoopcheck_content_owner_allowed(p_owner)
  ELSE false END $$;
 REVOKE ALL ON FUNCTION hoopcheck_security.player_content_allowed(uuid) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION hoopcheck_security.player_content_allowed(uuid) TO anon,authenticated;
+GRANT EXECUTE ON FUNCTION hoopcheck_security.player_content_allowed(uuid) TO anon,authenticated,service_role;
 
 
-DO $$ BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_security.player_profile(uuid)')) IS DISTINCT FROM 'a3c488be7add67b033dc6730a98485c7' THEN RAISE EXCEPTION 'Pinned profile preimage mismatch hoopcheck_security.player_profile'; END IF; END $$;
-create or replace function hoopcheck_security.player_profile(p_user_id uuid)
-returns table(
-  id uuid,
-  display_name text,
-  avatar_url text,
-  country text,
-  bio text,
-  player_position text,
-  years_pro integer,
-  current_country text,
-  current_team text,
-  player_verified boolean,
-  player_verified_at timestamptz
-)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select
-    p.id,
-    p.display_name,
-    case
-      when coalesce(p.avatar_moderation_status, 'approved') = 'approved' then p.avatar_url
-      else null
-    end,
-    p.country,
-    p.bio,
-    p.position,
-    CASE WHEN hoopcheck_security.player_content_allowed(p.id) THEN p.years_pro ELSE NULL END,
-    case when hoopcheck_security.player_content_allowed(p.id) AND (p.id = auth.uid() or p.current_country_public is true) then p.current_country else null end,
-    p.current_team,
-    p.player_verified,
-    CASE WHEN hoopcheck_security.player_content_allowed(p.id) THEN p.player_verified_at ELSE NULL END
-  from public.profiles p
-  where p.id = p_user_id
-    and p.account_type = 'player'
-    and hoopcheck_security.player_identity_allowed(p.id)
-    and (
-      p.profile_visibility = 'public'
-      or (
-        p.profile_visibility = 'players_only'
-        and coalesce(auth.jwt()->>'is_anonymous','false')='false'
-        and exists (
-          select 1 from public.profiles viewer
-          where viewer.id = auth.uid() and viewer.account_type = 'player'
-        )
-      )
-    )
-    and coalesce(hoopcheck_security.mfa_satisfied(), false)
-    and (p.moderation_status is null or p.moderation_status <> 'suspended');
-$$;
+-- Both audited projects have no hoopcheck_security.player_profile(uuid); do not create it.
 
-DO $$ BEGIN IF (SELECT md5(prosrc) FROM pg_proc WHERE oid=to_regprocedure('public.get_public_player_profile(uuid)')) IS DISTINCT FROM 'd9cd27d5b6e426397674d48184530b24' THEN RAISE EXCEPTION 'Pinned profile preimage mismatch public.get_public_player_profile'; END IF; END $$;
-create or replace function public.get_public_player_profile(p_user_id uuid)
+-- Isolated legacy lookup remains public-only; correct its overly broad country
+-- projection to the same explicit consent boundary as production. Never grant
+-- new raw profile columns or create an alternate profile reader.
+DO $profile_variant$ BEGIN
+ IF (SELECT md5(prosrc) FROM pg_proc WHERE oid='public.get_public_player_profile(uuid)'::regprocedure)='d9cd27d5b6e426397674d48184530b24' THEN
+  EXECUTE $ddl$create or replace function public.get_public_player_profile(p_user_id uuid)
 returns table(
   id uuid,
   display_name text,
@@ -133,7 +98,38 @@ as $$
       )
     )
     and (p.moderation_status is null or p.moderation_status <> 'suspended');
-$$;
+$$;$ddl$;
+ ELSIF (SELECT md5(prosrc) FROM pg_proc WHERE oid='public.get_public_player_profile(uuid)'::regprocedure)='36564aeb9bc190f3682b8cb5405bb631' THEN
+  EXECUTE $ddl$CREATE OR REPLACE FUNCTION public.get_public_player_profile(p_user_id uuid)
+ RETURNS TABLE(id uuid, display_name text, avatar_url text, country text, bio text, player_position text, years_pro integer, current_country text, current_team text, player_verified boolean, player_verified_at timestamp with time zone)
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public'
+AS $function$
+  select
+    p.id,
+    p.display_name,
+    case
+      when coalesce(p.avatar_moderation_status, 'approved') = 'approved' then p.avatar_url
+      else null
+    end,
+    p.country,
+    p.bio,
+    p.position,
+    CASE WHEN hoopcheck_security.player_content_allowed(p.id) THEN p.years_pro ELSE NULL END,
+    CASE WHEN hoopcheck_security.player_content_allowed(p.id) AND (p.id=auth.uid() OR p.current_country_public IS TRUE) THEN p.current_country ELSE NULL END,
+    p.current_team,
+    p.player_verified,
+    CASE WHEN hoopcheck_security.player_content_allowed(p.id) THEN p.player_verified_at ELSE NULL END
+  from public.profiles p
+  where p.id = p_user_id
+    and p.account_type = 'player'
+    and hoopcheck_security.player_identity_allowed(p.id)
+    and p.profile_visibility = 'public'
+    and p.moderation_status <> 'suspended';
+$function$;$ddl$;
+ ELSE RAISE EXCEPTION 'Player profile preimage drifted during review'; END IF;
+END $profile_variant$;
 
 -- Narrow projection of literal verified selected directory ID only. No
 -- inferred status, no raw profile fields, no caller-controlled viewer ID.

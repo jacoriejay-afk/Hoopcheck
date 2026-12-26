@@ -1,4 +1,4 @@
-// Disconnected content boundary fixture. Uses exact tracked legacy SQL definitions, synthetic rows only. No network.
+// Disconnected content boundary fixture. Uses exact read-only catalog preimages and synthetic rows only. No network or live DDL.
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -11,7 +11,24 @@ const setup="CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role
 await db.exec(setup);
 
 const here=new URL('../',import.meta.url);
-const root=new URL('../../..',import.meta.url);
+const variant=process.env.FOLLOW_PRIVACY_CATALOG_VARIANT||'production';
+assert.ok(['production','test'].includes(variant));
+const catalog=JSON.parse(await fs.readFile(new URL('./fixtures/follow_privacy_catalog_preimages.json',import.meta.url),'utf8'));
+const canonicalSig=s=>s.startsWith('private.')||s.startsWith('hoop_dm_private.')||s.startsWith('hoopcheck_security.')||s.startsWith('public.')?s:'public.'+s;
+const specs=env=>new Map(catalog[env].map(row=>[canonicalSig(row.sig),row]));
+const production=specs('production'),isolated=specs('test');
+const desired=variant==='production'?production:isolated;
+const installDefinition=async row=>{
+ const sig=canonicalSig(row.sig);
+ assert.ok(row.ddl&&row.body_md5,sig);
+ await db.exec(row.ddl);
+ const hasPublic=row.acl.startsWith('{=X/');
+ if(!hasPublic) await db.exec('REVOKE ALL ON FUNCTION '+sig+' FROM PUBLIC,anon,authenticated,service_role');
+ else await db.exec('REVOKE ALL ON FUNCTION '+sig+' FROM anon,authenticated,service_role');
+ for(const role of ['anon','authenticated','service_role']) if(row.acl.includes(role+'=X/'))await db.exec('GRANT EXECUTE ON FUNCTION '+sig+' TO '+role);
+ const result=(await q("SELECT md5(prosrc) md5,pg_get_userbyid(proowner) owner,prosecdef,provolatile,proconfig,proacl::text acl FROM pg_proc WHERE oid=to_regprocedure($1)",[sig])).rows[0];
+ assert.equal(result.md5,row.body_md5,sig);assert.equal(result.owner,row.owner,sig);assert.equal(result.prosecdef,row.secdef,sig);assert.equal(result.provolatile,row.volatility,sig);assert.deepEqual(result.proconfig,row.config,sig);assert.equal(result.acl,row.acl,sig);
+};
 const apply=async(path,override)=>{
  const sql=await fs.readFile(override||new URL(path,here),'utf8');
  await db.exec(sql.replace(/ROLLBACK;\s*$/,'COMMIT;'));
@@ -42,6 +59,7 @@ ALTER TABLE public.profiles ADD COLUMN country text,ADD COLUMN bio text,ADD COLU
 ALTER TABLE public.teams ADD COLUMN active boolean,ADD COLUMN basketball_type text;
 ALTER TABLE public.womens_teams ADD COLUMN active boolean;
 CREATE TABLE public.subscriptions(user_id uuid,plan text,status text,current_period_end timestamptz,access_status text);
+CREATE TABLE public.membership_authorizations(user_id uuid,plan text,status text,current_period_end timestamptz,access_status text);
 CREATE TABLE public.feed_posts(id uuid PRIMARY KEY,author_id uuid,status text,expires_at timestamptz,shared_post_id uuid,community_visible boolean,post_kind text);
 CREATE TABLE public.fan_feed_posts(id uuid PRIMARY KEY,author_id uuid,status text,expires_at timestamptz,team_id uuid,womens_team_id uuid,body text,image_url text,created_at timestamptz);
 CREATE TABLE public.team_fanfeed_posts(id uuid PRIMARY KEY,author_id uuid);
@@ -66,27 +84,23 @@ for(const table of ['feed_posts','fan_feed_posts','team_fanfeed_posts','feed_pos
  const qualified=table.includes('.')?table:'public.'+table;
  await db.exec('ALTER TABLE '+qualified+' ENABLE ROW LEVEL SECURITY; CREATE POLICY fixture_legacy ON '+qualified+' FOR SELECT TO authenticated,anon USING(true); GRANT SELECT ON '+qualified+' TO authenticated,anon;');
 }
-// Read actual pinned source function declarations, not a substitute implementation.
-for(const [file,name] of [
- ['20261113182500_hoopfeed_follower_only_read_rls.sql','private.hoopfeed_can_read_author'],
- ['20261114130000_hoopfeed_organization.sql','private.hoopfeed_can_read_post_author'],
- ['20261114130000_hoopfeed_organization.sql','private.hoopfeed_can_read_reshare_source'],
- ['20261113080000_fan_feed_subscription_expiry.sql','public.can_view_fan_feed_post'],
- ['20261113080000_fan_feed_subscription_expiry.sql','public.get_fan_team_hub_posts'],
- ['20261114013000_hoopfeed_share_atomic_send.sql','public.hoopfeed_send_share_atomic'],
- ['20261119074537_profile_private_field_boundary.sql','hoopcheck_security.player_profile'],
- ['20261122032844_legacy_player_privacy_mask_phase1_20261122.sql','public.get_public_player_profile'],
- ['20261220090000_dm_hoopchat_requests_privacy.sql','hoop_dm_private.follows_member'],
- ['20261220090000_dm_hoopchat_requests_privacy.sql','hoop_dm_private.route'],
- ['20261220090000_dm_hoopchat_requests_privacy.sql','public.hoop_dm_open']
-]){
- const source=await fs.readFile(new URL('supabase/migrations/'+file,root),'utf8');
- const escaped=name.replaceAll('.','\\.');
- const match=source.match(new RegExp('create (?:or replace )?function '+escaped+'\\s*\\([\\s\\S]*?\\bas (\\$\\w*\\$)[\\s\\S]*?\\1;','i'));
- assert.ok(match,name);
- await db.exec(match[0]);
+// Install only actual catalog definitions; for Test, absent dependencies are
+// intentionally withheld until a failed preflight is proven, then populated
+// from exact production bytes in this DISCONNECTED fixture only.
+const names=[
+ 'private.hoopfeed_can_read_author(uuid)','private.hoopfeed_can_read_post_author(uuid,boolean)',
+ 'private.hoopfeed_can_read_reshare_source(uuid)','public.can_view_fan_feed_post(uuid)',
+ 'public.get_fan_team_hub_posts(uuid,uuid)','public.hoopfeed_send_share_atomic(uuid,uuid,uuid)',
+ 'public.get_public_player_profile(uuid)','hoop_dm_private.follows_member(uuid,uuid)',
+ 'hoop_dm_private.route(uuid,uuid)','public.hoop_dm_open(uuid)'
+];
+const missing=[];
+for(const name of names){
+ const row=desired.get(name);
+ if(!row?.ddl){assert.equal(variant,'test');missing.push(name);continue;}
+ await installDefinition(row);
 }
-await db.exec("REVOKE ALL ON FUNCTION public.hoopfeed_send_share_atomic(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated; GRANT EXECUTE ON FUNCTION public.hoopfeed_send_share_atomic(uuid,uuid,uuid) TO service_role");
+assert.equal((await q("SELECT to_regprocedure('hoopcheck_security.player_profile(uuid)') IS NULL ok")).rows[0].ok,true);
 for(const [n,role] of [[1,'player'],[2,'player'],[3,'player'],[4,'fan'],[5,'fan'],[6,'club_admin']]){
  await q('INSERT INTO auth.users(id) VALUES($1)',[id(n)]);
  await q("INSERT INTO public.profiles(id,account_type,display_name,avatar_url,years_pro,current_country,current_country_public,current_team,player_verified,selected_team_verified,bio,position,player_verified_at) VALUES($1,$2,'Synthetic','https://fixture.invalid/avatar',5,'Fixture country',true,'Fixture team',true,true,'Fixture bio','PG',now())",[id(n),role]);
@@ -95,7 +109,7 @@ await q("INSERT INTO public.teams(id,name,active,basketball_type) VALUES($1,'Fix
 await q("INSERT INTO public.womens_teams(id,name,active) VALUES($1,'Fixture women',true)",[id(21)]);
 await q("UPDATE public.profiles SET selected_team_id=$1 WHERE id=$2",[id(20),b]);
 await q("INSERT INTO public.follow_relationships(follower_id,target_type,target_id) VALUES($1,'player',$2),($1,'player',$3),($3,'player',$1),($4,'fan',$5),($4,'team',$6),($2,'team',$3),($3,'team',$2)",[a,b,c,d,e,id(20)]);
-await q("INSERT INTO public.subscriptions VALUES($1,'premium','active',now()+interval '1 day','active')",[d]);
+await q("INSERT INTO public."+(variant==='production'?'membership_authorizations':'subscriptions')+" VALUES($1,'premium','active',now()+interval '1 day','active')",[d]);
 const parent=id(30),reshare=id(31),story=id(32),fan=id(33),review=id(34),career=id(35),store=id(36);
 await q("INSERT INTO public.feed_posts VALUES($1,$2,'approved',NULL,NULL,true,'discussion'),($3,$4,'approved',NULL,$1,true,'discussion'),($5,$2,'approved',now()+interval '1 day',NULL,true,'story')",[parent,b,reshare,a,story]);
 await q("INSERT INTO public.fan_feed_posts VALUES($1,$2,'approved',now()+interval '1 day',$3,NULL,'Fixture','fixture',now())",[fan,e,id(20)]);
@@ -105,6 +119,22 @@ await q("INSERT INTO public.feed_post_comments VALUES($1,$2,$3)",[id(37),a,paren
 await q("INSERT INTO public.hoopfeed_post_shares(post_id,sender_id,recipient_id) VALUES($1,$2,$3)",[parent,a,c]);
 await apply('follow_account_privacy_review_only.sql',process.env.FOLLOW_PRIVACY_SQL);
 await apply('account_privacy_media_transition_review_only.sql');
+if(variant==='test'){
+ assert.deepEqual(missing,['private.hoopfeed_can_read_post_author(uuid,boolean)','public.get_fan_team_hub_posts(uuid,uuid)','public.hoopfeed_send_share_atomic(uuid,uuid,uuid)']);
+ await assert.rejects(()=>apply('account_privacy_content_boundary_review_only.sql'),/Exact catalog preimage missing\/drifted/);
+ await db.exec('ROLLBACK;');
+ assert.equal((await q("SELECT to_regprocedure('private.hoopcheck_content_owner_allowed(uuid)') IS NULL ok")).rows[0].ok,true);
+ console.log('PASS missing real Test dependencies stop before application');
+ passed++;
+ // No Test catalog change: populate the disconnected fixture only.
+ for(const name of missing)await installDefinition(production.get(name));
+}
+// Legitimate known body with an illicit ACL must fail before any content
+// update. Reset the synthetic fixture grant, then the exact preimage passes.
+await db.exec('GRANT EXECUTE ON FUNCTION private.hoopfeed_can_read_author(uuid) TO anon');
+await assert.rejects(()=>apply('account_privacy_content_boundary_review_only.sql'),/Exact catalog preimage missing\/drifted/);
+await db.exec('ROLLBACK; REVOKE EXECUTE ON FUNCTION private.hoopfeed_can_read_author(uuid) FROM anon;');
+console.log('PASS exact legacy ACL drift rejected before application');passed++;
 await apply('account_privacy_content_boundary_review_only.sql');
 await apply('player_card_selection_review_only.sql');
 await apply('account_privacy_dm_request_routing_review_only.sql');
@@ -116,7 +146,16 @@ const scalar=async(sql,args=[])=>Object.values((await q(sql,args)).rows[0])[0];
 const count=async(table)=>Number(await scalar('SELECT count(*) FROM '+table));
 await test('default-dark ordinary content, direct storage and profile projection preserved',async()=>{
  await actor(c);assert.equal(await count('public.feed_posts'),3);assert.equal(await count('storage.objects'),1);
+ await actor(null,'service_role');assert.equal(await scalar('SELECT years_pro FROM public.get_public_player_profile($1)',[b]),5);
+ await actor(c);
  assert.equal(await scalar('SELECT years_pro FROM public.get_public_player_profile($1)',[b]),5);
+ await admin();await q("UPDATE public.profiles SET current_country_public=false WHERE id=$1",[b]);
+ await actor(c);assert.equal(await scalar('SELECT current_country FROM public.get_public_player_profile($1)',[b]),null);
+ await actor(b);assert.equal(await scalar('SELECT current_country FROM public.get_public_player_profile($1)',[b]),'Fixture country');
+ await admin();await q("UPDATE public.profiles SET current_country_public=true WHERE id=$1",[b]);
+ await actor(d);assert.equal(await scalar('SELECT public.can_view_fan_feed_post($1)',[fan]),true);
+ // Wrong billing source has no row. Production must keep membership_authorizations;
+ // actual Test present fan helper keeps subscriptions until baseline parity review.
 });
 await test('DM dark-mode legacy routing unchanged',async()=>{
  await admin();assert.equal(await scalar('SELECT hoop_dm_private.route($1,$2)',[c,b]),'direct');
@@ -138,6 +177,8 @@ await test('fan definer team-follow route cannot bypass private owner',async()=>
  await admin();await db.exec('ALTER TABLE public.follow_relationships DISABLE TRIGGER USER');
  await q("DELETE FROM public.follow_relationships WHERE follower_id=$1 AND target_id=$2",[d,e]);
  await db.exec('ALTER TABLE public.follow_relationships ENABLE TRIGGER USER');
+ await admin();
+ if(variant==='test')await q("INSERT INTO public.membership_authorizations VALUES($1,'premium','active',now()+interval '1 day','active')",[d]);
  await actor(d);assert.equal(await scalar('SELECT public.can_view_fan_feed_post($1)',[fan]),false);
  assert.equal(Number(await scalar('SELECT count(*) FROM public.get_fan_team_hub_posts($1,NULL)',[id(20)])),0);
 });
@@ -157,6 +198,8 @@ await test('verified card identity is narrow; private content masked, wrong sess
  await actor(c);const profile=(await q('SELECT * FROM public.get_public_player_profile($1)',[b])).rows[0];assert.equal(profile.bio,'Fixture bio');assert.equal(profile.years_pro,null);assert.equal(profile.current_country,null);
  let card=(await q('SELECT * FROM public.get_public_player_card_selection($1)',[b])).rows[0];assert.deepEqual(card,{entity_id:id(20),entity_type:'team',display_name:'Fixture men',free_agent:null});
  await actor(a);assert.equal(await scalar('SELECT years_pro FROM public.get_public_player_profile($1)',[b]),5);
+ const accountView=await scalar('SELECT public.public_follow_account_view($1)',[b]);assert.equal(accountView.posts_count,variant==='production'?1:null);
+ await actor(null,'service_role');assert.equal(Number(await scalar('SELECT count(*) FROM public.get_public_player_profile($1)',[b])),0);
  await actor(c,'authenticated','bad');assert.equal(Number(await scalar('SELECT count(*) FROM public.get_public_player_card_selection($1)',[b])),0);
  await actor(null,'anon');await assert.rejects(()=>q('SELECT * FROM public.get_public_player_card_selection($1)',[b]));
 });
