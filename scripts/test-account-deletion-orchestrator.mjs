@@ -249,7 +249,9 @@ test("step failure reports a sanitized diagnostic without changing the tick resu
   const h=tickFixture(["work"]);const seen=[];
   h.hook(async()=>{throw Error("provider failed for 93d94f17-ed13-414b-beef-e893f1af8c37 via https://example.invalid/x contact qa@example.com");});
   assert.deepEqual(await createDeletionWorkerTick(h.rpc,h.effects,{enabled:true,maxJobs:5,onDiagnostic:d=>seen.push(d)})(),{status:"retry",completed:0});
-  assert.deepEqual(seen,[{step:"remove_completion_contact",error:"provider failed for <uuid> via <url> contact <address>"}]);
+  assert.equal(seen.length,1);assert.equal(seen[0].step,"remove_completion_contact");
+  assert.equal(seen[0].error,"provider failed for <uuid> via <url> contact <address>");
+  assert.equal(typeof seen[0].where,"string");assert.ok(!/93d94f17|example\.invalid|qa@/.test(seen[0].where));
   assert.ok(h.calls.includes("fail_account_deletion_worker"));
  });
 });
