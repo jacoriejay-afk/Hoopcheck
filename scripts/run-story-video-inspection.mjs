@@ -7,6 +7,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 import {pathToFileURL} from "node:url";
+import {storyDecoderEnv} from "../lib/hoopfeed/story-decoder-env.mjs";
 const exec=promisify(execFile);
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const kinds={"video/mp4":"mp4","video/webm":"webm","video/quicktime":"mov"};
@@ -44,13 +45,13 @@ export async function inspectVideoBytes(bytes,contentType,{probeBinary="ffprobe"
  try{
   await writeFile(input,bytes,{mode:0o600});
   let result;
-  try{result=await exec(probeBinary,["-v","error","-protocol_whitelist","file,pipe","-f",inputFormat,...demuxOptions,"-i",input,"-show_streams","-show_format","-of","json"],{timeout:12000,maxBuffer:256*1024,windowsHide:true});}
+  try{result=await exec(probeBinary,["-v","error","-protocol_whitelist","file,pipe","-f",inputFormat,...demuxOptions,"-i",input,"-show_streams","-show_format","-of","json"],{timeout:12000,maxBuffer:256*1024,windowsHide:true,env:storyDecoderEnv()});}
   catch(e){if(e?.code==="ENOENT"||e?.killed||e?.signal)throw Error("Video inspector unavailable.");throw invalid();}
   let probe;try{probe=JSON.parse(result.stdout);}catch{throw invalid();}
   const facts=validateVideoProbe(probe,contentType,bytes.length);
   // Decode the complete bounded file, including every audio packet. Probe
   // metadata alone cannot detect all corrupt/truncated content.
-  try{await exec(decodeBinary,["-nostdin","-v","error","-xerror","-protocol_whitelist","file,pipe","-f",inputFormat,...demuxOptions,"-threads","2","-i",input,"-map","0:v:0","-map","0:a:0?","-t","61","-f","null","-"],{timeout:90000,maxBuffer:128*1024,windowsHide:true});}
+  try{await exec(decodeBinary,["-nostdin","-v","error","-xerror","-protocol_whitelist","file,pipe","-f",inputFormat,...demuxOptions,"-threads","2","-i",input,"-map","0:v:0","-map","0:a:0?","-t","61","-f","null","-"],{timeout:90000,maxBuffer:128*1024,windowsHide:true,env:storyDecoderEnv()});}
   catch(e){if(e?.code==="ENOENT"||e?.killed||e?.signal)throw Error("Video decoder unavailable.");throw invalid();}
   return {state:"verified",sha256:createHash("sha256").update(bytes).digest("hex"),...facts};
  }finally{await rm(directory,{recursive:true,force:true});}

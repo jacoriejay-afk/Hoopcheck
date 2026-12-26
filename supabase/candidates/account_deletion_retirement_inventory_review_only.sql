@@ -21,7 +21,8 @@ AS $function$
     ]) AS n
     UNION ALL VALUES
       ('shared_group_elections','hoopcheck_deletion_private','shared_group_scope_approvals','request_id'),
-      ('worker_receipts','hoopcheck_deletion_private','worker_state','request_id')
+      ('worker_receipts','hoopcheck_deletion_private','worker_state','request_id'),
+      ('dm_media_cleanup_paths','hoopcheck_deletion_private','worker_state','request_id')
   ), expected(child_schema, child_name, child_keys, parent_schema, parent_name, parent_keys,
              update_action, delete_action, validated, is_deferrable, init_deferred) AS (
     SELECT 'hoopcheck_deletion_private'::text, child_name,

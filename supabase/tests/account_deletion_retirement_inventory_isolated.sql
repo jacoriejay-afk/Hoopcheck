@@ -29,16 +29,21 @@ CREATE TABLE hoopcheck_deletion_private.shared_group_elections(request_id uuid P
   REFERENCES hoopcheck_deletion_private.shared_group_scope_approvals(request_id) ON DELETE RESTRICT);
 CREATE TABLE hoopcheck_deletion_private.worker_receipts(request_id uuid PRIMARY KEY
   REFERENCES hoopcheck_deletion_private.worker_state(request_id) ON DELETE RESTRICT);
+CREATE TABLE hoopcheck_deletion_private.dm_media_cleanup_paths(request_id uuid NOT NULL
+  REFERENCES hoopcheck_deletion_private.worker_state(request_id) ON DELETE RESTRICT, storage_path text NOT NULL,
+  PRIMARY KEY(request_id,storage_path));
 DO $$
 DECLARE mutation text;
 BEGIN
   IF NOT hoopcheck_deletion_private.completion_retirement_inventory_matches()
-    THEN RAISE EXCEPTION 'Exact 24-edge inventory was denied'; END IF;
+    THEN RAISE EXCEPTION 'Exact 25-edge inventory was denied'; END IF;
   IF EXISTS(
     SELECT FROM unnest(ARRAY['anon','authenticated','service_role']) AS r(role_name)
     WHERE has_function_privilege(r.role_name,'hoopcheck_deletion_private.completion_retirement_inventory_matches()','execute')
   ) THEN RAISE EXCEPTION 'Unexpected runtime grant'; END IF;
   FOREACH mutation IN ARRAY ARRAY[
+    'ALTER TABLE hoopcheck_deletion_private.dm_media_cleanup_paths DROP CONSTRAINT dm_media_cleanup_paths_request_id_fkey',
+    'CREATE TABLE retirement_fixture.unreviewed_dm_path_edge(request_id uuid, storage_path text, FOREIGN KEY(request_id,storage_path) REFERENCES hoopcheck_deletion_private.dm_media_cleanup_paths(request_id,storage_path) ON DELETE CASCADE)',
     'ALTER TABLE hoopcheck_deletion_private.apple_revocation_receipts DROP CONSTRAINT expected',
     'ALTER TABLE hoopcheck_deletion_private.apple_revocation_receipts ADD CONSTRAINT extra FOREIGN KEY(request_id) REFERENCES public.account_deletion_requests(id) ON DELETE RESTRICT',
     'ALTER TABLE hoopcheck_deletion_private.apple_revocation_receipts DROP CONSTRAINT expected; ALTER TABLE hoopcheck_deletion_private.apple_revocation_receipts ADD CONSTRAINT expected FOREIGN KEY(request_id) REFERENCES public.account_deletion_requests(id) ON DELETE RESTRICT NOT VALID',

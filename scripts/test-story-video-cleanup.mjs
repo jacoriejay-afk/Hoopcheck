@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import ts from "typescript";
 
@@ -9,8 +11,9 @@ function moduleUrl(source) {
   }).outputText).toString("base64");
 }
 const source = name => readFileSync(new URL("../lib/server/" + name + ".ts", import.meta.url), "utf8");
+const deletionCleanupUrl = moduleUrl(source("account-deletion-cleanup").replace('"./account-deletion-orchestrator.ts"', JSON.stringify(moduleUrl(source("account-deletion-orchestrator")))));
 const { createStoryVideoCleanupTick } = await import(moduleUrl(
-  source("story-video-cleanup").replace('"./account-deletion-cleanup"', JSON.stringify(moduleUrl(source("account-deletion-cleanup")))),
+  source("story-video-cleanup").replace('"./account-deletion-cleanup"', JSON.stringify(deletionCleanupUrl)),
 ));
 
 const ownerId = "10000000-0000-4000-8000-000000000001";
@@ -66,4 +69,12 @@ test("unexpired, out-of-scope, unclosed and replaced assets cannot be removed", 
     assert.deepEqual(calls.deletes, []);
     assert.equal(calls.finished, 0);
   }
+});
+
+test("actual protected worker loads canonical cleanup modules and stops on empty environment",()=>{
+ const runner=fileURLToPath(new URL("./run-story-video-cleanup-worker.mjs",import.meta.url));
+ const result=spawnSync(process.execPath,[runner],{env:{PATH:process.env.PATH??"/usr/bin"},encoding:"utf8",timeout:10000});
+ assert.equal(result.status,1);
+ assert.match(result.stderr,/HOLD /);
+ assert.doesNotMatch(result.stderr,/ERR_|TypeError|SyntaxError/);
 });
