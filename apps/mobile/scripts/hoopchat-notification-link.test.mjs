@@ -72,3 +72,14 @@ test("follower alert opens only the verified current member's followers list",()
  assert.equal(nativeDestination("/connections?view=followers&id="+foreign),"\/connections?view=followers");
  assert.equal(noticeMatches(follower,"clubs"),false);
 });
+
+test("DM2 in-app notices open only the authenticated direct inbox without starting a peer or a legacy thread",()=>{
+ for(const notification_type of ["dm2_message","dm2_request"]){
+  const dm2={target_type:"dm2_conversation",target_id:id,notification_type,read_at:null};
+  assert.equal(notificationPath(dm2),"/messages?dm=1");assert.equal(notificationPath(dm2,"web"),"/messages?dm=1");
+  assert.equal(nativeDestination(notificationPath(dm2)),"/messages?dm=1");
+  assert.equal(noticeMatches(dm2,"messages"),true);assert.equal(noticeMatches(dm2,"clubs"),false);
+  assert.equal(notificationPath({...dm2,target_id:"../../account"}),null);
+ }
+ for(const route of ["/messages?dm=1&peer="+peer,"/messages?dm=1&thread="+id,"/messages?dm=1&groupNotice="+id,"/messages?dm=1&dm=1","/messages?dm=2","/messages?dm=1#peer-"+peer])assert.equal(nativeDestination(route),"/messages");
+});
