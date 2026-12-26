@@ -36,10 +36,10 @@ test("Creator no-results claims require successful current-scope completion",()=
  assert.deepEqual(studioReelReadOutcome(true,ready,"rejected"),{complete:false,playbackPaused:false});
  assert.deepEqual(studioReelReadOutcome(true,failed,"fulfilled"),{complete:false,playbackPaused:false});
  assert.deepEqual(studioReelReadOutcome(true,paused,"fulfilled"),{complete:false,playbackPaused:true});
- assert.match(published,/settledScope===readScope\?"No Reels to show yet\."/);
+ assert.match(published,/copy\(offline\?"noSavedReels":!\(allowed\|\|canManage\)\?"reelStatusesUnavailable":settledScope===readScope\?"noReels":notice\?"reelStatusesUnchecked":"loadingReelStatuses"\)/);
  assert.match(published,/latest\.data\.session\.access_token!==token/);
  const local=source("../components/CreatorReelDraftShelf.tsx");
  assert.match(local,/!earlier&&!savedPhoto&&!local\?\.drafts\.length&&\(!local\|\|earlierStatus!=="ready"\|\|photoStatus!=="ready"\|\|local\.unavailable\)/);
- assert.match(local,/!local\|\|earlierStatus==="pending"\|\|photoStatus==="pending"\?"Opening saved drafts…"/);
- assert.match(local,/local\.unavailable\|\|earlierStatus==="failed"\|\|photoStatus==="failed"\?"Saved drafts couldn’t be read\."/);
+ assert.match(local,/!local\|\|earlierStatus==="pending"\|\|photoStatus==="pending"\?copy\("openingDrafts"\)/);
+ assert.match(local,/local\.unavailable\|\|earlierStatus==="failed"\|\|photoStatus==="failed"\?copy\("draftsUnread"\)/);
 });

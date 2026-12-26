@@ -160,7 +160,10 @@ test("Creator Studio routes exact draft selection to the editor; deletion needs 
  assert.match(capture,/current\(generation.current\)\)return;\s*attemptedDraftResume.current=true;\s*void draftAction\("restore"\)/);
  assert.match(capture,/if\(!valid\(\)\|\|draft.current\)\{discardCameraFile\(restored.uri\);return;\}/);
  assert.match(capture,/restorePrivateHoopCamDraft\(owner,valid,selectedDraftId\)/);
- assert.match(shelf,/Alert.alert\("Delete this video draft\?"/);
+ assert.match(shelf,/const copy=\(key:Parameters<typeof creatorMixedText>\[1\]\)=>creatorMixedText\(language,key\)/);
+ assert.match(shelf,/Alert\.alert\(copy\("deleteDraftTitle"\),copy\("deleteDraftBody"\),\[/);
+ assert.match(shelf,/\{text:nativeFeatureText\(language,"Cancel"\),style:"cancel"\}/);
+ assert.match(shelf,/\{text:nativeFeatureText\(language,"Delete"\),style:"destructive",onPress:\(\)=>\{[\s\S]*?if\(!current\(\)\|\|scope\.busy\)return;[\s\S]*?deletePrivateHoopCamDraft\(owner,current,id\)/);
  assert.match(shelf,/deletePrivateHoopCamDraft\(owner,current,id\)/);
  // Only the separately owner-fenced local photo thumbnail may use a file URI; video URIs remain inaccessible.
  assert.doesNotMatch(shelf.replace('source={{uri:savedPhoto.uri}} cachePolicy="none"',""),/\.uri|publish\(/);

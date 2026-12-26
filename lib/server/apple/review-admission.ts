@@ -7,6 +7,58 @@ export type ReviewAdmission = Readonly<{ context: ReviewContext; owner: string; 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const reviewPaths = new Set(["/api/mobile/purchases/config","/api/mobile/purchases/intent","/api/mobile/purchases/sync","/api/membership","/api/mobile/bootstrap"]);
 const MAX_REVIEW_DURATION = 14 * 24 * 60 * 60 * 1000;
+
+// Review is an API-only dedicated nonproduction deployment at this stage.
+// Exact methods match the existing route exports; no wildcard, webhook,
+// provider, account-management or generic service-role endpoint is admitted.
+// This is only an early denial gate; route handlers must still check live
+// Auth, MFA, active session, cohort proof/lease and the exact resource owner.
+const reviewGatewayMethods = new Map([
+  ["/api/mobile/review/cohort","POST"],
+  ["/api/mobile/bootstrap","GET"],
+  ["/api/membership","GET"],
+  ["/api/mobile/purchases/config","GET"],
+  ["/api/mobile/purchases/intent","POST"],
+  ["/api/mobile/purchases/sync","POST"],
+]);
+const partialCohortSettings = [
+  "HOOPCHECK_APP_REVIEW_COHORT_GENERATION","HOOPCHECK_APP_REVIEW_COHORT_HMAC_KEY",
+  "HOOPCHECK_APP_REVIEW_PUBLIC_KEY_SHA256","HOOPCHECK_APP_REVIEW_SERVICE_KEY_SHA256",
+] as const;
+export function reviewDeploymentGateway(request: Request, routedPath: string, env: Record<string,string|undefined>, now = Date.now()): "ordinary"|"review"|"deny" {
+  try {
+    const admission=reviewAdmission(env,now);
+    if(!admission) {
+      // An explicitly off/absent flag by itself is ordinary. A partial
+      // protected Review setup must never silently become an ordinary lane.
+      if((env.HOOPCHECK_APP_REVIEW_COHORT_READY!==undefined && env.HOOPCHECK_APP_REVIEW_COHORT_READY!=="false") ||
+         partialCohortSettings.some(name=>env[name]!==undefined))return "deny";
+      return "ordinary";
+    }
+    reviewCohortFor(admission,env);
+    if(request.signal.aborted || !reviewGatewayMethods.has(routedPath) ||
+       request.method!==reviewGatewayMethods.get(routedPath) ||
+       request.url!==admission.context.api+routedPath) return "deny";
+    const key=env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, secret=env.SUPABASE_SERVICE_ROLE_KEY;
+    if(!key || !secret)return "deny";
+    requireReviewDatabaseKey(admission,key,"publishable",env);
+    requireReviewDatabaseKey(admission,secret,"service",env);
+    const token=request.headers.get("authorization")?.match(/^Bearer ([^\s]{1,16384})$/i)?.[1];
+    if(!token)return "deny";
+    const session=readReviewSession(admission.context,token,now);
+    if(session.owner!==admission.owner)return "deny";
+    if(routedPath==="/api/mobile/review/cohort") {
+      if(request.body!==null)return "deny";
+    } else {
+      // A verified HMAC is supplementary to the caller's JWT and never
+      // authorizes this request without the handler's real Auth/lease check.
+      reviewRequestSession(admission,request.url,token,now);
+      requireReviewRequestProof(admission,request,session,env,now);
+    }
+    return "review";
+  } catch { return "deny"; }
+}
+
 const deny = (): never => { throw Error("The isolated review account is unavailable."); };
 
 // Server-owned, default-off enrollment. All four settings must be separately

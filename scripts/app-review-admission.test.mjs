@@ -200,3 +200,51 @@ test('review database credentials require exact independent pin and legacy proje
     assert.throws(()=>admission.requireReviewDatabaseKey(a,key,kind,{...config,[pin]:'0'.repeat(64)}));
   }
 });
+
+test('dedicated Review gateway denies generic API and protected-page paths before Auth, preserves ordinary and exact method/origin',()=>{
+  const env={...config,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture',SUPABASE_SERVICE_ROLE_KEY:'sb_secret_fixture'};
+  const issued=proof.issueVerifiedReviewCohort(admission.reviewCohortFor(admission.reviewAdmission(env,now),env),core.readReviewSession(context,jwt(),now),now);
+  const req=(path,method='GET',extra={})=>({url:api+path,method,headers:new Headers({Authorization:'Bearer '+jwt(),'x-hoopcheck-review-cohort':issued}),body:null,signal:{aborted:false},...extra});
+  assert.equal(admission.reviewDeploymentGateway(req('/api/stripe/checkout','POST'),'/api/stripe/checkout',{},now),'ordinary');
+  assert.equal(admission.reviewDeploymentGateway(req('/dashboard'),'/dashboard',{HOOPCHECK_APP_REVIEW_BILLING_ENABLED:'false',HOOPCHECK_APP_REVIEW_COHORT_READY:'false'},now),'ordinary');
+  const allowed=[['/api/mobile/review/cohort','POST'],['/api/mobile/bootstrap','GET'],['/api/membership','GET'],['/api/mobile/purchases/config','GET'],['/api/mobile/purchases/intent','POST'],['/api/mobile/purchases/sync','POST']];
+  for(const [path,method] of allowed){
+    assert.equal(admission.reviewDeploymentGateway(req(path,method),path,env,now),'review');
+    for(const otherMethod of ['GET','POST','HEAD','OPTIONS','DELETE','PATCH'].filter(x=>x!==method))assert.equal(admission.reviewDeploymentGateway(req(path,otherMethod),path,env,now),'deny');
+    for(const url of [api+path+'?x=1',api+path+'#x',api+path+'/',api+'//'+path.slice(1),api+'/api/../'+path.slice(1),api+'/api/%2e%2e/'+path.slice(1),'https://hoopcheck.online'+path,'https://review.example.com:443'+path,'https://alias.example.com'+path])
+      assert.equal(admission.reviewDeploymentGateway(req(path,method,{url}),path,env,now),'deny');
+  }
+  for(const path of ['/api/apple/notifications','/api/mobile/play/purchases/verify','/api/stripe/checkout','/api/mobile/push/register','/api/account/deletion','/api/media/upload','/api/owner-hq','/api/membership/other','/api/mobile/review/cohort/','/dashboard','/account','/login'])
+    for(const method of ['GET','POST'])assert.equal(admission.reviewDeploymentGateway(req(path,method),path,env,now),'deny');
+  for(const headers of [new Headers(),new Headers({Authorization:'Bearer '+jwt({sub:other}),'x-hoopcheck-review-cohort':issued}),new Headers({Authorization:'Bearer '+jwt({iss:core.PRODUCTION_SUPABASE_ORIGIN+'/auth/v1'}),'x-hoopcheck-review-cohort':issued}),new Headers({Authorization:'Bearer '+jwt()}),new Headers({Authorization:'Bearer '+jwt(),'x-hoopcheck-review-cohort':'invalid'})])
+    assert.equal(admission.reviewDeploymentGateway(req('/api/membership','GET',{headers}),'/api/membership',env,now),'deny');
+  assert.equal(admission.reviewDeploymentGateway(req('/api/mobile/review/cohort','POST',{body:{}}),'/api/mobile/review/cohort',env,now),'deny');
+  assert.equal(admission.reviewDeploymentGateway(req('/api/membership','GET',{signal:{aborted:true}}),'/api/membership',env,now),'deny');
+  for(const extra of [{HOOPCHECK_APP_REVIEW_COHORT_READY:'false'},{HOOPCHECK_APP_REVIEW_ACCOUNT_ID:undefined},{NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_foreign'},{SUPABASE_SERVICE_ROLE_KEY:'sb_secret_foreign'},{VERCEL_ENV:'production'},{VERCEL_TARGET_ENV:'production'},{NEXT_PUBLIC_SUPABASE_URL:core.PRODUCTION_SUPABASE_ORIGIN},{APPLE_IAP_ENVIRONMENT:'Production'},{HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now-1).toISOString()}])
+    assert.equal(admission.reviewDeploymentGateway(req('/api/membership'),'/api/membership',{...env,...extra},now),'deny');
+  for(const partial of [{HOOPCHECK_APP_REVIEW_COHORT_READY:'true'},{HOOPCHECK_APP_REVIEW_COHORT_GENERATION:'partial'},{HOOPCHECK_APP_REVIEW_PUBLIC_KEY_SHA256:'partial'},{HOOPCHECK_APP_REVIEW_BILLING_ENABLED:'invalid'}])
+    assert.equal(admission.reviewDeploymentGateway(req('/api/stripe/checkout','POST'),'/api/stripe/checkout',partial,now),'deny');
+});
+test('actual proxy rejects a Review generic service route before constructing clients, yet retains live MFA on admitted and ordinary routes',async()=>{
+  const env={...config,NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture',SUPABASE_SERVICE_ROLE_KEY:'sb_secret_fixture'};
+  const prior=Object.fromEntries([...Object.keys(env),'VERCEL_TARGET_ENV'].map(k=>[k,process.env[k]]));
+  const issued=proof.issueVerifiedReviewCohort(admission.reviewCohortFor(admission.reviewAdmission(env,now),env),core.readReviewSession(context,jwt(),now),now);
+  const calls=[];let mfaRequired=false;
+  const nextResponse={json:(body,opts)=>({kind:'json',body,status:opts.status,headers:new Headers(opts.headers),cookies:{set(){}}}),next:()=>({kind:'next',cookies:{getAll:()=>[]}})};
+  const proxy=compile('../proxy.ts',name=>({
+    './lib/share-card':{attributedShareCardOpen:()=>null},'@supabase/supabase-js':{createClient:(url,key)=>{calls.push(['client',url,key]);return {}}},
+    './lib/server/mfa-enforcement':{requestMfaState:async()=>{calls.push(['mfa']);return{required:mfaRequired}}},
+    './lib/server/apple/review-admission':admission,'@supabase/ssr':{},'next/server':{NextResponse:nextResponse},
+    './lib/google-auth':{GOOGLE_SIGNUP_COOKIE:'setup',GOOGLE_SIGNUP_PATH:'/setup',GOOGLE_SIGNUP_ROLE:'pending'}
+  })[name]??(()=>{throw Error(name)})());
+  const req=(path,method='POST',authorization=jwt())=>({url:api+path,nextUrl:{pathname:path},method,signal:{aborted:false},body:null,headers:new Headers({Authorization:'Bearer '+authorization,'x-hoopcheck-review-cohort':issued}),cookies:{getAll:()=>[]}});
+  try{
+    delete process.env.VERCEL_TARGET_ENV;Object.assign(process.env,env);
+    const denied=await proxy.proxy(req('/api/stripe/checkout'));assert.equal(denied.status,403);assert.match(denied.headers.get('Cache-Control'),/no-store/);assert.deepEqual(calls,[]);
+    assert.equal((await proxy.proxy(req('/api/membership','GET',jwt({iss:core.PRODUCTION_SUPABASE_ORIGIN+'/auth/v1'})))).status,403);assert.deepEqual(calls,[]);
+    assert.equal((await proxy.proxy(req('/api/membership','GET'))).kind,'next');assert.deepEqual(calls.map(x=>x[0]),['client','mfa']);
+    calls.length=0;mfaRequired=true;assert.equal((await proxy.proxy(req('/api/membership','GET'))).status,403);assert.deepEqual(calls.map(x=>x[0]),['client','mfa']);
+    calls.length=0;mfaRequired=false;for(const k of Object.keys(env).filter(x=>x.startsWith('HOOPCHECK_APP_REVIEW_')))delete process.env[k];
+    assert.equal((await proxy.proxy(req('/api/stripe/checkout'))).kind,'next');assert.deepEqual(calls.map(x=>x[0]),['client','mfa']);
+  }finally{for(const [k,v] of Object.entries(prior))v===undefined?delete process.env[k]:process.env[k]=v;}
+});
