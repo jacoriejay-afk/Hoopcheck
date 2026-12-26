@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
 import {useNativeThreadDraftAccess} from "../src/native/drafts";
 import {useEffect,useRef,useState,useCallback} from "react";
@@ -68,7 +69,7 @@ function DirectView({owner,online,active,offline,peer}:{owner:string;online:bool
  const line={color:theme.foreground},muted={color:theme.muted};
  const status=dmConversationStatus({self:!dm.thread&&selfPeer,online,offline,readOnly:dm.thread?.can_send===false,error:dm.error,notice,requestNotice:dm.requestNotice});
  function bubble(message:DirectMessage){const own=message.sender_id===owner;return <View key={message.id} style={{alignSelf:own?"flex-end":"flex-start",maxWidth:"90%",backgroundColor:own?theme.accentSurface:theme.surface,borderRadius:16,padding:12,gap:5}}>
-  <Text style={line}>{dmLinkParts(message.body).map((part,i)=>part.url?<Text key={i} accessibilityRole="link" style={{color:theme.accentText,textDecorationLine:"underline"}} onPress={()=>{if(part.url)void Linking.openURL(part.url).catch(()=>{});}}>{part.text}</Text>:<Text key={i}>{part.text}</Text>)}</Text>
+  <Text style={line}>{dmLinkParts(message.body).map((part,i)=>part.url?<Text key={i} accessibilityRole="link" style={{color:theme.accentText,textDecorationLine:"underline"}} onPress={()=>{if(part.url)void guardNativeExternalAction(()=>Linking.openURL(part.url)).catch(()=>{});}}>{part.text}</Text>:<Text key={i}>{part.text}</Text>)}</Text>
   <Text style={{...muted,fontSize:11}}>{new Date(message.created_at).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}</Text>
  </View>;}
  const submitSafety=async()=>{

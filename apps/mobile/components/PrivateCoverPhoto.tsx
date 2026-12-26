@@ -1,3 +1,4 @@
+import { guardNativeRawHttp } from "../src/native/reviewRawEffects";
 import {nativeEnvironment} from "../src/lib/runtimeEnvironment";
 import {useEffect,useRef,useState} from "react";
 import {Image,StyleSheet,Text,View} from "react-native";
@@ -17,7 +18,7 @@ export function PrivateCoverPhoto({owner,edit=false,visible=true,disabled=false,
   const [anchor,setAnchor]=useState<CropAnchor>({x:.5,y:.5}),[previewWidth,setPreviewWidth]=useState(0);
   const generation=useRef(0),working=useRef(false);
   const cropDrag=useRef<{x:number;y:number;anchor:CropAnchor}|null>(null);
-  const change=(operation:"read"|"save"|"remove",blob?:Blob)=>ownCoverPhoto(supabase,owner,process.env.EXPO_PUBLIC_SUPABASE_URL||"",process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"",operation,blob,(url,init)=>expoFetch(url,{...init,credentials:"omit"}));
+  const change=(operation:"read"|"save"|"remove",blob?:Blob)=>ownCoverPhoto(supabase,owner,process.env.EXPO_PUBLIC_SUPABASE_URL||"",process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"",operation,blob,(url,init)=>guardNativeRawHttp(()=>expoFetch(url,{...init,credentials:"omit"})));
   useEffect(()=>{generation.current++;setSaved(previous=>previous?.owner===owner?previous:null);setDraft(null);setBusy(false);setMessage("");working.current=false;
     return()=>{generation.current++;};
   },[owner,edit]);

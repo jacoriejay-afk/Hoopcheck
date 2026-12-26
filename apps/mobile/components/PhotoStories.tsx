@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useHaptics } from "../src/native/haptics";
 import { HoopStoryRing } from "./HoopStoryRing";
@@ -209,7 +210,7 @@ export function PhotoStories({uid,initialStoryId,resumePaused=false,resumeOffset
    if (!active() || request.signal.aborted) return;
    temporary = storyPhotoFile(bytes);
    clearTimeout(deadline);
-   await Sharing.shareAsync(temporary.uri,{mimeType:"image/jpeg",UTI:"public.jpeg",dialogTitle:"Save or share your Story photo"});
+   const shareUri=temporary.uri;await guardNativeExternalAction(()=>Sharing.shareAsync(shareUri,{mimeType:"image/jpeg",UTI:"public.jpeg",dialogTitle:"Save or share your Story photo"}));
   } catch {
    if (alive.current) setMessage("Couldn’t open the photo to save or share. Try again.");
   } finally {

@@ -1,3 +1,4 @@
+import { guardNativeDeviceAction, guardNativeFileAccess } from "./reviewRawEffects.ts";
 import { nativeEnvironment } from "../lib/runtimeEnvironment.ts";
 import { requireNativeCapability } from "../lib/reviewCapabilityBoundary";
 import { Platform } from "react-native";
@@ -47,12 +48,13 @@ function discardRejectedPhotoOutput(uri: string, source: string) {
   try {
     if (Platform.OS === "web" && uri.startsWith("blob:")) URL.revokeObjectURL(uri);
     else if (Platform.OS !== "web" && uri.startsWith("file:")) {
-      const file = new File(uri);
+      const file = guardNativeFileAccess(()=>new File(uri));
       if (file.exists) file.delete();
     }
   } catch { /* Best effort: never let temporary cleanup mask the original error. */ }
 }
 export async function preparePhoto(input: { uri: string; width: number; height: number }, avatar = false, rotate = false, crop?: PhotoCrop, anchor?:CropAnchor): Promise<Photo> {
+  guardNativeFileAccess(()=>undefined);
   localUri(input.uri);
   if (!Number.isFinite(input.width) || !Number.isFinite(input.height) || input.width < 1 || input.height < 1 || input.width * input.height > 80_000_000) throw new Error("Choose a smaller photo (up to 80 megapixels).");
   const context = ImageManipulator.manipulate(input.uri);
@@ -79,7 +81,7 @@ export async function preparePhoto(input: { uri: string; width: number; height: 
         catch (error) { abandoned = true; throw error; }
         let keep = false;
         try {
-          const size = Platform.OS === "web" ? (await readWithDeadline(async () => (await (await fetch(result.uri)).blob()).size, 20000)) : new File(result.uri).size;
+          const size = Platform.OS === "web" ? (await readWithDeadline(async () => (await (await fetch(result.uri)).blob()).size, 20000)) : guardNativeFileAccess(()=>new File(result.uri)).size;
           if (Number.isSafeInteger(size) && size > 0 && size <= 750000) {
             keep = true;
             return { ...result, name: "photo.jpg", type: "image/jpeg", size };
@@ -93,13 +95,13 @@ export async function preparePhoto(input: { uri: string; width: number; height: 
 export async function choosePhoto(avatar = false) {
   // PHPicker grants only the selected asset; no camera, microphone or blanket
   // photo-library permission is needed for the image-only flow.
-  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: avatar, ...(avatar ? { aspect: [1, 1] as [number, number] } : {}), quality: 1, exif: false, base64: false });
+  const result = await guardNativeDeviceAction(()=>ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: avatar, ...(avatar ? { aspect: [1, 1] as [number, number] } : {}), quality: 1, exif: false, base64: false }));
   return result.canceled ? null : preparePhoto(result.assets[0], avatar);
 }
 export async function chooseCoverPhotoSource():Promise<CoverPhotoSource|null> {
   // iOS uses a square native editor even with aspect set. Keep the original
   // on iOS so HoopCheck's preview and final banner share the same 3:1 crop.
-  const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsEditing:Platform.OS==="android",aspect:[3,1],quality:1,exif:false,base64:false});
+  const result=await guardNativeDeviceAction(()=>ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsEditing:Platform.OS==="android",aspect:[3,1],quality:1,exif:false,base64:false}));
   if(result.canceled)return null;
   const {uri,width,height}=result.assets[0];
   localUri(uri);
@@ -110,9 +112,9 @@ export async function chooseCoverPhotoSource():Promise<CoverPhotoSource|null> {
 export async function chooseVideo(): Promise<Video | null> {
   // SDK 54 may need access to the original iOS video. Limited library access is
   // sufficient; never request a camera or microphone for library uploads.
-  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  const permission = await guardNativeDeviceAction(()=>ImagePicker.requestMediaLibraryPermissionsAsync());
   if (!permission.granted && permission.accessPrivileges !== "limited") throw new MediaPermissionError("Allow photo-library access in Settings to choose a video, then try again.");
-  const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], allowsEditing: true, videoMaxDuration: 180, videoExportPreset: ImagePicker.VideoExportPreset.HighestQuality, exif: false, base64: false });
+  const result = await guardNativeDeviceAction(()=>ImagePicker.launchImageLibraryAsync({ mediaTypes: ["videos"], allowsEditing: true, videoMaxDuration: 180, videoExportPreset: ImagePicker.VideoExportPreset.HighestQuality, exif: false, base64: false }));
   if (result.canceled) return null;
   const asset = result.assets[0];
   // Some library providers omit duration. Reject known invalid/over-limit clips
@@ -122,10 +124,10 @@ export async function chooseVideo(): Promise<Video | null> {
 }
 // One library picker for HoopCam, with native asset type determining the editor.
 export async function chooseHoopCamAsset(): Promise<{kind:"photo";photo:Photo}|{kind:"video";video:Video}|null> {
-  const result = await ImagePicker.launchImageLibraryAsync({
+  const result = await guardNativeDeviceAction(()=>ImagePicker.launchImageLibraryAsync({
     mediaTypes: ["images","videos"], allowsEditing: false, quality: 1,
     videoExportPreset: ImagePicker.VideoExportPreset.Passthrough, exif: false, base64: false,
-  });
+  }));
   if (result.canceled) return null;
   const asset = result.assets[0];
   if (asset.type === "video" || asset.mimeType?.startsWith("video/")) {
@@ -138,14 +140,14 @@ export async function chooseHoopCamAsset(): Promise<{kind:"photo";photo:Photo}|{
 function prepareVideo(asset: ImagePicker.ImagePickerAsset): Video {
   localUri(asset.uri);
   const type = asset.mimeType === "video/mp4" || asset.mimeType === "video/quicktime" || asset.mimeType === "video/webm" ? asset.mimeType : /\.mov$/i.test(asset.fileName ?? asset.uri) ? "video/quicktime" : /\.mp4$/i.test(asset.fileName ?? asset.uri) ? "video/mp4" : null;
-  const size = Platform.OS === "web" ? asset.file?.size ?? asset.fileSize : new File(asset.uri).size;
+  const size = Platform.OS === "web" ? asset.file?.size ?? asset.fileSize : guardNativeFileAccess(()=>new File(asset.uri)).size;
   if (!type || !Number.isSafeInteger(size) || !size || size < 0 || size > 50 * 1024 * 1024) throw new Error("Choose an MP4, MOV or WebM video up to 50 MB.");
   return { uri: asset.uri, type, size, ...(typeof asset.duration==="number"&&Number.isFinite(asset.duration)?{durationMs:Math.ceil(asset.duration)}:{}), name: "video." + (type === "video/quicktime" ? "mov" : type === "video/webm" ? "webm" : "mp4") };
 }
 // Capture is explicitly user-triggered and native-only; it never publishes.
 async function requireCamera() {
   if (Platform.OS === "web") throw new Error("Use the HoopCheck app to capture media, or choose a library file.");
-  const permission = await ImagePicker.requestCameraPermissionsAsync();
+  const permission = await guardNativeDeviceAction(()=>ImagePicker.requestCameraPermissionsAsync());
   if (!permission.granted) throw new MediaPermissionError("Allow camera access in device Settings, then try again.");
 }
 export type CameraFacing = "front" | "back";
@@ -154,25 +156,26 @@ function cameraOptions(facing?: CameraFacing) {
 }
 export async function capturePhoto(facing?: CameraFacing): Promise<Photo | null> {
   await requireCamera();
-  const result = await ImagePicker.launchCameraAsync({ ...cameraOptions(facing), mediaTypes: ["images"], allowsEditing: false, quality: 1, exif: false, base64: false });
+  const result = await guardNativeDeviceAction(()=>ImagePicker.launchCameraAsync({ ...cameraOptions(facing), mediaTypes: ["images"], allowsEditing: false, quality: 1, exif: false, base64: false }));
   return result.canceled ? null : preparePhoto(result.assets[0]);
 }
 export async function captureVideo(facing?: CameraFacing): Promise<Video | null> {
   await requireCamera();
-  const result = await ImagePicker.launchCameraAsync({ ...cameraOptions(facing), mediaTypes: ["videos"], allowsEditing: false, videoMaxDuration: 60, videoQuality: ImagePicker.UIImagePickerControllerQualityType.High, exif: false, base64: false });
+  const result = await guardNativeDeviceAction(()=>ImagePicker.launchCameraAsync({ ...cameraOptions(facing), mediaTypes: ["videos"], allowsEditing: false, videoMaxDuration: 60, videoQuality: ImagePicker.UIImagePickerControllerQualityType.High, exif: false, base64: false }));
   if (result.canceled) return null;
   const asset = result.assets[0];
   if (typeof asset.duration !== "number" || !Number.isFinite(asset.duration) || asset.duration <= 0 || asset.duration > 60000) throw new Error("Record a video of up to 60 seconds.");
   return prepareVideo(asset);
 }
 export async function photoBody(photo: Photo): Promise<Blob> {
+  guardNativeFileAccess(()=>undefined);
   localUri(photo.uri);
   if (Platform.OS === "web") {
     const blob = await (await fetch(photo.uri)).blob();
     if (blob.size !== photo.size || blob.type !== photo.type) throw new Error("Photo changed. Please choose it again.");
     return blob;
   }
-  const file = new File(photo.uri);
+  const file = guardNativeFileAccess(()=>new File(photo.uri));
   if (!file.exists || file.size !== photo.size) throw new Error("Photo is no longer available. Please choose it again.");
   // React Native fetch/FormData supports a local file descriptor, not a web Blob.
   return { uri: photo.uri, name: photo.name, type: photo.type } as unknown as Blob;
@@ -182,10 +185,11 @@ export async function photoBody(photo: Photo): Promise<Blob> {
  * Never create another private copy or read an unbounded file into JS memory.
  */
 export async function expoPhotoBody(photo: Photo): Promise<Blob> {
+  guardNativeFileAccess(()=>undefined);
   if (photo.type !== "image/jpeg" || !Number.isSafeInteger(photo.size) || photo.size < 1 || photo.size > 750000) throw new Error("Choose a valid JPEG photo.");
   if (Platform.OS === "web") return photoBody(photo);
   if (!/^(file:|content:)/.test(photo.uri)) throw new Error("Choose a local photo.");
-  const file = new File(photo.uri);
+  const file = guardNativeFileAccess(()=>new File(photo.uri));
   if (!file.exists || file.size !== photo.size || file.type !== photo.type) throw new Error("Photo changed. Please choose it again.");
   return file;
 }
@@ -208,7 +212,7 @@ export async function uploadVideoFile(url: string, headers: Record<string, strin
   if (Platform.OS === "web") {
     body = await (await fetch(video.uri)).blob();
   } else {
-    const file = new File(video.uri);
+    const file = guardNativeFileAccess(()=>new File(video.uri));
     if (!file.exists || file.size !== video.size) throw new Error("Video is no longer available. Choose it again.");
     body = file;
   }

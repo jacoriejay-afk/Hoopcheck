@@ -1,3 +1,4 @@
+import { nativeRawCapabilityAllowed, guardNativeRawHttp } from "../../src/native/reviewRawEffects";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, ScrollView, TextInput, View } from "react-native";
 import { AppText as Text } from "../../components/AppText";
@@ -43,7 +44,7 @@ function NetworkContent({ kind }: { kind: NetworkKind | "safety" }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ id: string; entry: NetworkEntry | null; state: "ready" | "error" } | null>(null);
   useEffect(() => {
-    if (kind === "safety") return;
+    if (!nativeRawCapabilityAllowed("first-party-api")||kind === "safety") return;
     let live = true;
     const controller = new AbortController();
     // Keep only an already verified public directory during a same-scope pull.
@@ -54,7 +55,7 @@ function NetworkContent({ kind }: { kind: NetworkKind | "safety" }) {
     setLoading(true); setError(false);
     if (!focused || offline) return;
     const timer = setTimeout(() => controller.abort(), 10000);
-    void readPublicNetwork(origin, kind, controller.signal).then(data => {
+    void guardNativeRawHttp(()=>readPublicNetwork(origin, kind, controller.signal)).then(data => {
       if (live && !controller.signal.aborted) {
         loadedScopeRef.current=listScope; setLoadedScope(listScope); setRows(data);
       }
@@ -67,11 +68,12 @@ function NetworkContent({ kind }: { kind: NetworkKind | "safety" }) {
   }, [kind, focused, offline, listScope, refresh]);
   useEffect(() => {
     setDetail(null);
-    if (kind === "safety" || !selectedId || !focused || offline) return;
+    if (!nativeRawCapabilityAllowed("first-party-api")||kind === "safety" || !selectedId || !focused || offline) return;
     let active = true;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
-    void readPublicShowcase(origin, kind, selectedId, controller.signal).then(entry => {
+    const showcaseId=selectedId;
+    void guardNativeRawHttp(()=>readPublicShowcase(origin, kind, showcaseId, controller.signal)).then(entry => {
       if (active && !controller.signal.aborted) setDetail({ id: selectedId, entry, state: "ready" });
     }).catch(() => { if (active) setDetail({ id: selectedId, entry: null, state: "error" }); }).finally(() => clearTimeout(timer));
     return () => { active = false; clearTimeout(timer); controller.abort(); };

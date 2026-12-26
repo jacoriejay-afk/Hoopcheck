@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import { Volume01Shortcut,useNativeVolume01Display } from "../components/Volume01Rewards";
 import { displayLabel,styleColor } from "../../../lib/rewards/volume01";
 import { NativeProfilePosts } from "../components/NativeProfilePosts";
@@ -281,7 +282,7 @@ export default function AccountScreen() {
                 </View>:null}
               </View>
             </View>
-            {ownAppearance&&socialLinks.length ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:6,paddingHorizontal:theme.spacing.xs}}>{socialLinks.map(field=><Pressable key={field.key} accessibilityRole="link" accessibilityLabel={"Open "+field.label} onPress={()=>{void Linking.openURL(ownAppearance.links[field.key]).catch(()=>Alert.alert("Link unavailable","Could not open this link."));}} style={{minHeight:44,paddingHorizontal:12,justifyContent:"center",borderRadius:theme.radius.control,borderWidth:1,borderColor:theme.border}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{field.label} ↗</Text></Pressable>)}</View>:null}
+            {ownAppearance&&socialLinks.length ? <View style={{flexDirection:"row",flexWrap:"wrap",gap:6,paddingHorizontal:theme.spacing.xs}}>{socialLinks.map(field=><Pressable key={field.key} accessibilityRole="link" accessibilityLabel={"Open "+field.label} onPress={()=>{void guardNativeExternalAction(()=>Linking.openURL(ownAppearance.links[field.key])).catch(()=>Alert.alert("Link unavailable","Could not open this link."));}} style={{minHeight:44,paddingHorizontal:12,justifyContent:"center",borderRadius:theme.radius.control,borderWidth:1,borderColor:theme.border}}><Text style={{color:theme.accentText,fontWeight:"700"}}>{field.label} ↗</Text></Pressable>)}</View>:null}
             <View style={{flexDirection:stackProfileActions?"column":"row",gap:9}}>
               <CourtCardPress feedbackRadius={23} accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Edit profile")} onPress={()=>router.push("/account/edit")}
                 style={({pressed})=>({flex:stackProfileActions?undefined:1,minWidth:0,minHeight:44,paddingHorizontal:8,paddingVertical:4,borderRadius:23,alignItems:"center",justifyContent:"center",flexDirection:"row",gap:7,

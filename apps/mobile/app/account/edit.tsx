@@ -1,3 +1,4 @@
+import { nativeRawCapabilityAllowed, guardNativeRawHttp } from "../../src/native/reviewRawEffects";
 import {useForegroundHomeResetProtection} from "../../src/native/useForegroundHomeResetProtection";
 import { useNetwork } from "../../src/native/network";
 import { ProfileOptionPicker } from "../../components/ProfileOptionPicker";
@@ -123,7 +124,7 @@ export default function ProfileEditorScreen() {
   });
   function goBack() { if (router.canGoBack()) router.back(); else router.replace("/account"); }
   async function save() {
-    if (!uid || saving.current || mediaBusy || !values || profile?.id !== uid || (!detailsDirty && !appearanceDirty)) return;
+    if (!nativeRawCapabilityAllowed("first-party-api")||!uid || saving.current || mediaBusy || !values || profile?.id !== uid || (!detailsDirty && !appearanceDirty)) return;
     const owner = uid, scope = actionScope.current;
     const current = () => scope === actionScope.current;
     saving.current = true; setPending(true); setMessage(""); setFailed([]);
@@ -137,7 +138,7 @@ export default function ProfileEditorScreen() {
       }
     }});
     if (appearanceDirty && ownAppearance) writes.push({part:"appearance",write:async()=>{
-      const result = await saveOwnAppearance(supabase,owner,ownAppearance,process.env.EXPO_PUBLIC_SUPABASE_URL||"",process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"");
+      const result = await guardNativeRawHttp(()=>saveOwnAppearance(supabase,owner,ownAppearance,process.env.EXPO_PUBLIC_SUPABASE_URL||"",process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||""));
       if (current()) { setAppearance({owner,value:result}); setAppearanceDraft(""); }
     }});
     try {

@@ -1,3 +1,4 @@
+import { nativeRawCapabilityAllowed, guardNativeRawHttp } from "../src/native/reviewRawEffects";
 import {useEffect,useRef,useState} from "react";
 import {Text,View,Platform} from "react-native";
 import {Button} from "../src/primitives";
@@ -24,7 +25,7 @@ export function ArenaAttendance({owner,gameId}:{owner:string;gameId:string}){
  },[allowed,canSubmit,scope]);
  const value=state?.scope===scope?state:null;
  async function check(action:"status"|"venue"|"submit"){
-  if(!allowed||request.current||(action!=="status"&&!canSubmit))return;
+  if(!nativeRawCapabilityAllowed("first-party-api")||!allowed||request.current||(action!=="status"&&!canSubmit))return;
   if(action==="submit"&&(!value?.venue||!value.consent||value.status!=="none"||value.uncertain||!venueToken.current))return;
   if(action==="venue"&&(value?.status!=="none"||value.uncertain))return;
   const epoch=generation.current,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
@@ -48,13 +49,14 @@ export function ArenaAttendance({owner,gameId}:{owner:string;gameId:string}){
     if(confirmed.error||confirmed.data.session?.user.id!==owner||confirmed.data.session?.access_token!==token||!alive())throw Error("Session changed");
    };
    if(action==="venue"){
-    const venue=await readArenaVenue(gameId,token,controller.signal);
+    const venue=await guardNativeRawHttp(()=>readArenaVenue(gameId,token,controller.signal));
     await sameSession();
     venueToken.current=token;
     setState({...empty(scope),status:"none",venue});
    }else if(value?.venue){
     attempted=true;
-    const status=await submitArenaCheckIn(value.venue,value.consent,token,controller.signal);
+    const venue=value.venue,consent=value.consent;
+    const status=await guardNativeRawHttp(()=>submitArenaCheckIn(venue,consent,token,controller.signal));
     await sameSession();
     venueToken.current=null;setState({...empty(scope),status});
    }

@@ -1,3 +1,4 @@
+import { nativeRawCapabilityAllowed, guardNativeRawHttp } from "../src/native/reviewRawEffects";
 import { dataConfidence } from "../src/native/dataConfidence";
 import { useCallback,useEffect,useRef,useState } from "react";
 import { AppState,Text,View } from "react-native";
@@ -26,19 +27,19 @@ export function LeagueStandings({id,side,season}:{id:string;side:StandingsSide;s
   return()=>{clearTimeout(timer);listener.remove();};
  },[view]);
  async function load(){
-  if(!origin||offline||request.current||!validStandingsSeason(draft.trim()))return;
+  if(!nativeRawCapabilityAllowed("first-party-api")||!origin||offline||request.current||!validStandingsSeason(draft.trim()))return;
   const ctl=new AbortController();request.current=ctl;
   let timedOut=false;const timer=setTimeout(()=>{timedOut=true;ctl.abort();},12000);
   setView(null);setStatus("loading");setGroup(0);setLimit(20);
   try{
-   const result=await readNativeStandings(origin,id,draft.trim(),side,ctl.signal);
+   const result=await guardNativeRawHttp(()=>readNativeStandings(origin,id,draft.trim(),side,ctl.signal));
    if(request.current!==ctl)return;
    if(!result||!isStandingsCurrent(result)){setStatus("unavailable");return;}
    setView(result);setStatus("idle");
   }catch{if(request.current===ctl&&(!ctl.signal.aborted||timedOut))setStatus("error");}
   finally{clearTimeout(timer);if(request.current===ctl)request.current=null;}
  }
- if(!origin)return null;
+ if(!nativeRawCapabilityAllowed("first-party-api")||!origin)return null;
  const current=!offline&&view&&isStandingsCurrent(view)?view:null;
  const selected=current?.groups[group];
  const value=(n:number|null)=>n===null?"—":String(n);

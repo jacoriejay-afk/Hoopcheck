@@ -159,7 +159,7 @@ test("native Pre-Sign research steps open supported directory routes",async()=>{
  assert.deepEqual(preSignNativeResearch(find("roster"),women,true).destination,{pathname:"/womens/[id]",params:{id}});
  assert.match(screen,/preSignNativeResearch\(check,team,courtsideFeatures\.teamRosterHistory,process\.env\.EXPO_PUBLIC_HOOPCHECK_API_URL\?\?""\)/);
  assert.match(screen,/accessibilityRole="link"\s+accessibilityLabel=\{label\}/);
- assert.match(screen,/Linking.openURL\(research.url\).catch/);
+ assert.match(screen,/guardNativeExternalAction\(\(\)=>Linking.openURL\(research.url\)\).catch/);
  assert.match(screen,/router.push\(research.destination\)/);
  assert.match(screen,/not verification or a guarantee of a safe contract/);
 });

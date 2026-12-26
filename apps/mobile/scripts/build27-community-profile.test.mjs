@@ -1,3 +1,4 @@
+import { ordinaryRawEffects, rawEffectsFor, isRawEffectModule } from "./review-raw-effects-fixture.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -46,7 +47,7 @@ test("hidden cover editor makes no duplicate private request, opens on demand an
  let tree;
  try{
   process.env[envKey]="true";
-  new Function("exports","require",ts.transpileModule(read("../components/PrivateCoverPhoto.tsx"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText)(exports,id=>stubs[id]||require(id));
+  new Function("exports","require",ts.transpileModule(read("../components/PrivateCoverPhoto.tsx"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText)(exports,id=>isRawEffectModule(id)?ordinaryRawEffects:stubs[id]||require(id));
   const element=visible=>React.createElement(exports.PrivateCoverPhoto,{owner,edit:true,visible});
   await act(async()=>{tree=create(element(false));});assert.equal(reads,0);
   await act(async()=>tree.update(element(true)));assert.equal(reads,1);
@@ -59,7 +60,7 @@ test("hidden cover editor makes no duplicate private request, opens on demand an
   // Compile a fresh immutable Review context as the actual module would be
   // loaded. Neither private cover reads nor photo selection may be exposed.
   runtime={mode:"apple-review",review:{}};const held={};
-  new Function("exports","require",ts.transpileModule(read("../components/PrivateCoverPhoto.tsx"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText)(held,id=>stubs[id]||require(id));
+  new Function("exports","require",ts.transpileModule(read("../components/PrivateCoverPhoto.tsx"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText)(held,id=>isRawEffectModule(id)?rawEffectsFor(runtime):stubs[id]||require(id));
   await act(async()=>{tree=create(React.createElement(held.PrivateCoverPhoto,{owner,edit:true,visible:true}));});
   assert.equal(tree.toJSON(),null);assert.equal(reads,2);assert.equal(selected,1);
  }finally{if(tree)await act(async()=>tree.unmount());if(old===undefined)delete process.env[envKey];else process.env[envKey]=old;}

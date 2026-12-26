@@ -30,6 +30,6 @@ test("website tools use fixed paths after a fresh native check with no auth hand
  assert.equal([...links.matchAll(/"\/admin\//g)].length,6);
  assert.match(source,/const origin="https:\/\/hoopcheck\.online"/);
  assert.match(source,/if\(path!=="\/admin"&&!staffLinks.some/);
- assert.match(source,/const fresh=await verifyStaff\(uid,controller.signal\)[\s\S]*?await Linking.openURL\(origin\+path\)/);
+ assert.match(source,/const fresh=await verifyStaff\(uid,controller.signal\)[\s\S]*?await guardNativeExternalAction\(\(\)=>Linking.openURL\(origin\+path\)\)/);
  assert.match(source,/staff.owner\?<Button secondary onPress=\{\(\)=>router.push\("\/account\/owner-hq"\)\}/);
 });

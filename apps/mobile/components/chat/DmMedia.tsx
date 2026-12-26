@@ -1,3 +1,4 @@
+import { guardNativeDeviceAction, guardNativeFileAccess } from "../../src/native/reviewRawEffects";
 import {useForegroundHomeResetProtection} from "../../src/native/useForegroundHomeResetProtection";
 import {checkedDmBytes,createDmUploadLedger,dmMediaSendArguments} from "../../../../lib/hoopchat/dm-media-transport";
 import {useEffect,useRef,useState} from "react";
@@ -45,13 +46,13 @@ async function renderResized(uri:string,width:number,height:number,longEdge:numb
 }
 
 function fileSize(uri:string):number|null{
- try{const size=new File(uri).size;return Number.isSafeInteger(size)&&size>0?size:null;}catch{return null;}
+ try{const size=guardNativeFileAccess(()=>new File(uri)).size;return Number.isSafeInteger(size)&&size>0?size:null;}catch{return null;}
 }
 
 function normalizedDmMime(type:string){return type==="audio/m4a"||type==="audio/x-m4a"?"audio/mp4":type;}
 function validateLocalMedia(uri:string,size:number|null,kind:string,mime:string){
  if(!/^(file:|content:)/.test(uri))throw Error("Choose a local media file.");
- const f=new File(uri);
+ const f=guardNativeFileAccess(()=>new File(uri));
  checkedDmBytes(f.exists?f.size:0,size,kind,mime);
  const reported=normalizedDmMime(f.type||"");
  if(reported&&reported!=="application/octet-stream"&&reported!==mime)throw Error("Media type changed.");
@@ -83,29 +84,29 @@ function stageVideo(asset:ImagePicker.ImagePickerAsset):DmStagedMedia{
 }
 
 export async function pickDmPhoto():Promise<DmStagedMedia|null>{
- const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],exif:false,base64:false,quality:1});
+ const result=await guardNativeDeviceAction(()=>ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],exif:false,base64:false,quality:1}));
  if(result.canceled||!result.assets[0])return null;
  return stagePhoto(result.assets[0]);
 }
 
 export async function captureDmPhoto():Promise<DmStagedMedia|null>{
- const permission=await ImagePicker.requestCameraPermissionsAsync();
+ const permission=await guardNativeDeviceAction(()=>ImagePicker.requestCameraPermissionsAsync());
  if(!permission.granted)throw Error("Camera permission is needed to take a photo.");
- const result=await ImagePicker.launchCameraAsync({mediaTypes:["images"],exif:false,base64:false,quality:1});
+ const result=await guardNativeDeviceAction(()=>ImagePicker.launchCameraAsync({mediaTypes:["images"],exif:false,base64:false,quality:1}));
  if(result.canceled||!result.assets[0])return null;
  return stagePhoto(result.assets[0]);
 }
 
 export async function pickDmVideo():Promise<DmStagedMedia|null>{
- const result=await ImagePicker.launchImageLibraryAsync({mediaTypes:["videos"],exif:false,base64:false});
+ const result=await guardNativeDeviceAction(()=>ImagePicker.launchImageLibraryAsync({mediaTypes:["videos"],exif:false,base64:false}));
  if(result.canceled||!result.assets[0])return null;
  return stageVideo(result.assets[0]);
 }
 
 export async function captureDmVideo():Promise<DmStagedMedia|null>{
- const permission=await ImagePicker.requestCameraPermissionsAsync();
+ const permission=await guardNativeDeviceAction(()=>ImagePicker.requestCameraPermissionsAsync());
  if(!permission.granted)throw Error("Camera permission is needed to record a video.");
- const result=await ImagePicker.launchCameraAsync({mediaTypes:["videos"],videoMaxDuration:VOICE_MAX_SECONDS,exif:false,base64:false});
+ const result=await guardNativeDeviceAction(()=>ImagePicker.launchCameraAsync({mediaTypes:["videos"],videoMaxDuration:VOICE_MAX_SECONDS,exif:false,base64:false}));
  if(result.canceled||!result.assets[0])return null;
  return stageVideo(result.assets[0]);
 }
@@ -168,7 +169,7 @@ export function DmVoiceRecorder({theme,disabled,onStage,onError}:{
  async function start(){
   if(disabled||state.isRecording)return;
   try{
-   if(!(await requestRecordingPermissionsAsync()).granted)throw Error("Microphone permission is needed to record a voice message.");
+   if(!(await guardNativeDeviceAction(()=>requestRecordingPermissionsAsync())).granted)throw Error("Microphone permission is needed to record a voice message.");
    samplesRef.current=[];lockedRef.current=false;setLocked(false);finishingRef.current=false;
    await setAudioModeAsync({allowsRecording:true,playsInSilentMode:true});
    await recorder.prepareToRecordAsync();
@@ -190,7 +191,7 @@ export function DmVoiceRecorder({theme,disabled,onStage,onError}:{
  async function cancel(){
   if(!state.isRecording)return;
   finishingRef.current=true;
-  try{await recorder.stop();if(recorder.uri){const file=new File(recorder.uri);if(file.exists)file.delete();}}catch{/* Already stopped. */}
+  try{await recorder.stop();if(recorder.uri){const uri=recorder.uri;const file=guardNativeFileAccess(()=>new File(uri));if(file.exists)file.delete();}}catch{/* Already stopped. */}
   try{await setAudioModeAsync({allowsRecording:false});}catch{/* OS releases the recorder. */}
  }
 

@@ -1,3 +1,4 @@
+import { guardNativeDeviceAction, guardNativeFileAccess } from "../src/native/reviewRawEffects";
 import {useEffect,useRef,useState} from "react";
 import {Image} from "expo-image";
 import {File} from "expo-file-system";
@@ -38,9 +39,9 @@ function ClubBrandContent({directory,clubId,owner}:{directory:ClubDirectory;club
  async function pick(){
   const current=scope.current;
   try{
-   const r=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsEditing:true,aspect:[3,1],quality:.8});
+   const r=await guardNativeDeviceAction(()=>ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],allowsEditing:true,aspect:[3,1],quality:.8}));
    if(r.canceled||scope.current!==current)return;
-   const a=r.assets[0];if(!a||!a.mimeType||!["image/jpeg","image/png","image/webp"].includes(a.mimeType)||!a.uri.startsWith("file:")||new File(a.uri).size>3*1024*1024){setMessage("Choose a JPEG, PNG or WebP photo up to 3 MB.");return;}
+   const a=r.assets[0];if(!a||!a.mimeType||!["image/jpeg","image/png","image/webp"].includes(a.mimeType)||!a.uri.startsWith("file:")||guardNativeFileAccess(()=>new File(a.uri)).size>3*1024*1024){setMessage("Choose a JPEG, PNG or WebP photo up to 3 MB.");return;}
    setPhoto(a);setRemove(false);setMessage("");
   }catch{if(scope.current===current)setMessage("The cover photo could not be opened.");}
  }
@@ -52,7 +53,7 @@ function ClubBrandContent({directory,clubId,owner}:{directory:ClubDirectory;club
    if(!session||session.user.id!==owner||current!==scope.current)return;
    const form=new FormData();form.set("style",style);form.set("intro",intro.trim());form.set("expected",data.revision??"");
    form.set("action",photo?"replace":remove?"remove":"keep");
-   if(photo){const file=new File(photo.uri);form.set("cover",file);}
+   if(photo){const file=guardNativeFileAccess(()=>new File(photo.uri));form.set("cover",file);}
    const r=await firstPartyMediaFetch(endpoint,{method:"POST",headers:{Authorization:"Bearer "+session.access_token},body:form,redirect:"error",cache:"no-store",signal:AbortSignal.timeout(25000)});
    const row=await r.json();
    const latest=(await supabase.auth.getSession()).data.session;

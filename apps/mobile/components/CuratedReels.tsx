@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import {boundedResumePosition} from "../src/native/mediaResumePosition";
 import { linkedReelOrder, reelSharePath } from "../../../lib/hoopreels/share-link";
 import { nativeDirection } from "../src/native/languageCopy";
@@ -35,7 +36,7 @@ async function shareAuthorizedReel(reel: CuratedNativeReel | undefined, state: C
   if(!reel||state.kind!=="ready"||state.deadline<=Date.now()||AppState.currentState!=="active"||state.signal.aborted)return;
   if(!eligibleCuratedReels([reel],hiddenIds,excludedAuthors,Date.now()).length)return;
   const path=reelSharePath(reel.id);
-  if(path) await Share.share({title:"HoopReels · HoopCheck",message:"https://hoopcheck.online"+path});
+  if(path) await guardNativeExternalAction(()=>Share.share({title:"HoopReels · HoopCheck",message:"https://hoopcheck.online"+path}));
 }
 
 // Expo VideoPlayer wraps native properties; imperative changes are isolated

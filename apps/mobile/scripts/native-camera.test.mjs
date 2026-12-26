@@ -1,3 +1,4 @@
+import { ordinaryRawEffects, isRawEffectModule } from "./review-raw-effects-fixture.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
@@ -12,7 +13,7 @@ function native(size=3000){
  const deleted=[],api={};
  const stub={Paths:{cache:{uri:"file:///private/cache/"}},File:class{constructor(uri){this.uri=uri;this.size=size;this.exists=true;}delete(){deleted.push(this.uri);}}};
  const code=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- new Function("require","exports",code)(name=>{assert.equal(name,"expo-file-system");return stub;},api);
+ new Function("require","exports",code)(name=>{if(isRawEffectModule(name))return ordinaryRawEffects;assert.equal(name,"expo-file-system");return stub;},api);
  return {api,deleted};
 }
 test("SDK54 native camera dependency and lockfile agree, with existing purpose strings",()=>{

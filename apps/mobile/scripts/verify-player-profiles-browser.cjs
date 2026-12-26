@@ -32,6 +32,14 @@ async function verify(browser,theme,role='player'){
     assert.ok(body.p_target_id===target||body.p_target_id===uid,'Follower counts are only read for the visible or own profile');
     return json(12);
   }
+   if(url.pathname==='/rest/v1/rpc/get_public_following_count'){
+    assert.equal(request.method(),'POST');
+    assert.equal(request.headers().authorization,'Bearer '+token);
+    const body=request.postDataJSON();
+    assert.ok(body.p_user_id===target||body.p_user_id===uid,'Following counts are only read for a visible or own profile');
+    assert.deepEqual(body,{p_user_id:body.p_user_id});
+    return json(body.p_user_id===uid?1:7);
+   }
    if(url.pathname==='/rest/v1/player_career_stops'){assert.equal(url.searchParams.get('player_id'),'eq.'+uid);assert.equal(request.headers().authorization,'Bearer '+token);assert.equal(url.searchParams.has('is_public'),false);return json([{id:'44444444-4444-4444-8444-444444444441',team_name:'Fixture Club',country:'Spain',seasons:'2025–26',position:'PG',is_public:true},{id:'44444444-4444-4444-8444-444444444442',team_name:'Fixture Club',country:'Spain',seasons:'2026–27',position:'PG',is_public:false}]);}
    if(url.pathname==='/rest/v1/player_team_affiliations'){assert.equal(url.searchParams.get('user_id'),'eq.'+uid);assert.equal(url.searchParams.get('verified'),'eq.true');return json([]);}
    if(url.pathname==='/rest/v1/player_contact_requests'){assert.equal(url.searchParams.get('player_id'),'eq.'+target);assert.equal(url.searchParams.get('requester_id'),'eq.'+uid);assert.equal(url.searchParams.get('status'),'eq.accepted');return json(null);}
@@ -82,7 +90,7 @@ async function verify(browser,theme,role='player'){
   if(role==='fan'){
    await page.getByText('Player profiles are unavailable for fan accounts.',{exact:true}).waitFor();assert.deepEqual(queries,[]);await page.goto(`${base}/players/${target}`);await page.getByText('Player profiles are unavailable for fan accounts.',{exact:true}).waitFor();assert.deepEqual(queries,[]);
   }else{
-   await page.getByPlaceholder('Enter a name or @username').fill('@player_one');await page.getByText('Fixture Visible Player',{exact:true}).waitFor();assert.equal(await page.getByText('Hidden exact location',{exact:true}).count(),0);await page.getByText('Fixture Visible Player',{exact:true}).click();await page.getByText('Public fixture biography',{exact:true}).waitFor();assert.equal(await page.getByText('Hidden exact location',{exact:true}).count(),0);await page.getByText('VERIFIED',{exact:true}).waitFor();await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/player-profile-${theme}.png`,fullPage:true});
+   await page.getByPlaceholder('Enter a name or @username').fill('@player_one');await page.getByText('Fixture Visible Player',{exact:true}).waitFor();assert.equal(await page.getByText('Hidden exact location',{exact:false}).count(),0);await page.getByText('Fixture Visible Player',{exact:true}).click();await page.getByText('Public fixture biography',{exact:true}).waitFor();assert.equal(await page.getByText('Hidden exact location',{exact:false}).count(),0);await page.getByTestId('player-registry-hero').getByLabel('Verified player',{exact:true}).waitFor();await page.getByLabel('7 Following',{exact:true}).waitFor();await require("./compact-layout.cjs").capture(page, {path:`/tmp/hoopcheck-native-ui/player-profile-${theme}.png`,fullPage:true});
    const relationWrite=method=>page.waitForResponse(response=>{
      const url=new URL(response.url());
      return url.hostname==='fixture.supabase.co'&&url.pathname==='/rest/v1/follow_relationships'&&response.request().method()===method&&response.ok();
@@ -91,13 +99,13 @@ async function verify(browser,theme,role='player'){
    await Promise.all([relationWrite('POST'),followAction.getByRole('button',{name:'Follow',exact:true}).click()]);
    await Promise.all([relationWrite('DELETE'),followAction.getByRole('button',{name:'Following',exact:true}).click()]);
    await followAction.getByRole('button',{name:'Follow',exact:true}).waitFor();
-   await page.getByRole('tab',{name:'Overview',exact:true}).click();await page.getByText('Professional player verified',{exact:true}).waitFor();
+   assert.equal(await page.getByRole('tab',{name:'Overview',exact:true}).count(),0);await page.getByText('Professional player · PG',{exact:true}).waitFor();
    assert.deepEqual(followWrites,['follow','unfollow']);
    await page.getByRole('tab',{name:'Career',exact:true}).click();await page.getByText('Connect with this player to view their career history.',{exact:true}).waitFor();
    assert.ok(!queries.includes('/rest/v1/player_career_stops'),'unconnected peers must not query career history');assert.equal(await page.getByRole('button',{name:'Preview Player Passport',exact:true}).count(),0,'the owner passport must not mount on a peer profile');
-   countryPublic=true;await page.reload();await page.getByRole('tab',{name:'Overview',exact:true}).click();await page.getByText('Hidden exact location',{exact:true}).waitFor();await page.getByRole('tab',{name:'Career',exact:true}).click();await page.getByText('Connect with this player to view their career history.',{exact:true}).waitFor();
+   countryPublic=true;await page.reload();await page.getByRole('tab',{name:'Career',exact:true}).click();await page.getByText('Hidden exact location · Now',{exact:true}).waitFor();await page.getByRole('tab',{name:'Career',exact:true}).click();await page.getByText('Connect with this player to view their career history.',{exact:true}).waitFor();
    const privateStart=queries.length;
-   await page.goto(`${base}/players/${privateId}`);await page.getByText('This profile is unavailable for your account.',{exact:true}).waitFor();assert.ok(queries.slice(privateStart).every(path=>path.includes('/rpc/')||path==='/rest/v1/user_blocks'));
+   await page.goto(`${base}/players/${privateId}`);await page.getByText('This profile is unavailable for your account.',{exact:true}).waitFor();assert.ok(queries.slice(privateStart).every(path=>path.includes('/rpc/')||path==='/rest/v1/user_blocks'));assert.ok(!queries.slice(privateStart).includes('/rest/v1/rpc/get_public_following_count'),'Private legacy profile must not request a following count');assert.ok(!queries.slice(privateStart).includes('/rest/v1/rpc/get_follow_count'),'Private legacy profile must not request a follower count');
    await page.goto(`${base}/players/${uid}`);await page.getByLabel('1 Following',{exact:true}).waitFor();await page.getByRole('tab',{name:'Career',exact:true}).click();await page.getByRole('heading',{name:'HoopMilestones · Career history',exact:true}).scrollIntoViewIfNeeded();assert.equal(await page.getByRole('heading',{name:'Profile highlights'}).count(),0);await page.getByText('Recorded stops',{exact:true}).waitFor();await page.getByText('Private career stop · visible to you',{exact:true}).waitFor();await require("./compact-layout.cjs").capture(page,{path:`/tmp/hoopcheck-native-ui/career-stats-${theme}.png`,fullPage:true});assert.equal(await page.getByRole('tab',{name:'Career Passport',exact:true}).count(),0);await page.getByRole('heading',{name:'Career Passport',exact:true}).waitFor();await page.getByRole('button',{name:'Preview Player Passport',exact:true}).click();await page.getByText('Your Player Passport',{exact:true}).waitFor();
    await page.getByRole('button',{name:'Export & share PDF',exact:true}).click();await page.getByText('Passport file sharing is available in the iOS and Android app.',{exact:true}).waitFor();
    await require("./compact-layout.cjs").capture(page,{path:`/tmp/hoopcheck-native-ui/passport-owner-${theme}.png`,fullPage:true});

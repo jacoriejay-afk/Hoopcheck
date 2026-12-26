@@ -1,3 +1,4 @@
+import { ordinaryRawEffects } from "./review-raw-effects-fixture.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -13,7 +14,7 @@ const fixture=()=>{
  class File{constructor(...parts){this.path=parts.map(p=>typeof p==="string"?p:p.path).join("/");}get exists(){return rows.has(this.path);}get size(){return rows.get(this.path)?.size;}get uri(){return this.path;}get modificationTime(){return rows.get(this.path)?.mtime;}text(){reads++;return Promise.resolve(rows.get(this.path).text);}copy(){copies++;throw Error("Unexpected copy");}delete(){changes++;}}
  const scope={Directory,File,Paths:{cache:"cache"},Platform:{OS:"ios"},supabase:{auth:{getSession:async()=>({data:{session:queue.shift()??{user:{id:owner},access_token:"same"}}})}},readWithDeadline:f=>f()};
  const sourceCode=stripTypeScriptTypes(read("../src/native/privateHoopCamPhotoDraft.ts").replace(/^import .+;\r?\n/gm,"")).replaceAll("export async function","async function");
- const fn=Function("scope",`const {Directory,File,Paths,Platform,supabase,readWithDeadline}=scope;${sourceCode};return readPrivatePhotoDraftSummary;`)(scope);
+ const fn=Function("scope","raw",`const {guardNativeFileAccess}=raw;const {Directory,File,Paths,Platform,supabase,readWithDeadline}=scope;${sourceCode};return readPrivatePhotoDraftSummary;`)(scope,ordinaryRawEffects);
  const seed=(metadata={},bytes=12,mtime=now)=>{dirs.add(draftPath);rows.set(draftPath+"/draft.json",{size:199,mtime,text:JSON.stringify({owner:A,size:12,width:100,height:100,caption:"Private caption",...metadata})});rows.set(draftPath+"/photo.jpg",{size:bytes});};
  return {fn,seed,queue,switchTo:v=>owner=v,reads:()=>reads,copies:()=>copies,changes:()=>changes};
 };

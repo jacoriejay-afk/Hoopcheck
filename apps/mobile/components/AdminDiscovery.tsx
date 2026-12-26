@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {Linking,Text,View} from "react-native";
 import {useRouter} from "expo-router";
@@ -80,7 +81,7 @@ export function AdminDiscoveryWorkspace(){
     try{
       const fresh=await verifyStaff(uid,controller.signal);
       if(!fresh||controller.signal.aborted||active.current!==controller)throw Error("Staff access unavailable");
-      await Linking.openURL(origin+path);
+      await guardNativeExternalAction(()=>Linking.openURL(origin+path));
     }catch{if(active.current===controller)setError("The website couldn’t open. Confirm your staff access and try again.");}
     finally{clearTimeout(deadline);if(active.current===controller){active.current=null;setOpening(false);}}
   }

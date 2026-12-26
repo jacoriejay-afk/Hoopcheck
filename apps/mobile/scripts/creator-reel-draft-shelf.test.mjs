@@ -1,3 +1,4 @@
+import { ordinaryRawEffects } from "./review-raw-effects-fixture.mjs";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {stripTypeScriptTypes} from "node:module";
@@ -37,7 +38,7 @@ const mock=()=>{
   discardCameraFile:uri=>fileMap.delete(uri),
   readWithDeadline:f=>f(),supabase:{auth:{getSession:async()=>({data:{session:queue.shift()??{user:{id:owner},access_token:token}}})}}};
  const source=stripTypeScriptTypes(reader.replace(/^import .+;\r?\n/gm,"")).replaceAll("export async function","async function").replaceAll("export function","function");
- const api=Function("mock",`const {Directory,File,Paths,Platform,validateHoopCamEdit,randomUUID,prepareCameraVideo,discardCameraFile,readWithDeadline,supabase}=mock; ${source}; return {read:readPrivateHoopCamDraftSummary,list:readPrivateHoopCamDraftSummaries,save:savePrivateHoopCamDraft,restore:restorePrivateHoopCamDraft,remove:deletePrivateHoopCamDraft};`)(scope);
+ const api=Function("mock","raw",`const {guardNativeFileAccess}=raw; const {Directory,File,Paths,Platform,validateHoopCamEdit,randomUUID,prepareCameraVideo,discardCameraFile,readWithDeadline,supabase}=mock; ${source}; return {read:readPrivateHoopCamDraftSummary,list:readPrivateHoopCamDraftSummaries,save:savePrivateHoopCamDraft,restore:restorePrivateHoopCamDraft,remove:deletePrivateHoopCamDraft};`)(scope,ordinaryRawEffects);
  const seed=(account,metadata={},mtime=now)=>{
   const dir=new Directory("cache/hoopcheck-private-camera-drafts/"+account);dir.create();
   fileMap.set(dir.path+"/draft.json",{size:200,mtime,text:JSON.stringify({version:1,owner:account,extension:"mp4",size:12,edit:{caption:"private draft caption"},...metadata})});

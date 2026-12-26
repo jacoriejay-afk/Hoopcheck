@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import {useState} from "react";
 import {Alert,KeyboardAvoidingView,Platform,Pressable,Text,TextInput,View} from "react-native";
 import * as Sharing from "expo-sharing";
@@ -28,7 +29,7 @@ export function HoopCamPhotoStudio({photo,owner,canPublish,token,openingCamera,c
     await token();
     if(!await Sharing.isAvailableAsync())throw Error(cameraEditorText(language,"captureRetry"));
     await token();
-    await Sharing.shareAsync(current.uri,{mimeType:"image/jpeg",UTI:"public.jpeg"});
+    await guardNativeExternalAction(()=>Sharing.shareAsync(current.uri,{mimeType:"image/jpeg",UTI:"public.jpeg"}));
   }
   return <KeyboardAvoidingView testID="hoopcam-private-photo-review" behavior={Platform.OS==="ios"?"padding":undefined} style={{flex:1,backgroundColor:"#090909"}}>
     <StatusBar style="light"/>

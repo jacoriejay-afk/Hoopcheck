@@ -1,3 +1,4 @@
+import { guardNativeRawHttp } from "../../src/native/reviewRawEffects";
 import {useForegroundHomeResetProtection} from "../../src/native/useForegroundHomeResetProtection";
 import { nativeEnvironment } from "../../src/lib/runtimeEnvironment";
 import { accountDeletionText } from "../../../../lib/mobile-copy/account-deletion-copy";
@@ -66,8 +67,8 @@ function DeletionForm({ owner }: { owner: string }) {
     if (destination.origin !== url.origin) throw Error("Invalid request.");
     const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(),15000);
     try {
-      const response = await fetch(destination.href,{...init,cache:"no-store",redirect:"error",signal:ctrl.signal,
-        headers:{Authorization:"Bearer "+token,apikey:key,"Content-Type":"application/json"}});
+      const response = await guardNativeRawHttp(()=>fetch(destination.href,{...init,cache:"no-store",redirect:"error",signal:ctrl.signal,
+        headers:{Authorization:"Bearer "+token,apikey:key,"Content-Type":"application/json"}}));
       if(!response.ok) throw Error(response.status===403?"Sign in again and verify your authenticator if enabled.":"Request could not be confirmed.");
       const body: unknown = await response.json();
       const after = await supabase.auth.getSession();
@@ -120,7 +121,7 @@ function DeletionForm({ owner }: { owner: string }) {
       url.pathname = "/api/account/deletion-request";
       const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15000);
       try {
-        const result = await fetch(url.href, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ confirm: "DELETE", mode }), signal: controller.signal, redirect: "error" });
+        const result = await guardNativeRawHttp(()=>fetch(url.href, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify({ confirm: "DELETE", mode }), signal: controller.signal, redirect: "error" }));
         const response: unknown = await result.json().catch(() => null);
         const after = await supabase.auth.getSession();
         if (!alive.current || after.error || after.data.session?.user.id !== owner) return;

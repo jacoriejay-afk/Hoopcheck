@@ -1,3 +1,4 @@
+import { ordinaryRawEffects, isRawEffectModule } from "./review-raw-effects-fixture.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
@@ -61,6 +62,7 @@ function native(options={}){
    if(key.endsWith("/haptics"))return {useHaptics:()=>()=>{}};
    if(key.endsWith("/theme"))return {tokens:{brand:{orange:"#ff5a1f"},type:{ui:{fontFamily:"test"}}}};
    if(key.endsWith("/GlassSurface"))return {GlassSurface:component("Glass")};
+   if(isRawEffectModule(key))return ordinaryRawEffects;
    throw Error("Unexpected camera fixture dependency "+key);
   }
   new Function("require","module","exports","requestAnimationFrame","cancelAnimationFrame",code)(mocked,mod,mod.exports,requestFrame,cancelFrame);

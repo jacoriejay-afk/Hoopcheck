@@ -1,3 +1,4 @@
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import { readReviewSession } from "../../../lib/auth/apple-review-context";
 import { nativeEnvironment } from "../src/lib/runtimeEnvironment";
 import { BrandHeading } from "../components/BrandHeading";
@@ -124,7 +125,7 @@ export default function SignInScreen() {
       });
       if (error) throw error;
       if (!data.url) throw new Error("Google sign-in URL was not returned.");
-      await Linking.openURL(data.url);
+      await guardNativeExternalAction(()=>Linking.openURL(data.url));
     } catch (error) {
       Alert.alert("Google sign-in unavailable", error instanceof Error ? error.message : "Please try again.");
     } finally { updateBusy(false); }
