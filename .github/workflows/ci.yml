@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:16
+        image: docker.io/library/postgres@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -152,7 +152,7 @@ jobs:
           set -euo pipefail
           # PostgreSQL roles are cluster-wide, not database-local. Do not mutate
           # the shared service cluster used by the subsequent HoopChat fixtures.
-          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_owner_review_fixture public.ecr.aws/docker/library/postgres:16)"
+          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_owner_review_fixture docker.io/library/postgres@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084)"
           trap 'docker rm -f "$fixture" >/dev/null' EXIT
           for attempt in {1..60}; do
             if docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_owner_review_fixture >/dev/null 2>&1; then break; fi
@@ -171,7 +171,7 @@ jobs:
         run: |
           set -euo pipefail
           node --test scripts/test-hoopfeed-media-cleanup-core.mjs scripts/test-hoopfeed-media-cleanup-provider.mjs
-          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_feed_cleanup_fixture public.ecr.aws/docker/library/postgres:16)"
+          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_feed_cleanup_fixture docker.io/library/postgres@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084)"
           trap 'docker rm -f "$fixture" >/dev/null' EXIT
           for attempt in {1..60}; do
             if docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_feed_cleanup_fixture >/dev/null 2>&1; then break; fi
@@ -490,7 +490,7 @@ jobs:
       - name: Rehearse directory-scoped staff dispatcher in disposable PostgreSQL
         run: |
           set -euo pipefail
-          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_scoped_staff_fixture public.ecr.aws/docker/library/postgres:16)"
+          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_scoped_staff_fixture docker.io/library/postgres@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084)"
           trap 'docker rm -f "$fixture" >/dev/null 2>&1 || true' EXIT
           for attempt in {1..30}; do
             if docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_scoped_staff_fixture >/dev/null 2>&1; then break; fi
@@ -508,7 +508,7 @@ jobs:
       - name: Rehearse directory-scoped Fan Group identity and membership in disposable PostgreSQL
         run: |
           set -euo pipefail
-          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_scoped_staff_fixture public.ecr.aws/docker/library/postgres:16)"
+          fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_scoped_staff_fixture docker.io/library/postgres@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084)"
           trap 'docker rm -f "$fixture" >/dev/null 2>&1 || true' EXIT
           for attempt in {1..30}; do
             if docker exec "$fixture" pg_isready -h 127.0.0.1 -U postgres -d hoopcheck_scoped_staff_fixture >/dev/null 2>&1; then break; fi

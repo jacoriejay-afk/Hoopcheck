@@ -9,7 +9,7 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_quota_concurrency_fixture public.ecr.aws/docker/library/postgres:17)"
+fixture="$(docker run -d --network none -e POSTGRES_PASSWORD=fixture-only -e POSTGRES_DB=hoopcheck_quota_concurrency_fixture docker.io/library/postgres@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57)"
 psql_fixture() {
   docker exec -i -e PGPASSWORD=fixture-only "$fixture" psql -X -w -qAt -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_quota_concurrency_fixture "$@"
 }
