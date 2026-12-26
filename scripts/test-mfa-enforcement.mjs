@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test, {after} from 'node:test';
+import * as dmMachineOidcHeader from '../lib/server/dm-machine-oidc-header.mjs';
 // This suite exercises enforcement even when the parent CI browser job uses
 // its separately guarded synthetic-session mode.
 const visualMode=process.env.HOOPCHECK_THEME_TEST_MODE;
@@ -43,6 +44,7 @@ function fixture({aal='aal1',enrolled=true,invalid=false}={}){
   if(name==='@supabase/supabase-js')return{createClient:()=>client};
   if(name==='./lib/server/mfa-enforcement')return enforcement;
   if(name==='./lib/server/apple/review-admission')return reviewAdmission;
+  if(name==='./lib/server/dm-machine-oidc-header.mjs')return dmMachineOidcHeader;
   if(name==='./lib/google-auth')return pendingSignup;
   if(name==='./lib/share-card')return shareCard;
   return require(name);
@@ -229,4 +231,17 @@ test('moderation requires confirmed identity, MFA, a live account and the scoped
    else process.env[key]=value;
   }
  }
+});
+
+test('exact DM machine OIDC is routed only to its own verifier; ordinary user MFA and mixed credentials remain enforced',async()=>{
+ const path='https://fixture.test/api/internal/dm-media-machine-backend',header={'x-hoopcheck-dm-oidc':'eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiJnaXRodWIifQ.fixture'};
+ const f=fixture();const candidate=await f.handler(new NextRequest(path,{method:'POST',headers:header}));
+ assert.equal(candidate.headers.get('x-middleware-next'),'1');assert.equal(f.counts().verified,0);
+ for(const [url,method,headers] of [[path,'POST',{...header,authorization:'Bearer '+f.credential}],[path,'POST',{...header,cookie:'sb-fixture-auth-token=fixture'}],[path+'?a=1','POST',header],[path,'GET',header],['https://fixture.test/api/account/delete','POST',header],[path,'POST',{'x-hoopcheck-dm-oidc':header['x-hoopcheck-dm-oidc']+','+header['x-hoopcheck-dm-oidc']}]]){
+  const x=fixture();const response=await x.handler(new NextRequest(url,{method,headers}));assert.equal(response.status,401);assert.deepEqual(x.counts(),{verified:0,tableReads:0});
+ }
+ const ordinary=fixture();const response=await ordinary.handler(new NextRequest(path,{method:'POST',headers:{authorization:'Bearer '+ordinary.credential}}));assert.equal(response.status,403);assert.equal((await response.json()).code,'mfa_required');assert.equal(ordinary.counts().verified,1);
+ const name='HOOPCHECK_APP_REVIEW_COHORT_READY',previous=process.env[name];process.env[name]='true';
+ try{const x=fixture();const denied=await x.handler(new NextRequest(path,{method:'POST',headers:header}));assert.equal(denied.status,403);assert.equal((await denied.json()).error,'The isolated review account is unavailable.');assert.deepEqual(x.counts(),{verified:0,tableReads:0});}
+ finally{if(previous===undefined)delete process.env[name];else process.env[name]=previous;}
 });

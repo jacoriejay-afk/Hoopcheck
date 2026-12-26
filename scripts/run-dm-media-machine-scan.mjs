@@ -1,37 +1,8 @@
-// Automated machine-moderation scanner for private DM media. Claims one
-// attachment's machine scan under the dedicated database role
-// (hoop_dm_private.claim_dm_media_scan), downloads the exact object the
-// claim binds from the private hoop-dm-media bucket, verifies and
-// classifies it, and finishes the scan (hoop_dm_private.finish_dm_media_scan)
-// with the contract's decision vocabulary: clean / held / rejected. Held or
-// rejected media is never accessible: hoop_dm_media_access and the storage
-// SELECT policy both require moderation_state = 'clean'.
-//
-// Classification provider: OpenAI omni-moderation-latest, the house
-// provider (HoopFeed posts/comments), called directly by this worker. The
-// moderation endpoint is free; no paid service is used and no media leaves
-// for any other provider. Images are classified as bounded JPEG payloads;
-// video is classified from frames sampled across the full duration.
-//
-// Honesty boundary (see docs/dm-media-machine-scan-2026-12-24.md):
-// omni-moderation classifies text and images only. No component in this
-// repository transcribes or classifies audio, so an audio track can never
-// be covered: voice notes always finish 'held', and a video WITH an audio
-// track finishes 'held' after its visual classification completes (a
-// flagged frame still finishes 'rejected' — that verdict is earned).
-// A video with NO audio track and every sampled frame unflagged finishes
-// 'clean'; a photo whose original (and rendition, when present) classify
-// unflagged finishes 'clean'; any provider flag finishes 'rejected';
-// every failure or ambiguity finishes 'held'. Nothing here publishes,
-// deletes storage, or retries: one invocation scans one attachment.
-//
-// Contract property inherited from the migration: machine_scans is keyed
-// by attachment_id, so an attachment can be claimed exactly once, ever,
-// and the claim window is five minutes. This worker therefore checks every
-// credential and configuration BEFORE claiming, does all of its work
-// inside the claim window, and finishes 'held' (never silently abandons)
-// on any post-claim failure, so the one scan an attachment gets always
-// records a truthful terminal state.
+// Legacy DM scan prototype (#1805), retained exclusively for dependency-injected
+// offline regression fixtures. Its ordinary path reads and external public
+// classifier are NOT the reviewed private immutable-v2 contract. The runtime
+// CLI is held regardless of its historical enable flags; no provider or DB
+// transport can be constructed by the CLI. The v2 worker is separate.
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {mkdtemp,writeFile,readdir,readFile,stat,rm} from "node:fs/promises";
@@ -68,7 +39,7 @@ export function resolveDmMediaScanTarget(env){
 // paths, so both are deliverable and both are bound here).
 export function validateDmMediaScanClaim(v,attachmentId){
  const pathOk=(p,att)=>{if(typeof p!=="string")return false;const parts=p.split("/");return parts.length===4&&uuid.test(parts[0])&&uuid.test(parts[1])&&parts[2]===att&&parts[3].length>=1&&parts[3].length<=255&&parts[3]!=="."&&parts[3]!=="..";};
- if(!v||v.state!=="claimed"||typeof attachmentId!=="string"||!uuid.test(attachmentId)
+ if(!v||v.state!=="claimed"||["owner_id","source_id","source_version","rendition_id","rendition_version","evidence_contract"].some(k=>Object.hasOwn(v,k))||typeof attachmentId!=="string"||!uuid.test(attachmentId)
  ||v.attachment_id!==attachmentId||typeof v.scan_id!=="string"||!uuid.test(v.scan_id)
  ||!KINDS.includes(v.kind)||!pathOk(v.storage_path,attachmentId)
  ||!(v.rendition_path===null||(pathOk(v.rendition_path,attachmentId)&&v.rendition_path!==v.storage_path))
@@ -91,7 +62,7 @@ export function buildDmScanEvidence(claim,analysis){
 // discipline: exact endpoint, bounded response, exactly one result with a
 // boolean flag and a categories object. Any anomaly throws; the caller
 // maps that to a held finish, never to a verdict.
-export function createOpenAiClassifier({apiKey,request=fetch}={}){
+export function createOpenAiClassifier({apiKey,request}={}){
  if(typeof apiKey!=="string"||!apiKey||apiKey.length>512||/\s/.test(apiKey)||typeof request!=="function")throw Error("Invalid moderation classifier.");
  return async function classifyImage(bytes){
   if(!jpeg(bytes))throw Error("Invalid classification payload.");
@@ -280,7 +251,8 @@ async function fetchBounded(origin,key,path,topType,request){
  finally{reader.releaseLock();}
  return Buffer.concat(chunks,size);
 }
-export async function fetchDmMedia(origin,key,claim,request=fetch){
+export async function fetchDmMedia(origin,key,claim,request){
+ if(typeof request!=="function")throw Error("Legacy private media transport held.");
  const primary=await fetchBounded(origin,key,claim.storage_path,TOP_TYPE[claim.kind],request);
  const rendition=claim.rendition_path===null?null:await fetchBounded(origin,key,claim.rendition_path,"image",request);
  return {primary,rendition};
@@ -315,50 +287,16 @@ export async function runDmMediaScan(attachmentId,{transport,download,classify,a
  if(finished!==true)throw Error("DM media scan finish not confirmed.");
  return analysis.decision;
 }
-// Direct-Postgres machine-role transport, mirroring the Story machine
-// scanner's transport: the connection is pinned to db.<ref>.supabase.co
-// for the resolved target and authenticates as the restricted login
-// hoopcheck_dm_scan_login (migration 20261225090000), whose only
-// privilege is membership in hoopcheck_dm_machine_moderator, and every
-// claim/finish runs in its own
-// transaction under SET LOCAL ROLE with the effective role read back
-// before the call. The database password never leaves this process.
-export function validateDmMediaScanDbUrl(value,ref){
- const url=new URL(value??"");
- if(!["postgres:","postgresql:"].includes(url.protocol)||url.hostname!=="db."+ref+".supabase.co"||(url.port!==""&&url.port!=="5432")||url.pathname!=="/postgres"||url.hash||decodeURIComponent(url.username)!=="hoopcheck_dm_scan_login"||!url.password)throw Error("Unapproved DM media scan database.");
- return url;
+// Neither #1818's legacy restricted login nor the old administrator login is
+// an approved private immutable-v2 transport. Refuse *every* DB URL here;
+// the separate v2 worker owns the only reviewed, isolated session-pooler URL.
+// Retained export allows offline regression callers to verify fail-closed.
+export function validateDmMediaScanDbUrl(){
+ throw Error("Unapproved DM media scan database: legacy transport held.");
 }
-async function createDmMediaTransport(dbUrl,ref){
- const url=validateDmMediaScanDbUrl(dbUrl,ref);
- const {default:postgres}=await import("postgres");
- const db=postgres({host:url.hostname,port:5432,database:"postgres",user:decodeURIComponent(url.username),password:decodeURIComponent(url.password),ssl:"verify-full",max:1,prepare:false,connect_timeout:5,idle_timeout:10});
- const asMachine=fn=>db.begin(async tx=>{
-  await tx.unsafe("SET LOCAL statement_timeout = '20s'");
-  await tx.unsafe("SET LOCAL ROLE hoopcheck_dm_machine_moderator");
-  const r=await tx.unsafe("SELECT current_user AS effective_role");
-  if(r.length!==1||r[0].effective_role!=="hoopcheck_dm_machine_moderator")throw Error("Machine role not effective.");
-  return fn(tx);
- });
- return {
-  claim:id=>asMachine(async tx=>{const r=await tx.unsafe("SELECT hoop_dm_private.claim_dm_media_scan($1::uuid) AS claim",[id]);return r[0]?.claim??null;}),
-  finish:a=>asMachine(async tx=>{const r=await tx.unsafe("SELECT hoop_dm_private.finish_dm_media_scan($1::uuid,$2::uuid,$3::text,$4::text) AS finished",[a.attachment_id,a.scan_id,a.evidence_sha256,a.decision]);return r[0]?.finished===true;}),
-  close:()=>db.end({timeout:5})
- };
-}
+// This executable intentionally has no live DB, Storage, or classifier path.
 async function main(){
  if(process.env.HOOPCHECK_DM_MEDIA_SCAN_ENABLED!=="true"){console.log("dm_media_scan: disabled");return;}
- let transport;
- try{
-  const attachment=process.argv[2],key=process.env.SUPABASE_SERVICE_ROLE_KEY,apiKey=process.env.OPENAI_API_KEY;
-  // Fail closed BEFORE any claim: the claim is one-shot per attachment,
-  // so a run that cannot classify must never burn it.
-  if(typeof attachment!=="string"||!uuid.test(attachment)||!key||typeof apiKey!=="string"||!apiKey||apiKey.length>512||/\s/.test(apiKey))throw Error("Invalid DM media scan request.");
-  const target=resolveDmMediaScanTarget(process.env);
-  transport=await createDmMediaTransport(process.env.HOOPCHECK_DM_MEDIA_SCAN_DB_URL,target.ref);
-  const classify=createOpenAiClassifier({apiKey});
-  const status=await runDmMediaScan(attachment,{transport,classify,download:claim=>fetchDmMedia(target.origin,key,claim)});
-  console.log("dm_media_scan: "+status);
- }catch{console.error("dm_media_scan: unavailable");process.exitCode=1;}
- finally{if(transport)await transport.close().catch(()=>{});}
+ console.log("dm_media_scan: held (legacy path-only provider prototype; immutable-v2 approval required)");
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)await main();

@@ -44,7 +44,7 @@ jobs:
           eid=e.get('STORY_RECOVERY_ENV_ID','')
           try:
               expiry=dt.datetime.strptime(e.get('STORY_RECOVERY_EXPIRES_UTC',''),'%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=dt.timezone.utc)
-              ok=all(e.get(k)==v for k,v in fixed.items()) and bool(re.fullmatch('[0-9a-f]{40}',pin)) and e.get('GITHUB_SHA')==pin==e.get('GITHUB_WORKFLOW_SHA') and bool(re.fullmatch('[1-9][0-9]{0,18}',rid)) and rid==e.get('GITHUB_RUN_ID')==e.get('STORY_RECOVERY_PROTECTION_CONFIRMED_RUN_ID') and rid==e.get('STORY_RECOVERY_EXCLUSIVE_ROLE_WINDOW_RUN_ID') and e.get('STORY_RECOVERY_OPERATION')=='remove_exact_disabled_story_login_only' and e.get('STORY_RECOVERY_FAILED_LOGIN_ATTESTATION')=='51931946330:b435b6f4aa8aa0403a208b20ae9caa930773e8b7:31053' and bool(re.fullmatch('[1-9][0-9]{0,18}',eid)) and dt.timedelta(0)<expiry-dt.datetime.now(dt.timezone.utc)<=dt.timedelta(minutes=15)
+              ok=all(e.get(k)==v for k,v in fixed.items()) and bool(re.fullmatch('[0-9a-f]{40}',pin)) and e.get('GITHUB_SHA')==pin==e.get('GITHUB_WORKFLOW_SHA') and bool(re.fullmatch('[1-9][0-9]{0,18}',rid)) and rid==e.get('GITHUB_RUN_ID')==e.get('STORY_RECOVERY_PROTECTION_CONFIRMED_RUN_ID') and rid==e.get('STORY_RECOVERY_EXCLUSIVE_ROLE_WINDOW_RUN_ID') and e.get('STORY_RECOVERY_OPERATION')=='remove_exact_disabled_story_login_only' and e.get('STORY_RECOVERY_FAILED_LOGIN_ATTESTATION')=='51959342940:3a39ef297f604fd0b42891aa254ad59500f680f3:31064' and bool(re.fullmatch('[1-9][0-9]{0,18}',eid)) and dt.timedelta(0)<expiry-dt.datetime.now(dt.timezone.utc)<=dt.timedelta(minutes=15)
           except ValueError: ok=False
           if not ok: raise SystemExit('HELD_PIN_OR_EXPIRY')
           print('EXACT_OWNER_RUN_PIN_READY')

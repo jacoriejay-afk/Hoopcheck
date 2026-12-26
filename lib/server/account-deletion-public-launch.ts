@@ -37,7 +37,7 @@ const valid=(r:Awaited<ReturnType<Effect>>,receipt:string)=>{
 };
 const confirmed=(receipt:string)=>({confirmed:true as const,receipt});
 const count=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
-export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Scope,options:{enabled?:boolean;maxJobs?:number;allowReviewedCatalogRevocation?:boolean;runtimeGate?:()=>boolean;onDiagnostic?:(diagnostic:{step:string;error:string})=>void}={}){
+export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Scope,options:{enabled?:boolean;maxJobs?:number;allowReviewedCatalogRevocation?:boolean;runtimeGate?:()=>boolean;onDiagnostic?:(diagnostic:{step:string;error:string;where?:string})=>void}={}){
  if(typeof input.policyVersion!=="string"||!input.policyVersion.trim()||input.policyVersion.length>100)throw Error("Deletion policy approval required.");
  for(const name of ["approveScope","freezeAllWrites","preserveBilling","removeProviderMedia","removeRemainingRows","verifyFullErasure","readUser"] as const)
   if(typeof input[name]!=="function")throw Error("Incomplete deletion composition.");

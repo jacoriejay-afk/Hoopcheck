@@ -21,3 +21,7 @@ The only GitHub operations are exact owner identity, source/target environment/p
 ## Evidence and limitations
 
 15/15 offline Python tests verified context/expiry/exclusive attestation refusal, credential format and removal from process env, API denylist (no target write), exact single mutation plus original full guards, fixed role/OID/expiry checks, no preflight drift mint, no last preflight drift drop, no replay after unknown response, independent readback and cleanup failure held. Inert template verified pin/CA/PG17 settings before secrets. #1866 disconnected PostgreSQL 17 fixture proved real non-superuser CREATEROLE drop authority, expected membership removal and executor preservation with rollback. No active workflow, actual role/provider operation, connected SQL or credential success was tested; live root cause remains unknown.
+
+## Dec 26 14:28 UTC superseding pin review
+
+The preceding failed-run identity is historical. The current source pins exact terminal attempt 51959342940 at 3a39ef297f604fd0b42891aa254ad59500f680f3, disabled login OID 31064, creator/executor memberships 31065 and 31066. Executor OID 30998 and creator membership 30999 remain unchanged. Read-only exact full recovery guard returned true; zero sessions, settings and dependencies, no transferred DB_URL; temporary tokens revoked. The recovery remains disarmed until separately authorized and pinned to a fresh protected exact run. No production change made. Detached PostgreSQL 17 fixture and 15 offline recovery tests passed.

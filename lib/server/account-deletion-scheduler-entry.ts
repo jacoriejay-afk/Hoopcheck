@@ -6,7 +6,7 @@ import {composePublicLaunchDeletionWorker} from "./account-deletion-public-launc
 
 export function registerReviewedDeletionScheduler(
  scope:Parameters<typeof composePublicLaunchDeletionWorker>[1],
- options:{maxJobs?:number;allowReviewedCatalogRevocation?:boolean;onDiagnostic?:(diagnostic:{step:string;error:string})=>void}={},
+ options:{maxJobs?:number;allowReviewedCatalogRevocation?:boolean;onDiagnostic?:(diagnostic:{step:string;error:string;where?:string})=>void}={},
 ){
  if(typeof window!=="undefined")throw Error("Private deletion workers are server-only.");
  // Capture policy and batch authorization from code, not a job/request body.

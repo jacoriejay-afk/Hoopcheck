@@ -81,7 +81,7 @@ export function createProductionDeletionTick(
     if (!registered) registered = registerReviewedDeletionScheduler(scope, {onDiagnostic: (diagnostic) => {
       // Operator log only: step name plus a sanitized, controlled error
       // label. Never the lease, a credential, or account data.
-      console.error("account_deletion_worker_step: " + diagnostic.step + " error=" + diagnostic.error);
+      console.error("account_deletion_worker_step: " + diagnostic.step + " error=" + diagnostic.error + (diagnostic.where ? " at=" + diagnostic.where : ""));
     }});
     return registered(signal);
   };
