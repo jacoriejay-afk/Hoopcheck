@@ -10,21 +10,26 @@ type Lease = DeletionLease;
 type GuardLease = Pick<Lease,"requestId"|"ownerId"|"fence"|"policyVersion">;
 type ObjectRecord = { id: string; bucket: string; path: string; ownerId: string; version: string | null };
 type ApprovedMediaPlan = { requestId: string; ownerId: string; policyVersion: string; objects: readonly ObjectRecord[] };
-type Guards = {
+type MediaGuards<L extends GuardLease> = {
   assertLease: (lease: GuardLease) => Promise<void>;
   assertFrozen: (lease: GuardLease) => Promise<void>;
   // Read actual catalog metadata, not a client-supplied media URL.
-  readObject: (lease: Lease, bucket: string, path: string) => Promise<ObjectRecord | null>;
-  assertNoRemainingMedia: (lease: Lease) => Promise<void>;
+  readObject: (lease: L, bucket: string, path: string) => Promise<ObjectRecord | null>;
+  assertNoRemainingMedia: (lease: L) => Promise<void>;
+};
+type Guards = MediaGuards<Lease> & {
   // Must confirm the exact prior cleanup checkpoints, lawful retention
   // and no unresolved foreign key, storage or external-provider dependencies.
   assertReadyForAuthDeletion: (lease: GuardLease) => Promise<void>;
 };
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const userBuckets = new Set(["fan-group-images","feed-images","feed-videos","hoopfeed-private-images","hoopfeed-private-videos","hoopchat-attachments","hoopchat-group-private","hoopfeed-private-comment-media","player-verification-documents","profile-avatars","profile-claim-proofs","profile-private-covers"]);
+function validGuardLease(l: GuardLease) {
+  if(typeof l.requestId!=="string"||!uuid.test(l.requestId)||typeof l.ownerId!=="string"||!uuid.test(l.ownerId)||typeof l.fence!=="string"||!uuid.test(l.fence)||typeof l.policyVersion!=="string"||!l.policyVersion.trim()||l.policyVersion.length>100)throw Error("Invalid deletion lease.");
+}
 function validLease(l: Lease) {
-  if(typeof l.requestId!=="string"||!uuid.test(l.requestId)||typeof l.ownerId!=="string"||!uuid.test(l.ownerId)||typeof l.fence!=="string"||!uuid.test(l.fence)||typeof l.policyVersion!=="string"||!l.policyVersion.trim()||l.policyVersion.length>100||
-     !Array.isArray(l.completed)||l.completed.length>deletionSteps.length||
+  validGuardLease(l);
+  if(!Array.isArray(l.completed)||l.completed.length>deletionSteps.length||
      !Array.from(l.completed).every((step,index)=>step===deletionSteps[index]))throw Error("Invalid deletion lease.");
 }
 function immutableLease(l: Lease): Lease {
@@ -46,7 +51,7 @@ function validObject(o: ObjectRecord, owner: string) {
 function sameObject(a: ObjectRecord,b: ObjectRecord){
   return a.id===b.id&&a.bucket===b.bucket&&a.path===b.path&&a.ownerId===b.ownerId&&a.version===b.version;
 }
-async function boundary(lease: Lease,guards: Guards){
+async function boundary(lease: GuardLease,guards: Pick<MediaGuards<GuardLease>,"assertLease"|"assertFrozen">){
   await guards.assertLease(lease);await guards.assertFrozen(lease);
 }
 // Supabase Storage API only: direct SQL DELETE would leave physical bytes behind.
@@ -54,14 +59,31 @@ async function boundary(lease: Lease,guards: Guards){
 // Versioned objects, provider copies, legacy ownerless objects and Mux assets
 // require additional approved cleanup; assertNoRemainingMedia must verify those.
 export async function removeApprovedAccountMedia(admin: SupabaseClient,lease: Lease,plan: ApprovedMediaPlan,guards: Guards){
-  lease=immutableLease(lease);
+  return removeApprovedMedia(admin,immutableLease(lease),plan,guards);
+}
+// Story reservations are not D5 account-deletion claims and never invent
+// D5 checkpoint evidence. Their caller binds these guards to the exact
+// reviewed Story job, write fence and independent reserved-object readback.
+type StoryCleanupLease = GuardLease & { scope: "story-video-cleanup" };
+export async function removeApprovedStoryMedia(admin: SupabaseClient,input: StoryCleanupLease,plan: ApprovedMediaPlan,guards: MediaGuards<StoryCleanupLease>){
+  if(!input||input.scope!=="story-video-cleanup"||"completed" in input)throw Error("Invalid Story cleanup scope.");
+  const lease=Object.freeze({requestId:input.requestId,ownerId:input.ownerId,fence:input.fence,policyVersion:input.policyVersion,scope:input.scope});
+  validGuardLease(lease);
+  const source=new RegExp(`^story-quarantine/${lease.ownerId}/${lease.requestId}\\.(?:mp4|mov|webm)$`);
+  const output=new RegExp(`^story-processed/${lease.ownerId}/${lease.requestId}/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/(?:video\\.mp4|thumbnail\\.jpg)$`);
+  if(!Array.isArray(plan.objects)||plan.objects.length>128)throw Error("Invalid Story cleanup scope.");
+  return removeApprovedMedia(admin,lease,plan,guards,o=>o.bucket==="hoopfeed-private-videos"&&!!o.version&&(source.test(o.path)||output.test(o.path)));
+}
+// Private transport only; no caller can bypass the distinct public
+// account-deletion and Story reservation admission functions above.
+async function removeApprovedMedia<L extends GuardLease>(admin: SupabaseClient,lease: L,plan: ApprovedMediaPlan,guards: MediaGuards<L>,allowedObject:(o:ObjectRecord)=>boolean=()=>true){
   if(plan.requestId!==lease.requestId||plan.ownerId!==lease.ownerId||plan.policyVersion!==lease.policyVersion||
      !Array.isArray(plan.objects)||plan.objects.length>10000)throw Error("Deletion plan does not match lease.");
   const seen=new Set<string>();
   // Snapshot and validate before the first await; an async proof must not
   // be able to replace the approved object set or mutate a target path.
   const objects: readonly ObjectRecord[]=Object.freeze(Array.from(plan.objects,o=>{
-    if(!validObject(o,lease.ownerId))throw Error("Unapproved media object.");
+    if(!validObject(o,lease.ownerId)||!allowedObject(o))throw Error("Unapproved media object.");
     return Object.freeze({id:o.id,bucket:o.bucket,path:o.path,ownerId:o.ownerId,version:o.version});
   }));
   for(const o of objects){

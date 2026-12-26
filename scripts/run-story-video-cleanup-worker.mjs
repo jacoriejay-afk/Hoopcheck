@@ -35,7 +35,7 @@ function moduleUrl(source) {
   }).outputText).toString("base64");
 }
 const source = (name) => readFileSync(new URL("../lib/server/" + name + ".ts", import.meta.url), "utf8");
-const deletionCleanupUrl = moduleUrl(source("account-deletion-cleanup"));
+const deletionCleanupUrl = moduleUrl(source("account-deletion-cleanup").replace('"./account-deletion-orchestrator.ts"', JSON.stringify(moduleUrl(source("account-deletion-orchestrator")))));
 const tickUrl = moduleUrl(source("story-video-cleanup")
   .replace('"./account-deletion-cleanup"', JSON.stringify(deletionCleanupUrl)));
 const repositoryUrl = moduleUrl(source("story-video-cleanup-repository"));

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {deletionSteps} from "../lib/server/account-deletion-orchestrator.ts";
-import { removeApprovedAccountMedia, removeApprovedAuthIdentity, blockAndRevokeApprovedSessions } from "../lib/server/account-deletion-cleanup.ts";
+import { removeApprovedAccountMedia, removeApprovedStoryMedia, removeApprovedAuthIdentity, blockAndRevokeApprovedSessions } from "../lib/server/account-deletion-cleanup.ts";
 const lease={requestId:"11111111-1111-4111-8111-111111111111",ownerId:"22222222-2222-4222-8222-222222222222",fence:"33333333-3333-4333-8333-333333333333",policyVersion:"fixture",completed:deletionSteps.slice(0,6)};
 const object={id:"44444444-4444-4444-8444-444444444444",bucket:"profile-avatars",path:lease.ownerId+"/fixture.png",ownerId:lease.ownerId,version:"v1"};
 const plan={requestId:lease.requestId,ownerId:lease.ownerId,policyVersion:lease.policyVersion,objects:[object]};
@@ -152,4 +152,22 @@ test("cleanup snapshots and freezes the exact checkpoint prefix before awaiting 
   await assert.rejects(removeApprovedAccountMedia(g.admin,{...lease,completed},plan,g.guards),/Invalid deletion lease/);
   assert.deepEqual(g.calls,[]);
  }
+});
+
+test("Story media entry is distinct from D5 and cannot erase unrelated buckets or paths",async()=>{
+ const f=fixture(),{completed,...base}=lease,story={...base,scope:"story-video-cleanup"};
+ // D5 is not admitted without its actual completed prefix, even if the
+ // four-field lease names a Story-shaped object.
+ const storyObject={...object,bucket:"hoopfeed-private-videos",path:`story-quarantine/${story.ownerId}/${story.requestId}.mp4`};
+ const storyPlan={...plan,objects:[storyObject]};
+ await assert.rejects(removeApprovedAccountMedia(f.admin,story,storyPlan,f.guards),/Invalid deletion lease/);
+ // The independent adapter does not accept a D5 claim masquerading as Story.
+ await assert.rejects(removeApprovedStoryMedia(f.admin,{...story,completed},storyPlan,f.guards),/Invalid Story cleanup scope/);
+ for(const bad of [object,{...storyObject,path:storyObject.path.replace(story.requestId,story.fence)},{...storyObject,version:null}]){
+  await assert.rejects(removeApprovedStoryMedia(f.admin,story,{...plan,objects:[bad]},f.guards),/Unapproved media object/);
+ }
+ assert.deepEqual(f.calls,[]);
+ f.change(storyObject);
+ assert.equal((await removeApprovedStoryMedia(f.admin,story,storyPlan,f.guards)).confirmed,true);
+ assert.deepEqual(f.calls,[["remove",storyObject.bucket,[storyObject.path]]]);
 });

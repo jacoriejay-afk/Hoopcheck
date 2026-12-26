@@ -1,8 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { removeApprovedAccountMedia } from "./account-deletion-cleanup";
+import { removeApprovedStoryMedia } from "./account-deletion-cleanup";
 
-type MediaPlan = Parameters<typeof removeApprovedAccountMedia>[2];
-type CleanupGuards = Parameters<typeof removeApprovedAccountMedia>[3];
+type MediaPlan = Parameters<typeof removeApprovedStoryMedia>[2];
+type CleanupGuards = Parameters<typeof removeApprovedStoryMedia>[3];
 type CleanupJob = {
   id: string;
   ownerId: string;
@@ -48,13 +48,13 @@ export function createStoryVideoCleanupTick(admin: SupabaseClient, repository: C
       const output = new RegExp(`^story-processed/${job.ownerId}/${job.id}/${uuid}/(?:video\\.mp4|thumbnail\\.jpg)$`);
       if (job.objects.some(object => object.bucket !== bucket || !object.version ||
         !(source.test(object.path) || output.test(object.path)))) throw Error("Video cleanup path unavailable.");
-      const lease = { requestId: job.id, ownerId: job.ownerId, fence: job.fence, policyVersion: job.policyVersion };
+      const lease = { requestId: job.id, ownerId: job.ownerId, fence: job.fence, policyVersion: job.policyVersion, scope: "story-video-cleanup" as const };
       const check = async (operation: () => Promise<void>) => {
         if (signal.aborted) throw Error("Video cleanup cancelled.");
         await operation();
         if (signal.aborted) throw Error("Video cleanup cancelled.");
       };
-      const result = await removeApprovedAccountMedia(admin, lease, { ...lease, objects: job.objects }, {
+      const result = await removeApprovedStoryMedia(admin, lease, { ...lease, objects: job.objects }, {
         assertLease: () => check(() => repository.assertLease(job, signal)),
         assertFrozen: () => check(() => repository.assertClosedForWrites(job, signal)),
         readObject: async (_lease, _bucket, path) => {
@@ -62,7 +62,6 @@ export function createStoryVideoCleanupTick(admin: SupabaseClient, repository: C
           return repository.readObject(job, path, signal);
         },
         assertNoRemainingMedia: () => check(() => repository.assertNoRemainingObjects(job, signal)),
-        assertReadyForAuthDeletion: async () => { throw Error("No Auth removal in video cleanup."); },
       });
       if (result.receipt !== "media_verified") return "unconfirmed" as const;
       await check(() => repository.assertLease(job, signal));
