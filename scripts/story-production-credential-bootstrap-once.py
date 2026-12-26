@@ -436,8 +436,48 @@ def creation_sql(marker,expiry):
     start="SET ROLE postgres; BEGIN; SET LOCAL lock_timeout='4s'; SET LOCAL statement_timeout='20s'; SET LOCAL password_encryption='scram-sha-256'; SET LOCAL search_path=public,pg_catalog; LOCK TABLE "+", ".join("hoopcheck_story_inspection."+x for x in FLAGS)+" IN SHARE ROW EXCLUSIVE MODE; "+guard+" CREATE ROLE "+LOGIN+" NOLOGIN NOINHERIT NOBYPASSRLS NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION PASSWORD NULL; GRANT "+ROLE+" TO "+LOGIN+" WITH INHERIT FALSE, SET TRUE, ADMIN FALSE; COMMENT ON ROLE "+LOGIN+" IS "+lit(marker)+";"
     finish="DO $story_expiry$ BEGIN IF clock_timestamp()>="+expire+" OR ("+own_marker_proof(marker)+") IS DISTINCT FROM TRUE THEN RAISE EXCEPTION 'Owner expiry or exact new role attribution failed'; END IF; END $story_expiry$; ALTER ROLE "+LOGIN+" LOGIN; DO $post_guard$ BEGIN IF ("+installed_with_login(marker)+") IS DISTINCT FROM TRUE OR clock_timestamp()>="+expire+" THEN RAISE EXCEPTION 'Production held boundary or owner expiry changed';END IF;END $post_guard$; COMMIT;"
     return start,finish
+def proof_statements(marker):
+    # All original SQL and assertions, in the original order, within one
+    # session and the same read-only transaction.
+    return ("BEGIN READ ONLY; SET LOCAL statement_timeout='10s'; SET LOCAL search_path=public,pg_catalog;",
+            CHECK_SQL+";",
+            "SELECT ("+login_full_proof(marker)+") IS TRUE AS full_guard;",
+            "SET LOCAL ROLE "+ROLE+";",
+            "SELECT session_user,current_user,current_setting('transaction_read_only'),current_setting('server_version_num');",
+            "ROLLBACK;")
+
 def proof_sql(marker):
-    return "BEGIN READ ONLY; SET LOCAL statement_timeout='10s'; SET LOCAL search_path=public,pg_catalog; "+CHECK_SQL+"; SELECT ("+login_full_proof(marker)+") IS TRUE AS full_guard; SET LOCAL ROLE "+ROLE+"; SELECT session_user,current_user,current_setting('transaction_read_only'),current_setting('server_version_num'); ROLLBACK;"
+    return " ".join(proof_statements(marker))
+
+RESTRICTED_STAGES=("HC_PROOF_CONNECTED","HC_PROOF_READ_ONLY_READY","HC_PROOF_LOGIN_CATALOG_COMPLETE",
+                   "HC_PROOF_GLOBAL_GUARD_COMPLETE","HC_PROOF_SET_ROLE_COMPLETE",
+                   "HC_PROOF_ROLE_STATE_COMPLETE","HC_PROOF_ROLLED_BACK")
+
+def restricted_proof_script(marker):
+    # psql -f - processes stdin only after connection, so fixed client
+    # markers distinguish connection establishment from later SQL errors.
+    # Never output raw SQL errors, credentials, host strings or result rows.
+    statements=proof_statements(marker)
+    return ("\n".join(line for pair in zip(RESTRICTED_STAGES,statements+("",)) for line in ("\\echo "+pair[0],pair[1]))+"\n").encode()
+
+def restricted_proof_output(rc,out):
+    # The subprocess's stderr remains discarded. Only fixed classification
+    # codes leave this function; no raw stdout/SQL text is ever logged.
+    rows=out.decode("utf-8","replace").strip().splitlines()
+    stages=[x for x in rows if x in RESTRICTED_STAGES]
+    require(stages==list(RESTRICTED_STAGES[:len(stages)]),"RESTRICTED_PROOF_STAGE_SEQUENCE_INVALID")
+    if rc!=0:
+        index=len(stages)-1
+        if rc==-1:raise Held("RESTRICTED_PROOF_CLIENT_TIMEOUT_OR_LAUNCH_UNKNOWN")
+        if rc==2:raise Held("RESTRICTED_CONNECTION_LOST" if index>=0 else "RESTRICTED_CONNECTION_NOT_ESTABLISHED")
+        if rc==3 and index>=0:
+            codes=("READ_ONLY_SETUP","LOGIN_CATALOG","GLOBAL_GUARD","SET_ROLE","ROLE_STATE","ROLLBACK","AFTER_ROLLBACK")
+            raise Held("RESTRICTED_PROOF_SQL_ERROR_"+codes[index])
+        raise Held("RESTRICTED_PROOF_CLIENT_ERROR_AFTER_CONNECT" if index>=0 else "RESTRICTED_CONNECTION_OR_CLIENT_FAILED")
+    # Exact marker and row placement is mandatory on a successful exit.
+    require(len(rows)==10 and tuple(rows[i] for i in (0,1,3,5,6,8,9))==RESTRICTED_STAGES,
+            "RESTRICTED_PROOF_STAGE_SEQUENCE_INVALID")
+    login_proof(("\n".join(rows[i] for i in (2,4,7))+"\n").encode())
 
 def login_proof(output):
     lines=output.decode("utf-8","replace").strip().splitlines()
@@ -558,9 +598,8 @@ def execute(api,ca,lib,source_id,expiry,marker):
         state=state_of_login(api,marker)
         require(state=={"exists":True,"own":True,"can_login":True},"ROLE_CREATION_READBACK_HELD")
         created=True
-        rc,out=run(PBASE+["-c",proof_sql(marker)],pg_env(LOGIN,pw,ca,True),timeout=20)
-        require(rc==0,"RESTRICTED_TLS_CONNECTION_FAILED")
-        login_proof(out)
+        rc,out=run(PBASE+["-f","-"],pg_env(LOGIN,pw,ca,True),restricted_proof_script(marker),timeout=20)
+        restricted_proof_output(rc,out)
         require(read_db(api,"SELECT "+installed_with_login(marker)+" IS TRUE AS ready")==[{"ready":True}],"PRODUCTION_POST_CREATE_BOUNDARY_DRIFT")
         dsn=("postgresql://"+LOGIN+"."+REF+":"+urllib.parse.quote(pw,safe="")+"@"+HOST+":5432/postgres").encode()
         secret_transfer(api,lib,dsn,outcome,expiry)

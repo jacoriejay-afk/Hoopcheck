@@ -184,6 +184,39 @@ class TransportTest(unittest.TestCase):
         out=ctypes.create_string_buffer(len(raw));cbuf=ctypes.create_string_buffer(ct,len(ct))
         self.assertEqual(lib.crypto_box_seal_open(out,cbuf,len(ct),pk,sk),0);self.assertEqual(out.raw,raw)
 
+def restricted_output():
+    a=m.RESTRICTED_STAGES
+    return ("\n".join([a[0],a[1],f"{m.LOGIN}|{m.LOGIN}|t|t|t",a[2],"t",a[3],a[4],
+                        f"{m.LOGIN}|{m.ROLE}|on|170012",a[5],a[6]])+"\n").encode()
+
+class RestrictedProofDiagnosticsTest(unittest.TestCase):
+    MARKER="hoopcheck-story-production-credential-bootstrap:12345:"+"a"*40
+    def test_one_script_preserves_exact_sql_and_success_shape(self):
+        p=m.restricted_proof_script(self.MARKER).decode()
+        lines=[line for line in p.splitlines() if not line.startswith("\\echo ") and line]
+        self.assertEqual(" ".join(" ".join(lines).split())," ".join(m.proof_sql(self.MARKER).split()))
+        self.assertEqual([x.removeprefix("\\echo ") for x in p.splitlines() if x.startswith("\\echo ")],list(m.RESTRICTED_STAGES))
+        self.assertNotIn("PASSWORD",p)
+        m.restricted_proof_output(0,restricted_output())
+    def test_each_fixed_sql_stage_and_transport_category(self):
+        a=m.RESTRICTED_STAGES
+        for i,stage in enumerate(("READ_ONLY_SETUP","LOGIN_CATALOG","GLOBAL_GUARD","SET_ROLE","ROLE_STATE","ROLLBACK","AFTER_ROLLBACK")):
+            with self.subTest(stage=stage),self.assertRaisesRegex(m.Held,"^RESTRICTED_PROOF_SQL_ERROR_"+stage+"$"):
+                m.restricted_proof_output(3,("\n".join(a[:i+1])+"\nsensitive fixture row").encode())
+        for rc,out,code in [(2,b"","CONNECTION_NOT_ESTABLISHED"),(2,a[0].encode(),"CONNECTION_LOST"),
+                            (1,b"","CONNECTION_OR_CLIENT_FAILED"),(1,a[0].encode(),"PROOF_CLIENT_ERROR_AFTER_CONNECT"),
+                            (-1,b"","PROOF_CLIENT_TIMEOUT_OR_LAUNCH_UNKNOWN")]:
+            with self.subTest(rc=rc,code=code),self.assertRaisesRegex(m.Held,"^RESTRICTED_"+code+"$"):
+                m.restricted_proof_output(rc,out)
+    def test_malformed_success_and_denied_catalog_fail_closed(self):
+        out=restricted_output()
+        for bad in (out.replace(b"HC_PROOF_CONNECTED\n",b""),out+b"unexpected fixture row\n",
+                    out.replace(b"HC_PROOF_GLOBAL_GUARD_COMPLETE",b"HC_PROOF_SET_ROLE_COMPLETE")):
+            with self.assertRaisesRegex(m.Held,"RESTRICTED_PROOF_STAGE_SEQUENCE_INVALID"):
+                m.restricted_proof_output(0,bad)
+        with self.assertRaisesRegex(m.Held,"GLOBAL_ROLE_PRIVILEGE_PROOF_FAILED"):
+            m.restricted_proof_output(0,out.replace(b"\nt\n",b"\nf\n"))
+
 class ExecuteFailureTest(unittest.TestCase):
     ID={"rolname":m.ADMIN,"oid":"4321","until_epoch":"synthetic"}
     MARKER="hoopcheck-story-production-credential-bootstrap:12345:"+"a"*40
@@ -196,7 +229,11 @@ class ExecuteFailureTest(unittest.TestCase):
     def future(self):return dt.datetime.now(dt.timezone.utc)+dt.timedelta(minutes=10)
     def pg_ok(self,argv,env=None,payload=b"",timeout=25):
         if "SET ROLE postgres; SELECT session_user,current_user,current_database(),current_setting('server_version_num');" in argv:return 0,f"{m.ADMIN}|postgres|postgres|170012\n".encode()
-        if m.proof_sql(self.MARKER) in argv:return 0,f"{m.LOGIN}|{m.LOGIN}|t|t|t\nt\n{m.LOGIN}|{m.ROLE}|on|170012\n".encode()
+        if argv[-2:]==["-f","-"]:
+            assert payload==m.restricted_proof_script(self.MARKER)
+            assert env["PGSSLMODE"]=="verify-full" and env["PGUSER"]==m.LOGIN+"."+m.REF
+            assert "default_transaction_read_only=on" in env["PGOPTIONS"]
+            return 0,restricted_output()
         return 0,b""
     def test_unknown_transfer_keeps_role_and_cleans_ephemeral_scope(self):
         calls=[]
@@ -207,6 +244,17 @@ class ExecuteFailureTest(unittest.TestCase):
         with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",return_value="absent"),patch.object(m,"remove_pinned_expired_cli"),patch.object(m,"verify_new_cli_identity",return_value=self.ID),patch.object(m,"cli_identity",return_value=[self.ID]),patch.object(m,"state_of_login",return_value=self.OWN),patch.object(m,"read_db",return_value=[{"ready":True}]),patch.object(m,"run",side_effect=pg),patch.object(m,"secret_transfer",side_effect=uncertain),patch.object(m,"cleanup_admin",return_value=True) as admin,patch.object(m,"cleanup_source",return_value=True) as source,patch.object(m,"reconcile_untransferred_login") as disable:
             with self.assertRaisesRegex(m.Held,"TRANSFER_READBACK_HELD"):m.execute(self.Api(),"/dev/null",None,54321,self.future(),self.MARKER)
             disable.assert_not_called();admin.assert_called_once();source.assert_called_once()
+    def test_restricted_stage_failure_compensates_exact_own_role_without_transfer(self):
+        attempts=[]
+        def pg(argv,env=None,payload=b"",timeout=25):
+            if argv[-2:]==["-f","-"]:
+                attempts.append(argv)
+                return 3,("\n".join(m.RESTRICTED_STAGES[:3])+"\nsynthetic sensitive SQL failure").encode()
+            return self.pg_ok(argv,env,payload,timeout)
+        with patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",return_value="absent"),patch.object(m,"remove_pinned_expired_cli"),patch.object(m,"verify_new_cli_identity",return_value=self.ID),patch.object(m,"cli_identity",return_value=[self.ID]),patch.object(m,"state_of_login",return_value=self.OWN),patch.object(m,"read_db",return_value=[{"ready":True}]),patch.object(m,"run",side_effect=pg),patch.object(m,"secret_transfer") as transfer,patch.object(m,"cleanup_admin",return_value=True) as admin,patch.object(m,"cleanup_source",return_value=True) as source,patch.object(m,"reconcile_untransferred_login",return_value="OWN_NEW_LOGIN_DISABLED_BEFORE_TRANSFER") as disable:
+            with self.assertRaisesRegex(m.Held,"^RESTRICTED_PROOF_SQL_ERROR_GLOBAL_GUARD$"):
+                m.execute(self.Api(),"/dev/null",None,54321,self.future(),self.MARKER)
+            self.assertEqual(len(attempts),1);transfer.assert_not_called();disable.assert_called_once();admin.assert_called_once();source.assert_called_once()
     def test_unknown_mint_reconcile_no_delete_or_retry(self):
         api=self.Api()
         with patch.object(api,"supabase",side_effect=m.Held("API_OUTCOME_UNKNOWN")) as mint,patch.object(m,"env_check"),patch.object(m,"names",return_value={m.SB_SECRET,m.GH_SECRET}),patch.object(m,"target_absent"),patch.object(m,"provider_preflight",return_value="absent"),patch.object(m,"remove_pinned_expired_cli"),patch.object(m,"reconcile_unknown_mint",return_value="UNKNOWN_MINT_HELD") as rec,patch.object(m,"cleanup_admin") as delete,patch.object(m,"cleanup_source",return_value=True) as src:
