@@ -30,7 +30,19 @@ function validCheckpointPrefix(value: unknown): value is readonly DeletionStep[]
   return Array.isArray(value) && value.length <= deletionSteps.length &&
     Array.from(value).every((step,index)=>step===deletionSteps[index]);
 }
-export async function runDeletionCandidate(adapter: DeletionAdapters, beforeClaimSignal?: AbortSignal): Promise<"disabled"|"idle"|"completed"|"retry"|"aborted"> {
+// Redacted step diagnostic for operator logs: the step that failed and a
+// sanitized error label (controlled codebase messages and database error
+// codes only; identifiers, URLs and addresses are stripped before logging).
+export type DeletionStepDiagnostic = { step: string; error: string };
+export function sanitizeDeletionDiagnostic(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error ?? "unknown");
+  return raw
+    .replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, "<uuid>")
+    .replace(/https?:\/\/\S+/g, "<url>")
+    .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "<address>")
+    .slice(0, 200);
+}
+export async function runDeletionCandidate(adapter: DeletionAdapters, beforeClaimSignal?: AbortSignal, onDiagnostic?: (diagnostic: DeletionStepDiagnostic) => void): Promise<"disabled"|"idle"|"completed"|"retry"|"aborted"> {
   if (beforeClaimSignal?.aborted) return "aborted";
   const enabled = await adapter.enabled();
   // Recheck after the asynchronous readiness gate, immediately before claiming
@@ -59,8 +71,10 @@ export async function runDeletionCandidate(adapter: DeletionAdapters, beforeClai
     await adapter.assertLease(lease);
     if (!await adapter.enabled()) throw new Error("Deletion worker disabled.");
   }
+  let currentStep: string = lease.completed.length < deletionSteps.length ? deletionSteps[lease.completed.length] : "complete";
   try {
     for (const step of deletionSteps.slice(lease.completed.length)) {
+      currentStep = step;
       await boundary();
       const result = await adapter.execute(lease,step,lease.requestId+":"+step);
       if(result?.confirmed!==true||typeof result.receipt!=="string"||!/^[A-Za-z0-9_-]{1,128}$/.test(result.receipt))
@@ -68,13 +82,15 @@ export async function runDeletionCandidate(adapter: DeletionAdapters, beforeClai
       await boundary();
       await adapter.checkpoint(lease,step,result.receipt);
     }
+    currentStep = "complete";
     await boundary();
     await adapter.complete(lease);
     return "completed";
-  } catch {
+  } catch (error) {
     // Disabled or fenced-out workers must leave the lease to expire, without
     // further writes. An in-flight effect cannot be canceled by this switch;
     // retries still depend on durable per-step idempotency.
+    if (onDiagnostic) { try { onDiagnostic({step: currentStep, error: sanitizeDeletionDiagnostic(error)}); } catch { /* diagnostics never affect the outcome */ } }
     try { await boundary(); await adapter.fail(lease,"step_not_confirmed"); } catch { /* durable scheduler owns retry */ }
     return "retry";
   }
@@ -99,7 +115,12 @@ function decodeClaim(value:unknown):DeletionLease|null {
 export function createDeletionWorkerAdapter(client:Rpc,effects:DeletionEffects,enabled:boolean):DeletionAdapters {
  async function rpc(name:string,args?:Record<string,unknown>){
   const r=await client.rpc(name,args);
-  if(r.error)throw Error("Deletion worker database acknowledgement failed.");
+  if(r.error){
+   // Preserve only the database error code (e.g. a SQLSTATE or PostgREST
+   // code); never the message, which can carry row or request details.
+   const code=(r.error as {code?:unknown})?.code;
+   throw Error("Deletion worker database acknowledgement failed."+(typeof code==="string"&&/^[A-Za-z0-9_]{1,32}$/.test(code)?" code="+code:""));
+  }
   return r.data;
  }
  async function acknowledged(name:string,args:Record<string,unknown>){
@@ -134,7 +155,7 @@ export type DeletionTickResult = {
  status:"disabled"|"idle"|"retry"|"busy"|"aborted"|"error"|"limit";
  completed:number;
 };
-export function createDeletionWorkerTick(client:Rpc,effects:DeletionEffects,options:{enabled?:boolean;maxJobs?:number}={}){
+export function createDeletionWorkerTick(client:Rpc,effects:DeletionEffects,options:{enabled?:boolean;maxJobs?:number;onDiagnostic?:(diagnostic: DeletionStepDiagnostic) => void}={}){
  const maxJobs=options.maxJobs??1;
  if(!Number.isSafeInteger(maxJobs)||maxJobs<1||maxJobs>5)throw Error("Invalid deletion batch limit.");
  // Registration is an immutable server-side snapshot, not a request payload.
@@ -152,7 +173,7 @@ export function createDeletionWorkerTick(client:Rpc,effects:DeletionEffects,opti
     if(signal?.aborted)return {status:"aborted",completed};
     // Do not interrupt an irreversible in-flight effect. A durable checkpoint
     // or retry decision must precede stopping; cancellation blocks new claims.
-    const outcome=await runDeletionCandidate(adapter,signal);
+    const outcome=await runDeletionCandidate(adapter,signal,options.onDiagnostic);
     if(outcome!=="completed")return {status:outcome,completed};
     completed++;
     if(signal?.aborted)return {status:"aborted",completed};

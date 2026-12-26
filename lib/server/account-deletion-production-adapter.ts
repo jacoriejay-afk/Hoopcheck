@@ -78,7 +78,11 @@ export function createProductionDeletionTick(
     // Registration is a code-level snapshot of the reviewed scope; the
     // private scheduler re-validates the environment binding on every
     // database request, so a later flag or binding change stops the tick.
-    if (!registered) registered = registerReviewedDeletionScheduler(scope);
+    if (!registered) registered = registerReviewedDeletionScheduler(scope, {onDiagnostic: (diagnostic) => {
+      // Operator log only: step name plus a sanitized, controlled error
+      // label. Never the lease, a credential, or account data.
+      console.error("account_deletion_worker_step: " + diagnostic.step + " error=" + diagnostic.error);
+    }});
     return registered(signal);
   };
 }

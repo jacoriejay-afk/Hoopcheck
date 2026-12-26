@@ -6,7 +6,7 @@ import {composePublicLaunchDeletionWorker} from "./account-deletion-public-launc
 
 export function registerReviewedDeletionScheduler(
  scope:Parameters<typeof composePublicLaunchDeletionWorker>[1],
- options:{maxJobs?:number;allowReviewedCatalogRevocation?:boolean}={},
+ options:{maxJobs?:number;allowReviewedCatalogRevocation?:boolean;onDiagnostic?:(diagnostic:{step:string;error:string})=>void}={},
 ){
  if(typeof window!=="undefined")throw Error("Private deletion workers are server-only.");
  // Capture policy and batch authorization from code, not a job/request body.
@@ -25,6 +25,6 @@ export function registerReviewedDeletionScheduler(
    auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
    global:{fetch:databaseFetch},
   });
-  return composePublicLaunchDeletionWorker(client,approvedScope,{...approvedOptions,enabled:true,runtimeGate:stillEnabled});
+  return composePublicLaunchDeletionWorker(client,approvedScope,{...approvedOptions,enabled:true,runtimeGate:stillEnabled,onDiagnostic:approvedOptions.onDiagnostic});
  });
 }
