@@ -464,7 +464,8 @@
       "review/creator-draft-thumbnail-lifetime-20261226": false,
       "review/people-explicit-public-consent-20261226": false,
       "integrate/launch-completion-final-20261226": false,
-      "review/story-auth-reconnect-recovery-20261226": false
+      "review/story-auth-reconnect-recovery-20261226": false,
+      "review/dm-provider-fixture-oidc-20261226": false
     }
   }
 }

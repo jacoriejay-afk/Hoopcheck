@@ -1,0 +1,40 @@
+# REVIEW ONLY: separate explicit source/hosted approval required.
+name: Isolated DM provider version fixture
+on:
+  workflow_dispatch:
+    inputs:
+      permit_id:
+        description: Exact new isolated provider fixture permit UUID
+        required: true
+        type: string
+      reviewed_revision:
+        description: Exact reviewed main commit SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: hoopcheck-dm-provider-isolated-once
+  cancel-in-progress: false
+jobs:
+  provider-fixture:
+    if: github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.actor == 'jacoriejay-afk' && inputs.reviewed_revision == github.sha && vars.HOOPCHECK_DM_PROVIDER_FIXTURE_RUN_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: hoopcheck-dm-provider-isolated-once
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Install exact reviewed lockfile without lifecycle scripts
+        run: npm ci --ignore-scripts --omit=dev
+      - name: One exact provider fixture
+        env:
+          PROVIDER_PROOF_PERMIT_ID: ${{ inputs.permit_id }}
+          PROVIDER_PROOF_REVIEWED_REVISION: ${{ inputs.reviewed_revision }}
+        run: node scripts/dm-provider-fixture-oidc-runner.mjs
