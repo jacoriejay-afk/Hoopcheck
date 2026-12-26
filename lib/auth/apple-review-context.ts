@@ -74,14 +74,15 @@ export function reviewStorageKey(context: ReviewContext, key: string): string {
 
 /** A scope returned only by signed, isolated bootstrap; this is a client-side
  * routing receipt, not server authorization or membership proof. */
-export type ReviewClubScope = Readonly<{entityType:"womens-team";entityId:string;owner:string;session:string;expiresAt:number;api:string;issuer:string}>;
+export type ReviewClubScope = Readonly<{entityType:"womens-team";entityId:string;entityName:string;owner:string;session:string;expiresAt:number;api:string;issuer:string}>;
 export function acceptReviewClubScope(context:ReviewContext, anchor:ReviewSession, input:unknown, now=Date.now()):ReviewClubScope {
   if(!input || typeof input!=="object")return unavailable();
   const row=input as Record<string,unknown>;
   if(row.entityType!=="womens-team"||typeof row.entityId!=="string"||!uuid.test(row.entityId)||
+    typeof row.entityName!=="string"||!row.entityName.length||row.entityName.length>100||row.entityName.trim()!==row.entityName||/[\u0000-\u001f\u007f]/.test(row.entityName)||
     row.owner!==anchor.owner||row.session!==anchor.session||typeof row.expiresAt!=="number"||
     !Number.isSafeInteger(row.expiresAt)||row.expiresAt<=now||row.expiresAt>anchor.expiresAt)return unavailable();
-  return Object.freeze({entityType:"womens-team",entityId:row.entityId,owner:anchor.owner,session:anchor.session,
+  return Object.freeze({entityType:"womens-team",entityId:row.entityId,entityName:row.entityName,owner:anchor.owner,session:anchor.session,
     expiresAt:row.expiresAt,api:context.api,issuer:context.issuer});
 }
 export function reviewClubReadUrl(context:ReviewContext,scope:ReviewClubScope,token:string,id:string,now=Date.now()):string {
@@ -90,4 +91,11 @@ export function reviewClubReadUrl(context:ReviewContext,scope:ReviewClubScope,to
     !uuid.test(scope.entityId)||scope.entityId!==id||scope.owner!==anchor.owner||scope.session!==anchor.session||
     !Number.isSafeInteger(scope.expiresAt)||scope.expiresAt<=now)return unavailable();
   return reviewApiUrl(context,"/api/review-access?entityType=womens-team&entityId="+scope.entityId);
+}
+
+// Navigation selects the existing Reviews tab for the signed bootstrap target,
+// never an arbitrary club and never an ordinary/production context.
+export function reviewClubNavigation(context:ReviewContext,scope:ReviewClubScope,token:string,now=Date.now()) {
+  reviewClubReadUrl(context,scope,token,scope.entityId,now);
+  return {pathname:"/womens/[id]" as const,params:{id:scope.entityId,tab:"reviews" as const}};
 }

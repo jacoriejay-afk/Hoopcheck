@@ -66,12 +66,14 @@ export function reviewClubReadAdmission(env: Record<string, string | undefined>,
   const admission = reviewAdmission(env, now);
   const entityType = env.HOOPCHECK_APP_REVIEW_REVIEWS_ENTITY_TYPE;
   const entityId = env.HOOPCHECK_APP_REVIEW_REVIEWS_ENTITY_ID;
+  const entityName = env.HOOPCHECK_APP_REVIEW_REVIEWS_ENTITY_NAME;
   if (!admission) {
-    if (entityType !== undefined || entityId !== undefined) return deny();
+    if (entityType !== undefined || entityId !== undefined || entityName !== undefined) return deny();
     return null;
   }
-  if (entityType !== "womens-team" || typeof entityId !== "string" || !uuid.test(entityId)) return deny();
-  return Object.freeze({ admission, entityType: "womens-team" as const, entityId });
+  if (entityType !== "womens-team" || typeof entityId !== "string" || !uuid.test(entityId) ||
+      typeof entityName!=="string" || !entityName.length || entityName.length>100 || entityName.trim()!==entityName || /[\u0000-\u001f\u007f]/.test(entityName)) return deny();
+  return Object.freeze({ admission, entityType: "womens-team" as const, entityId, entityName });
 }
 
 export function reviewClubReadSession(scope: NonNullable<ReturnType<typeof reviewClubReadAdmission>>, requestUrl: string, token: string, now = Date.now()): ReviewSession {

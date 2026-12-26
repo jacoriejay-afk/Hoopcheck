@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { createAppleReviewContext, REVIEW_SUPABASE_ORIGIN, PRODUCTION_SUPABASE_ORIGIN } from "../../../lib/auth/apple-review-context.ts";
+import { createAppleReviewContext, REVIEW_SUPABASE_ORIGIN, PRODUCTION_SUPABASE_ORIGIN, reviewClubNavigation } from "../../../lib/auth/apple-review-context.ts";
 import { requestNativeAccount } from "../src/native/accountClient.ts";
 import { readReviewAccess, reviewClubTransport } from "../src/native/reviewAccess.ts";
 const now=Date.now(),api="https://review.example.com",owner="11111111-1111-4111-8111-111111111111",other="22222222-2222-4222-8222-222222222222",session="33333333-3333-4333-8333-333333333333",target="44444444-4444-4444-8444-444444444444";
 const context=createAppleReviewContext({enabled:true,database:REVIEW_SUPABASE_ORIGIN,api,approvedApi:api});
 const jwt=(over={})=>"fixture."+Buffer.from(JSON.stringify({iss:context.issuer,sub:owner,session_id:session,aud:"authenticated",role:"authenticated",is_anonymous:false,aal:"aal1",iat:Math.floor(now/1000)-1,exp:Math.floor(now/1000)+3600,...over})).toString("base64url")+".fixture";
-const payload={user:{id:owner,accountType:"fan"},entitlements:{tier:"free",hasPaidMembership:false,canReadHoopFeed:false,canWriteHoopFeed:false,canUseLiveGameHub:false,canUseLiveGameChat:false,canSwitchBasketballSide:false,canUseFanGroups:false},reviewClub:{entityType:"womens-team",entityId:target,owner,session,expiresAt:now+300000}};
+const payload={user:{id:owner,accountType:"player"},entitlements:{tier:"free",hasPaidMembership:false,canReadHoopFeed:false,canWriteHoopFeed:false,canUseLiveGameHub:false,canUseLiveGameChat:false,canSwitchBasketballSide:false,canUseFanGroups:false},reviewClub:{entityType:"womens-team",entityId:target,entityName:"Synthetic women club",owner,session,expiresAt:now+300000}};
 const response=(url,data=payload)=>({ok:true,status:200,url,redirected:false,json:async()=>data});
 const bootstrap=(origin=api,token=jwt(),data=payload,review=context)=>requestNativeAccount(origin,token,undefined,async(url)=>response(url,data),undefined,undefined,undefined,review);
 test("actual bootstrap binds exact server scope only to isolated owner/session response",async()=>{
@@ -30,8 +30,21 @@ test("existing Reviews read has only the exact isolated approved GET transport",
 });
 test("source uses signed bootstrap scope at the women's screen; generic adapter remains held",()=>{
  const src=p=>readFileSync(new URL(p,import.meta.url),"utf8");
- assert.match(src("../../../app/api/mobile/bootstrap/route.ts"),/reviewClub = \{entityType:clubScope.entityType,entityId:clubScope.entityId,owner:reviewAnchor.owner/);
+ assert.match(src("../../../app/api/mobile/bootstrap/route.ts"),/reviewClub = \{entityType:clubScope.entityType,entityId:clubScope.entityId,entityName:clubScope.entityName,owner:reviewAnchor.owner/);
  assert.match(src("../src/native/useNativeAccount.ts"),/originFailure = reason; \}, runtime.review\)/);
  assert.match(src("../app/womens/[id].tsx"),/reviewClubJsonFetch\(review,scope,token,id\)/);
  assert.match(src("../src/native/firstPartyJsonFetch.ts"),/requireNativeCapability\(nativeEnvironment\(\),"first-party-api"\)/);
+});
+
+test("existing membership navigation and Reviews tab stay exact, with no directory read",async()=>{
+ const scope=(await bootstrap()).reviewClub;
+ assert.deepEqual(reviewClubNavigation(context,scope,jwt()),{pathname:"/womens/[id]",params:{id:target,tab:"reviews"}});
+ assert.throws(()=>reviewClubNavigation(context,scope,jwt({session_id:other})));
+ assert.throws(()=>reviewClubNavigation(context,scope,jwt(),scope.expiresAt+1));
+ assert.equal(scope.entityName,"Synthetic women club");
+ await assert.rejects(()=>bootstrap(api,jwt(),{...payload,user:{...payload.user,accountType:"fan"}}));
+ const src=p=>readFileSync(new URL(p,import.meta.url),"utf8");
+ assert.match(src("../app/membership.tsx"),/router.push\(reviewClubNavigation\(reviewContext,reviewClub,data.session.access_token\)\)/);
+ assert.match(src("../app/womens/[id].tsx"),/useDirectoryTeamDetail\(true,reviewContext\?undefined:id,refresh,focused\)/);
+ assert.match(src("../app/womens/[id].tsx"),/if\(reviewContext\)return[\s\S]*?scopedRoute&&reviewScope/);
 });

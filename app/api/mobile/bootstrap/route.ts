@@ -211,14 +211,14 @@ export async function GET(request: Request) {
       console.warn("[mobile-bootstrap]", JSON.stringify({ reference, stage: "workspace-timeout", code: "WORKSPACE_GRANTS_UNAVAILABLE" }));
     });
     // Scope disclosure is optional and only available after authenticating the
-    // exact enrolled ordinary Fan. It is a target hint, not a membership grant.
+    // exact enrolled ordinary Player. It is a target hint, not a membership grant.
     const clubScopeConfigured = process.env.HOOPCHECK_APP_REVIEW_REVIEWS_ENTITY_TYPE !== undefined ||
-      process.env.HOOPCHECK_APP_REVIEW_REVIEWS_ENTITY_ID !== undefined;
+      process.env.HOOPCHECK_APP_REVIEW_REVIEWS_ENTITY_ID !== undefined || process.env.HOOPCHECK_APP_REVIEW_REVIEWS_ENTITY_NAME !== undefined;
     const clubScope = review && reviewAnchor && clubScopeConfigured ? reviewClubReadAdmission(process.env) : null;
     let reviewClub;
-    if (clubScope && reviewAnchor && profile.data.account_type === "fan") {
+    if (clubScope && reviewAnchor && profile.data.account_type === "player") {
       confirmReviewRequest(clubScope.admission,reviewAnchor,auth.user.id,match[1]);
-      reviewClub = {entityType:clubScope.entityType,entityId:clubScope.entityId,owner:reviewAnchor.owner,
+      reviewClub = {entityType:clubScope.entityType,entityId:clubScope.entityId,entityName:clubScope.entityName,owner:reviewAnchor.owner,
         session:reviewAnchor.session,expiresAt:Math.min(reviewAnchor.expiresAt,clubScope.admission.expiresAt)};
     }
     return reply({ user: { id: auth.user.id, displayName: profile.data.display_name, accountType: profile.data.account_type }, entitlements, workspaces,

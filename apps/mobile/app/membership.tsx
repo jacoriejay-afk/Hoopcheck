@@ -1,3 +1,6 @@
+import { reviewClubNavigation } from "../../../lib/auth/apple-review-context";
+import { nativeEnvironment } from "../src/lib/runtimeEnvironment.ts";
+import { supabase } from "../src/lib/supabase";
 import { membershipAccessText } from "../../../lib/mobile-copy/membership-access-copy";
 import { accountStatusText, type AccountStatusKey } from "../../../lib/mobile-copy/account-status-copy";
 import { billingNoticeText, type BillingNotice } from "../../../lib/mobile-copy/billing-status-copy";
@@ -175,6 +178,17 @@ export default function MembershipScreen() {
   const text = { color: theme.foreground }, muted = { color: theme.muted };
   // The owner-bound status response, never a device purchase callback, can show
   // a newly restored Play entitlement before the next account bootstrap.
+  const reviewContext=nativeEnvironment().review;
+  const reviewClub=reviewContext?scopedAccount?.reviewClub:undefined;
+  const openReviewClub=async()=>{
+    try {
+      if(!reviewContext||!reviewClub||reviewClub.owner!==owner||!focused.current)return;
+      const currentIdentity=identity.current;
+      const {data,error}=await supabase.auth.getSession();
+      if(error||!data.session||data.session.user.id!==owner||!focused.current||currentIdentity!==identity.current)return;
+      router.push(reviewClubNavigation(reviewContext,reviewClub,data.session.access_token));
+    }catch{setError("membershipUnconfirmed");}
+  };
   const tier=membership?.provider==="google_play"?playReceiptTier(membership):scopedAccount?.tier;
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, backgroundColor: theme.background }}>
     <ScrollView contentContainerStyle={{ direction: nativeDirection(language),width:"100%",maxWidth:680,alignSelf:"center",padding:12, gap: 10, paddingBottom: 110 }}>
@@ -201,6 +215,7 @@ export default function MembershipScreen() {
       {apple&&membership?.provider==="manual"?<Text style={muted}>Your current access is granted by HoopCheck. Apple subscriptions lists purchases billed through Apple.</Text>:null}
       {membership?.provider === "stripe" ? <><Text style={muted}>Your membership is billed through Stripe.</Text><Button secondary onPress={() => router.push({ pathname: "/account/support", params: { topic: "billing" } })}>{ft("Get billing help")}</Button></> : null}
       </GlassCard>
+      {reviewClub && reviewClub.expiresAt>Date.now() && !signupOffer ? <Button secondary disabled={busy||loading} onPress={()=>void openReviewClub()}>{ft("Club reviews")}</Button>:null}
       <MembershipPreview showPlanComparison />
       {(apple&&products.length>0||android&&playRows.length>0)&&<Text style={muted}>{billingDisclosure(language,"store")}</Text>}
       {loading ? <Text accessibilityRole="progressbar" style={muted}>{apple&&store.supported?"Checking membership and Apple prices…":"Checking membership…"}</Text> : null}

@@ -201,7 +201,7 @@ export async function requestNativeAccount(origin: string, token: string, signal
     if(result.user.id!==reviewAnchor.owner)throw new Error("Review account changed.");
     const scope=(payload as Record<string,unknown>).reviewClub;
     if(scope!==undefined) {
-      if(result.user.accountType!=="fan")throw new Error("Invalid review account response");
+      if(result.user.accountType!=="player")throw new Error("Invalid review account response");
       result.reviewClub=acceptReviewClubScope(reviewContext,reviewAnchor,scope);
     }
   }

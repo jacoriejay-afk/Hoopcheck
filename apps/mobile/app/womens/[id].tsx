@@ -53,7 +53,10 @@ export default function WomensTeamScreen() {
   const { revision, offline } = useNetwork();
   const [refresh, setRefresh] = useState(0);
   const focused=useActiveScreen();
-  const {data:current,loading,savedAt}=useDirectoryTeamDetail(true,id,refresh,focused);
+  const reviewContext=nativeEnvironment().review;
+  const reviewScope=reviewContext?account?.reviewClub:undefined;
+  const scopedRoute=Boolean(reviewContext&&reviewScope&&reviewScope.entityId===id&&reviewScope.owner===owner&&reviewScope.expiresAt>Date.now()&&params.tab==="reviews");
+  const {data:current,loading,savedAt}=useDirectoryTeamDetail(true,reviewContext?undefined:id,refresh,focused);
   const [access, setAccess] = useState<{ id: string; value: ReviewAccess } | null>(null);
   const [accessError, setAccessError] = useState(false);
   const [accessLoading, setAccessLoading] = useState(false);
@@ -73,7 +76,7 @@ export default function WomensTeamScreen() {
     setAccess(null); setAccessError(false); setAccessLoading(true);
     const load = async () => {
       try {
-        if (!id || offline) return;
+        if (!id || offline || (reviewContext&&!scopedRoute)) return;
         const { data, error } = await supabase.auth.getSession();
         if (error || !data.session) throw new Error("Sign in required");
         const review=nativeEnvironment().review;
@@ -90,12 +93,28 @@ export default function WomensTeamScreen() {
     };
     void load();
     return () => { active = false; clearTimeout(expiryTimer); controller.abort(); };
-  }, [id, revision, refresh, offline, authRevision, account?.reviewClub]);
+  }, [id, revision, refresh, offline, authRevision, account?.reviewClub, scopedRoute]);
   const permissions = access && access.id === id && !offline ? access.value : null;
   const leagueId=directoryLeagueId(current?.league_id), website=directoryWebsite(current?.website);
   const text = { color: theme.foreground };
   const link = { color: theme.accent };
   const touch = { minHeight: 48, justifyContent: "center" as const };
+  const reviewsPanel = <ClubPlayerReviews onWrite={!reviewContext && current && account?.user.accountType === "player" && permissions?.canWrite && nativeExactSeasonReviewsEnabled ? () => router.push({pathname:"/teams/[id]/review",params:{id:current.id,teamName:current.name,directory:"womens-team"}}) : undefined}>
+          {!reviewContext && account?.user.accountType === "player" && permissions ? <>
+            <Text style={text}>{permissions.canWrite && !nativeExactSeasonReviewsEnabled ? "You’re eligible to review this team on the HoopCheck website." : teamReviewEligibilityMessage(permissions.canWrite ? "eligible" : permissions.teamReviewEligibility)}</Text>
+            {nativeCareerClaimsEnabled ? <Button secondary onPress={() => router.push("/account/career-history")}>Browse my verified clubs</Button> : null}
+            {!permissions.canWrite && teamReviewEligibilityStep(permissions.teamReviewEligibility) ? <Button secondary onPress={() => router.push(teamReviewEligibilityStep(permissions.teamReviewEligibility) === "membership" ? "/membership" : "/account/verification")}>{permissions.teamReviewEligibility === "membership" ? "View membership" : "Open Verification Center"}</Button> : null}
+          </> : null}
+          {offline ? <Text style={text}>Reconnect to revalidate review access. Reviews are not saved offline.</Text> : accessLoading ? <Skeleton review /> :
+           accessError ? <Text accessibilityRole="alert" style={text}>Review access could not be verified. Pull to retry.</Text> :
+           permissions?.canReadFull ? permissions.reviews.length ? permissions.reviews.map(review => <ClubPlayerReviewCard key={review.id} review={review}>
+             {!reviewContext && current ? <OfficialReply clubId={current.id} directory="women" reviewId={review.id} />:null}
+           </ClubPlayerReviewCard>) : <Text style={text}>No approved reviews are available.</Text> : <Text style={text}>Review access follows your HoopCheck membership and account permissions.</Text>}
+        </ClubPlayerReviews>;
+  if(reviewContext)return <SafeAreaView edges={["left","right","bottom"]} style={{flex:1,direction,backgroundColor:theme.background}}>
+    <ScrollView contentContainerStyle={{padding:13,paddingTop:headerInset,gap:12}} refreshControl={<RefreshControl refreshing={accessLoading} onRefresh={()=>setRefresh(value=>value+1)}/>}>
+      {scopedRoute&&reviewScope ? <><Text accessibilityRole="header" style={{...theme.type.section,...text}}>{reviewScope.entityName}</Text>{reviewsPanel}</>:<Text accessibilityRole="alert" style={text}>Review access could not be verified.</Text>}
+    </ScrollView></SafeAreaView>;
   return <SafeAreaView edges={["left", "right", "bottom"]} style={{ flex: 1, direction, backgroundColor: theme.background }}>
     <ScrollView contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} contentContainerStyle={{ width: "100%", alignSelf: "center", maxWidth: 680, paddingTop: headerInset, paddingBottom: 24 }} refreshControl={<RefreshControl refreshing={loading && refresh > 0} onRefresh={() => setRefresh(value => value + 1)} />}>
       <OfflineBanner savedAt={null} /><DirectoryLastUpdated savedAt={savedAt}/>
@@ -120,18 +139,7 @@ export default function WomensTeamScreen() {
           <EntitySchedule scope={{ kind: "team", id: current.id }} side="womens" refresh={refresh} />
           <TeamTrustIndex key={current.id} id={current.id} entity="womens-team" refresh={refresh} />
         </> : null}
-        {tab === "Reviews" ? <ClubPlayerReviews onWrite={account?.user.accountType === "player" && permissions?.canWrite && nativeExactSeasonReviewsEnabled ? () => router.push({pathname:"/teams/[id]/review",params:{id:current.id,teamName:current.name,directory:"womens-team"}}) : undefined}>
-          {account?.user.accountType === "player" && permissions ? <>
-            <Text style={text}>{permissions.canWrite && !nativeExactSeasonReviewsEnabled ? "You’re eligible to review this team on the HoopCheck website." : teamReviewEligibilityMessage(permissions.canWrite ? "eligible" : permissions.teamReviewEligibility)}</Text>
-            {nativeCareerClaimsEnabled ? <Button secondary onPress={() => router.push("/account/career-history")}>Browse my verified clubs</Button> : null}
-            {!permissions.canWrite && teamReviewEligibilityStep(permissions.teamReviewEligibility) ? <Button secondary onPress={() => router.push(teamReviewEligibilityStep(permissions.teamReviewEligibility) === "membership" ? "/membership" : "/account/verification")}>{permissions.teamReviewEligibility === "membership" ? "View membership" : "Open Verification Center"}</Button> : null}
-          </> : null}
-          {offline ? <Text style={text}>Reconnect to revalidate review access. Reviews are not saved offline.</Text> : accessLoading ? <Skeleton review /> :
-           accessError ? <Text accessibilityRole="alert" style={text}>Review access could not be verified. Pull to retry.</Text> :
-           permissions?.canReadFull ? permissions.reviews.length ? permissions.reviews.map(review => <ClubPlayerReviewCard key={review.id} review={review}>
-             <OfficialReply clubId={current.id} directory="women" reviewId={review.id} />
-           </ClubPlayerReviewCard>) : <Text style={text}>No approved reviews are available.</Text> : <Text style={text}>Review access follows your HoopCheck membership and account permissions.</Text>}
-        </ClubPlayerReviews> : null}
+        {tab === "Reviews" ? reviewsPanel : null}
         </SwipePanel>
       </>}
     </ScrollView>

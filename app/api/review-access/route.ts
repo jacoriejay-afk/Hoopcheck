@@ -68,7 +68,7 @@ export async function GET(request: Request) {
       }
       if (reviewScope) {
         if (!bearer || !reviewAnchor || user.is_anonymous === true || staff.data !== false ||
-            profileResult.data.account_type !== "fan" ||
+            profileResult.data.account_type !== "player" ||
             (subscriptionResult.data && (!("provider" in subscriptionResult.data) || subscriptionResult.data.provider !== "apple"))) {
           return denied("The isolated review account is unavailable.", 403);
         }
