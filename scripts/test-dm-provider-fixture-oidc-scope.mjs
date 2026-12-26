@@ -15,3 +15,10 @@ for(const [key,value] of Object.entries({iss:'wrong',aud:'wrong',sub:'repo:jacor
 test('new workflow no secret bindings, exact protected environment and first attempt',async()=>{
  const y=await readFile(new URL('../.github/workflows/dm-provider-fixture-signed-test.yml',import.meta.url),'utf8');assert.ok(y.includes('environment: hoopcheck-dm-provider-isolated-once'));assert.ok(y.includes('github.run_attempt == 1'));assert.ok(y.includes('id-token: write'));assert.ok(!y.includes('secrets.'));
 });
+
+test('recovery mode mutually exclusive with both upload switches; exact OIDC still required',()=>{
+ const recovery=scopeFromEnvironment(k=>k==='DM_PROVIDER_HELD_RECOVERY_ENABLED'?'true':k==='DM_PROVIDER_FIXTURE_ENVIRONMENT_ID'?env[k]:undefined);
+ assert.equal(recovery.mode,'recovery');assert.equal(binds(c,recovery,body,now),true);
+ assert.throws(()=>scopeFromEnvironment(k=>k==='DM_PROVIDER_HELD_RECOVERY_ENABLED'?'true':env[k]));
+ assert.throws(()=>scopeFromEnvironment(k=>k==='DM_PROVIDER_HELD_RECOVERY_ENABLED'?'true':k==='DM_PROVIDER_FIXTURE_ENABLED'?'true':k==='DM_PROVIDER_FIXTURE_ENVIRONMENT_ID'?env[k]:undefined));
+});

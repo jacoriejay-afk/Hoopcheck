@@ -1,4 +1,5 @@
 // Source-only isolated provider fixture successor. Common GitHub checks copied from reviewed source cbd553f2, no existing scope modified.
+import {createHeldRecovery} from "./dm-provider-held-recovery.mjs";
 import {makeWriteOnceEntry} from "./dm-provider-write-once-entry.mjs";
 import * as jose from "npm:jose@6.1.3";
 import {createClient} from "npm:@supabase/supabase-js@2.76.1";
@@ -81,14 +82,16 @@ const email=(b,slot)=>'dm-provider-'+b.permit+'-'+slot+'@example.invalid';
 const expectedMarker=(b,slot)=>({dm_provider_fixture_permit:b.permit,dm_provider_fixture_slot:slot});
 export function scopeFromEnvironment(env){
  const eid=env('DM_PROVIDER_FIXTURE_ENVIRONMENT_ID');
- must(env('DM_PROVIDER_FIXTURE_ENABLED')==='true'&&env('DM_PROVIDER_WRITE_ONCE_ENABLED')==='true'&&typeof eid==='string'&&/^[1-9][0-9]{0,14}$/.test(eid)&&Number.isSafeInteger(Number(eid))&&![31927340379,31927514934].includes(Number(eid)));
- return Object.freeze({kind:'dm-provider',slug:'hc-dm-provider-fixture-oidc-once',env:'hoopcheck-dm-provider-isolated-once',eid:Number(eid),workflow:'.github/workflows/dm-provider-fixture-signed-test.yml',job:'provider-fixture'});
+ const upload=env('DM_PROVIDER_FIXTURE_ENABLED')==='true'&&env('DM_PROVIDER_WRITE_ONCE_ENABLED')==='true'&&env('DM_PROVIDER_HELD_RECOVERY_ENABLED')!=='true';
+ const recovery=env('DM_PROVIDER_HELD_RECOVERY_ENABLED')==='true'&&env('DM_PROVIDER_FIXTURE_ENABLED')!=='true'&&env('DM_PROVIDER_WRITE_ONCE_ENABLED')!=='true';
+ must((upload||recovery)&&typeof eid==='string'&&/^[1-9][0-9]{0,14}$/.test(eid)&&Number.isSafeInteger(Number(eid))&&![31927340379,31927514934].includes(Number(eid)));
+ return Object.freeze({kind:'dm-provider',mode:recovery?'recovery':'upload',slug:'hc-dm-provider-fixture-oidc-once',env:'hoopcheck-dm-provider-isolated-once',eid:Number(eid),workflow:'.github/workflows/dm-provider-fixture-signed-test.yml',job:'provider-fixture'});
 }
 function shape(b){
  if(!validBody(b))return false;
  const extras=b.action==='create'?['slot','password']:['activate','execute_write_once'].includes(b.action)?['owner_token','peer_token']:b.action==='revoke'?['slot','token']:[];
  const token=t=>typeof t==='string'&&t.length<=14000&&/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(t);
- return exactKeys(b,[...BASE,...extras])&&['config','claim','create','activate','execute_write_once','stop','revoke','close'].includes(b.action)&&
+ return exactKeys(b,[...BASE,...extras])&&['config','claim','create','activate','execute_write_once','recover_held_version','stop','revoke','close'].includes(b.action)&&
  (b.action!=='create'||SLOTS.includes(b.slot)&&PASS.test(b.password))&&(!['activate','execute_write_once'].includes(b.action)||token(b.owner_token)&&token(b.peer_token)&&b.owner_token!==b.peer_token)&&(b.action!=='revoke'||SLOTS.includes(b.slot)&&token(b.token));
 }
 const safe=r=>{must(r&&!r.error&&r.data!==null&&r.data!==undefined);return r.data};
@@ -103,17 +106,19 @@ export function handler({env=Deno.env.get}={}){
    const scope=scopeFromEnvironment(env);
    must(req.method==='POST'&&routeMatches(scope,req.url)&&jsonMediaType(req.headers.get('content-type')));
    const b=await readJson(new Response(req.body,{headers:req.headers}),40000);
-   must(shape(b));await verifyToken(req,scope,b,()=>{});
+   must(shape(b)&&(scope.mode==='recovery'?['config','recover_held_version'].includes(b.action):b.action!=='recover_held_version'));await verifyToken(req,scope,b,()=>{});
    // Every potentially stateful request verifies exact human GitHub approval;
    // no borrowed Owner/Market permit or GitHub PAT.
    if(b.action!=='config')await githubReview(scope,b);
-   const keys=managed(env);if(b.action==='config')return response({publishable:keys.publishable});
+   const keys=managed(env);if(b.action==='config')return response(scope.mode==='recovery'?{mode:'recovery'}:{mode:'upload',publishable:keys.publishable});
    if(b.action==='execute_write_once')must(env('DM_PROVIDER_WRITE_ONCE_ENABLED')==='true');
-   let deadline=Date.now()+(b.action==='execute_write_once'?35000:20000);
+   let deadline=Date.now()+(['execute_write_once','recover_held_version'].includes(b.action)?35000:20000);
    const guardedFetch=(input,init={})=>{
     const u=new URL(typeof input==='string'?input:input.url??input),method=init.method??'GET';
     must(u.origin===ORIGIN&&!u.username&&!u.password&&!u.hash&&
-      ((method==='POST'&&['/rest/v1/rpc/dm_provider_fixture_bootstrap_step','/rest/v1/rpc/dm_provider_write_once_step'].includes(u.pathname)&&!u.search)||(method==='POST'&&u.pathname==='/auth/v1/admin/users'&&!u.search)||(method==='GET'&&u.pathname==='/auth/v1/user'&&!u.search)||(method==='POST'&&u.pathname==='/auth/v1/logout'&&u.search==='?scope=global')));
+      (scope.mode==='recovery'
+       ?method==='POST'&&u.pathname==='/rest/v1/rpc/dm_provider_held_recovery_step'&&!u.search
+       :((method==='POST'&&['/rest/v1/rpc/dm_provider_fixture_bootstrap_step','/rest/v1/rpc/dm_provider_write_once_step'].includes(u.pathname)&&!u.search)||(method==='POST'&&u.pathname==='/auth/v1/admin/users'&&!u.search)||(method==='GET'&&u.pathname==='/auth/v1/user'&&!u.search)||(method==='POST'&&u.pathname==='/auth/v1/logout'&&u.search==='?scope=global'))));
     const ms=Math.min(9000,deadline-Date.now());must(ms>0);
     return fetch(input,{...init,redirect:'error',cache:'no-store',signal:AbortSignal.any([...(init.signal?[init.signal]:[]),AbortSignal.timeout(ms)])});
    };
@@ -122,6 +127,16 @@ export function handler({env=Deno.env.get}={}){
     const r=safe(await admin.rpc('dm_provider_fixture_bootstrap_step',{p_permit:b.permit,p_run:b.run,p_revision:b.revision,p_proof:b.proof,p_action:action,p_slot:null,p_user:null,p_session:null,p_peer_session:null,p_exp:null,...extra}));
     must(record(r)&&r.permit_id===b.permit&&r.run_id===b.run&&r.revision===b.revision&&Number.isSafeInteger(r.deadline)&&r.deadline>Date.now());
     deadline=Math.min(deadline,r.deadline);return r;
+   }
+   if(b.action==='recover_held_version'){
+    must(scope.mode==='recovery');
+    const runRecovery=createHeldRecovery({enabled:true,pin:{recovery_id:b.permit,run_id:b.run,revision:b.revision},proof:b.proof,secret:keys.secret,
+      rpc:async(name,args)=>safe(await admin.rpc(name,args)),
+      fetchImpl:(url,init)=>{
+       const ms=Math.min(9000,deadline-Date.now());must(ms>0);
+       return fetch(url,{...init,signal:AbortSignal.any([init.signal,AbortSignal.timeout(ms)])});
+      }});
+    return response({result:await runRecovery()});
    }
    if(b.action==='claim')return response({receipt:await step('claim')});
    if(b.action==='create'){
