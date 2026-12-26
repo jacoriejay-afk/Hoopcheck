@@ -11,7 +11,7 @@ import { NativeClubClaim } from "../../components/NativeClubClaim";
 import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../../src/native/languageCopy";
 import { DetailFacts } from "../../components/DetailFacts";
-import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
+import { firstPartyJsonFetch, reviewClubJsonFetch } from "../../src/native/firstPartyJsonFetch";
 import {ScopedFanGroupMembership} from "../../components/ScopedFanGroupMembership";
 import { OfficialReply } from "../../components/OfficialReply";
 import { WomensClaimHandoff } from "../../components/WomensClaimHandoff";
@@ -30,6 +30,7 @@ import { Reveal, Skeleton } from "../../components/Motion";
 import { useDirectoryTeamDetail } from "../../src/native/useDirectoryTeamDetail";
 import {DirectoryOfflineState,DirectoryLastUpdated} from "../../components/DirectoryOfflineState";
 import { GlassCard } from "../../src/primitives";
+import { nativeEnvironment } from "../../src/lib/runtimeEnvironment.ts";
 import { supabase } from "../../src/lib/supabase";
 import { useNetwork } from "../../src/native/network";
 import { readReviewAccess, sameReviewSession, type ReviewAccess } from "../../src/native/reviewAccess";
@@ -67,22 +68,29 @@ export default function WomensTeamScreen() {
     let active = true;
     const generation = authGeneration.current;
     const controller = new AbortController();
+    const reviewScope=nativeEnvironment().review ? account?.reviewClub : undefined;
+    const expiryTimer=reviewScope?setTimeout(()=>{controller.abort();if(active){setAccess(null);setAccessError(true);setAccessLoading(false);}},Math.max(0,reviewScope.expiresAt-Date.now())):undefined;
     setAccess(null); setAccessError(false); setAccessLoading(true);
     const load = async () => {
       try {
         if (!id || offline) return;
         const { data, error } = await supabase.auth.getSession();
         if (error || !data.session) throw new Error("Sign in required");
-        const value = await readReviewAccess(origin, data.session.access_token, id, controller.signal, firstPartyJsonFetch);
+        const review=nativeEnvironment().review;
+        const scope=account?.reviewClub;
+        if(review && !scope)throw Error("Review access unavailable");
+        const token=data.session.access_token;
+        const value = review && scope ? await readReviewAccess(review.api,token,id,controller.signal,reviewClubJsonFetch(review,scope,token,id))
+          : await readReviewAccess(origin,token,id,controller.signal,firstPartyJsonFetch);
         const after = await supabase.auth.getSession();
         if (after.error || !sameReviewSession(data.session, after.data.session) || controller.signal.aborted) throw new Error("Session changed");
-        if (active && generation === authGeneration.current) setAccess({ id, value });
+        if (active && !controller.signal.aborted && generation === authGeneration.current) setAccess({ id, value });
       } catch { if (active && generation === authGeneration.current) setAccessError(true); }
       finally { if (active) setAccessLoading(false); }
     };
     void load();
-    return () => { active = false; controller.abort(); };
-  }, [id, revision, refresh, offline, authRevision]);
+    return () => { active = false; clearTimeout(expiryTimer); controller.abort(); };
+  }, [id, revision, refresh, offline, authRevision, account?.reviewClub]);
   const permissions = access && access.id === id && !offline ? access.value : null;
   const leagueId=directoryLeagueId(current?.league_id), website=directoryWebsite(current?.website);
   const text = { color: theme.foreground };

@@ -71,3 +71,23 @@ export function reviewStorageKey(context: ReviewContext, key: string): string {
   if (typeof key !== "string" || !/^[A-Za-z0-9._-]{1,256}$/.test(key)) return unavailable();
   return context.storageNamespace + "." + key;
 }
+
+/** A scope returned only by signed, isolated bootstrap; this is a client-side
+ * routing receipt, not server authorization or membership proof. */
+export type ReviewClubScope = Readonly<{entityType:"womens-team";entityId:string;owner:string;session:string;expiresAt:number;api:string;issuer:string}>;
+export function acceptReviewClubScope(context:ReviewContext, anchor:ReviewSession, input:unknown, now=Date.now()):ReviewClubScope {
+  if(!input || typeof input!=="object")return unavailable();
+  const row=input as Record<string,unknown>;
+  if(row.entityType!=="womens-team"||typeof row.entityId!=="string"||!uuid.test(row.entityId)||
+    row.owner!==anchor.owner||row.session!==anchor.session||typeof row.expiresAt!=="number"||
+    !Number.isSafeInteger(row.expiresAt)||row.expiresAt<=now||row.expiresAt>anchor.expiresAt)return unavailable();
+  return Object.freeze({entityType:"womens-team",entityId:row.entityId,owner:anchor.owner,session:anchor.session,
+    expiresAt:row.expiresAt,api:context.api,issuer:context.issuer});
+}
+export function reviewClubReadUrl(context:ReviewContext,scope:ReviewClubScope,token:string,id:string,now=Date.now()):string {
+  const anchor=readReviewSession(context,token,now);
+  if(scope.api!==context.api||scope.issuer!==context.issuer||scope.entityType!=="womens-team"||
+    !uuid.test(scope.entityId)||scope.entityId!==id||scope.owner!==anchor.owner||scope.session!==anchor.session||
+    !Number.isSafeInteger(scope.expiresAt)||scope.expiresAt<=now)return unavailable();
+  return reviewApiUrl(context,"/api/review-access?entityType=womens-team&entityId="+scope.entityId);
+}

@@ -1,3 +1,4 @@
+import { acceptReviewClubScope, readReviewSession, type ReviewClubScope, type ReviewContext } from "../../../../lib/auth/apple-review-context.ts";
 import {awaitAbortable} from "./awaitAbortable.ts";
 import {sameAuthSessionToken} from "../../../../lib/auth/mfa-core.ts";
 export class NativeAccountEndpointUnavailable extends Error {
@@ -27,6 +28,7 @@ export type NativeAccount = {
   tier: "free" | "pro" | "premium";
   hasPaidMembership: boolean;
   workspaces?: { owner: boolean; ambassador: boolean };
+  reviewClub?: ReviewClubScope;
   features: { canWriteReviews?: boolean; canReadHoopFeed: boolean; canWriteHoopFeed: boolean; canUseLiveGameHub: boolean; canUseLiveGameChat: boolean; canSwitchBasketballSide: boolean; canUseFanGroups: boolean };
 };
 // Session ownership is stable across Supabase access-token refreshes. Never use
@@ -157,18 +159,20 @@ export type AccountFetch = (url: string, init: {
   signal?: AbortSignal;
 }) => Promise<Pick<Response, "ok" | "status" | "url" | "redirected" | "json">>;
 
-export async function requestNativeAccount(origin: string, token: string, signal?: AbortSignal, request: AccountFetch = fetch, recordStage?: RecordBootstrapStage, recordReference?: (reference: string) => void, recordOriginFailure?: (reason: ResponseOriginFailure) => void) {
+export async function requestNativeAccount(origin: string, token: string, signal?: AbortSignal, request: AccountFetch = fetch, recordStage?: RecordBootstrapStage, recordReference?: (reference: string) => void, recordOriginFailure?: (reason: ResponseOriginFailure) => void, reviewContext?: ReviewContext | null) {
   recordStage?.("request-config");
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/" || !token || token.length > 8192 || /\s/.test(token)) throw new Error("Invalid account request");
+  if(reviewContext && url.origin!==reviewContext.api)throw new Error("Invalid isolated account request");
+  const reviewAnchor=reviewContext?readReviewSession(reviewContext,token):null;
   url.pathname = "/api/mobile/bootstrap";
   const load = () => request(url.toString(), { headers: { Authorization: `Bearer ${token}`, "Cache-Control": "no-store" }, cache: "no-store", redirect: "error", signal });
   recordStage?.("transport");
   const response = signal ? await awaitAbortable(load, signal, "Account response could not be verified") : await load();
   recordStage?.("response-origin");
   const originFailure = responseOriginFailure(url, response, signal);
-  if (originFailure) {
-    recordOriginFailure?.(originFailure);
+  if (originFailure || (reviewContext && response.url!==url.toString())) {
+    recordOriginFailure?.(originFailure ?? "serialization-mismatch");
     throw new Error("Account response could not be verified");
   }
   recordStage?.("endpoint-status");
@@ -193,6 +197,14 @@ export async function requestNativeAccount(origin: string, token: string, signal
   const payload = signal ? await awaitAbortable(() => response.json(), signal, "Account response could not be verified") : await response.json();
   recordStage?.("response-contract");
   const result = parseNativeAccount(payload);
+  if (reviewContext && reviewAnchor) {
+    if(result.user.id!==reviewAnchor.owner)throw new Error("Review account changed.");
+    const scope=(payload as Record<string,unknown>).reviewClub;
+    if(scope!==undefined) {
+      if(result.user.accountType!=="fan")throw new Error("Invalid review account response");
+      result.reviewClub=acceptReviewClubScope(reviewContext,reviewAnchor,scope);
+    }
+  }
   if (signal?.aborted) throw new Error("Account verification timed out");
   return result;
 }

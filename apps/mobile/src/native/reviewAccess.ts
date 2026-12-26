@@ -1,3 +1,4 @@
+import { reviewClubReadUrl, type ReviewClubScope, type ReviewContext } from "../../../../lib/auth/apple-review-context.ts";
 import { readTeamReviewEligibility, type TeamReviewEligibility } from "../../../../lib/career/team-review-eligibility.ts";
 import type { NativeJsonFetch } from "./firstPartyJsonTypes.ts";
 import {awaitAbortable} from "./awaitAbortable.ts";
@@ -30,4 +31,18 @@ export async function readReviewAccess(origin: string, token: string, id: string
 type ReviewSession = { access_token: string; user: { id: string } };
 export function sameReviewSession(before: ReviewSession | null, after: ReviewSession | null): boolean {
   return Boolean(before?.access_token && before.user.id && after && before.user.id === after.user.id && sameAuthSessionToken(before.access_token, after.access_token));
+}
+
+// Only the signed bootstrap target can pass this one read adapter. All other
+// generic first-party routes remain held, even after purchase.
+export function reviewClubTransport(context:ReviewContext,scope:ReviewClubScope,token:string,id:string,request:NativeJsonFetch):NativeJsonFetch {
+  return async(url,init)=>{
+    const expected=reviewClubReadUrl(context,scope,token,id);
+    if(url!==expected||(init.method!==undefined&&init.method!=="GET")||init.body!==undefined||
+      init.headers.Authorization!==`Bearer ${token}`||init.cache!=="no-store"||init.redirect!=="error"||init.signal?.aborted)throw Error("Review access unavailable");
+    const response=await request(expected,{method:"GET",headers:{Authorization:`Bearer ${token}`},cache:"no-store",redirect:"error",signal:init.signal});
+    if(response.redirected||response.url!==expected||init.signal?.aborted)throw Error("Review access unavailable");
+    reviewClubReadUrl(context,scope,token,id);
+    return response;
+  };
 }

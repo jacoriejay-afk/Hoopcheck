@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { mobileWorkspaceAccess } from "../../../../lib/ambassador/mobile-access";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
-import { reviewAdmission, reviewRequestSession, confirmReviewRequest } from "../../../../lib/server/apple/review-admission";
+import { reviewAdmission, reviewRequestSession, confirmReviewRequest, reviewClubReadAdmission } from "../../../../lib/server/apple/review-admission";
 export const dynamic = "force-dynamic";
 // Leave room for the native client's 15-second deadline and final session read.
 const REQUIRED_READ_LIMIT_MS = 9_000;
@@ -210,7 +210,19 @@ export async function GET(request: Request) {
     const workspaces = await workspaceWithinGrace(workspaceRead, controller, () => {
       console.warn("[mobile-bootstrap]", JSON.stringify({ reference, stage: "workspace-timeout", code: "WORKSPACE_GRANTS_UNAVAILABLE" }));
     });
-    return reply({ user: { id: auth.user.id, displayName: profile.data.display_name, accountType: profile.data.account_type }, entitlements, workspaces });
+    // Scope disclosure is optional and only available after authenticating the
+    // exact enrolled ordinary Fan. It is a target hint, not a membership grant.
+    const clubScopeConfigured = process.env.HOOPCHECK_APP_REVIEW_REVIEWS_ENTITY_TYPE !== undefined ||
+      process.env.HOOPCHECK_APP_REVIEW_REVIEWS_ENTITY_ID !== undefined;
+    const clubScope = review && reviewAnchor && clubScopeConfigured ? reviewClubReadAdmission(process.env) : null;
+    let reviewClub;
+    if (clubScope && reviewAnchor && profile.data.account_type === "fan") {
+      confirmReviewRequest(clubScope.admission,reviewAnchor,auth.user.id,match[1]);
+      reviewClub = {entityType:clubScope.entityType,entityId:clubScope.entityId,owner:reviewAnchor.owner,
+        session:reviewAnchor.session,expiresAt:Math.min(reviewAnchor.expiresAt,clubScope.admission.expiresAt)};
+    }
+    return reply({ user: { id: auth.user.id, displayName: profile.data.display_name, accountType: profile.data.account_type }, entitlements, workspaces,
+      ...(reviewClub ? {reviewClub}: {}) });
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? (error as { code?: unknown }).code : undefined;
     return failure(reference, controller.signal.aborted ? stage : "unexpected", "ACCOUNT_SERVICE_UNAVAILABLE", 503, code);

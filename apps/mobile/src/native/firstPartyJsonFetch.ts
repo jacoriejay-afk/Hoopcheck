@@ -1,3 +1,5 @@
+import { reviewClubTransport } from "./reviewAccess";
+import type { ReviewClubScope, ReviewContext } from "../../../../lib/auth/apple-review-context";
 import { nativeEnvironment } from "../lib/runtimeEnvironment.ts";
 import { requireNativeCapability } from "../lib/reviewCapabilityBoundary";
 import { fetch as expoFetch } from "expo/fetch";
@@ -61,3 +63,8 @@ export const firstPartyExportMediaFetch: ExportMediaFetch = async (url, init) =>
   requireNativeCapability(nativeEnvironment(),"data-export");
   return expoFetch(url, { ...init, redirect: "error", credentials: "omit", headers: { ...init.headers, "Cache-Control": "no-store" } });
 };
+
+export function reviewClubJsonFetch(context:ReviewContext,scope:ReviewClubScope,token:string,id:string):NativeJsonFetch {
+  if(nativeEnvironment().review!==context)throw Error("Review access unavailable");
+  return reviewClubTransport(context,scope,token,id,(url,init)=>expoFetch(url,{...init,redirect:"error",credentials:"omit",headers:{...init.headers,"Cache-Control":"no-store"}}));
+}
