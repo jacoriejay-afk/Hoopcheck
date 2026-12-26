@@ -5,11 +5,16 @@ BEGIN;
 DO $guard$
 BEGIN
  IF to_regnamespace('hoopcheck_people_private') IS NOT NULL
+ OR NOT EXISTS(SELECT 1 FROM pg_namespace n WHERE n.oid=to_regnamespace('hoopcheck_follow_private')
+     AND pg_get_userbyid(n.nspowner)='postgres'
+     AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(n.nspacl,acldefault('n',n.nspowner))) a WHERE a.grantee<>n.nspowner))
  OR to_regclass('hoopcheck_follow_private.account_modes') IS NULL
  OR to_regclass('hoopcheck_follow_private.requests') IS NULL
- OR (SELECT count(*) FROM pg_class c WHERE c.oid IN (to_regclass('hoopcheck_follow_private.account_modes'),to_regclass('hoopcheck_follow_private.requests'))
+ OR to_regclass('hoopcheck_follow_private.config') IS NULL
+ OR (SELECT count(*) FROM pg_class c WHERE c.oid IN (to_regclass('hoopcheck_follow_private.account_modes'),to_regclass('hoopcheck_follow_private.requests'),to_regclass('hoopcheck_follow_private.config'))
      AND c.relkind='r' AND c.relrowsecurity AND pg_get_userbyid(c.relowner)='postgres'
-     AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE a.grantee<>c.relowner))<>2
+     AND NOT EXISTS(SELECT 1 FROM aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE a.grantee<>c.relowner)
+     AND NOT EXISTS(SELECT 1 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attacl IS NOT NULL))<>3
  OR (SELECT count(*) FROM pg_attribute a WHERE a.attrelid=to_regclass('hoopcheck_follow_private.account_modes')
      AND a.attnum>0 AND NOT a.attisdropped AND a.attnotnull AND
      ((a.attname='owner_id' AND a.atttypid='uuid'::regtype) OR (a.attname='mode' AND a.atttypid='text'::regtype)

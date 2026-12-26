@@ -55,6 +55,8 @@ try{
  CREATE TABLE public.follow_relationships(follower_id uuid,target_type text,target_id uuid);
  CREATE TABLE hoopcheck_follow_private.config(singleton boolean PRIMARY KEY,enabled boolean,ever_enabled boolean);
  INSERT INTO hoopcheck_follow_private.config VALUES(true,true,true);
+ ALTER TABLE hoopcheck_follow_private.config ENABLE ROW LEVEL SECURITY;
+ REVOKE ALL ON TABLE hoopcheck_follow_private.config FROM PUBLIC,anon,authenticated,service_role;
  CREATE TABLE hoopcheck_follow_private.account_modes(owner_id uuid PRIMARY KEY,mode text NOT NULL CHECK(mode IN ('public','private')),updated_at timestamptz NOT NULL DEFAULT now());
  ALTER TABLE hoopcheck_follow_private.account_modes ENABLE ROW LEVEL SECURITY;
  CREATE TABLE hoopcheck_follow_private.requests(owner_id uuid NOT NULL,requester_id uuid NOT NULL,PRIMARY KEY(owner_id,requester_id));
@@ -78,6 +80,20 @@ try{
   await assert.rejects(db.exec(source),/People discovery prerequisites drift or not installed/);
   await db.exec("ROLLBACK; REVOKE EXECUTE ON FUNCTION hoopcheck_follow_private.lock_graph() FROM authenticated");
   assert.equal((await q("SELECT to_regnamespace('hoopcheck_people_private') IS NULL AS absent")).rows[0].absent,true);
+ });
+ await test("private schema and registry column grants must stop installation before any People object",async()=>{
+  for(const [grant,revoke] of [
+   ["GRANT USAGE ON SCHEMA hoopcheck_follow_private TO authenticated","REVOKE USAGE ON SCHEMA hoopcheck_follow_private FROM authenticated"],
+   ["GRANT UPDATE(mode) ON hoopcheck_follow_private.account_modes TO service_role","REVOKE UPDATE(mode) ON hoopcheck_follow_private.account_modes FROM service_role"],
+   ["GRANT SELECT(owner_id) ON hoopcheck_follow_private.requests TO authenticated","REVOKE SELECT(owner_id) ON hoopcheck_follow_private.requests FROM authenticated"],
+   ["GRANT UPDATE(enabled) ON hoopcheck_follow_private.config TO service_role","REVOKE UPDATE(enabled) ON hoopcheck_follow_private.config FROM service_role"],
+   ["GRANT UPDATE ON hoopcheck_follow_private.config TO service_role","REVOKE UPDATE ON hoopcheck_follow_private.config FROM service_role"]
+  ]){
+   await db.exec(grant);
+   await assert.rejects(db.exec(source),/People discovery prerequisites drift or not installed/,grant);
+   await db.exec("ROLLBACK; "+revoke);
+   assert.equal((await q("SELECT to_regnamespace('hoopcheck_people_private') IS NULL AS absent")).rows[0].absent,true);
+  }
  });
  await db.exec(source.replace(/ROLLBACK;\s*$/,"COMMIT;"));
  await q("INSERT INTO auth.sessions VALUES($1,$2,NULL)",[session,viewer]);

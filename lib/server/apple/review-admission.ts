@@ -129,7 +129,7 @@ export function reviewCohortFor(admission: ReviewAdmission, env:Record<string,st
   if(key.length!==32||key.toString("base64")!==raw)return deny();
   return Object.freeze({ ...admission,generation,key });
 }
-export function requireReviewRequestProof(admission: ReviewAdmission, request: Request, anchor: ReviewSession, env=process.env, now=Date.now()) {
+export function requireReviewRequestProof(admission: ReviewAdmission, request: Request, anchor: ReviewSession, env:Record<string,string|undefined>=process.env, now=Date.now()) {
   const current=reviewAdmission(env,now);
   if(!current||current.owner!==admission.owner||current.context.issuer!==admission.context.issuer||
      current.context.api!==admission.context.api)return deny();
@@ -141,7 +141,7 @@ export function requireReviewRequestProof(admission: ReviewAdmission, request: R
 // Caller supplies the ordinary signed Test client, never the service client.
 // Exact generation + proof expiry must already be bound. No direct feature
 // access follows from a successful lease check; resource policy is separate.
-export async function requireReviewSessionLease(scoped:Pick<SupabaseClient,"rpc">,admission:ReviewAdmission,request:Request,anchor:ReviewSession,env=process.env) {
+export async function requireReviewSessionLease(scoped:Pick<SupabaseClient,"rpc">,admission:ReviewAdmission,request:Request,anchor:ReviewSession,env:Record<string,string|undefined>=process.env) {
   if(request.signal.aborted)return deny();
   const proof=requireReviewRequestProof(admission,request,anchor,env);
   const lease=await scoped.rpc("app_review_has_session_lease",{p_generation:proof.generation,p_expires_at_ms:proof.expiresAt});
@@ -154,7 +154,7 @@ export async function requireReviewSessionLease(scoped:Pick<SupabaseClient,"rpc"
 // approved protected setup. A provider key never crosses to Test simply
 // because the server URL was changed. Opaque keys rely on exact pinned digest;
 // legacy JWTs must additionally declare the same project and correct role.
-export function requireReviewDatabaseKey(admission:ReviewAdmission, key:string, kind:"publishable"|"service", env=process.env) {
+export function requireReviewDatabaseKey(admission:ReviewAdmission, key:string, kind:"publishable"|"service", env:Record<string,string|undefined>=process.env) {
   const pin=kind==="publishable"?env.HOOPCHECK_APP_REVIEW_PUBLIC_KEY_SHA256:env.HOOPCHECK_APP_REVIEW_SERVICE_KEY_SHA256;
   if(typeof pin!=="string"||!/^[0-9a-f]{64}$/.test(pin)||typeof key!=="string"||key.length>4096||
      createHash("sha256").update(key).digest("hex")!==pin)return deny();
