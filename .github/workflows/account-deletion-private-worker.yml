@@ -44,6 +44,8 @@ jobs:
       - name: Run the reviewed private deletion worker
         env:
           ACCOUNT_DELETION_WORKER_ENABLED: 'true'
+          ACCOUNT_DELETION_ARENA_ERASURE_ENABLED: ${{ inputs.target == 'isolated' && 'true' || 'false' }}
+          ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED: ${{ inputs.target == 'isolated' && 'true' || 'false' }}
           ACCOUNT_DELETION_PRIVATE_SCHEDULER_ENABLED: 'true'
           ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED: 'true'
           HOOPCHECK_FEED_MEDIA_CLEANUP_CAPTURE_REQUIRED: ${{ vars.HOOPCHECK_FEED_MEDIA_CLEANUP_CAPTURE_REQUIRED }}
