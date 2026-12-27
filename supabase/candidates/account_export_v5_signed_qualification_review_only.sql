@@ -10,8 +10,8 @@ DO $pre$ BEGIN
  OR md5((SELECT prosrc FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_export_private.work_one()'))) IS DISTINCT FROM 'c7c010e3e9d60b7d047be8c808906221'
  OR md5((SELECT prosrc FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_export_private.owner_action(text,uuid,bigint)'))) IS DISTINCT FROM '81485c8022914260ed76c429b8cd5af1'
  OR md5((SELECT prosrc FROM pg_proc WHERE oid=to_regprocedure('public.run_account_export_worker()'))) IS DISTINCT FROM '331d590b8d2f1a09b730acc77af018e5'
- OR EXISTS(SELECT FROM cron.job WHERE active AND (jobname ILIKE '%export%' OR jobname ILIKE '%deletion%'))
- OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_config WHERE singleton AND worker_enabled)
+ OR EXISTS(SELECT FROM cron.job WHERE active AND (jobname ILIKE '%export%' OR jobname ILIKE '%deletion%' OR command ILIKE '%run_account_export_worker%' OR command ILIKE '%account_deletion%'))
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.worker_config WHERE singleton AND worker_enabled IS FALSE)
  OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state WHERE lease_until>clock_timestamp())
  THEN RAISE EXCEPTION 'Exact isolated V5 qualification baseline required'; END IF;
 END $pre$;
@@ -42,13 +42,31 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE p hoopcheck_export_private.v5_qualification_permit%ROWTYPE; pol hoopcheck_export_private.policy%ROWTYPE; j hoopcheck_export_private.jobs%ROWTYPE; status text; expected_email text;
 BEGIN
  IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' OR p_action NOT IN('reserve','bind','work','finish','abort') OR p_permit IS NULL THEN RAISE EXCEPTION 'Qualification held' USING ERRCODE='42501'; END IF;
- SELECT * INTO STRICT pol FROM hoopcheck_export_private.policy WHERE singleton FOR UPDATE;
- SELECT * INTO STRICT p FROM hoopcheck_export_private.v5_qualification_permit WHERE permit_id=p_permit AND github_run=p_run AND revision=p_revision FOR UPDATE;
+ SELECT * INTO STRICT pol FROM hoopcheck_export_private.policy WHERE singleton FOR UPDATE NOWAIT;
+ SELECT * INTO STRICT p FROM hoopcheck_export_private.v5_qualification_permit WHERE permit_id=p_permit AND github_run=p_run AND revision=p_revision FOR UPDATE NOWAIT;
+ -- The manual qualifier shares the ordinary isolated Actions concurrency group.
+ -- Recheck hosted scheduling and the parked deletion lane inside every admission
+ -- phase. Managed cron.job is SELECT-only to postgres; take only its permitted
+ -- ACCESS SHARE lock and never grant scheduler mutation privileges.
+ IF p_action IN('reserve','bind','work') THEN
+  LOCK TABLE hoopcheck_export_private.jobs IN SHARE ROW EXCLUSIVE MODE NOWAIT;
+  LOCK TABLE hoopcheck_deletion_private.worker_config,hoopcheck_deletion_private.worker_state,public.account_deletion_requests IN SHARE MODE NOWAIT;
+  LOCK TABLE cron.job IN ACCESS SHARE MODE NOWAIT;
+  IF NOT EXISTS(SELECT FROM hoopcheck_deletion_private.worker_config WHERE singleton AND worker_enabled IS FALSE)
+  OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state WHERE lease_until>clock_timestamp())
+  OR (SELECT count(*) FROM public.account_deletion_requests d WHERE d.status IN ('pending','processing','failed'))<>2
+  OR EXISTS(SELECT FROM public.account_deletion_requests r WHERE r.status IN ('pending','processing','failed')
+    AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.apple_step6_preparation_permit a WHERE a.request_id=r.id AND a.owner_id=r.user_id)
+    AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.apple_step6_fresh_preparation_permit a WHERE a.request_id=r.id AND a.owner_id=r.user_id))
+  OR NOT coalesce(hoopcheck_deletion_private.apple_step6_fresh_history_matches(),false)
+  OR EXISTS(SELECT FROM cron.job WHERE active AND (jobname ILIKE '%export%' OR jobname ILIKE '%deletion%' OR command ILIKE '%run_account_export_worker%' OR command ILIKE '%account_deletion%'))
+  THEN RAISE EXCEPTION 'Competing Test export or deletion lane'; END IF;
+ END IF;
  IF p_action<>'abort' AND p.expires_at<=clock_timestamp() THEN RAISE EXCEPTION 'Qualification window expired'; END IF;
  IF p_action='reserve' THEN
   IF p.state<>'prepared' OR p_owner IS NOT NULL OR p_session IS NOT NULL OR pol.enabled OR pol.scope_version IS NOT NULL OR pol.download_ttl IS NOT NULL OR pol.max_attempts IS NOT NULL OR pol.retry_delay IS NOT NULL OR pol.request_interval IS NOT NULL OR pol.max_rows IS NOT NULL
   OR p.expires_at>clock_timestamp()+interval '15 minutes'
-  OR EXISTS(SELECT FROM hoopcheck_export_private.jobs) OR EXISTS(SELECT FROM hoopcheck_export_private.v5_qualification_permit WHERE permit_id<>p_permit)
+  OR EXISTS(SELECT FROM hoopcheck_export_private.jobs) OR EXISTS(SELECT FROM hoopcheck_export_private.events) OR EXISTS(SELECT FROM hoopcheck_export_private.records) OR EXISTS(SELECT FROM hoopcheck_export_private.v5_qualification_permit WHERE permit_id<>p_permit)
   OR EXISTS(SELECT FROM auth.users WHERE email='export-v5-'||p_permit::text||'@example.invalid')
   THEN RAISE EXCEPTION 'Qualification reservation held'; END IF;
   UPDATE hoopcheck_export_private.v5_qualification_permit SET state='reserved' WHERE permit_id=p_permit;
@@ -57,7 +75,7 @@ BEGIN
  IF p_action='bind' THEN
   expected_email:='export-v5-'||p_permit::text||'@example.invalid';
   IF p.state<>'reserved' OR p_owner IS NULL OR p_session IS NULL OR pol.enabled OR pol.scope_version IS NOT NULL OR pol.download_ttl IS NOT NULL OR pol.max_attempts IS NOT NULL OR pol.retry_delay IS NOT NULL OR pol.request_interval IS NOT NULL OR pol.max_rows IS NOT NULL
-  OR EXISTS(SELECT FROM hoopcheck_export_private.jobs)
+  OR EXISTS(SELECT FROM hoopcheck_export_private.jobs) OR EXISTS(SELECT FROM hoopcheck_export_private.events) OR EXISTS(SELECT FROM hoopcheck_export_private.records)
   OR NOT EXISTS(SELECT FROM auth.users u JOIN auth.sessions s ON s.user_id=u.id WHERE u.id=p_owner AND lower(u.email)=expected_email AND u.email_confirmed_at IS NOT NULL AND u.role='authenticated' AND NOT coalesce(u.is_anonymous,false) AND (u.banned_until IS NULL OR u.banned_until<=clock_timestamp()) AND s.id=p_session AND (s.not_after IS NULL OR s.not_after>clock_timestamp()) AND s.oauth_client_id IS NULL)
   OR EXISTS(SELECT FROM auth.mfa_factors WHERE user_id=p_owner)
   OR EXISTS(SELECT FROM public.profiles WHERE id=p_owner)
@@ -71,8 +89,10 @@ BEGIN
  END IF;
  IF p_action='work' THEN
   IF p.state<>'bound' OR p.owner_id IS DISTINCT FROM p_owner OR p.session_id IS DISTINCT FROM p_session OR NOT pol.enabled OR pol.scope_version IS DISTINCT FROM 'owned-records-v5-comment-checks' OR pol.max_attempts<>1 OR pol.download_ttl<>interval '7 days' OR pol.retry_delay<>interval '1 second' OR pol.request_interval<>interval '1 second' OR pol.max_rows<>1000 THEN RAISE EXCEPTION 'Qualification work held'; END IF;
-  LOCK TABLE hoopcheck_export_private.jobs IN SHARE ROW EXCLUSIVE MODE NOWAIT;
-  IF (SELECT count(*) FROM hoopcheck_export_private.jobs)<>1 OR NOT EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE id=p.job_id AND owner_id=p.owner_id AND scope_version='owned-records-v5-comment-checks' AND state='queued' AND attempts=0) THEN RAISE EXCEPTION 'Exact one queued job required'; END IF;
+  IF (SELECT count(*) FROM hoopcheck_export_private.jobs)<>1 OR NOT EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE id=p.job_id AND owner_id=p.owner_id AND scope_version='owned-records-v5-comment-checks' AND state='queued' AND attempts=0)
+  OR (SELECT count(*) FROM hoopcheck_export_private.events)<>1 OR NOT EXISTS(SELECT FROM hoopcheck_export_private.events WHERE job_id=p.job_id AND event='queued')
+  OR EXISTS(SELECT FROM hoopcheck_export_private.records)
+  THEN RAISE EXCEPTION 'Exact one queued job required'; END IF;
   status:=public.run_account_export_worker();
   SELECT * INTO STRICT j FROM hoopcheck_export_private.jobs WHERE id=p.job_id AND owner_id=p.owner_id;
   IF status IS DISTINCT FROM 'ready' OR j.state IS DISTINCT FROM 'ready' OR j.attempts<>1 OR j.row_count<>2 OR j.expires_at-j.finished_at<interval '7 days' OR j.expires_at-j.finished_at>interval '7 days 1 second'
