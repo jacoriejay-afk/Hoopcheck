@@ -377,3 +377,43 @@ test("actual composer plus production guards preserve exact lease prefix through
   assert.equal(result.status,"retry","fixture ends exact lease after its one verified checkpoint");
  }
 });
+
+
+test("isolated restricted remaining-row lane refuses a non-Test project before any mapped erasure",async(t)=>{
+ bindEnv(t);
+ const old=process.env.HOOPCHECK_D5_ISOLATED_RESTRICTED_REMAINING_ENABLED;
+ process.env.HOOPCHECK_D5_ISOLATED_RESTRICTED_REMAINING_ENABLED="true";
+ t.after(()=>old===undefined?delete process.env.HOOPCHECK_D5_ISOLATED_RESTRICTED_REMAINING_ENABLED:process.env.HOOPCHECK_D5_ISOLATED_RESTRICTED_REMAINING_ENABLED=old);
+ await assert.rejects(productionDeletionScope.removeRemainingRows(lease(7),keyFor("remove_or_anonymize_user_data")),/Isolated restricted remaining-row scope unavailable/);
+ assert.deepEqual(state.requests,[]);
+});
+
+test("exact isolated scoped helper replaces only restricted mappings and independently rechecks Step10",async(t)=>{
+ bindEnv(t);
+ const key="HOOPCHECK_D5_ISOLATED_RESTRICTED_REMAINING_ENABLED",old=process.env[key],testOrigin="https://oibsppyngtbfaitlxlvl.supabase.co";
+ process.env[key]="true";process.env.ACCOUNT_DELETION_EXPECTED_PROJECT_REF="oibsppyngtbfaitlxlvl";process.env.NEXT_PUBLIC_SUPABASE_URL=testOrigin;
+ t.after(()=>old===undefined?delete process.env[key]:process.env[key]=old);
+ const calls=[],restricted=["feed_posts","fan_feed_posts","player_contact_requests","player_contact_messages"];
+ globalThis.fetch=async(input,init={})=>{
+  const u=new URL(typeof input==="string"?input:input.url);assert.equal(u.origin,testOrigin);
+  if(/(?:erase_isolated_approved_restricted_remaining_rows|verify_isolated_approved_restricted_remaining_rows_absent)$/.test(u.pathname)){
+   assert.deepEqual(JSON.parse(init.body),{p_request:requestId,p_owner:ownerId,p_fence:fence,p_policy:POLICY});calls.push(u.pathname.split("/").at(-1));
+  }
+  return fakeFetch(ORIGIN+u.pathname+u.search,init);
+ };
+ state.rpc.set("erase_isolated_approved_restricted_remaining_rows",false);
+ await assert.rejects(productionDeletionScope.removeRemainingRows(lease(7),keyFor("remove_or_anonymize_user_data")),/proof unavailable/);
+ assert.ok(!state.requests.some(r=>r.method==="DELETE"));
+ resetState();state.rpc.set("erase_isolated_approved_restricted_remaining_rows",true);calls.length=0;
+ assert.equal((await productionDeletionScope.removeRemainingRows(lease(7),keyFor("remove_or_anonymize_user_data"))).confirmed,true);
+ assert.deepEqual(calls,["erase_isolated_approved_restricted_remaining_rows"]);
+ assert.ok(!state.requests.some(r=>restricted.some(tab=>new URL(r.url).pathname==="/rest/v1/"+tab)));
+ assert.ok(state.requests.some(r=>r.method==="DELETE"&&new URL(r.url).pathname==="/rest/v1/profiles"));
+ resetState();calls.length=0;state.rpc.set("verify_isolated_approved_restricted_remaining_rows_absent",false);
+ await assert.rejects(productionDeletionScope.verifyFullErasure(lease(9),keyFor("verify_erasure")),/proof unavailable/);
+ resetState();calls.length=0;state.rpc.set("verify_isolated_approved_restricted_remaining_rows_absent",true);
+ assert.equal((await productionDeletionScope.verifyFullErasure(lease(9),keyFor("verify_erasure"))).confirmed,true);
+ assert.deepEqual(calls,["verify_isolated_approved_restricted_remaining_rows_absent"]);
+ assert.ok(!state.requests.some(r=>restricted.some(tab=>new URL(r.url).pathname==="/rest/v1/"+tab)));
+ assert.ok(state.requests.some(r=>new URL(r.url).pathname==="/rest/v1/profiles"));
+});
