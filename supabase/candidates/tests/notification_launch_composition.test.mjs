@@ -85,9 +85,9 @@ CREATE TABLE hoopcheck_deletion_private.worker_receipts(request_id uuid,step_num
 CREATE TABLE hoopcheck_deletion_private.private_rows_receipts(request_id uuid,policy_version text);
 CREATE SCHEMA hoopcheck_apple_private;
 CREATE TABLE hoopcheck_apple_private.authorization_vault(owner_id uuid);
-CREATE FUNCTION public.assert_account_deletion_worker(p_request uuid,p_owner uuid,p_fence uuid) RETURNS boolean LANGUAGE sql STABLE AS $
+CREATE FUNCTION public.assert_account_deletion_worker(p_request uuid,p_owner uuid,p_fence uuid) RETURNS boolean LANGUAGE sql STABLE AS $fixture_worker$
  SELECT EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state w JOIN public.account_deletion_requests r ON r.id=w.request_id WHERE w.request_id=p_request AND r.user_id=p_owner AND w.fence=p_fence)
-$;
+$fixture_worker$;
 `;
 function reviewedBridge(){
  const sql=read("../notification_activity_retention_review_only.sql");
