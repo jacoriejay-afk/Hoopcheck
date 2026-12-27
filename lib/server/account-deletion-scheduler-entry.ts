@@ -13,7 +13,7 @@ export function registerReviewedDeletionScheduler(
  const policyVersion=scope.policyVersion;
  const approvedScope=Object.freeze({...scope,policyVersion,
   guards:Object.freeze({...scope.guards}),
-  apple:Object.freeze({...scope.apple,config:Object.freeze({...scope.apple.config})}),
+  apple:scope.appleRemote?scope.apple:Object.freeze({...scope.apple,config:Object.freeze({...scope.apple.config})}),
   completion:Object.freeze({...scope.completion,key:Buffer.from(scope.completion.key)}),
   reelCleanupProvider:scope.reelCleanupProvider
    ? Object.freeze({remove:scope.reelCleanupProvider.remove.bind(scope.reelCleanupProvider)})

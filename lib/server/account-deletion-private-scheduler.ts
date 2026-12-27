@@ -25,6 +25,7 @@ export function createPrivateDeletionScheduler(
   try{
    const env=readEnvironment();
    if(!switches(env))return outcome("disabled");
+   const appleRemoteFlag=env.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED;
    const ref=env.ACCOUNT_DELETION_EXPECTED_PROJECT_REF;
    const key=env.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY;
    if(!ref||!/^[a-z0-9]{20}$/.test(ref)||!key||!/^\S{1,16384}$/.test(key)||
@@ -33,7 +34,7 @@ export function createPrivateDeletionScheduler(
    if(env.NEXT_PUBLIC_SUPABASE_URL!==url&&env.NEXT_PUBLIC_SUPABASE_URL!==url+"/")return outcome("error");
    const stillEnabled=()=>{
     const current=readEnvironment();
-    return switches(current)&&current.ACCOUNT_DELETION_EXPECTED_PROJECT_REF===ref&&
+    return switches(current)&&current.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED===appleRemoteFlag&&current.ACCOUNT_DELETION_EXPECTED_PROJECT_REF===ref&&
       current.ACCOUNT_DELETION_APPROVED_POLICY_VERSION===policyVersion&&
       current.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY===key&&
       (current.NEXT_PUBLIC_SUPABASE_URL===url||current.NEXT_PUBLIC_SUPABASE_URL===url+"/");

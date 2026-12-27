@@ -204,6 +204,7 @@
       "fix/temporarily-pause-game-schedule": false,
       "fix/tipoff-link-page": false,
       "fix/tipoff-orange-appearance": false,
+      "fix/v9-cutover-legacy-media-scope-20261224": false,
       "fix/v9-dormant-wrapper-reconciliation-20261224": false,
       "fix/web-onboarding-player-current-team": false,
       "fix/zero-spend-video-boundary-20261224": false,
@@ -368,12 +369,15 @@
       "review/apple-review-private-namespace-20261226": false,
       "review/apple-review-raw-effects-20261225": false,
       "review/apple-review-terminal-registry-20261226": false,
+      "review/apple-step6-same-key-20261227": false,
       "review/build24-social-experience-20261211": false,
       "review/chat-push-registration-status-20261226": false,
       "review/consolidated-launch-ui-20261225": false,
       "review/creator-draft-thumbnail-lifetime-20261226": false,
       "review/creator-photo-draft-shelf-20261225": false,
       "review/creator-studio-mixed-20261225": false,
+      "review/d5-confirmed-dm-path-retirement-20261224": false,
+      "review/deletion-provider-step7-proof-20261226": false,
       "review/dm-provider-fixture-oidc-20261226": false,
       "review/dm-provider-fixture-retry-acl-20261226": false,
       "review/dm-provider-held-recovery-20261226": false,
@@ -413,10 +417,7 @@
       "test/private-group-stage8-erasure-20261222": false,
       "test/private-hoopgroups-signed-acceptance-20261222": false,
       "test/v5-ephemeral-supabase-acceptance": false,
-      "verify/hoopchat-private-group-signed-permissions": false,
-      "review/deletion-provider-step7-proof-20261226": false,
-      "fix/v9-cutover-legacy-media-scope-20261224": false,
-      "review/d5-confirmed-dm-path-retirement-20261224": false
+      "verify/hoopchat-private-group-signed-permissions": false
     }
   }
 }

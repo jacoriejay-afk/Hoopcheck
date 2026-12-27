@@ -13,6 +13,9 @@ on:
       - 'apps/mobile/scripts/team-fixture-intake.test.mjs'
       - 'supabase/migrations/20261226201758_reconcile_duplicate_review_notification_trigger.sql'
       - 'supabase/candidates/tests/review-notification-trigger-convergence-disconnected.mjs'
+      - 'scripts/test-apple-step6-machine.mjs'
+      - 'scripts/test-apple-step6-transport-sql.mjs'
+      - 'supabase/candidates/account_deletion_apple_step6_transport_review_only.sql'
 permissions:
   contents: read
 jobs:
@@ -30,4 +33,5 @@ jobs:
           npm install --prefix "$package_dir" --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.3.15
           export HOOPCHECK_DISPOSABLE_PGLITE_MODULE="$package_dir/node_modules/@electric-sql/pglite/dist/index.js"
           export REVIEW_NOTIFICATION_PGLITE="$HOOPCHECK_DISPOSABLE_PGLITE_MODULE"
-          node --test supabase/tests/hoopdata_manager_fixture_lifecycle_isolated.mjs scripts/test-watchlist-coach-updates-db.mjs apps/mobile/scripts/team-fixture-intake.test.mjs scripts/test-signed-business-inquiry-tracking.mjs supabase/candidates/tests/review-notification-trigger-convergence-disconnected.mjs
+          export APPLE_STEP6_PGLITE="$HOOPCHECK_DISPOSABLE_PGLITE_MODULE"
+          node --test supabase/tests/hoopdata_manager_fixture_lifecycle_isolated.mjs scripts/test-watchlist-coach-updates-db.mjs apps/mobile/scripts/team-fixture-intake.test.mjs scripts/test-signed-business-inquiry-tracking.mjs supabase/candidates/tests/review-notification-trigger-convergence-disconnected.mjs scripts/test-apple-step6-machine.mjs scripts/test-apple-step6-transport-sql.mjs

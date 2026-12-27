@@ -21,6 +21,7 @@
 // - Importing this module reads no credentials and performs no work.
 import {registerReviewedDeletionScheduler} from "./account-deletion-scheduler-entry.ts";
 import {composePublicLaunchDeletionWorker} from "./account-deletion-public-launch.ts";
+import {createRemoteAppleStep6} from "./apple-step6-machine.mjs";
 import type {DeletionTickResult} from "./account-deletion-orchestrator.ts";
 
 export type ProductionDeletionScope = Parameters<typeof composePublicLaunchDeletionWorker>[1];
@@ -67,6 +68,7 @@ export function createProductionDeletionTick(
   readEnvironment: () => NodeJS.ProcessEnv = () => process.env,
 ): Tick {
   let registered: Tick | null = null;
+  let registeredRemote: boolean | null = null;
   return async (signal?: AbortSignal) => {
     if (signal?.aborted) return outcome("aborted");
     const env = readEnvironment();
@@ -75,10 +77,17 @@ export function createProductionDeletionTick(
     if (!policy) return outcome("error");
     if (!productionDeletionScopeComplete(scope)) return outcome("error");
     if (scope.policyVersion !== policy) return outcome("error");
+    const flag=env.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED;
+    if(flag!==undefined&&flag!==""&&flag!=="true"&&flag!=="false")return outcome("error");
+    const remoteMode=flag==="true";
+    if(registeredRemote!==null&&registeredRemote!==remoteMode)return outcome("error");
+    let remote;
+    if(remoteMode){try{remote=createRemoteAppleStep6(env);if(!remote||!await remote.preflight()||signal?.aborted)return outcome("error");}catch{return outcome("error");}}
+    if(registeredRemote===null)registeredRemote=remoteMode;
     // Registration is a code-level snapshot of the reviewed scope; the
     // private scheduler re-validates the environment binding on every
     // database request, so a later flag or binding change stops the tick.
-    if (!registered) registered = registerReviewedDeletionScheduler(scope, {onDiagnostic: (diagnostic) => {
+    if (!registered) registered = registerReviewedDeletionScheduler(remote?{...scope,appleRemote:remote}:scope, {onDiagnostic: (diagnostic) => {
       // Operator log only: step name plus a sanitized, controlled error
       // label. Never the lease, a credential, or account data.
       console.error("account_deletion_worker_step: " + diagnostic.step + " error=" + diagnostic.error + (diagnostic.where ? " at=" + diagnostic.where : ""));

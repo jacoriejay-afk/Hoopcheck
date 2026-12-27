@@ -1,6 +1,7 @@
 import {attributedShareCardOpen} from "./lib/share-card";
 import { createClient } from "@supabase/supabase-js";
 import { classifyDmMachineOidcHeader } from "./lib/server/dm-machine-oidc-header.mjs";
+import { classifyAppleStep6 } from "./lib/server/apple-step6-machine-header.mjs";
 import { requestMfaState } from "./lib/server/mfa-enforcement";
 import { reviewDeploymentGateway } from "./lib/server/apple/review-admission";
 import { createServerClient } from "@supabase/ssr";
@@ -36,6 +37,9 @@ export async function proxy(request: NextRequest) {
   // credential-free-cookie POST to its dedicated internal route may reach
   // the broker's own signature/protected-run verifier. All other routes and
   // mixed/duplicate/malformed credentials deny; ordinary user MFA is unchanged.
+  const appleStep6=classifyAppleStep6(request,path);
+  if(appleStep6.state==="reject")return NextResponse.json({error:"Unauthorized."},{status:401,headers:{"Cache-Control":"no-store"}});
+  if(appleStep6.state==="candidate")return NextResponse.next({request});
   const dmMachineOidc=classifyDmMachineOidcHeader(request,path);
   if(dmMachineOidc.state==="reject")return NextResponse.json({error:"Unauthorized."},{status:401,headers:{"Cache-Control":"no-store"}});
   if(dmMachineOidc.state==="candidate")return NextResponse.next({request});

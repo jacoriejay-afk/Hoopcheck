@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import * as crypto from 'node:crypto';
 import * as dmMachineOidcHeader from '../lib/server/dm-machine-oidc-header.mjs';
+import * as appleStep6Header from '../lib/server/apple-step6-machine-header.mjs';
 
 function compile(path, imports=()=>{throw Error('unexpected import')}) {
   const code=ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -235,7 +236,7 @@ test('actual proxy rejects a Review generic service route before constructing cl
   const proxy=compile('../proxy.ts',name=>({
     './lib/share-card':{attributedShareCardOpen:()=>null},'@supabase/supabase-js':{createClient:(url,key)=>{calls.push(['client',url,key]);return {}}},
     './lib/server/mfa-enforcement':{requestMfaState:async()=>{calls.push(['mfa']);return{required:mfaRequired}}},
-    './lib/server/apple/review-admission':admission,'./lib/server/dm-machine-oidc-header.mjs':dmMachineOidcHeader,'@supabase/ssr':{},'next/server':{NextResponse:nextResponse},
+    './lib/server/apple/review-admission':admission,'./lib/server/dm-machine-oidc-header.mjs':dmMachineOidcHeader,'./lib/server/apple-step6-machine-header.mjs':appleStep6Header,'@supabase/ssr':{},'next/server':{NextResponse:nextResponse},
     './lib/google-auth':{GOOGLE_SIGNUP_COOKIE:'setup',GOOGLE_SIGNUP_PATH:'/setup',GOOGLE_SIGNUP_ROLE:'pending'}
   })[name]??(()=>{throw Error(name)})());
   const req=(path,method='POST',authorization=jwt())=>({url:api+path,nextUrl:{pathname:path},method,signal:{aborted:false},body:null,headers:new Headers({Authorization:'Bearer '+authorization,'x-hoopcheck-review-cohort':issued}),cookies:{getAll:()=>[]}});
@@ -243,12 +244,16 @@ test('actual proxy rejects a Review generic service route before constructing cl
     delete process.env.VERCEL_TARGET_ENV;Object.assign(process.env,env);
     const dmPath=dmMachineOidcHeader.DM_MACHINE_OIDC_PATH;
     const dmReq=({mixed=false}={})=>({...req(dmPath),headers:new Headers({[dmMachineOidcHeader.DM_MACHINE_OIDC_HEADER]:'fixture.payload.signature',...(mixed?{Authorization:'Bearer '+jwt()}:{})})});
+    const appleReq=(mixed=false)=>({...req(appleStep6Header.APPLE_STEP6_PATH),headers:new Headers({[appleStep6Header.APPLE_STEP6_HEADER]:'fixture.payload.signature',...(mixed?{Authorization:'Bearer '+jwt()}:{})})});
+    assert.equal((await proxy.proxy(appleReq())).status,403);assert.deepEqual(calls,[]);
     const dmDenied=await proxy.proxy(dmReq());assert.equal(dmDenied.status,403);assert.match(dmDenied.headers.get('Cache-Control'),/no-store/);assert.deepEqual(calls,[]);
     const denied=await proxy.proxy(req('/api/stripe/checkout'));assert.equal(denied.status,403);assert.match(denied.headers.get('Cache-Control'),/no-store/);assert.deepEqual(calls,[]);
     assert.equal((await proxy.proxy(req('/api/membership','GET',jwt({iss:core.PRODUCTION_SUPABASE_ORIGIN+'/auth/v1'})))).status,403);assert.deepEqual(calls,[]);
     assert.equal((await proxy.proxy(req('/api/membership','GET'))).kind,'next');assert.deepEqual(calls.map(x=>x[0]),['client','mfa']);
     calls.length=0;mfaRequired=true;assert.equal((await proxy.proxy(req('/api/membership','GET'))).status,403);assert.deepEqual(calls.map(x=>x[0]),['client','mfa']);
     calls.length=0;mfaRequired=false;for(const k of Object.keys(env).filter(x=>x.startsWith('HOOPCHECK_APP_REVIEW_')))delete process.env[k];
+    assert.equal((await proxy.proxy(appleReq())).kind,'next');assert.deepEqual(calls,[]);
+    assert.equal((await proxy.proxy(appleReq(true))).status,401);assert.deepEqual(calls,[]);
     assert.equal((await proxy.proxy(dmReq())).kind,'next');assert.deepEqual(calls,[]);
     assert.equal((await proxy.proxy(dmReq({mixed:true}))).status,401);assert.deepEqual(calls,[]);
     assert.equal((await proxy.proxy(req('/api/stripe/checkout'))).kind,'next');assert.deepEqual(calls.map(x=>x[0]),['client','mfa']);
