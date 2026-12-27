@@ -14,6 +14,7 @@ import {removeApprovedDeletionDmMedia} from "./account-deletion-dm-media-cleanup
 import type {ReelCleanupProvider} from "../hoopreels/provider-cleanup.mjs";
 import {revokeAppleAuthorization} from "./apple-sign-in-authorization.ts";
 import type {RemoteAppleStep6} from "./apple-step6-machine.mjs";
+import {assertNative2AssetsAbsent} from "./account-deletion-native2-absence.ts";
 
 type Effect=DeletionEffects[keyof DeletionEffects];
 // Server-only recovery mode. The DB grant is one-use and exact to a protected
@@ -191,6 +192,9 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
  const guarded=Object.fromEntries(deletionSteps.map((step,index)=>[step,async(l:DeletionLease,k:string)=>{
   if(k!==l.requestId+":"+step)throw Error("Invalid deletion step key.");
   await boundary(l,index>=3&&index<=8);
+  // Run before the composed Arena and other Step 8 effects; do not partially
+  // erase related records when the owner still has a held Native2 asset.
+  if(step==="remove_or_anonymize_user_data")await assertNative2AssetsAbsent(admin,l,7,()=>boundary(l,true));
   const result=await composed[step](l,k);
   await boundary(l,index>=2&&index<=7);
   return result;

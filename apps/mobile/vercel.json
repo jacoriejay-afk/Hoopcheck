@@ -441,7 +441,8 @@
       "review/apple-step6-fresh-sterile-lane-20261227": false,
       "review/apple-step6-fresh-prep-late-arm-recovery-20261227": false,
       "review/apple-step6-production-remote-credential-cutover-20261227": false,
-      "review/apple-step6-remote-preauth-hmac-20261227": false
+      "review/apple-step6-remote-preauth-hmac-20261227": false,
+      "review/privacy-native2-absence-preflight-20261227": false
     }
   }
 }
