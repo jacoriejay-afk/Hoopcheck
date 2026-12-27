@@ -91,7 +91,10 @@ test("worker-layer contract: default-off gates, exact target pins, production ap
  
 test("lease fencing: results are acknowledged only with the claimed fence, and disabled or idle claims end the tick",()=>{
  for(const [source,claim,finish] of [[inspection,"claim_story_video_inspection_budgeted","finish_story_video_inspection"],[transcode,"claim_story_video_transcode_budgeted","finish_story_video_transcode"]]){
-  assert.ok(source.includes(`client.rpc(environment!==undefined&&resolveStoryWorkerTarget(environment).mode==="production"?"${claim.replace(/_budgeted$/,"")}":"${claim}")`),claim);
+  assert.ok(source.includes(`client.rpc("${claim}")`),claim);
+  assert.ok(!source.includes(`"${claim.replace(/_budgeted$/,"")}"`),"no legacy claim fallback");
+  assert.ok(source.includes("if(environment!==undefined)resolveStoryWorkerTarget(environment);"));
+  assert.ok(source.indexOf("if(!storyWorkerKeyMatches(target,key))")<source.indexOf("const client=createClient"));
   assert.ok(source.includes("[\"disabled\",\"idle\"].includes(claim.data?.state)"),claim+" disabled/idle no-op");
   assert.ok(source.includes("client.rpc(\""+finish+"\""),finish);
   assert.ok(source.includes("p_fence:"),finish+" carries the fence");
