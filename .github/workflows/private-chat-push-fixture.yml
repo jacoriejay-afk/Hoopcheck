@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:17
+        image: docker.io/library/postgres@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
         env:
           POSTGRES_PASSWORD: fixture
           POSTGRES_DB: fixture
@@ -36,6 +36,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Verify disposable PostgreSQL 17
+        env:
+          PGPASSWORD: fixture
+        run: |
+          version="$(psql -X -h 127.0.0.1 -U postgres -d fixture -v ON_ERROR_STOP=1 -Atc 'SHOW server_version_num')"
+          test "$((version / 10000))" -eq 17
       - run: node --test scripts/test-private-chat-push-worker.mjs
       - name: Standalone synthetic lifecycle fixture
         env:

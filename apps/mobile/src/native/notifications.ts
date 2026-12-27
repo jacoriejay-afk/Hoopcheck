@@ -29,6 +29,17 @@ export async function withAlertDeadline<T>(task:(signal:AbortSignal)=>Promise<T>
 function requireAlertScope(uid:string,scope?:AlertSession){
  if(scope&&(scope.uid!==uid||scope.signal.aborted||!/^Bearer [^\s]+$/.test(scope.bearer)))throw Error("Invalid alert session.");
 }
+// Only an intentional tap calls this isolated in-app preference RPC. The
+// existing chat push opt-in/device registration is completely independent.
+export async function setFeedCheckAlertConsent(client:SupabaseClient,uid:string,enabled:boolean,signal:AbortSignal){
+ const scope=await verifiedAlertSession(client,signal,uid);
+ requireAlertScope(uid,scope);
+ const result=await client.rpc("hoopfeed_check_alert_consent",{p_enabled:enabled}).setHeader("Authorization",scope.bearer).abortSignal(signal);
+ const latest=await client.auth.getSession();
+ if(signal.aborted||latest.error||latest.data.session?.user.id!==uid||"Bearer "+latest.data.session.access_token!==scope.bearer)throw Error("Account changed.");
+ if(result.error||result.data!==enabled)throw Error("Check alert preference unavailable.");
+ return enabled;
+}
 export async function readNotifications(client: SupabaseClient, userId: string, before?: NotificationCursor, scope?:AlertSession) {
   if (!uuid.test(userId)) throw new Error("Invalid notification request");
   let query = client.from("notifications").select("id,target_type,target_id,notification_type,title,body,read_at,created_at").eq("user_id", userId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(NOTIFICATION_PAGE_SIZE);
@@ -99,6 +110,8 @@ export function notificationPath(notice: Pick<Notice, "target_type" | "target_id
     }
     case "contact_request": return parseChatThread(notice.target_id)?(platform==="web"?"/messages":"/notifications?tab=requests"):null;
     case "conversation": {const id=parseChatThread(notice.target_id);return id?`/messages?thread=${id}`:null;}
+    // This recipient-only DM2 notice opens the signed Direct Messages inbox, never a legacy thread or peer-start action.
+    case "dm2_conversation": return parseChatThread(notice.target_id)?"/messages?dm=1":null;
     case PRIVATE_GROUP_NOTICE: return privateGroupEnabled?privateGroupNoticeUrl(notice.target_id):null;
     case "group_invite": {const id=parseChatThread(notice.target_id);return id?`/hoopgroups?invitation=${id}`:null;}
     case "group_discussion": {const id=parseChatThread(notice.target_id);return id?`/hoopgroups?channel=${id}`:null;}
