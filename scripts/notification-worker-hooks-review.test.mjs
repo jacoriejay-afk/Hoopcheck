@@ -48,5 +48,6 @@ test("rollback-only bundle stays deterministic with group and producer holds", (
   unwrapRollback(sql);
   assert.match(sql, /group_config WHERE singleton AND enabled IS FALSE/);
   assert.match(sql, /Notification privacy hooks require dark gates/);
+  assert.equal((sql.match(/IS DISTINCT FROM 'a9be3c0bccad82768aa76e00b3f03cc4'/g) || []).length, 2, 'both retirement preflights admit only the exact isolated Step 10 variant');
   assert.throws(() => unwrapRollback("BEGIN;\nCOMMIT;\nROLLBACK;\n"));
 });

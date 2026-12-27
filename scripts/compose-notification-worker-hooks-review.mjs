@@ -40,7 +40,7 @@ export function composeWorkerHooksReview() {
   ], { encoding: "utf8", maxBuffer: 4 * 1024 * 1024 });
   const [bridge, hooks] = Object.keys(pinned).map(readPinned);
   const sql = "-- REVIEW ONLY: disposable PG17 notification producers, retention and worker hooks.\nBEGIN;\n"
-    + unwrapRollback(producers) + "\n"
+    + allowExactIsolatedStep10(unwrapRollback(producers)) + "\n"
     + allowExactIsolatedStep10(bridge) + "\n"
     + hooks + "\nROLLBACK;\n";
   unwrapRollback(sql);

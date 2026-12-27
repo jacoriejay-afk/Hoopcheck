@@ -37,8 +37,8 @@ node --test scripts/notification-worker-hooks-review.test.mjs
 node scripts/compose-notification-worker-hooks-review.mjs --check
 ```
 
-The composer pins all reviewed source bytes, changes only the bridge's Step 10
-preflight to admit the two exact verified implementations, and emits a single
+The composer pins all reviewed source bytes, changes only the DM2 source retirement and bridge Step 10
+preflights to admit the two exact verified implementations, and emits a single
 ROLLBACK transaction. The existing isolated deletion run is completed but
 exclusive Test handoff is separate. Source tests are structural, not live
 PostgreSQL execution. Before installation: actual disposable PG17 review
