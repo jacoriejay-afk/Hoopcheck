@@ -24,7 +24,9 @@ jobs:
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && inputs.target == 'apple-step6-qualification' &&
         vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' &&
-        vars.HOOPCHECK_ACCOUNT_DELETION_APPLE_QUALIFICATION_RUN_ENABLED == 'true') ||
+        vars.HOOPCHECK_ACCOUNT_DELETION_APPLE_QUALIFICATION_RUN_ENABLED == 'true' &&
+        vars.HOOPCHECK_ACCOUNT_DELETION_ISOLATED_RUN_ENABLED != 'true' &&
+        vars.HOOPCHECK_APPLE_STEP6_PREPARATION_ENABLED != 'true') ||
        (github.event_name == 'workflow_dispatch' && inputs.target == 'isolated' &&
         vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' &&
         vars.HOOPCHECK_ACCOUNT_DELETION_ISOLATED_RUN_ENABLED == 'true') ||

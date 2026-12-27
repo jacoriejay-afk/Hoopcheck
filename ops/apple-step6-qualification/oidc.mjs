@@ -52,7 +52,7 @@ export function testServiceRoleKey(origin,ref,key){
  }finally{for(const b of bytes)b.fill(0);}
  }catch{return false;}
 }
-export function validPermit(p){return exact(p,["revision","runId","requestId","ownerId","fence","target"])&&SHA.test(p.revision)&&RUN.test(p.runId)&&[p.requestId,p.ownerId,p.fence].every(x=>typeof x==="string"&&UUID.test(x))&&p.target==="apple-step6-qualification";}
+export function validPermit(p){return exact(p,["revision","runId","requestId","ownerId","fence","target"])&&SHA.test(p.revision)&&RUN.test(p.runId)&&[p.requestId,p.ownerId].every(x=>typeof x==="string"&&UUID.test(x))&&typeof p.fence==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(p.fence)&&p.target==="apple-step6-qualification";}
 export function serverConfig(env,p){
  if(!validPermit(p)||env.VERCEL!=="1"||env.VERCEL_ENV!=="preview"||env.VERCEL_TARGET_ENV!==p.target||env.VERCEL_PROJECT_ID!==PROJECT_ID||env.VERCEL_PROJECT_NAME!=="hoopcheck-apple-sandbox"||(env.VERCEL_GIT_COMMIT_SHA&&env.VERCEL_GIT_COMMIT_SHA!==p.revision)||!validDeployment(env.VERCEL_DEPLOYMENT_ID)||!validOrigin("https://"+env.VERCEL_URL)||
  env.NEXT_PUBLIC_SUPABASE_URL!=="https://"+PROJECT+".supabase.co"||!testServiceRoleKey(env.NEXT_PUBLIC_SUPABASE_URL,PROJECT,env.SUPABASE_SERVICE_ROLE_KEY)||
@@ -115,8 +115,21 @@ export async function workerToken(env,p,origin,fetchImpl=fetch){
  return token;
 }
 export async function rpcTrue(key,args,action,fetchImpl=fetch){
- if(!testServiceRoleKey("https://"+PROJECT+".supabase.co",PROJECT,key)||!["reserve","consume","verify","ready"].includes(action)||(action==="ready"&&Object.values(args).some(v=>v!==null)))bad();
+ if(!testServiceRoleKey("https://"+PROJECT+".supabase.co",PROJECT,key)||!["consume","verify"].includes(action))bad();
  const url="https://"+PROJECT+".supabase.co/rest/v1/rpc/account_deletion_apple_step6_transport";
+ const r=await fetchImpl(url,{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({...args,p_action:action}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(12000)});
+ if(r.url!==url||await readJson(r,256)!==true)bad();
+ return true;
+}
+// Fixed Test-only exact armed permit. The worker never uses the ordinary
+// deletion selector and never starts the five-minute lease until preflight.
+export function qualificationClaimArgs(token,b,s){
+ if(!parseAppleStep6Body(b)||b.action!=="qualify"||!scopedBody(b,s)||s.target!=="apple-step6-qualification")bad();
+ return {p_request:b.requestId,p_owner:b.ownerId,p_fence:b.fence,p_policy:b.policyVersion,p_hash:qualificationHash(token,b,s),p_run_id:s.runId,p_revision:s.revision,p_origin:s.origin,p_deployment_id:s.deploymentId,p_target:s.target};
+}
+export async function qualificationClaimRpc(key,args,action,fetchImpl=fetch){
+ if(!testServiceRoleKey("https://"+PROJECT+".supabase.co",PROJECT,key)||!["ready","claim_and_reserve"].includes(action)||!exact(args,["p_request","p_owner","p_fence","p_policy","p_hash","p_run_id","p_revision","p_origin","p_deployment_id","p_target"]))bad();
+ const url="https://"+PROJECT+".supabase.co/rest/v1/rpc/claim_exact_apple_step6_qualification";
  const r=await fetchImpl(url,{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({...args,p_action:action}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(12000)});
  if(r.url!==url||await readJson(r,256)!==true)bad();
  return true;

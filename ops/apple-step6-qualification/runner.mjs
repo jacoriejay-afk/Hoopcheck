@@ -1,6 +1,6 @@
 // Existing protected isolated job only. No global claim, checkpoint, actual provider, or key output.
 import {APPLE_STEP6_HEADER,APPLE_STEP6_PATH} from "../../lib/server/apple-step6-machine-header.mjs";
-import {PROJECT,POLICY,exact,validPermit,validOrigin,validDeployment,workerToken,workerTokenStillValid,keyProof,testServiceRoleKey,qualificationHash,rpcTrue,qualificationResult} from "./oidc.mjs";
+import {PROJECT,POLICY,exact,validPermit,validOrigin,validDeployment,workerToken,workerTokenStillValid,keyProof,testServiceRoleKey,qualificationHash,qualificationClaimArgs,qualificationClaimRpc,rpcTrue,qualificationResult} from "./oidc.mjs";
 const bad=()=>{throw Error("Apple Step6 qualification held");};
 export async function qualifyOnce(env,fetchImpl=fetch){
  const p={revision:env.ACCOUNT_DELETION_APPLE_QUALIFICATION_REVISION,runId:env.ACCOUNT_DELETION_APPLE_QUALIFICATION_RUN_ID,requestId:env.ACCOUNT_DELETION_APPLE_QUALIFICATION_REQUEST,ownerId:env.ACCOUNT_DELETION_APPLE_QUALIFICATION_OWNER,fence:env.ACCOUNT_DELETION_APPLE_QUALIFICATION_FENCE,target:env.ACCOUNT_DELETION_APPLE_QUALIFICATION_TARGET};
@@ -15,8 +15,9 @@ export async function qualifyOnce(env,fetchImpl=fetch){
  const res=await fetchImpl(url,{method:"POST",headers:{[APPLE_STEP6_HEADER]:token,"x-vercel-trusted-oidc-idp-token":token,"Content-Type":"application/json"},body:JSON.stringify(signedBody(action)),redirect:"error",cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(60000)});
  if(res.url!==url)bad();return qualificationResult(res);};
  const ready=await send("qualification-preflight");if(!exact(ready,["ready","deploymentId"])||ready.ready!==true||ready.deploymentId!==deploymentId)bad();
- const args={p_request:b.requestId,p_owner:b.ownerId,p_fence:b.fence,p_policy:b.policyVersion,p_hash:qualificationHash(token,signedBody("qualify"),context)};
- current();await rpcTrue(key,args,"reserve",fetchImpl);current();
+ const qualifiedBody=signedBody("qualify"),claimArgs=qualificationClaimArgs(token,qualifiedBody,context);
+ const args={p_request:b.requestId,p_owner:b.ownerId,p_fence:b.fence,p_policy:b.policyVersion,p_hash:qualificationHash(token,qualifiedBody,context)};
+ current();await qualificationClaimRpc(key,claimArgs,"claim_and_reserve",fetchImpl);current();
  const result=await send("qualify");if(!exact(result,["qualified","receipt","deploymentId"])||result.qualified!==true||result.receipt!=="isolated_apple_step6_transport_only"||result.deploymentId!==deploymentId)bad();
  current();await rpcTrue(key,args,"verify",fetchImpl);current();
  return {qualified:true,receipt:"isolated_apple_step6_transport_only"};
