@@ -150,3 +150,5 @@ test("each project preflight is local even with delivery held and no registered 
 import "./test-private-chat-push-scheduler.mjs";
 // Composed DM2 source/queue/retirement fixture (targeted local CI only).
 import "../supabase/candidates/tests/dm2_os_push_isolated.mjs";
+// Single combined launch fixture; executes only in the existing disposable PG17 workflow.
+import "../supabase/candidates/tests/notification_launch_composition.test.mjs";
