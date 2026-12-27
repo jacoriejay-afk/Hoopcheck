@@ -28,6 +28,11 @@ on:
       - 'supabase/candidates/account_deletion_isolated_exact_step910_guard_removal_review_only.sql'
       - 'supabase/candidates/tests/isolated_exact_step910_model.sql'
       - 'scripts/test-isolated-exact-step910.mjs'
+      - 'supabase/candidates/account_deletion_isolated_exact_completion_review_only.sql'
+      - 'supabase/candidates/tests/isolated_exact_completion_model.sql'
+      - 'supabase/candidates/tests/isolated_exact_completion_installed_functions.sql'
+      - 'scripts/test-isolated-exact-completion.mjs'
+      - 'ops/r2-exact-completion/**'
 permissions:
   contents: read
 jobs:
@@ -46,4 +51,4 @@ jobs:
           export HOOPCHECK_DISPOSABLE_PGLITE_MODULE="$package_dir/node_modules/@electric-sql/pglite/dist/index.js"
           export REVIEW_NOTIFICATION_PGLITE="$HOOPCHECK_DISPOSABLE_PGLITE_MODULE"
           export APPLE_STEP6_PGLITE="$HOOPCHECK_DISPOSABLE_PGLITE_MODULE"
-          node --test supabase/tests/hoopdata_manager_fixture_lifecycle_isolated.mjs scripts/test-watchlist-coach-updates-db.mjs apps/mobile/scripts/team-fixture-intake.test.mjs scripts/test-signed-business-inquiry-tracking.mjs supabase/candidates/tests/review-notification-trigger-convergence-disconnected.mjs scripts/test-apple-step6-machine.mjs scripts/test-apple-step6-transport-sql.mjs scripts/test-isolated-restricted-remaining-rows.mjs scripts/test-isolated-exact-step8-recovery.mjs scripts/test-isolated-residual-profile.mjs ops/r2-residual-profile/runner.test.mjs scripts/test-isolated-exact-step910.mjs
+          node --test supabase/tests/hoopdata_manager_fixture_lifecycle_isolated.mjs scripts/test-watchlist-coach-updates-db.mjs apps/mobile/scripts/team-fixture-intake.test.mjs scripts/test-signed-business-inquiry-tracking.mjs supabase/candidates/tests/review-notification-trigger-convergence-disconnected.mjs scripts/test-apple-step6-machine.mjs scripts/test-apple-step6-transport-sql.mjs scripts/test-isolated-restricted-remaining-rows.mjs scripts/test-isolated-exact-step8-recovery.mjs scripts/test-isolated-residual-profile.mjs ops/r2-residual-profile/runner.test.mjs scripts/test-isolated-exact-step910.mjs scripts/test-isolated-exact-completion.mjs ops/r2-exact-completion/runner.test.mjs
