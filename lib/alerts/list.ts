@@ -8,9 +8,9 @@ export function matchesAlertFilter(n: AlertSearchFields, filter: AlertFilter): b
     case "all": return true;
     case "unread": return !n.read_at;
     case "games": return n.target_type === "game";
-    case "messages": return n.target_type === "conversation" || n.target_type === "contact_request";
+    case "messages": return n.target_type === "conversation" || n.target_type === "contact_request" || n.target_type === "dm2_conversation";
     case "groups":return ["group_invite","group_discussion","private_group_event"].includes(n.target_type);
-    case "clubs": return !["game","conversation","contact_request","group_invite","group_discussion","private_group_event","feed_post","follow_event"].includes(n.target_type) && !reviewTypes.has(n.notification_type);
+    case "clubs": return !["game","conversation","contact_request","dm2_conversation","group_invite","group_discussion","private_group_event","feed_post","follow_event"].includes(n.target_type) && !reviewTypes.has(n.notification_type);
     case "reviews": return reviewTypes.has(n.notification_type);
     case "trust": return n.notification_type === "trust_score" || n.notification_type === "pay_warning";
   }

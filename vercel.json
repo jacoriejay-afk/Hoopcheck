@@ -473,7 +473,13 @@
       "test/private-hoopgroups-signed-acceptance-20261222": false,
       "test/v5-ephemeral-supabase-acceptance": false,
       "ui/volume-01-details": false,
-      "verify/hoopchat-private-group-signed-permissions": false
+      "verify/hoopchat-private-group-signed-permissions": false,
+      "fix/dm2-in-app-alerts-dark-review-20261223": false,
+      "review/dm2-os-push-dark-20261226": false,
+      "draft/recipient-check-alerts-20261224": false,
+      "draft/signed-comment-receipt-20261224": false,
+      "draft/recipient-comment-reply-alerts-20261224": false,
+      "integrate/notification-completion-20261227": false
     }
   }
 }
