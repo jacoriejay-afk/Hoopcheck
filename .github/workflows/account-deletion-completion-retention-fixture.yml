@@ -17,6 +17,9 @@ on:
       - 'supabase/migrations/20261222110000_moderation_retention_dispositions.sql'
       - 'supabase/migrations/20261222110100_security_log_retention.sql'
       - 'supabase/migrations/20261222110200_deletion_completion_receipt_writer.sql'
+      - 'supabase/candidates/hoop_story_upload_ticket_ledger_review_only.sql'
+      - 'supabase/candidates/tests/story_upload_ticket_ledger_model.sql'
+      - 'scripts/test-story-upload-ticket-ledger-pg17.sh'
 permissions:
   contents: read
 jobs:
@@ -79,6 +82,10 @@ jobs:
           docker cp supabase/candidates/appstore_deletion_worker_state.sql "$FIXTURE_CONTAINER:/tmp/completion_receipt_writer/candidates/"
           docker cp supabase/candidates/appstore_deletion_completion_delivery.sql "$FIXTURE_CONTAINER:/tmp/completion_receipt_writer/candidates/"
           docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_completion_receipt_writer_fixture -f /tmp/completion_receipt_writer/tests/deletion_completion_receipt_writer_isolated.sql
+      - name: Rehearse Story signed-ticket reservation and freeze concurrency in disposable PostgreSQL 17
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash scripts/test-story-upload-ticket-ledger-pg17.sh
       - uses: actions/setup-node@v4
         with:
           node-version: 22

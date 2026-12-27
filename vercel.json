@@ -490,7 +490,8 @@
       "ui/volume-01-details": false,
       "verify/hoopchat-private-group-signed-permissions": false,
       "review/general-d5-signed-delivery-20261227": false,
-      "review/apple-step6-exact-recovery-20261227": false
+      "review/apple-step6-exact-recovery-20261227": false,
+      "review/story-upload-ticket-ledger-20261227": false
     }
   }
 }
