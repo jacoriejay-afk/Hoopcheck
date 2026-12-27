@@ -9,6 +9,7 @@ export function serverConfig(env:Record<string,string|undefined>):RemoteAppleSte
 export function verifyAppleStep6(req:Request,env:Record<string,string|undefined>,fetchImpl?:typeof fetch,now?:()=>number):Promise<{token:string;expires:number;run:string;event:string}|null>;
 export function remoteAppleStep6Proof(key:string,token:string,s:RemoteAppleStep6Settings,run:string,b:Step6Body):string;
 export function readStep6Body(req:Request,auth:{token:string;expires:number;run:string;event:string},s:RemoteAppleStep6Settings,key:string):Promise<Step6Body|null>;
+export function authenticateRemoteAppleStep6(req:Request,env:Record<string,string|undefined>,fetchImpl?:typeof fetch,now?:()=>number):Promise<Readonly<{cfg:RemoteAppleStep6Settings;auth:{token:string;expires:number;run:string;event:string};body:Step6Body}>|null>;
 export type RemoteAppleStep6={preflight:()=>Promise<boolean>;execute:(admin:SupabaseClient,lease:DeletionLease,guard:()=>Promise<void>)=>Promise<{confirmed:true;receipt:string}>};
 export function createRemoteAppleStep6(env:Record<string,string|undefined>,fetchImpl?:typeof fetch):RemoteAppleStep6|null;
 

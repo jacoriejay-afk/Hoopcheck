@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {stripTypeScriptTypes} from "node:module";
 import {generateKeyPairSync,sign} from "node:crypto";
-import {ORIGIN,PROJECT,POLICY,serverConfig,verifyAppleStep6,parseAppleStep6Body,step6Hash,createRemoteAppleStep6,remoteAppleStep6Proof,readStep6Body,checkAppleStep6ProductionRemotePreflightOnce,productionReadinessKey,productionReadinessProof,handleAppleStep6ProductionReadiness,checkAppleStep6ProductionReadinessOnce} from "../lib/server/apple-step6-machine.mjs";
+import {ORIGIN,PROJECT,POLICY,serverConfig,verifyAppleStep6,parseAppleStep6Body,step6Hash,createRemoteAppleStep6,remoteAppleStep6Proof,readStep6Body,authenticateRemoteAppleStep6,checkAppleStep6ProductionRemotePreflightOnce,productionReadinessKey,productionReadinessProof,handleAppleStep6ProductionReadiness,checkAppleStep6ProductionReadinessOnce} from "../lib/server/apple-step6-machine.mjs";
 import {APPLE_STEP6_HEADER,APPLE_STEP6_PATH,classifyAppleStep6} from "../lib/server/apple-step6-machine-header.mjs";
 const rev="a".repeat(40),dep="b".repeat(40),key=[Buffer.from(JSON.stringify({alg:"HS256",typ:"JWT"})).toString("base64url"),Buffer.from(JSON.stringify({iss:"supabase",ref:PROJECT,role:"service_role"})).toString("base64url"),Buffer.alloc(32,7).toString("base64url")].join("."),now=Date.now(),run="123456",owner=336123767,repo=1398296057,environment="hoopcheck-privacy-production",eid=30894603897,wf=".github/workflows/account-deletion-private-worker.yml";
 const base={ACCOUNT_DELETION_APPLE_REMOTE_ENABLED:"true",ACCOUNT_DELETION_APPLE_REMOTE_SCHEDULE_POLICY:"owner-reviewed",ACCOUNT_DELETION_APPLE_REMOTE_SCHEDULE_ACTOR_ID:String(owner),ACCOUNT_DELETION_APPLE_REMOTE_WORKER_SHA:rev,ACCOUNT_DELETION_APPLE_REMOTE_DEPLOYMENT_SHA:dep,ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED:"true",VERCEL:"1",VERCEL_PROJECT_ID:"prj_E9zgRLvBt6FcxgwNZ0q9USmrup7s",VERCEL_PROJECT_NAME:"hoopcheck",VERCEL_URL:"hoopcheck-abc123def-hoopcheck.vercel.app",VERCEL_DEPLOYMENT_ID:"dpl_remoteFixture",VERCEL_ENV:"production",VERCEL_TARGET_ENV:"production",VERCEL_GIT_COMMIT_SHA:dep,NEXT_PUBLIC_SUPABASE_URL:"https://"+PROJECT+".supabase.co",SUPABASE_SERVICE_ROLE_KEY:key,APPLE_AUTHORIZATION_VAULT_KEY:Buffer.alloc(32).toString("base64"),APPLE_SIGN_IN_TEAM_ID:"ABCDEFGHIJ",APPLE_SIGN_IN_KEY_ID:"ABCDEFGHIJ",APPLE_SIGN_IN_PRIVATE_KEY:"synthetic-private-key"};
@@ -102,7 +102,7 @@ test("actual workflow and route wire readiness only, not ordinary scheduler or n
  const start=workflow.indexOf("      - name: Exact production Apple Step6 credential readiness only"),next=workflow.indexOf("      - name: Exact production canonical Apple Step6 remote preflight only");const step=workflow.slice(start,next);
  assert.match(step,/checkAppleStep6ProductionReadinessOnce/);assert.doesNotMatch(step,/run-account-deletion-worker|VAULT_ENCRYPTION_KEY|APPLE_PRIVATE_KEY|MUX_TOKEN/);
  const route=readFileSync(new URL("../app/api/internal/account-deletion-apple-step6/route.ts",import.meta.url),"utf8");
- const gate=route.indexOf('if(process.env.ACCOUNT_DELETION_APPLE_READINESS_ENABLED==="true")return handleAppleStep6ProductionReadiness');assert.ok(gate>=0&&gate<route.indexOf('const cfg=serverConfig'));
+ const gate=route.indexOf('if(process.env.ACCOUNT_DELETION_APPLE_READINESS_ENABLED==="true")return handleAppleStep6ProductionReadiness');assert.ok(gate>=0&&gate<route.indexOf('const admitted=await authenticateRemoteAppleStep6'));
 });
 
 test("server uses actual provider deployment ID not a circular operator env pin; two different actual IDs fail before SQL",async()=>{
@@ -165,7 +165,7 @@ test("actual canonical manual remote preflight emits exact read-only proof and c
 // Execute actual route.ts with isolated synthetic RPC/provider adapters. Only
 // dependencies are replaced; actual RSA/approval/HMAC parsing and route guards run.
 test("actual remote route preflight reads fixed null RPC; effect path consumes once and preserves exact guarded receipt, replay/mismatch denies",async()=>{
- const url=ORIGIN+APPLE_STEP6_PATH,t=jwt(),events=[],gh=transport("workflow_dispatch"),fixture={events,consumed:false,leaseAllowed:true,frozenAllowed:true};
+ const url=ORIGIN+APPLE_STEP6_PATH,t=jwt(),events=[],gh=transport("workflow_dispatch"),networkCalls=[],fixture={events,consumed:false,leaseAllowed:true,frozenAllowed:true};
  const tag=Symbol.for("hoopcheck.apple.remote.route.fixture");globalThis[tag]=fixture;
  const data=x=>"data:text/javascript;base64,"+Buffer.from(x).toString("base64");
  const mockClient=data(`export function createClient(){const f=globalThis[Symbol.for("hoopcheck.apple.remote.route.fixture")];return {rpc:async(name,args)=>{f.events.push({name,args});if(name==="assert_account_deletion_worker"&&!f.leaseAllowed)return {data:false,error:null};if(name==="verify_approved_deletion_account_frozen"&&!f.frozenAllowed)return {data:false,error:null};if(name==="account_deletion_apple_step6_transport"&&args.p_action==="consume"){if(f.consumed)return {data:false,error:null};f.consumed=true}return {data:true,error:null}}}}`);
@@ -176,13 +176,26 @@ test("actual remote route preflight reads fixed null RPC; effect path consumes o
  for(const [from,to] of [["@supabase/supabase-js",mockClient],["../../../../lib/server/account-deletion-orchestrator",mockOrchestrator],["../../../../lib/server/apple-sign-in-authorization",mockApple],["../../../../lib/server/apple-step6-machine.mjs",moduleUrl]]){assert.ok(route.includes(from));route=route.replace(from,to)}
  const {POST}=await import(data(route)),originalFetch=globalThis.fetch,originalEnv=process.env;
  try{
- globalThis.fetch=gh;process.env={...remotePreflightServer};const pre={action:"preflight"};let res=await POST(remoteRequest(t,remoteWire(t,pre,serverConfig(process.env))));assert.equal(res.status,200);assert.deepEqual(await res.json(),{ready:true});assert.deepEqual(events,[{name:"account_deletion_apple_step6_transport",args:{p_request:null,p_owner:null,p_fence:null,p_policy:null,p_hash:null,p_action:"ready"}}]);events.length=0;
+ globalThis.fetch=async(url,init)=>{networkCalls.push(url);return gh(url,init)};process.env={...remotePreflightServer};const pre={action:"preflight"};let res=await POST(remoteRequest(t,remoteWire(t,pre,serverConfig(process.env))));assert.equal(res.status,200);assert.deepEqual(await res.json(),{ready:true});assert.deepEqual(events,[{name:"account_deletion_apple_step6_transport",args:{p_request:null,p_owner:null,p_fence:null,p_policy:null,p_hash:null,p_action:"ready"}}]);events.length=0;
  const effect={action:"revoke",...remoteLease};res=await POST(remoteRequest(t,remoteWire(t,effect,serverConfig(process.env))));assert.equal(res.status,403);assert.equal(events.length,0);
  process.env={...base};res=await POST(remoteRequest(t,remoteWire(t,pre,serverConfig(remotePreflightServer))));assert.equal(res.status,200);assert.deepEqual(events,[{name:"account_deletion_apple_step6_transport",args:{p_request:null,p_owner:null,p_fence:null,p_policy:null,p_hash:null,p_action:"ready"}}]);events.length=0;
- res=await POST(remoteRequest(t,{...remoteWire(t,effect),keyProof:"a".repeat(64)}));assert.equal(res.status,403);assert.equal(events.length,0);
+ networkCalls.length=0;res=await POST(remoteRequest(t,{...remoteWire(t,effect),keyProof:"a".repeat(64)}));assert.equal(res.status,403);assert.equal(events.length,0);assert.equal(networkCalls.length,0);
  fixture.leaseAllowed=false;res=await POST(remoteRequest(t,remoteWire(t,effect)));assert.equal(res.status,403);assert.equal(events.filter(x=>x.args?.p_action==="consume"||x.effect).length,0);events.length=0;fixture.leaseAllowed=true;
  fixture.frozenAllowed=false;res=await POST(remoteRequest(t,remoteWire(t,effect)));assert.equal(res.status,403);assert.equal(events.filter(x=>x.args?.p_action==="consume"||x.effect).length,0);events.length=0;fixture.frozenAllowed=true;
  res=await POST(remoteRequest(t,remoteWire(t,effect)));assert.equal(res.status,200);assert.deepEqual(await res.json(),{confirmed:true,receipt:"apple_revocations_verified"});const effectEvents=events.filter(x=>x.effect);assert.equal(effectEvents.length,1);assert.equal(effectEvents[0].effect.requestId,remoteLease.requestId);assert.equal(events.filter(x=>x.args?.p_action==="consume").length,1);assert.equal(events.filter(x=>x.args?.p_action==="verify").length,1);const consume=events.find(x=>x.args?.p_action==="consume");assert.equal(consume.args.p_hash,step6Hash(t,effect));events.length=0;
  res=await POST(remoteRequest(t,remoteWire(t,effect)));assert.equal(res.status,403);assert.equal(events.filter(x=>x.effect).length,0);
  }finally{globalThis.fetch=originalFetch;process.env=originalEnv;delete globalThis[tag]}
+});
+
+
+test("public remote HMAC is a zero-network rejection gate, never a replacement for signed live owner authorization",async()=>{
+ const t=jwt(),pre={action:"preflight"},cfg=serverConfig(remotePreflightServer),good=remoteWire(t,pre,cfg),parts=t.split("."),forged=parts[0]+"."+parts[1]+"."+Buffer.alloc(256,23).toString("base64url");let calls=[];
+ const gh=transport("workflow_dispatch"),network=async(url,init)=>{calls.push(url);return gh(url,init)};
+ for(const req of [remoteRequest(forged,{...good,keyProof:"0".repeat(64)}),remoteRequest(t,{...good,keyProof:"a".repeat(64)}),remoteRequest(t,{...good,extra:"x".repeat(5000)}),remoteRequest(t,{action:"preflight"}),remoteRequest(t,{...good,action:"revoke"}),new Request(ORIGIN+APPLE_STEP6_PATH,{method:"POST",body:"{}"})]){assert.equal(await authenticateRemoteAppleStep6(req,remotePreflightServer,network,()=>now),null);assert.deepEqual(calls,[]);}
+ // Deliberately grant a forged JWT the correct *synthetic* HMAC: RSA still
+ // rejects it before reading any GitHub approval or contacting the database.
+ assert.equal(await authenticateRemoteAppleStep6(remoteRequest(forged,remoteWire(forged,pre,cfg)),remotePreflightServer,network,()=>now),null);assert.equal(calls.length,1);assert.ok(calls[0].endsWith("/jwks"));calls=[];
+ const approved=await authenticateRemoteAppleStep6(remoteRequest(t,good),remotePreflightServer,network,()=>now);assert.deepEqual(approved.body,pre);assert.equal(approved.auth.run,run);assert.equal(approved.cfg.effects,false);assert.equal(calls.length,6);calls=[];
+ const noReview=transport("workflow_dispatch",{approvals:[]});assert.equal(await authenticateRemoteAppleStep6(remoteRequest(t,good),remotePreflightServer,noReview,()=>now),null);
+ const drift={...remotePreflightServer},change=async(url,init)=>{const r=await gh(url,init);if(url.includes("/approvals"))drift.SUPABASE_SERVICE_ROLE_KEY=serviceKey({},undefined,Buffer.alloc(32,92));return r;};assert.equal(await authenticateRemoteAppleStep6(remoteRequest(t,good),drift,change,()=>now),null);
 });
