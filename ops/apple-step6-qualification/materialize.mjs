@@ -14,7 +14,7 @@ export async function materialize(root,permit=null){
  return bytes.toString("utf8");};
  const projectBinding=await pinned("../../lib/server/isolated-worker-project.mjs","173c2e11b10d07a211860e7fed58412467a4ca83");
  const header=await pinned("../../lib/server/apple-step6-machine-header.mjs","e2adb0096ded19dcc85d9c8b89d0a75bf677556b");
- await pinned("../../lib/server/apple-step6-machine.mjs","24933557836413ef94a6f9961e84ec3b5598fdb8");
+ await pinned("../../lib/server/apple-step6-machine.mjs","0d0dc3371ea725fc0a052df5f9a76c67db646364");
  const crypto=await pinned("../../lib/server/apple-sign-in-authorization.ts","976899fd4ba5238a45475c0a31bc58ffef84ca73");
  const noNetwork=crypto.replaceAll("request: typeof fetch = fetch","request: typeof fetch = denyProviderNetwork");
  if(noNetwork===crypto||noNetwork.includes("request: typeof fetch = fetch"))throw Error("Provider default needed exact review");
