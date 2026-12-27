@@ -10,18 +10,22 @@ on:
         options:
           - isolated
           - production
+          - apple-step6-qualification
   schedule:
     - cron: '47 */6 * * *'
 permissions:
   contents: read
 concurrency:
-  group: account-deletion-private-${{ inputs.target == 'isolated' && 'isolated' || 'production' }}
+  group: account-deletion-private-${{ (inputs.target == 'isolated' || inputs.target == 'apple-step6-qualification') && 'isolated' || 'production' }}
   cancel-in-progress: false
 jobs:
   deletion:
     if: >-
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && inputs.target == 'isolated' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.target == 'apple-step6-qualification' &&
+        vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' &&
+        vars.HOOPCHECK_ACCOUNT_DELETION_APPLE_QUALIFICATION_RUN_ENABLED == 'true') ||
+       (github.event_name == 'workflow_dispatch' && inputs.target == 'isolated' &&
         vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' &&
         vars.HOOPCHECK_ACCOUNT_DELETION_ISOLATED_RUN_ENABLED == 'true') ||
        ((github.event_name == 'schedule' ||
@@ -32,7 +36,7 @@ jobs:
       id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 6
-    environment: ${{ inputs.target == 'isolated' && 'hoopcheck-privacy-isolated' || 'hoopcheck-privacy-production' }}
+    environment: ${{ (inputs.target == 'isolated' || inputs.target == 'apple-step6-qualification') && 'hoopcheck-privacy-isolated' || 'hoopcheck-privacy-production' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,8 +47,10 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install pinned runtime dependencies
+        if: inputs.target != 'apple-step6-qualification'
         run: npm ci --ignore-scripts --omit=dev
       - name: Run the reviewed private deletion worker
+        if: inputs.target != 'apple-step6-qualification'
         env:
           ACCOUNT_DELETION_WORKER_ENABLED: 'true'
           ACCOUNT_DELETION_ARENA_ERASURE_ENABLED: ${{ inputs.target == 'isolated' && 'true' || 'false' }}
@@ -74,3 +80,21 @@ jobs:
         run: node scripts/run-account-deletion-worker.mjs
 
 
+      - name: Exact isolated Apple Step6 transport qualification only
+        if: github.event_name == 'workflow_dispatch' && inputs.target == 'apple-step6-qualification'
+        env:
+          ACCOUNT_DELETION_EXPECTED_PROJECT_REF: oibsppyngtbfaitlxlvl
+          NEXT_PUBLIC_SUPABASE_URL: https://oibsppyngtbfaitlxlvl.supabase.co
+          ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY }}
+          ACCOUNT_DELETION_APPLE_QUALIFICATION_ENABLED: ${{ vars.ACCOUNT_DELETION_APPLE_QUALIFICATION_ENABLED }}
+          ACCOUNT_DELETION_APPLE_QUALIFICATION_REVISION: ${{ vars.ACCOUNT_DELETION_APPLE_QUALIFICATION_REVISION }}
+          ACCOUNT_DELETION_APPLE_QUALIFICATION_RUN_ID: ${{ vars.ACCOUNT_DELETION_APPLE_QUALIFICATION_RUN_ID }}
+          ACCOUNT_DELETION_APPLE_QUALIFICATION_REQUEST: ${{ vars.ACCOUNT_DELETION_APPLE_QUALIFICATION_REQUEST }}
+          ACCOUNT_DELETION_APPLE_QUALIFICATION_OWNER: ${{ vars.ACCOUNT_DELETION_APPLE_QUALIFICATION_OWNER }}
+          ACCOUNT_DELETION_APPLE_QUALIFICATION_FENCE: ${{ vars.ACCOUNT_DELETION_APPLE_QUALIFICATION_FENCE }}
+          ACCOUNT_DELETION_APPLE_QUALIFICATION_TARGET: ${{ vars.ACCOUNT_DELETION_APPLE_QUALIFICATION_TARGET }}
+          ACCOUNT_DELETION_APPLE_QUALIFICATION_SERVICE_SHA256: ${{ vars.ACCOUNT_DELETION_APPLE_QUALIFICATION_SERVICE_SHA256 }}
+          ACCOUNT_DELETION_APPLE_QUALIFICATION_WORKER_SERVICE_SHA256: ${{ vars.ACCOUNT_DELETION_APPLE_QUALIFICATION_WORKER_SERVICE_SHA256 }}
+          ACCOUNT_DELETION_APPLE_QUALIFICATION_ORIGIN: ${{ vars.ACCOUNT_DELETION_APPLE_QUALIFICATION_ORIGIN }}
+          ACCOUNT_DELETION_APPLE_QUALIFICATION_DEPLOYMENT_ID: ${{ vars.ACCOUNT_DELETION_APPLE_QUALIFICATION_DEPLOYMENT_ID }}
+        run: node --input-type=module -e 'import("./ops/apple-step6-qualification/runner.mjs").then(async m=>console.log(JSON.stringify(await m.qualifyOnce(process.env)))).catch(()=>{console.error("Apple Step6 qualification held");process.exitCode=1})'
