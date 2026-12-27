@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+const {PGlite}=await import(process.env.APPLE_STEP6_PGLITE||"@electric-sql/pglite");
+const db=new PGlite();
+const sql=await readFile(new URL("../supabase/candidates/account_deletion_apple_step6_transport_review_only.sql",import.meta.url),"utf8");
+const worker=await readFile(new URL("../supabase/candidates/appstore_deletion_worker_state.sql",import.meta.url),"utf8");
+const apple=await readFile(new URL("../supabase/candidates/appstore_deletion_apple_revocations.sql",import.meta.url),"utf8");
+const freeze=await readFile(new URL("../supabase/migrations/20261222100200_deletion_frozen_account_proof.sql",import.meta.url),"utf8");
+const rid="00000000-0000-4000-8000-000000000001",owner="00000000-0000-4000-8000-000000000002",fence="00000000-0000-4000-8000-000000000003",newFence="00000000-0000-4000-8000-000000000004",policy="hoopcheck-deletion-v1-owner-approved",hash="a".repeat(64),x="b".repeat(64);
+const q=(s,a=[])=>db.query(s,a),value=async(s,a=[])=>Object.values((await q(s,a)).rows[0])[0];
+const step=(action,h=hash,o=owner,ff=fence)=>value("SELECT public.account_deletion_apple_step6_transport($1,$2,$3,$4,$5,$6)",[rid,o,ff,policy,h,action]);
+try{
+ await db.exec(`CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role;
+ CREATE SCHEMA hoopcheck_deletion_private;CREATE SCHEMA hoopcheck_apple_private;CREATE SCHEMA auth;
+ CREATE TABLE public.account_deletion_requests(id uuid PRIMARY KEY,user_id uuid,status text,scheduled_for timestamptz,updated_at timestamptz,completed_at timestamptz);
+ CREATE TABLE auth.sessions(user_id uuid,not_after timestamptz);
+ CREATE TABLE auth.identities(user_id uuid,provider text,provider_id text);
+ CREATE TABLE hoopcheck_apple_private.authorization_vault(owner_id uuid,apple_subject text,encrypted_refresh_token text);
+ CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid,request_id uuid);
+ CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $q$SELECT jsonb_build_object('role',current_setting('role',true))$q$;
+ `);
+ await db.exec(worker);await db.exec(apple);await db.exec(freeze);await db.exec(sql);assert.equal(await value("SELECT count(*)::int FROM information_schema.columns WHERE column_name='apple_step6_transport_hash'"),0);
+ await db.exec(sql.replace(/ROLLBACK;\s*$/,"COMMIT;"));
+ await q("INSERT INTO public.account_deletion_requests VALUES($1,$2,'processing',now(),now(),NULL)",[rid,owner]);
+ await q("UPDATE hoopcheck_deletion_private.worker_config SET worker_enabled=true,policy_version=$1",[policy]);
+ await q("INSERT INTO hoopcheck_deletion_private.worker_state(request_id,policy_version,fence,lease_until,next_step) VALUES($1,$2,$3,now()+interval '5 minutes',6)",[rid,policy,fence]);
+ await q("INSERT INTO hoopcheck_deletion_private.worker_receipts(request_id,step_number,receipt) SELECT $1,i,'fixture' FROM generate_series(1,5)i",[rid]);
+ await q("INSERT INTO hoopcheck_deletion_private.frozen_accounts VALUES($1,$2)",[owner,rid]);
+ await db.exec("SET ROLE authenticated");await assert.rejects(step("reserve"),/permission denied/);await db.exec("SET ROLE service_role");
+ assert.equal(await step("reserve",hash,owner,newFence),false);assert.equal(await step("consume"),false);assert.equal(await step("reserve"),true);assert.equal(await step("reserve",x),false);assert.equal(await step("consume",x),false);assert.equal(await step("consume"),true);assert.equal(await step("consume"),false);
+ await db.exec("RESET ROLE");await q("INSERT INTO hoopcheck_apple_private.authorization_vault VALUES($1,'fixture','encrypted')",[owner]);await db.exec("SET ROLE service_role");assert.equal(await step("verify"),false);
+ await db.exec("RESET ROLE");await q("DELETE FROM hoopcheck_apple_private.authorization_vault");await db.exec("SET ROLE service_role");assert.equal(await step("verify"),true);
+ assert.equal(await value("SELECT public.checkpoint_account_deletion_worker($1,$2,$3,'revoke_apple_authorizations','apple_revocations_verified')",[rid,owner,fence]),true);
+ await db.exec("RESET ROLE");assert.deepEqual((await q("SELECT apple_step6_transport_hash,apple_step6_transport_consumed,next_step FROM hoopcheck_deletion_private.worker_state")).rows,[{apple_step6_transport_hash:null,apple_step6_transport_consumed:false,next_step:7}]);
+ assert.equal(await value("SELECT count(*)::int FROM hoopcheck_deletion_private.worker_receipts"),6);
+ console.log("PASS actual worker/Apple Step6 transport: rollback, no caller access, exact one-use reserve/consume, old receipt intact, nonempty vault denial, clear on checkpoint");
+}finally{await db.close();}

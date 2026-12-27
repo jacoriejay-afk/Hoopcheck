@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test, {after} from 'node:test';
 import * as dmMachineOidcHeader from '../lib/server/dm-machine-oidc-header.mjs';
+import * as appleStep6Header from '../lib/server/apple-step6-machine-header.mjs';
 // This suite exercises enforcement even when the parent CI browser job uses
 // its separately guarded synthetic-session mode.
 const visualMode=process.env.HOOPCHECK_THEME_TEST_MODE;
@@ -45,6 +46,7 @@ function fixture({aal='aal1',enrolled=true,invalid=false}={}){
   if(name==='./lib/server/mfa-enforcement')return enforcement;
   if(name==='./lib/server/apple/review-admission')return reviewAdmission;
   if(name==='./lib/server/dm-machine-oidc-header.mjs')return dmMachineOidcHeader;
+  if(name==='./lib/server/apple-step6-machine-header.mjs')return appleStep6Header;
   if(name==='./lib/google-auth')return pendingSignup;
   if(name==='./lib/share-card')return shareCard;
   return require(name);
@@ -244,4 +246,12 @@ test('exact DM machine OIDC is routed only to its own verifier; ordinary user MF
  const name='HOOPCHECK_APP_REVIEW_COHORT_READY',previous=process.env[name];process.env[name]='true';
  try{const x=fixture();const denied=await x.handler(new NextRequest(path,{method:'POST',headers:header}));assert.equal(denied.status,403);assert.equal((await denied.json()).error,'The isolated review account is unavailable.');assert.deepEqual(x.counts(),{verified:0,tableReads:0});}
  finally{if(previous===undefined)delete process.env[name];else process.env[name]=previous;}
+});
+
+test('Apple Step6 machine header has exact route only; mixed credentials and isolated Review deny before Auth',async()=>{
+ const path='https://fixture.test'+appleStep6Header.APPLE_STEP6_PATH,header={[appleStep6Header.APPLE_STEP6_HEADER]:'fixture.payload.signature'};
+ const f=fixture();assert.equal((await f.handler(new NextRequest(path,{method:'POST',headers:header}))).headers.get('x-middleware-next'),'1');assert.equal(f.counts().verified,0);
+ for(const [url,method,headers] of [[path,'POST',{...header,authorization:'Bearer '+f.credential}],[path,'POST',{...header,cookie:'sb-fixture-auth-token=fixture'}],[path,'POST',{...header,'x-hoopcheck-dm-oidc':'fixture.payload.signature'}],[path+'?a=1','POST',header],['https://fixture.test/api/account/delete','POST',header],[path,'GET',header]]){const x=fixture();assert.equal((await x.handler(new NextRequest(url,{method,headers}))).status,401);assert.deepEqual(x.counts(),{verified:0,tableReads:0});}
+ const x=fixture();assert.equal((await x.handler(new NextRequest(path,{method:'POST',headers:{authorization:'Bearer '+x.credential}}))).status,403);
+ const k='HOOPCHECK_APP_REVIEW_COHORT_READY',old=process.env[k];process.env[k]='true';try{const y=fixture();assert.equal((await y.handler(new NextRequest(path,{method:'POST',headers:header}))).status,403);assert.deepEqual(y.counts(),{verified:0,tableReads:0});}finally{old===undefined?delete process.env[k]:process.env[k]=old;}
 });
