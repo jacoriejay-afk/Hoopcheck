@@ -12,7 +12,7 @@ function keyMatches(key,role){
 }
 async function main(){
  const permit=e.V5_QUALIFICATION_PERMIT,run=Number(e.GITHUB_RUN_ID),revision=e.GITHUB_SHA;
- check(e.V5_QUALIFICATION_ENABLED==="true"&&e.GITHUB_REPOSITORY_ID==="1398296057"&&e.GITHUB_ACTOR_ID==="336123767"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1"&&e.GITHUB_REF==="refs/heads/main"&&UUID.test(permit??"")&&Number.isSafeInteger(run)&&run>0&&/^[0-9a-f]{40}$/.test(revision??"")&&e.V5_QUALIFICATION_PROJECT_REF===REF&&e.NEXT_PUBLIC_SUPABASE_URL===ORIGIN);
+ check(e.V5_QUALIFICATION_ENABLED==="true"&&!(e.V5_QUALIFICATION_ORDINARY_ISOLATED_FLAG??"")&&!(e.V5_QUALIFICATION_ORDINARY_MEDIA_FLAG??"")&&e.GITHUB_REPOSITORY_ID==="1398296057"&&e.GITHUB_ACTOR_ID==="336123767"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1"&&e.GITHUB_REF==="refs/heads/main"&&UUID.test(permit??"")&&Number.isSafeInteger(run)&&run>0&&/^[0-9a-f]{40}$/.test(revision??"")&&e.V5_QUALIFICATION_PROJECT_REF===REF&&e.NEXT_PUBLIC_SUPABASE_URL===ORIGIN);
  const serviceKey=e.ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY,anonKey=e.V5_QUALIFICATION_ANON_KEY;
  check(keyMatches(serviceKey,"service_role")&&keyMatches(anonKey,"anon"));
  for(const k of ["ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY","STRIPE_SECRET_KEY","APPLE_IAP_PRIVATE_KEY","MUX_TOKEN_ID","MUX_TOKEN_SECRET","ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED"])check(!e[k]||e[k]==="false");
