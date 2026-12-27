@@ -1,0 +1,54 @@
+name: Isolated exact completion (separate send and finish)
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Exact reviewed completion phase
+        type: choice
+        required: true
+        options:
+          - send
+          - finish
+permissions:
+  contents: read
+concurrency:
+  group: account-deletion-private-isolated
+  cancel-in-progress: false
+jobs:
+  completion:
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+      github.run_attempt == 1 && github.actor_id == '336123767' &&
+      vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' &&
+      vars.HOOPCHECK_D5_EXACT_COMPLETION_ENABLED == 'true' &&
+      vars.HOOPCHECK_ACCOUNT_DELETION_ISOLATED_RUN_ENABLED != 'true' &&
+      vars.HOOPCHECK_D5_EXACT_STEP8_RUN_ENABLED != 'true' &&
+      vars.HOOPCHECK_D5_RESIDUAL_PROFILE_RUN_ENABLED != 'true' &&
+      vars.HOOPCHECK_D5_EXACT_STEP910_RUN_ENABLED != 'true' &&
+      vars.HOOPCHECK_APPLE_STEP6_PREPARATION_ENABLED != 'true' &&
+      vars.HOOPCHECK_ACCOUNT_DELETION_APPLE_QUALIFICATION_RUN_ENABLED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: hoopcheck-privacy-isolated
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: One exact protected completion phase (no dependencies)
+        env:
+          HOOPCHECK_D5_EXACT_COMPLETION_ENABLED: ${{ vars.HOOPCHECK_D5_EXACT_COMPLETION_ENABLED }}
+          HOOPCHECK_D5_EXACT_COMPLETION_RUN: ${{ vars.HOOPCHECK_D5_EXACT_COMPLETION_RUN }}
+          HOOPCHECK_D5_EXACT_COMPLETION_REVISION: ${{ vars.HOOPCHECK_D5_EXACT_COMPLETION_REVISION }}
+          HOOPCHECK_D5_EXACT_COMPLETION_GRANT: ${{ vars.HOOPCHECK_D5_EXACT_COMPLETION_GRANT }}
+          HOOPCHECK_D5_EXACT_COMPLETION_MODE: ${{ vars.HOOPCHECK_D5_EXACT_COMPLETION_MODE }}
+          HOOPCHECK_D5_EXACT_COMPLETION_INPUT_MODE: ${{ inputs.mode }}
+          ACCOUNT_DELETION_EXPECTED_PROJECT_REF: oibsppyngtbfaitlxlvl
+          NEXT_PUBLIC_SUPABASE_URL: https://oibsppyngtbfaitlxlvl.supabase.co
+          ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY }}
+          ACCOUNT_DELETION_COMPLETION_API_KEY: ${{ inputs.mode == 'send' && secrets.ACCOUNT_DELETION_COMPLETION_API_KEY || '' }}
+          ACCOUNT_DELETION_COMPLETION_ENCRYPTION_KEY: ${{ inputs.mode == 'send' && secrets.ACCOUNT_DELETION_COMPLETION_ENCRYPTION_KEY || '' }}
+        run: node ops/r2-exact-completion/runner.mjs
