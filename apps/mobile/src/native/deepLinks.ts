@@ -98,6 +98,9 @@ export function nativeDestination(path: string): string {
     if (parts.length === 3 && parts[0] === "womens" && parts[1] === "leagues" && safeId.test(parts[2])) return `/womens/leagues/${parts[2]}`;
     if (parts.length === 2 && ["teams", "womens", "leagues", "players", "coaches"].includes(parts[0]) && safeId.test(parts[1])) return `/${parts[0]}/${parts[1]}`+(["teams","womens"].includes(parts[0])?nativeScopedFanCommentSuffix(url.searchParams,parts[1]):"");
     if (url.pathname === "/messages") {
+      // Preserve only the inbox intent, never a peer, thread, or conflicting hint.
+      const direct=url.searchParams.getAll("dm");
+      if(direct.length)return direct.length===1&&direct[0]==="1"&&Array.from(url.searchParams.keys()).length===1&&!url.hash?"/messages?dm=1":"/messages";
       const legacy=url.searchParams.getAll("thread"),canonical=url.searchParams.getAll("conversation");
       const notices=url.searchParams.getAll("groupNotice");
       if(notices.length)return notices.length===1&&!legacy.length&&!canonical.length
