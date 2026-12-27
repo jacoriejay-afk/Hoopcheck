@@ -118,4 +118,7 @@ jobs:
           ACCOUNT_DELETION_APPLE_READINESS_WORKER_SHA: ${{ vars.ACCOUNT_DELETION_APPLE_READINESS_WORKER_SHA }}
           ACCOUNT_DELETION_APPLE_READINESS_DEPLOYMENT_SHA: ${{ vars.ACCOUNT_DELETION_APPLE_READINESS_DEPLOYMENT_SHA }}
           ACCOUNT_DELETION_APPLE_READINESS_DEPLOYMENT_ID: ${{ vars.ACCOUNT_DELETION_APPLE_READINESS_DEPLOYMENT_ID }}
+          ACCOUNT_DELETION_APPLE_READINESS_PROJECT_ID: ${{ vars.ACCOUNT_DELETION_APPLE_READINESS_PROJECT_ID }}
+          ACCOUNT_DELETION_APPLE_READINESS_PROJECT_NAME: ${{ vars.ACCOUNT_DELETION_APPLE_READINESS_PROJECT_NAME }}
+          ACCOUNT_DELETION_APPLE_READINESS_ORIGIN: ${{ vars.ACCOUNT_DELETION_APPLE_READINESS_ORIGIN }}
         run: node --input-type=module -e 'import("./lib/server/apple-step6-machine.mjs").then(async m=>console.log(JSON.stringify(await m.checkAppleStep6ProductionReadinessOnce(process.env)))).catch(()=>{console.error("Apple Step6 credential readiness held");process.exitCode=1})'
