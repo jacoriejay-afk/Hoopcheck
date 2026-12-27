@@ -196,8 +196,53 @@ SELECT public.fixture_assert(hoopcheck_deletion_private.retire_notification_acti
 SELECT public.fixture_assert(NOT hoopcheck_deletion_private.notification_activity_absent(public.fixture_id(1)),'blocked retirement preserves data');
 UPDATE hoopcheck_deletion_private.private_rows_approvals SET legal_hold_cleared=true;
 SELECT public.fixture_assert(hoopcheck_deletion_private.retire_notification_activity(public.fixture_id(80),public.fixture_id(1),public.fixture_id(82),'synthetic-v1') IS NULL,'wrong fence blocks helper');
-SELECT public.fixture_assert(hoopcheck_deletion_private.retire_notification_activity(public.fixture_id(80),public.fixture_id(1),public.fixture_id(81),'synthetic-v1')=
- '{"check_consent":0,"check_source":1,"comment_consent":0,"comment_source":2,"text_receipt":2,"dm2_actor_notice":1}'::jsonb,'exact aggregate receipt counts');
+-- Exercise the actual step-8 entrypoint, not just its helper.
+INSERT INTO public.notifications(id,user_id,target_type,target_id,notification_type,title,body)
+VALUES(public.fixture_id(93),public.fixture_id(1),'team',public.fixture_id(99),'review','synthetic','synthetic');
+INSERT INTO public.feed_post_bookmarks VALUES(public.fixture_id(1)),(public.fixture_id(2));
+CREATE FUNCTION hoopcheck_deletion_private.fixture_reject_receipt() RETURNS trigger LANGUAGE plpgsql AS $fixture_fail$
+BEGIN RAISE EXCEPTION 'fixture receipt failure'; END $fixture_fail$;
+CREATE TRIGGER fixture_reject_receipt BEFORE INSERT ON hoopcheck_deletion_private.private_rows_receipts
+FOR EACH ROW EXECUTE FUNCTION hoopcheck_deletion_private.fixture_reject_receipt();
+DO $atomicity$
+BEGIN
+ BEGIN
+  PERFORM hoopcheck_deletion_private.restricted_rows_step(public.fixture_id(80),public.fixture_id(1),public.fixture_id(81),'synthetic-v1',false);
+  RAISE EXCEPTION 'fixture expected receipt failure';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM IS DISTINCT FROM 'fixture receipt failure' THEN RAISE; END IF;
+ END;
+END $atomicity$;
+SELECT public.fixture_assert(NOT hoopcheck_deletion_private.notification_activity_absent(public.fixture_id(1))
+ AND EXISTS(SELECT FROM public.notifications WHERE id=public.fixture_id(93))
+ AND EXISTS(SELECT FROM public.feed_post_bookmarks WHERE user_id=public.fixture_id(1))
+ AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.private_rows_receipts WHERE request_id=public.fixture_id(80))
+ AND EXISTS(SELECT FROM hoopcheck_deletion_private.private_rows_approvals WHERE request_id=public.fixture_id(80)),
+ 'receipt failure atomically rolls back retirement and original worker changes');
+DROP TRIGGER fixture_reject_receipt ON hoopcheck_deletion_private.private_rows_receipts;
+DROP FUNCTION hoopcheck_deletion_private.fixture_reject_receipt();
+SELECT public.fixture_assert(hoopcheck_deletion_private.restricted_rows_step(public.fixture_id(80),public.fixture_id(1),public.fixture_id(81),'synthetic-v1',false),'actual restricted rows worker');
+SELECT public.fixture_assert((SELECT notification_activity_counts=
+ '{"check_consent":0,"check_source":1,"comment_consent":0,"comment_source":2,"text_receipt":2,"dm2_actor_notice":1}'::jsonb
+ AND notifications=1 AND saved_posts=1 AND apple_receipts=0
+ FROM hoopcheck_deletion_private.private_rows_receipts WHERE request_id=public.fixture_id(80)),'exact aggregate receipt counts');
+SELECT public.fixture_assert(hoopcheck_deletion_private.restricted_rows_step(public.fixture_id(80),public.fixture_id(1),public.fixture_id(81),'synthetic-v1',false),'existing receipt retry');
+SELECT public.fixture_assert(EXISTS(SELECT FROM public.feed_post_bookmarks WHERE user_id=public.fixture_id(2))
+ AND NOT EXISTS(SELECT FROM public.feed_post_bookmarks WHERE user_id=public.fixture_id(1)), 'legacy owner-only retirement');
+UPDATE hoopcheck_deletion_private.worker_state SET next_step=10 WHERE request_id=public.fixture_id(80);
+SELECT public.fixture_assert(hoopcheck_deletion_private.restricted_rows_step(public.fixture_id(80),public.fixture_id(1),public.fixture_id(81),'synthetic-v1',true),'actual step 10 restricted absence');
+SELECT public.fixture_assert(NOT hoopcheck_deletion_private.verify_known_account_absence(public.fixture_id(80),public.fixture_id(1),public.fixture_id(81)),'complete step 10 fails without prior receipts/auth absence');
+-- Separate already-absent synthetic subject proves the complete Step 10 body
+-- reaches all absence predicates without deleting an authentication account.
+INSERT INTO public.account_deletion_requests VALUES(public.fixture_id(96),public.fixture_id(95));
+INSERT INTO hoopcheck_deletion_private.worker_state VALUES(public.fixture_id(96),'synthetic-v1',public.fixture_id(97),10);
+INSERT INTO hoopcheck_deletion_private.frozen_accounts(owner_id,request_id) VALUES(public.fixture_id(95),public.fixture_id(96));
+INSERT INTO hoopcheck_deletion_private.export_cleanup_receipts VALUES(public.fixture_id(96),'synthetic-v1');
+INSERT INTO hoopcheck_deletion_private.review_retention_receipts VALUES(public.fixture_id(96),'synthetic-v1');
+INSERT INTO hoopcheck_deletion_private.reel_erasure_receipts VALUES(public.fixture_id(96),'synthetic-v1');
+SELECT public.fixture_assert(hoopcheck_deletion_private.verify_known_account_absence(public.fixture_id(96),public.fixture_id(95),public.fixture_id(97)),'complete step 10 verifies already-absent synthetic subject');
+SELECT public.fixture_assert(hoopcheck_export_private.work_one()='disabled' AND hoopcheck_export_private.work_one_comment_v9()='disabled','exact installed export workers remain disabled');
+SELECT 'PASS actual notification worker hooks: atomic receipt, retry, step 10 absence, disabled exports';
 SELECT public.fixture_assert(hoopcheck_deletion_private.notification_activity_absent(public.fixture_id(1)),'new subject notification rows absent');
 SELECT public.fixture_assert((SELECT count(*)=1 FROM public.notifications WHERE id=public.fixture_id(90)) AND
  (SELECT count(*)=1 FROM hoop_dm_private.messages WHERE id=public.fixture_id(60)) AND
@@ -216,7 +261,8 @@ test("real PG17 composed notification constraints and exact synthetic producers"
  read("./hoopfeed_text_receipt_fixture_helpers.sql"),
  "CREATE TRIGGER hoopfeed_comment_parent_guard BEFORE INSERT OR UPDATE OF parent_id,post_id ON public.feed_post_comments FOR EACH ROW EXECUTE FUNCTION public.hoopfeed_validate_comment_parent();",
  pushSetup].join("\n");
- const sql=[baseline,reviewedInFixture(generate()),reviewedBridge(),cases,commentCase("comment","NULL",2),
+ const sql=[baseline,reviewedInFixture(generate()),reviewedBridge(),read("./fixtures/notification_worker_hooks_baseline.fixture.sql"),
+ unwrap(read("../notification_activity_worker_hooks_review_only.sql")),cases,commentCase("comment","NULL",2),
  commentCase("reply","public.fixture_id(51)",3),finalCases,bridgeCases,"ROLLBACK;",
  "SELECT CASE WHEN to_regnamespace('hoopfeed_comment_alert_private') IS NULL AND to_regnamespace('hoop_dm_private') IS NULL THEN 'PASS rollback absence' ELSE 'FAIL rollback absence' END;"].join("\n");
  const r=spawnSync("psql",["-X","-h","127.0.0.1","-U","postgres","-d","fixture","-v","ON_ERROR_STOP=1","-A","-t","-q"],{
@@ -225,5 +271,6 @@ test("real PG17 composed notification constraints and exact synthetic producers"
  assert.equal(r.status,0,r.stderr||String(r.error));
  assert.match(r.stdout,/PASS composed notification launch: DM2, Check, comment, reply, legacy, exact pairing and group hold/);
  assert.match(r.stdout,/PASS notification D5\/V9 bridge: exact fenced count-only retirement and minimal owner projection/);
+ assert.match(r.stdout,/PASS actual notification worker hooks: atomic receipt, retry, step 10 absence, disabled exports/);
  assert.match(r.stdout,/PASS rollback absence/);
 });
