@@ -148,3 +148,5 @@ test("each project preflight is local even with delivery held and no registered 
 
 // Run the scheduler adapter through the existing private-chat offline acceptance workflow.
 import "./test-private-chat-push-scheduler.mjs";
+// Composed DM2 source/queue/retirement fixture (targeted local CI only).
+import "../supabase/candidates/tests/dm2_os_push_isolated.mjs";
