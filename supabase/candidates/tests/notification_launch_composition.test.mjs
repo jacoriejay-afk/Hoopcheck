@@ -76,6 +76,35 @@ BEGIN
  PERFORM set_config('app.fixture.jwt',jsonb_build_object('role','authenticated','session_id',public.fixture_id(100+n),'aal','aal1','is_anonymous',false)::text,true);
 END $f$;
 `;
+const bridgeSetup=String.raw`
+ALTER TABLE hoopcheck_deletion_private.frozen_accounts ADD COLUMN request_id uuid;
+CREATE TABLE public.account_deletion_requests(id uuid PRIMARY KEY,user_id uuid);
+CREATE TABLE hoopcheck_deletion_private.worker_state(request_id uuid PRIMARY KEY,policy_version text,fence uuid,next_step integer);
+CREATE TABLE hoopcheck_deletion_private.private_rows_approvals(request_id uuid,policy_version text,owner_rows_cleared boolean,dependency_review_cleared boolean,apple_receipt_retention_cleared boolean,legal_hold_cleared boolean);
+CREATE TABLE hoopcheck_deletion_private.worker_receipts(request_id uuid,step_number int,receipt text);
+CREATE TABLE hoopcheck_deletion_private.private_rows_receipts(request_id uuid,policy_version text);
+CREATE SCHEMA hoopcheck_apple_private;
+CREATE TABLE hoopcheck_apple_private.authorization_vault(owner_id uuid);
+CREATE FUNCTION public.assert_account_deletion_worker(p_request uuid,p_owner uuid,p_fence uuid) RETURNS boolean LANGUAGE sql STABLE AS $
+ SELECT EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state w JOIN public.account_deletion_requests r ON r.id=w.request_id WHERE w.request_id=p_request AND r.user_id=p_owner AND w.fence=p_fence)
+$;
+`;
+function reviewedBridge(){
+ const sql=read("../notification_activity_retention_review_only.sql");
+ const pairs=[
+ ["hoopcheck_deletion_private.restricted_rows_absent(uuid,uuid)","02f235f4ed732a718aa04e328bd79a83"],
+ ["hoopcheck_deletion_private.restricted_rows_step(uuid,uuid,uuid,text,boolean)","4997f6f30d83a9471ab9b931dfadb4c8"],
+ ["hoopcheck_deletion_private.verify_known_account_absence(uuid,uuid,uuid)","61b4b208c031433e936df39b131c3ab8"],
+ ["hoopcheck_export_private.work_one()","253468c3fe889dc23b06f3e03936e3c6"],
+ ["hoopcheck_export_private.work_one_comment_v9()","8bdec4de45461dfae6fcab5ec6f3455a"]];
+ assert.ok(!sql.includes("$bridge_fixture$"));
+ let expr="$bridge_fixture$"+unwrap(sql)+"$bridge_fixture$";
+ for(const [reg,digest] of pairs){
+  assert.equal(sql.split(digest).length,2);
+  expr="replace("+expr+",'"+digest+"',(select md5(prosrc) from pg_proc where oid='"+reg+"'::regprocedure))";
+ }
+ return "SELECT "+expr+"\n\\gexec\n";
+}
 const pushSetup=[
  unwrap(read("../../migrations/20261222110300_private_chat_push_foundation.sql")),
  unwrap(read("../../migrations/20261222110400_private_chat_push_expo_receipts.sql")),
@@ -149,6 +178,33 @@ SELECT public.fixture_assert((SELECT count(*)=1 FROM public.notifications WHERE 
 SELECT public.fixture_assert((SELECT NOT enabled FROM hoopcheck_push_private.group_config WHERE singleton),'group push remains held');
 SELECT 'PASS composed notification launch: DM2, Check, comment, reply, legacy, exact pairing and group hold';
 `;
+const bridgeCases=String.raw`
+-- Notification-specific D5/V9 bridge runs privately after exact owner,
+-- step/fence, freeze, Apple and legal-hold prerequisites. This fixture
+-- explicitly creates only synthetic operator approvals, never real ones.
+SELECT public.fixture_assert((SELECT count(*)=2 FROM hoopcheck_export_private.notification_activity_owned(public.fixture_id(2)) WHERE section='notification_activity_consent'),'owner consent projection');
+SELECT public.fixture_assert((SELECT count(*)=2 FROM hoopcheck_export_private.notification_activity_owned(public.fixture_id(1)) WHERE section='comment_moderation_receipt_status'),'own receipt status projection');
+SELECT public.fixture_assert(NOT EXISTS(SELECT FROM hoopcheck_export_private.notification_activity_owned(public.fixture_id(1)) WHERE payload ?| ARRAY['owner_id','session_id','text_sha','provider_sha','receipt_id','comment_id','post_id','parent_id','actor_id','recipient_id']),'no exported peer/session/provider proof');
+SELECT public.fixture_assert(NOT has_function_privilege('authenticated','hoopcheck_export_private.notification_activity_owned(uuid)','EXECUTE') AND NOT has_function_privilege('service_role','hoopcheck_deletion_private.retire_notification_activity(uuid,uuid,uuid,text)','EXECUTE'),'private helpers not client/service callable');
+INSERT INTO public.account_deletion_requests VALUES(public.fixture_id(80),public.fixture_id(1));
+INSERT INTO hoopcheck_deletion_private.worker_state VALUES(public.fixture_id(80),'synthetic-v1',public.fixture_id(81),8);
+INSERT INTO hoopcheck_deletion_private.frozen_accounts(owner_id,request_id) VALUES(public.fixture_id(1),public.fixture_id(80));
+INSERT INTO hoopcheck_deletion_private.private_rows_approvals VALUES(public.fixture_id(80),'synthetic-v1',true,true,true,false);
+INSERT INTO hoopcheck_deletion_private.worker_receipts VALUES(public.fixture_id(80),6,'apple_revocations_verified');
+SELECT set_config('app.test.uid','',true),set_config('app.fixture.jwt','{"role":"service_role"}',true);
+SELECT public.fixture_assert(hoopcheck_deletion_private.retire_notification_activity(public.fixture_id(80),public.fixture_id(1),public.fixture_id(81),'synthetic-v1') IS NULL,'legal hold blocks helper');
+SELECT public.fixture_assert(NOT hoopcheck_deletion_private.notification_activity_absent(public.fixture_id(1)),'blocked retirement preserves data');
+UPDATE hoopcheck_deletion_private.private_rows_approvals SET legal_hold_cleared=true;
+SELECT public.fixture_assert(hoopcheck_deletion_private.retire_notification_activity(public.fixture_id(80),public.fixture_id(1),public.fixture_id(82),'synthetic-v1') IS NULL,'wrong fence blocks helper');
+SELECT public.fixture_assert(hoopcheck_deletion_private.retire_notification_activity(public.fixture_id(80),public.fixture_id(1),public.fixture_id(81),'synthetic-v1')=
+ '{"check_consent":0,"check_source":1,"comment_consent":0,"comment_source":2,"text_receipt":2,"dm2_actor_notice":1}'::jsonb,'exact aggregate receipt counts');
+SELECT public.fixture_assert(hoopcheck_deletion_private.notification_activity_absent(public.fixture_id(1)),'new subject notification rows absent');
+SELECT public.fixture_assert((SELECT count(*)=1 FROM public.notifications WHERE id=public.fixture_id(90)) AND
+ (SELECT count(*)=1 FROM hoop_dm_private.messages WHERE id=public.fixture_id(60)) AND
+ (SELECT count(*)=3 FROM public.feed_post_comments WHERE post_id=public.fixture_id(50)) AND
+ (SELECT count(*)=2 FROM hoopcheck_export_private.notification_activity_owned(public.fixture_id(2)) WHERE section='notification_activity_consent'),'unrelated notice, original sources, other consent preserved');
+SELECT 'PASS notification D5/V9 bridge: exact fenced count-only retirement and minimal owner projection';
+`;
 test("composed notification review is deterministic and rollback-only",()=>{
  const first=generate();assert.equal(first,generate());assert.match(first,/ROLLBACK;\s*$/);
  assert.doesNotMatch(first,/^COMMIT;$/m);
@@ -156,17 +212,18 @@ test("composed notification review is deterministic and rollback-only",()=>{
 test("real PG17 composed notification constraints and exact synthetic producers",{
  skip:process.env.GITHUB_ACTIONS!=="true"||process.env.GITHUB_WORKFLOW!=="Private chat push offline acceptance"
 },()=>{
- const baseline=["BEGIN;",read("./fixtures/dm2_os_push_setup.fixture.sql"),feedSetup,
+ const baseline=["BEGIN;",read("./fixtures/dm2_os_push_setup.fixture.sql"),feedSetup,bridgeSetup,
  read("./hoopfeed_text_receipt_fixture_helpers.sql"),
  "CREATE TRIGGER hoopfeed_comment_parent_guard BEFORE INSERT OR UPDATE OF parent_id,post_id ON public.feed_post_comments FOR EACH ROW EXECUTE FUNCTION public.hoopfeed_validate_comment_parent();",
  pushSetup].join("\n");
- const sql=[baseline,reviewedInFixture(generate()),cases,commentCase("comment","NULL",2),
- commentCase("reply","public.fixture_id(51)",3),finalCases,"ROLLBACK;",
+ const sql=[baseline,reviewedInFixture(generate()),reviewedBridge(),cases,commentCase("comment","NULL",2),
+ commentCase("reply","public.fixture_id(51)",3),finalCases,bridgeCases,"ROLLBACK;",
  "SELECT CASE WHEN to_regnamespace('hoopfeed_comment_alert_private') IS NULL AND to_regnamespace('hoop_dm_private') IS NULL THEN 'PASS rollback absence' ELSE 'FAIL rollback absence' END;"].join("\n");
  const r=spawnSync("psql",["-X","-h","127.0.0.1","-U","postgres","-d","fixture","-v","ON_ERROR_STOP=1","-A","-t","-q"],{
  input:sql,encoding:"utf8",timeout:60000,env:{PATH:process.env.PATH,PGPASSWORD:"fixture"}
  });
  assert.equal(r.status,0,r.stderr||String(r.error));
  assert.match(r.stdout,/PASS composed notification launch: DM2, Check, comment, reply, legacy, exact pairing and group hold/);
+ assert.match(r.stdout,/PASS notification D5\/V9 bridge: exact fenced count-only retirement and minimal owner projection/);
  assert.match(r.stdout,/PASS rollback absence/);
 });
