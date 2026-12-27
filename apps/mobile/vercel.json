@@ -431,7 +431,8 @@
       "test/private-group-stage8-erasure-20261222": false,
       "test/private-hoopgroups-signed-acceptance-20261222": false,
       "test/v5-ephemeral-supabase-acceptance": false,
-      "verify/hoopchat-private-group-signed-permissions": false
+      "verify/hoopchat-private-group-signed-permissions": false,
+      "review/general-d5-signed-delivery-20261227": false
     }
   }
 }

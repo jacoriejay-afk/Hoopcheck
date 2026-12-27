@@ -42,6 +42,14 @@ on:
       - 'supabase/candidates/appstore_review_privacy_requests_catalog_recovery_fixture_only.sql'
       - 'supabase/candidates/tests/appstore-review-privacy-requests-catalog-fixture.test.mjs'
       - 'supabase/candidates/appstore_review_cohort_registry_fixture_only.sql'
+      - 'supabase/candidates/account_deletion_deferred_dm_archive_checks_review_only.sql'
+      - 'supabase/candidates/account_deletion_signed_delivery_review_only.sql'
+      - 'scripts/test-account-deletion-deferred-dm-archive-checks.mjs'
+      - 'scripts/test-account-deletion-signed-delivery.mjs'
+      - 'lib/server/account-deletion-resend-delivery.*'
+      - 'lib/server/account-deletion-orchestrator.ts'
+      - 'lib/server/account-deletion-production-scope.ts'
+      - 'app/api/webhooks/account-deletion-resend/route.ts'
 permissions:
   contents: read
 jobs:
@@ -61,4 +69,4 @@ jobs:
           export REVIEW_NOTIFICATION_PGLITE="$HOOPCHECK_DISPOSABLE_PGLITE_MODULE"
           export APPLE_STEP6_PGLITE="$HOOPCHECK_DISPOSABLE_PGLITE_MODULE"
           export PRIVACY_PGLITE="$HOOPCHECK_DISPOSABLE_PGLITE_MODULE"
-          node --test supabase/tests/hoopdata_manager_fixture_lifecycle_isolated.mjs scripts/test-watchlist-coach-updates-db.mjs apps/mobile/scripts/team-fixture-intake.test.mjs scripts/test-signed-business-inquiry-tracking.mjs supabase/candidates/tests/review-notification-trigger-convergence-disconnected.mjs scripts/test-apple-step6-machine.mjs scripts/test-apple-step6-transport-sql.mjs scripts/test-isolated-restricted-remaining-rows.mjs scripts/test-isolated-exact-step8-recovery.mjs scripts/test-isolated-residual-profile.mjs ops/r2-residual-profile/runner.test.mjs scripts/test-isolated-exact-step910.mjs scripts/test-isolated-exact-completion.mjs ops/r2-exact-completion/runner.test.mjs ops/apple-step6-qualification/qualification.test.mjs ops/apple-step6-preparation/preparation.test.mjs ops/apple-step6-qualification/qualification-claim-pg.test.mjs supabase/candidates/tests/privacy-request-owner-columns-disconnected.mjs supabase/candidates/tests/appstore-review-privacy-requests-catalog-fixture.test.mjs
+          node --test supabase/tests/hoopdata_manager_fixture_lifecycle_isolated.mjs scripts/test-watchlist-coach-updates-db.mjs apps/mobile/scripts/team-fixture-intake.test.mjs scripts/test-signed-business-inquiry-tracking.mjs supabase/candidates/tests/review-notification-trigger-convergence-disconnected.mjs scripts/test-apple-step6-machine.mjs scripts/test-apple-step6-transport-sql.mjs scripts/test-isolated-restricted-remaining-rows.mjs scripts/test-isolated-exact-step8-recovery.mjs scripts/test-isolated-residual-profile.mjs ops/r2-residual-profile/runner.test.mjs scripts/test-isolated-exact-step910.mjs scripts/test-isolated-exact-completion.mjs ops/r2-exact-completion/runner.test.mjs ops/apple-step6-qualification/qualification.test.mjs ops/apple-step6-preparation/preparation.test.mjs ops/apple-step6-qualification/qualification-claim-pg.test.mjs supabase/candidates/tests/privacy-request-owner-columns-disconnected.mjs supabase/candidates/tests/appstore-review-privacy-requests-catalog-fixture.test.mjs scripts/test-account-deletion-deferred-dm-archive-checks.mjs scripts/test-account-deletion-signed-delivery.mjs
