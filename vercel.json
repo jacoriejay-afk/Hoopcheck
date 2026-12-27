@@ -472,7 +472,8 @@
       "verify/hoopchat-private-group-signed-permissions": false,
       "review/deletion-provider-step7-proof-20261226": false,
       "fix/v9-cutover-legacy-media-scope-20261224": false,
-      "review/d5-confirmed-dm-path-retirement-20261224": false
+      "review/d5-confirmed-dm-path-retirement-20261224": false,
+      "draft/signed-comment-receipt-20261224": false
     }
   }
 }

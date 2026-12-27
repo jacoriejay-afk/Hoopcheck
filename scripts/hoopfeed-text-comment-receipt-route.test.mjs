@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
+const route=readFileSync(new URL('../app/api/hoopfeed/moderate/route.ts',import.meta.url),'utf8');
+const branch=route.slice(route.indexOf('if (kind === "comment")'),route.indexOf('const locationValues'));
+test('ordinary text receipt path uses the already verified viewer bearer before and after actual moderation',()=>{
+ const gate=branch.indexOf('process.env.HOOPCHECK_TEXT_COMMENT_RECEIPTS_ENABLED === "true"');
+ const begin=branch.indexOf('viewerDb.rpc("hoopfeed_begin_text_comment_moderation"');
+ const moderation=branch.indexOf('await moderate(text, null)');
+ const clean=branch.indexOf('db.rpc("hoopfeed_record_text_comment_clean"');
+ const publish=branch.indexOf('viewerDb.rpc("hoopfeed_publish_text_comment_receipt"');
+ const fallback=branch.indexOf('db.from("feed_post_comments").insert');
+ assert.ok(gate>=0&&gate<begin&&begin<moderation&&moderation<clean&&clean<publish&&publish<fallback);
+ assert.match(route,/db\.auth\.getUser\(token\)/);
+ assert.match(route,/Authorization: "Bearer " \+ token/);
+ assert.match(branch,/if \(!decision\.allowed\) return/);
+ assert.match(branch,/if \(!\(await canInteractWithPost\(actionPostId\)\)\) return/);
+ assert.match(branch,/if\(receiptError\|\|recorded!==true\)return/);
+ assert.match(branch,/if\(publishError\|\|!comment/);
+ assert.match(branch,/return NextResponse\.json\(\{allowed:true,comment\}\);/);
+});
+test('provider receipt digest exists only after explicit false flagged result, and no raw provider body is retained',()=>{
+ const moderation=route.slice(route.indexOf('async function moderate('),route.indexOf('export async function POST'));
+ assert.ok(moderation.indexOf('if (result.flagged) return')<moderation.indexOf('const providerReceipt'));
+ assert.match(moderation,/typeof result\.flagged !== "boolean"/);
+ assert.match(moderation,/typeof data\.id === "string"/);
+ assert.match(moderation,/typeof data\.model === "string"/);
+ assert.match(moderation,/createHash\("sha256"\).*\.digest\("hex"\)/);
+ assert.match(branch,/p_provider_sha:decision\.providerReceipt/);
+ assert.doesNotMatch(branch,/set_config\(|auth\.uid\(\)\s*=/);
+});
