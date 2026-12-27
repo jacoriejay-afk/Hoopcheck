@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {fileURLToPath} from "node:url";
+const {PGlite}=await import(process.env.HOOPCHECK_DISPOSABLE_PGLITE_MODULE||"@electric-sql/pglite");
+const root=new URL("../../",import.meta.url);
+const file=new URL("supabase/tests/account_export_comment_checks_v5_isolated.sql",root);
+const expand=(s,u)=>s.split("\n").map(l=>l.startsWith("\\ir ")?load(new URL(l.slice(4).trim(),u)):l.startsWith("\\")?"":l).join("\n");
+const load=u=>expand(readFileSync(fileURLToPath(u),"utf8"),u);
+const before=readFileSync(fileURLToPath(file),"utf8").split("\\ir ../candidates/account_export_comment_checks_v5_review_only.sql")[0];
+const forward=load(new URL("supabase/candidates/account_export_comment_checks_v5_review_only.sql",root));
+const db=new PGlite();
+const q=async(sql,args=[]) => (await db.query(sql,args)).rows;
+const r=async(sql,args=[]) => (await q(sql,args))[0]?.value;
+const uid="aaaaaaaa-aaaa-4aaa-8aaa-000000000900",sid="aaaaaaaa-aaaa-4aaa-8aaa-000000000901",permit="aaaaaaaa-aaaa-4aaa-8aaa-000000000902",job="aaaaaaaa-aaaa-4aaa-8aaa-000000000903",wrong="aaaaaaaa-aaaa-4aaa-8aaa-000000000904",foreign="22222222-2222-4222-8222-222222222222",sha="1".repeat(40),run=1000;
+const jwt=async(role,who=null,session=null)=>{await db.exec("RESET ROLE; SET ROLE "+role);await q("SELECT set_config('request.jwt.claims',$1,false)",[JSON.stringify({role,sub:who,session_id:session,session_active:"true",mfa:"true"})]);};
+const rpc=(a,o=null,s=null)=>r("SELECT public.account_export_v5_qualification_once($1,$2,$3,$4,$5,$6) value",[permit,run,sha,a,o,s]);
+const owner=(a,j=job)=>r("SELECT public.account_export_job($1,$2,0) value",[a,j]);
+try{
+ await db.exec(expand(before,file).replaceAll("current_database()<>'hoopcheck_arena_export_v2_test'","current_database()<>'template1'"));
+ await db.exec(forward);
+ await db.exec("RESET ROLE; DELETE FROM hoopcheck_export_private.events; DELETE FROM hoopcheck_export_private.records; DELETE FROM hoopcheck_export_private.jobs; UPDATE hoopcheck_export_private.policy SET enabled=false,scope_version=NULL,download_ttl=NULL,max_attempts=NULL,retry_delay=NULL,request_interval=NULL,max_rows=NULL;");
+ await db.exec("ALTER TABLE auth.users ADD COLUMN email text,ADD COLUMN role text,ADD COLUMN is_anonymous boolean DEFAULT false,ADD COLUMN banned_until timestamptz; CREATE TABLE auth.sessions(id uuid,user_id uuid,not_after timestamptz,oauth_client_id uuid); CREATE TABLE auth.mfa_factors(user_id uuid); CREATE SCHEMA cron; CREATE TABLE cron.job(active boolean,jobname text); CREATE TABLE hoopcheck_deletion_private.worker_config(singleton boolean,worker_enabled boolean); INSERT INTO hoopcheck_deletion_private.worker_config VALUES(true,false); CREATE TABLE hoopcheck_deletion_private.worker_state(lease_until timestamptz);");
+ await db.exec(readFileSync(new URL("supabase/candidates/account_export_v5_signed_qualification_review_only.sql",root),"utf8").replace(/ROLLBACK;\s*$/,"COMMIT;"));
+ await q("INSERT INTO hoopcheck_export_private.v5_qualification_permit(permit_id,job_id,github_run,revision,expires_at) VALUES($1,$2,$3,$4,now()+interval '10 minutes')",[permit,job,run,sha]);
+ await jwt("authenticated",foreign,wrong);await assert.rejects(rpc("reserve"));
+ await jwt("service_role");assert.equal((await rpc("reserve")).state,"reserved");await assert.rejects(rpc("reserve"));
+ await db.exec("RESET ROLE");await q("INSERT INTO auth.users(id,email_confirmed_at,email,role) VALUES($1,now(),$2,'authenticated')",[uid,"export-v5-"+permit+"@example.invalid"]);await q("INSERT INTO auth.sessions VALUES($1,$2,NULL,NULL)",[sid,uid]);
+ await jwt("service_role");await assert.rejects(rpc("bind",uid,wrong));assert.equal((await rpc("bind",uid,sid)).state,"bound");await assert.rejects(rpc("bind",uid,sid));
+ await jwt("authenticated",foreign,wrong);await assert.rejects(owner("request"));await jwt("authenticated",uid,sid);await assert.rejects(owner("request",wrong));assert.equal((await owner("request")).state,"queued");
+ await jwt("service_role");assert.equal((await rpc("work",uid,sid)).state,"worked");await assert.rejects(rpc("work",uid,sid));
+ await jwt("authenticated",foreign,wrong);await assert.rejects(owner("status"));await assert.rejects(owner("download"));
+ await jwt("authenticated",uid,sid);assert.equal((await owner("status")).row_count,2);const art=await owner("download");assert.equal(art.rows.length,2);assert.deepEqual(art.rows.map(x=>x.section).sort(),["chat_attachment_scope_receipt","profile"]);assert.equal(art.rows.find(x=>x.section==="profile").data.id,uid);assert.equal((await owner("cancel")).state,"cancelled");
+ await jwt("service_role");await assert.rejects(rpc("finish",uid,sid));await db.exec("RESET ROLE");await q("DELETE FROM auth.sessions WHERE id=$1",[sid]);await q("UPDATE auth.users SET banned_until=now()+interval '1 year' WHERE id=$1",[uid]);await jwt("service_role");assert.equal((await rpc("finish",uid,sid)).state,"qualified");await assert.rejects(rpc("abort",uid,sid));await db.exec("RESET ROLE");assert.equal(await r("SELECT count(*)::int value FROM hoopcheck_export_private.records"),0);assert.equal(await r("SELECT count(*)::int value FROM hoopcheck_export_private.jobs"),1);console.log("PASS exact V5 permit, wrong actor/job/role/session, one actual canonical snapshot, receipt/owner/TTL, cleanup and replay denial");
+}catch(err){console.error('FAIL',err.message,err.code,err.where);process.exitCode=1;}finally{await db.close();}
