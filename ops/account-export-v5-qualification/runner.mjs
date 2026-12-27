@@ -1,21 +1,16 @@
 // REVIEW ONLY. Single-use isolated signed V5 fixture. Not an activation workflow.
 import {randomBytes,randomUUID} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
+import {admission,reserveFailure} from "./admission.mjs";
 const REF="oibsppyngtbfaitlxlvl",ORIGIN="https://"+REF+".supabase.co",SCOPE="owned-records-v5-comment-checks";
 const UUID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const e=process.env, check=x=>{if(!x)throw Error("Exact V5 qualification held");};
-function keyMatches(key,role){
- try{
-  const p=key.split("."),h=JSON.parse(Buffer.from(p[0],"base64url")),c=JSON.parse(Buffer.from(p[1],"base64url"));
-  return p.length===3&&p.every(x=>/^[A-Za-z0-9_-]+$/.test(x))&&h.alg==="HS256"&&c.iss==="supabase"&&c.ref===REF&&c.role===role&&c.exp>Math.floor(Date.now()/1000);
- }catch{return false;}
-}
 async function main(){
  const permit=e.V5_QUALIFICATION_PERMIT,run=Number(e.GITHUB_RUN_ID),revision=e.GITHUB_SHA;
- check(e.V5_QUALIFICATION_ENABLED==="true"&&!(e.V5_QUALIFICATION_ORDINARY_ISOLATED_FLAG??"")&&!(e.V5_QUALIFICATION_ORDINARY_MEDIA_FLAG??"")&&e.GITHUB_REPOSITORY_ID==="1398296057"&&e.GITHUB_ACTOR_ID==="336123767"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1"&&e.GITHUB_REF==="refs/heads/main"&&UUID.test(permit??"")&&Number.isSafeInteger(run)&&run>0&&/^[0-9a-f]{40}$/.test(revision??"")&&e.V5_QUALIFICATION_PROJECT_REF===REF&&e.NEXT_PUBLIC_SUPABASE_URL===ORIGIN);
+ const checked=admission(e);
+ console.log("V5 admission "+JSON.stringify(checked));
+ check(Object.values(checked).every(x=>x==="pass"));
  const serviceKey=e.ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY,anonKey=e.V5_QUALIFICATION_ANON_KEY;
- check(keyMatches(serviceKey,"service_role")&&keyMatches(anonKey,"anon"));
- for(const k of ["ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY","STRIPE_SECRET_KEY","APPLE_IAP_PRIVATE_KEY","MUX_TOKEN_ID","MUX_TOKEN_SECRET","ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED"])check(!e[k]||e[k]==="false");
  const fetchRaw=globalThis.fetch;
  let owner=null,session=null,job=null,token=null,wrong=null,reserved=false,qualified=false,created=false,loggedOut=false,rekeyed=false;
  const email="export-v5-"+permit+"@example.invalid";
@@ -46,7 +41,8 @@ async function main(){
  const client=key=>createClient(ORIGIN,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:guardedFetch}});
  const admin=client(serviceKey),user=client(anonKey),anonymous=client(anonKey);
  async function permitRpc(action){
-  const {error,data}=await admin.rpc("account_export_v5_qualification_once",{p_permit:permit,p_run:run,p_revision:revision,p_action:action,p_owner:action==="reserve"?null:owner,p_session:action==="reserve"?null:session});
+  const {error,data,status}=await admin.rpc("account_export_v5_qualification_once",{p_permit:permit,p_run:run,p_revision:revision,p_action:action,p_owner:action==="reserve"?null:owner,p_session:action==="reserve"?null:session});
+  if(action==="reserve"&&(error||!data))console.error("V5 reserve "+reserveFailure(status,error?.code));
   check(!error&&data);return data;
  }
  async function ownerRpc(action,id=job){
@@ -58,7 +54,7 @@ async function main(){
   if(created&&owner&&!rekeyed){const out=await admin.auth.admin.updateUserById(owner,{password:randomBytes(32).toString("base64url")+"!Aa1",ban_duration:"8760h"});check(!out.error&&out.data.user?.id===owner);rekeyed=true;}
  }
  try{
-  const reserve=await permitRpc("reserve");check(reserve.state==="reserved"&&UUID.test(reserve.job_id??""));reserved=true;job=reserve.job_id;wrong=randomUUID();check(wrong!==job);
+  const reserve=await permitRpc("reserve");if(reserve.state!=="reserved"||!UUID.test(reserve.job_id??""))console.error("V5 reserve response-shape");check(reserve.state==="reserved"&&UUID.test(reserve.job_id??""));reserved=true;job=reserve.job_id;wrong=randomUUID();check(wrong!==job);
   let password=randomBytes(32).toString("base64url")+"!Aa1";
   const createdResult=await admin.auth.admin.createUser({email,password,email_confirm:true});
   check(!createdResult.error&&UUID.test(createdResult.data.user?.id??"")&&createdResult.data.user.email===email);

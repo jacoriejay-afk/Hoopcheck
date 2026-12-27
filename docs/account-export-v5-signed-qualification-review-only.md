@@ -87,3 +87,9 @@ synthetic Auth/session rows and real SQL roles; those are not hosted signed
 evidence. The SDK mock cases exercise the actual Supabase SDK transport
 and exact endpoint guard without real network, credentials, actor or provider
 calls. These are source review proofs, not permission to deploy or run.
+
+## Protected diagnostic-only recovery
+
+The separate manual `Isolated V5 credential contract diagnostic` workflow uses the same protected environment, main-only owner review and shared isolation concurrency group. It requires the V5 qualification opt-in and media opt-in absent. It needs no permit, job ID, new account, Test table/credential mutation, provider RPC or network request; checkout and Node setup occur before secrets are introduced. It only emits fixed categories for context, flags, service and anonymous legacy JWT contract (never raw values), or unexpected environment. These are claims/shape checks, not proof of key authenticity or transport success. A subsequent credential or transport step requires separate scope. Existing qualification still requires all original guards; it additionally reports fixed reserve failure classes, not raw errors. A sealed failed permit is retained and cannot be replayed; diagnostic does not re-arm it.
+
+`node ops/account-export-v5-qualification/diagnostic.test.mjs`

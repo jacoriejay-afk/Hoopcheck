@@ -1,0 +1,38 @@
+# REVIEW ONLY. Protected diagnostic, no provider network or Test mutation.
+name: Isolated V5 credential contract diagnostic
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: account-export-private-isolated
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 &&
+      vars.HOOPCHECK_ACCOUNT_EXPORT_V5_QUALIFICATION_ENABLED == '' &&
+      vars.ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED == '' &&
+      vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl'
+    runs-on: ubuntu-latest
+    environment: hoopcheck-privacy-isolated
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check fixed-enum credential shape without provider calls
+        env:
+          V5_DIAGNOSTIC_ONLY: 'true'
+          V5_QUALIFICATION_ENABLED: ${{ vars.HOOPCHECK_ACCOUNT_EXPORT_V5_QUALIFICATION_ENABLED }}
+          V5_QUALIFICATION_ORDINARY_MEDIA_FLAG: ${{ vars.ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED }}
+          V5_QUALIFICATION_PROJECT_REF: oibsppyngtbfaitlxlvl
+          NEXT_PUBLIC_SUPABASE_URL: https://oibsppyngtbfaitlxlvl.supabase.co
+          ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY }}
+          V5_QUALIFICATION_ANON_KEY: ${{ vars.HOOPCHECK_D5_PREP_TEST_ANON_KEY }}
+        run: node ops/account-export-v5-qualification/diagnostic.mjs
