@@ -154,3 +154,6 @@ import "../supabase/candidates/tests/dm2_os_push_isolated.mjs";
 import "../supabase/candidates/tests/notification_launch_composition.test.mjs";
 // Structural worker-hook checks run beside the existing disposable PG17 fixture.
 import "./notification-worker-hooks-review.test.mjs";
+
+// Exact legacy/default-dark Follow origin parity and deliberate drift refusal.
+import "../supabase/candidates/tests/notification_follow_origin.test.mjs";
