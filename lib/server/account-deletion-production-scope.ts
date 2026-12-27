@@ -492,5 +492,6 @@ export const productionDeletionScope: ProductionDeletionScope = {
     get key() { return Buffer.from(envValue("ACCOUNT_DELETION_COMPLETION_ENCRYPTION_KEY"), "base64"); },
     get apiKey() { return envValue("ACCOUNT_DELETION_COMPLETION_API_KEY"); },
     from: "privacy@hoopcheck.online",
+    get signedDelivery() { return envValue("HOOPCHECK_D5_SIGNED_DELIVERY_WORKER_ENABLED") === "true"; },
   }),
 };
