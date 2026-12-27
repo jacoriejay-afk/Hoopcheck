@@ -47,3 +47,18 @@ scope/ACL drift and export owner isolation; reconcile Test export dependencies;
 perform isolated installation and signed delivery under the existing approved
 scope. No activation, OTA, build, provider calls or production deployment
 are authorized by this source artifact.
+
+## Follow dormant origin reconciliation (review only)
+
+The already-reviewed default-dark Follow content pack is installed in production;
+its two Feed author predicates retain the legacy checks and conjunctively add
+`private.hoopcheck_content_owner_allowed`. The original notification composer
+pinned only the earlier legacy pair and would correctly refuse the installed
+wrapped definitions. The reviewed composer now admits only the coherent legacy
+pair in an absent Follow registry, or the exact wrapped pair with matching
+owner/ACL/security/search_path, matching owner and latch helper fingerprints,
+and a locked, empty, never-enabled registry. A mixed or changed origin refuses.
+No existing helper is changed, no feature is enabled, and the raw pinned
+notification candidates remain unchanged. This guard is tested against exact
+source bodies in disposable SQL only; neither current Test nor production
+installation nor actual delivery is proven or authorized by it.
