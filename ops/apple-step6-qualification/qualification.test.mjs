@@ -18,13 +18,13 @@ const b={action:"qualify",requestId:p.requestId,ownerId:p.ownerId,fence:p.fence,
 const ctx={...p,origin,deploymentId};
 const signed=(token,body=b,key=serverKey,scope=ctx)=>({...body,keyProof:keyProof(key,token,body,scope)});
 const req=(token,extra={},body=signed(token))=>new Request(origin+APPLE_STEP6_PATH,{method:"POST",headers:{[APPLE_STEP6_HEADER]:token,"x-vercel-trusted-oidc-idp-token":token,"Content-Type":"application/json",...extra},body:JSON.stringify(body)});
-function mocked({token=jwt(),empty=true,lose=false,loseClaim=false,denyClaim=false,approval=true}={}){
+function mocked({token=jwt(),empty=true,lose=false,loseClaim=false,denyClaim=false,approval=true,stripTrusted=false}={}){
  const calls=[];let reserved=false,consumed=false;
  const u={id:owner,type:"User"},rp={id:repo,owner:u},data={jwks:{keys:[jwk]},env:{id:eid,name:environment,can_admins_bypass:false,deployment_branch_policy:{custom_branch_policies:true,protected_branches:false},protection_rules:[{type:"branch_policy"},{type:"required_reviewers",prevent_self_review:false,reviewers:[{type:"User",reviewer:u}]}]},branches:{total_count:1,branch_policies:[{name:"main",type:"branch"}]},run:{id:Number(p.runId),run_attempt:1,status:"in_progress",event:"workflow_dispatch",path:wf,head_sha:p.revision,head_branch:"main",repository:rp,head_repository:rp,actor:u,triggering_actor:u},approvals:approval?[{state:"approved",user:u,environments:[{id:eid,name:environment}]}]:[],jobs:{total_count:1,jobs:[{name:"deletion",status:"in_progress",head_sha:p.revision,run_id:Number(p.runId)}]}};
  const wrap=(r,url)=>{Object.defineProperty(r,"url",{value:url});return r;};
  const f=async(url,init)=>{
  if(url.startsWith("https://token.actions.githubusercontent.com/request?")){assert.equal(init.headers.Authorization,"Bearer synthetic-platform-token");assert.equal(new URL(url).searchParams.get("audience"),origin+APPLE_STEP6_PATH);return wrap(Response.json({value:token}),url);}
- if(url===origin+APPLE_STEP6_PATH){const action=JSON.parse(init.body).action;calls.push(action);assert.equal(init.headers[APPLE_STEP6_HEADER],token);assert.equal(init.headers["x-vercel-trusted-oidc-idp-token"],token);if(lose&&action==="qualify")throw Error("lost");return wrap(await handleQualification(new Request(url,init),env,p,f),url);}
+ if(url===origin+APPLE_STEP6_PATH){const action=JSON.parse(init.body).action;calls.push(action);assert.equal(init.headers[APPLE_STEP6_HEADER],token);assert.equal(init.headers["x-vercel-trusted-oidc-idp-token"],token);if(lose&&action==="qualify")throw Error("lost");const headers=new Headers(init.headers);if(stripTrusted)headers.delete("x-vercel-trusted-oidc-idp-token");return wrap(await handleQualification(new Request(url,{...init,headers}),env,p,f),url);}
  if(url===env.NEXT_PUBLIC_SUPABASE_URL+"/rest/v1/rpc/claim_exact_apple_step6_qualification"){
  const args=JSON.parse(init.body),a=args.p_action;calls.push(a==="ready"?"claim-ready":"claim-and-reserve");
  assert.equal(args.p_hash,qualificationHash(token,signed(token),ctx));assert.equal(args.p_request,p.requestId);assert.equal(args.p_owner,p.ownerId);assert.equal(args.p_fence,p.fence);
@@ -41,7 +41,7 @@ function mocked({token=jwt(),empty=true,lose=false,loseClaim=false,denyClaim=fal
  return {f,calls,token};
 }
 test("hard isolated Preview identity, exact project, no inherited provider configuration, default dark",()=>{assert.ok(serverConfig(env,p));for(const drift of [{VERCEL_ENV:"production"},{VERCEL_TARGET_ENV:"production"},{VERCEL_TARGET_ENV:"preview"},{VERCEL_PROJECT_ID:"other"},{VERCEL_URL:"hoopcheck-apple-sandbox-qa-03c7380a.vercel.app"},{NEXT_PUBLIC_SUPABASE_URL:"https://ucbdceaieyenljcwlhnj.supabase.co"},{APPLE_IAP_ENABLED:"true"},{APPLE_AUTHORIZATION_VAULT_KEY:"not-read"},{VERCEL_AUTOMATION_BYPASS_SECRET:"not-read"}])assert.equal(serverConfig({...env,...drift},p),null);assert.equal(serverConfig(env,null),null);assert.equal(serverConfig(env,{...p,serviceDigest:sha(serverKey)}),null);assert.equal(serverConfig({...env,VERCEL_TARGET_ENV:"preview"},{...p,target:"preview"}),null);});
-test("actual RSA protected approval, exact manual and identical trusted-source header",async()=>{const m=mocked();assert.ok(await verifyQualification(req(m.token),env,p,m.f));for(const extra of [{event_name:"schedule"},{run_attempt:"2"},{run_id:"12346"},{environment:"hoopcheck-privacy-production"}])assert.equal(await verifyQualification(req(jwt(extra)),env,p,m.f),null);for(const extra of [{"x-vercel-trusted-oidc-idp-token":"different"},{Authorization:"Bearer fixture"},{Cookie:"fixture=x"}])assert.equal(await verifyQualification(req(m.token,extra),env,p,m.f),null);const no=mocked({approval:false});assert.equal(await verifyQualification(req(no.token),env,p,no.f),null);});
+test("actual RSA protected approval, exact manual and matching present trusted-source header",async()=>{const m=mocked();assert.ok(await verifyQualification(req(m.token),env,p,m.f));for(const extra of [{event_name:"schedule"},{run_attempt:"2"},{run_id:"12346"},{environment:"hoopcheck-privacy-production"}])assert.equal(await verifyQualification(req(jwt(extra)),env,p,m.f),null);for(const extra of [{"x-vercel-trusted-oidc-idp-token":"different"},{Authorization:"Bearer fixture"},{Cookie:"fixture=x"}])assert.equal(await verifyQualification(req(m.token,extra),env,p,m.f),null);const no=mocked({approval:false});assert.equal(await verifyQualification(req(no.token),env,p,no.f),null);});
 test("actual worker+handler exact protected preflight, reserve, consume and independent empty proof; no checkpoint or provider",async()=>{const m=mocked();assert.deepEqual(await qualifyOnce(worker,m.f),{qualified:true,receipt:"isolated_apple_step6_transport_only"});assert.deepEqual(m.calls,["qualification-preflight","claim-ready","claim-and-reserve","qualify","consume","verify","verify","verify"]);const r=await handleQualification(req(m.token),env,p,m.f);assert.equal(r.status,403);assert.equal(m.calls.at(-1),"consume");});
 test("wrong scope, uncertain response and nonempty vault fail without extra side effect",async()=>{const m=mocked();assert.equal((await handleQualification(req(m.token,{}, signed(m.token,{...b,ownerId:p.requestId})),env,p,m.f)).status,403);assert.equal(m.calls.length,0);const lost=mocked({lose:true});await assert.rejects(qualifyOnce(worker,lost.f));assert.deepEqual(lost.calls,["qualification-preflight","claim-ready","claim-and-reserve","qualify"]);const nonempty=mocked({empty:false});await assert.rejects(qualifyOnce(worker,nonempty.f));assert.deepEqual(nonempty.calls,["qualification-preflight","claim-ready"]);assert.equal(await syntheticSameKey(),true);});
 
@@ -81,4 +81,71 @@ test("JIT exact permit not ready, claim refused or ambiguous claim receipt never
  const early=mocked({empty:false});await assert.rejects(qualifyOnce(worker,early.f));assert.deepEqual(early.calls,["qualification-preflight","claim-ready"]);
  const denied=mocked({denyClaim:true});await assert.rejects(qualifyOnce(worker,denied.f));assert.deepEqual(denied.calls,["qualification-preflight","claim-ready","claim-and-reserve"]);
  const lost=mocked({loseClaim:true});await assert.rejects(qualifyOnce(worker,lost.f));assert.deepEqual(lost.calls,["qualification-preflight","claim-ready","claim-and-reserve"]);
+});
+
+test("finite local denial diagnostics distinguish config, URL, machine/trusted headers and claims without network or response disclosure",async()=>{
+ const token=jwt(),body=signed(token);let network=0;const denyNetwork=async()=>{network++;throw Error("unexpected network")};
+ const diagnostics=[];
+ const reject=async(request,config=env,permit=p,expected)=>{diagnostics.length=0;assert.equal(await verifyQualification(request,config,permit,denyNetwork,Date.now,code=>diagnostics.push(code)),null);assert.deepEqual(diagnostics,expected?[expected]:[]);};
+ await reject(req(token),env,null,null);
+ for(const [drift,stage] of [
+  [{VERCEL:"0"},"server_runtime"],[{VERCEL_ENV:"production"},"server_environment"],[{VERCEL_TARGET_ENV:"preview"},"server_target"],
+  [{VERCEL_PROJECT_ID:"wrong"},"server_project"],[{VERCEL_GIT_COMMIT_SHA:"b".repeat(40)},"server_revision"],
+  [{VERCEL_DEPLOYMENT_ID:"not-a-deployment"},"server_deployment"],[{VERCEL_URL:"hoopcheck-apple-sandbox-qa-03c7380a.vercel.app"},"server_origin"],
+  [{NEXT_PUBLIC_SUPABASE_URL:"https://ucbdceaieyenljcwlhnj.supabase.co"},"server_test_project_key"],
+  [{SUPABASE_SERVICE_ROLE_KEY:"sb_secret_synthetic_opaque"},"server_test_project_key"],
+  [{APPLE_IAP_ENABLED:"true"},"server_provider_env"],[{VERCEL_AUTOMATION_BYPASS_SECRET:"fixture"},"server_automation_bypass"]
+ ])await reject(req(token),{...env,...drift},p,stage);
+ const make=(url,headers)=>new Request(url,{method:"POST",headers,body:JSON.stringify(body)});
+ const exactHeaders={[APPLE_STEP6_HEADER]:token,"x-vercel-trusted-oidc-idp-token":token,"content-type":"application/json"};
+ await reject(make("https://wrong.example.invalid"+APPLE_STEP6_PATH,exactHeaders),env,p,"server_request_url");
+ await reject(make(origin+APPLE_STEP6_PATH,{"x-vercel-trusted-oidc-idp-token":token}),env,p,"server_machine_header_absent");
+ await reject(req(token,{Cookie:"fixture=x"}),env,p,"server_machine_header_rejected");
+ await reject(req(token,{"x-vercel-trusted-oidc-idp-token":"different"}),env,p,"server_trusted_header_mismatch");
+ await reject(req(jwt({run_id:"12346"})),env,p,"server_claims");
+ assert.equal(network,0);
+ const no=mocked({approval:false});diagnostics.length=0;assert.equal(await verifyQualification(req(no.token),env,p,no.f,Date.now,code=>diagnostics.push(code)),null);assert.deepEqual(diagnostics,["server_protected_review"]);
+ const good=mocked();diagnostics.length=0;assert.ok(await verifyQualification(req(good.token),env,p,good.f,Date.now,code=>diagnostics.push(code)));assert.deepEqual(diagnostics,[]);
+ assert.equal(await verifyQualification(req(token),{...env,VERCEL:"0"},p,denyNetwork,Date.now,()=>{throw Error("log failure")}),null);
+ const response=await handleQualification(make(origin+APPLE_STEP6_PATH,{"content-type":"application/json"}),env,p,denyNetwork);
+ assert.equal(response.status,403);assert.deepEqual(await response.json(),{error:"held"});assert.equal(network,0);
+});
+
+test("worker stage diagnostics are finite and do not disclose thrown data, while no claim retries are added",async()=>{
+ const out=[];const report=code=>out.push(code);
+ await assert.rejects(qualifyOnce({...worker,ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY:"sb_secret_synthetic_opaque"},async()=>{throw Error("unexpected")},report));assert.deepEqual(out.splice(0),["runner_context"]);
+ await assert.rejects(qualifyOnce(worker,async()=>{throw Error("synthetic platform token never disclosed")},report));assert.deepEqual(out.splice(0),["runner_oidc"]);
+ const early=mocked({empty:false});await assert.rejects(qualifyOnce(worker,early.f,report));assert.deepEqual(out.splice(0),["runner_preflight"]);assert.deepEqual(early.calls,["qualification-preflight","claim-ready"]);
+ const refused=mocked({denyClaim:true});await assert.rejects(qualifyOnce(worker,refused.f,report));assert.deepEqual(out.splice(0),["runner_claim_and_reserve"]);assert.deepEqual(refused.calls,["qualification-preflight","claim-ready","claim-and-reserve"]);
+ const lost=mocked({lose:true});await assert.rejects(qualifyOnce(worker,lost.f,report));assert.deepEqual(out.splice(0),["runner_qualify"]);assert.deepEqual(lost.calls,["qualification-preflight","claim-ready","claim-and-reserve","qualify"]);
+ const ok=mocked();assert.deepEqual(await qualifyOnce(worker,ok.f,report),{qualified:true,receipt:"isolated_apple_step6_transport_only"});assert.deepEqual(out,[]);
+ await assert.rejects(qualifyOnce({...worker,ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY:"invalid"},async()=>{throw Error("unexpected")},()=>{throw Error("logging unavailable")}));
+});
+
+
+test("edge may consume its transport header; distinct independently verified machine JWT and HMAC remain mandatory",async()=>{
+ const m=mocked(),token=m.token,preflight={...b,action:"qualification-preflight"};
+ const make=(t,body=signed(t,preflight),headers={[APPLE_STEP6_HEADER]:t})=>new Request(origin+APPLE_STEP6_PATH,{method:"POST",headers:{"content-type":"application/json",...headers},body:JSON.stringify(body)});
+ const messages=[];
+ assert.ok(await verifyQualification(make(token),env,p,m.f,Date.now,stage=>messages.push(stage)));
+ assert.deepEqual(messages,["server_trusted_header_absent_app_auth_verified"]);
+ const ready=await handleQualification(make(token),env,p,m.f);assert.equal(ready.status,200);assert.deepEqual(await ready.json(),{ready:true,deploymentId});
+ assert.deepEqual(m.calls,["claim-ready"]); // individual preflight has no effect
+ const stripped=mocked({stripTrusted:true});
+ assert.deepEqual(await qualifyOnce(worker,stripped.f),{qualified:true,receipt:"isolated_apple_step6_transport_only"});
+ assert.deepEqual(stripped.calls,["qualification-preflight","claim-ready","claim-and-reserve","qualify","consume","verify","verify","verify"]);
+ const negatives=mocked(),badClaims=jwt({run_id:"12346"}),[h,c,sig]=token.split("."),badSig=h+"."+c+"."+(sig[0]==="A"?"B":"A")+sig.slice(1);
+ for(const request of [
+  make(token,signed(token,preflight),{}),
+  make(token,signed(token,preflight),{[APPLE_STEP6_HEADER]:"not-a-jwt"}),
+  make(badClaims),make(badSig),
+  make(token,signed(token,preflight),{[APPLE_STEP6_HEADER]:token,"x-vercel-trusted-oidc-idp-token":"different"}),
+  make(token,signed(token,preflight,legacyKey(PROJECT,"service_role",8))),
+  make(token,signed(token,preflight),{[APPLE_STEP6_HEADER]:token,Authorization:"Bearer fixture"}),
+  make(token,signed(token,preflight),{[APPLE_STEP6_HEADER]:token,Cookie:"fixture=x"})
+ ]){
+  const r=await handleQualification(request,env,p,negatives.f);assert.equal(r.status,403);assert.deepEqual(await r.json(),{error:"held"});
+ }
+ assert.equal(negatives.calls.length,0); // no JIT/transport SQL on any invalid authority
+ const noApproval=mocked({approval:false});const r=await handleQualification(make(noApproval.token),env,p,noApproval.f);assert.equal(r.status,403);assert.deepEqual(await r.json(),{error:"held"});assert.equal(noApproval.calls.length,0);
 });
