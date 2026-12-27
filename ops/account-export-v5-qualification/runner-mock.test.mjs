@@ -8,7 +8,7 @@ const REF="oibsppyngtbfaitlxlvl",URL0="https://"+REF+".supabase.co",owner="aaaaa
 const now=Math.floor(Date.now()/1000),epoch=new Date().toISOString(),jwt=(role,more={})=>Buffer.from(JSON.stringify({alg:"HS256",typ:"JWT"})).toString("base64url")+"."+Buffer.from(JSON.stringify({iss:"supabase",ref:REF,role,iat:now,exp:now+3600,...more})).toString("base64url")+".AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const anon=jwt("anon"),service=jwt("service_role"),token=jwt("authenticated",{sub:owner,session_id:sid,aal:"aal1",is_anonymous:false});
 Object.assign(process.env,{V5_QUALIFICATION_ENABLED:"true",V5_QUALIFICATION_PERMIT:permit,V5_QUALIFICATION_PROJECT_REF:REF,NEXT_PUBLIC_SUPABASE_URL:URL0,GITHUB_REPOSITORY_ID:"1398296057",GITHUB_ACTOR_ID:"336123767",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",GITHUB_REF:"refs/heads/main",GITHUB_RUN_ID:"1000",GITHUB_SHA:"1".repeat(40),ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY:service,V5_QUALIFICATION_ANON_KEY:anon});
-const failWorker=process.argv.includes("--fail-worker"),wrongKey=process.argv.includes("--wrong-key"),ordinaryIsolated=process.argv.includes("--ordinary-isolated"),ordinaryMedia=process.argv.includes("--ordinary-media"),ordinaryNotUnset=process.argv.includes("--ordinary-false");
+const failReserve=process.argv.includes("--fail-reserve"),failWorker=process.argv.includes("--fail-worker"),wrongKey=process.argv.includes("--wrong-key"),ordinaryIsolated=process.argv.includes("--ordinary-isolated"),ordinaryMedia=process.argv.includes("--ordinary-media"),ordinaryNotUnset=process.argv.includes("--ordinary-false");
 const workflow=readFileSync(new URL("../../.github/workflows/account-export-v5-isolated-qualification.yml",import.meta.url),"utf8");
 assert.match(workflow,/group: account-export-private-isolated/);
 assert.match(workflow,/vars\.HOOPCHECK_ACCOUNT_EXPORT_ISOLATED_RUN_ENABLED == ''/);
@@ -25,7 +25,7 @@ globalThis.fetch=async(input,init={})=>{
  assert.equal(url.origin,URL0);calls.push([m,url.pathname,b.p_action??null]);
  if(url.pathname==="/rest/v1/rpc/account_export_v5_qualification_once"){
   assert.equal(h.get("authorization"),"Bearer "+service);assert.equal(b.p_permit,permit);assert.equal(b.p_run,1000);
-  if(b.p_action==="reserve"){assert.equal(mode,"prepared");mode="reserved";return response({state:mode,job_id:job});}
+  if(b.p_action==="reserve"){assert.equal(mode,"prepared");if(failReserve)return response({code:"PGRST202",message:"private-untrusted-reserve-detail"},404);mode="reserved";return response({state:mode,job_id:job});}
   if(b.p_action==="bind"){assert.equal(mode,"reserved");assert.equal(b.p_owner,owner);assert.equal(b.p_session,sid);mode="bound";return response({state:mode,job_id:job});}
   if(b.p_action==="work"){assert.equal(mode,"bound");assert.equal(jobState,"queued");if(failWorker)return response({code:"55000",message:"held"},409);jobState="ready";mode="worked";return response({state:mode,job_id:job,row_count:2});}
   if(b.p_action==="finish"){assert.equal(mode,"worked");assert.equal(jobState,"cancelled");assert.equal(logged,false);assert.equal(banned,true);mode="qualified";return response({state:mode,job_id:job,ready_ttl_checked:true});}
@@ -46,7 +46,10 @@ globalThis.fetch=async(input,init={})=>{
  throw Error("unexpected mock endpoint");
 };
 const runner=readFileSync(new URL("./runner.mjs",import.meta.url),"utf8");
-await import("data:text/javascript;base64,"+Buffer.from(runner.replace('"@supabase/supabase-js"',JSON.stringify(sdk))).toString("base64"));
+const errorLines=[],origError=console.error;
+if(failReserve)console.error=(...args)=>errorLines.push(args.join(" "));
+await import("data:text/javascript;base64,"+Buffer.from(runner.replace('"@supabase/supabase-js"',JSON.stringify(sdk)).replace('"./admission.mjs"',JSON.stringify(new URL("./admission.mjs",import.meta.url).href))).toString("base64"));
+if(failReserve){console.error=origError;assert.equal(mode,"prepared");assert.deepEqual(calls,[["POST","/rest/v1/rpc/account_export_v5_qualification_once","reserve"]]);assert.equal(process.exitCode,1);assert.ok(errorLines.includes("V5 reserve route"));assert.ok(!errorLines.join("").includes("private-untrusted-reserve-detail"));process.exitCode=0;console.log("PASS real SDK reserve route error sanitized; no actor or retry");process.exit(0);}
 if(wrongKey||ordinaryIsolated||ordinaryMedia||ordinaryNotUnset){assert.equal(mode,"prepared");assert.equal(calls.length,0);assert.equal(process.exitCode,1);process.exitCode=0;console.log("PASS wrong credential or nonempty ordinary runner opt-in refused before network");process.exit(0);}
 if(failWorker){assert.equal(mode,"failed");assert.equal(logged,false);assert.equal(banned,true);assert.equal(calls.filter(x=>x[2]==="work").length,1);assert.equal(calls.filter(x=>x[2]==="abort").length,1);assert.equal(process.exitCode,1);process.exitCode=0;console.log("PASS ambiguous/failed worker stops and aborts");process.exit(0);}
 assert.equal(mode,"qualified");assert.equal(process.exitCode??0,0);
