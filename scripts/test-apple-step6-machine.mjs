@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {ORIGIN,PROJECT,POLICY,serverConfig,verifyAppleStep6,parseAppleStep6Body,step6Hash,createRemoteAppleStep6} from "../lib/server/apple-step6-machine.mjs";
+import {ORIGIN,PROJECT,POLICY,serverConfig,verifyAppleStep6,parseAppleStep6Body,step6Hash,createRemoteAppleStep6,productionReadinessKey,productionReadinessProof,handleAppleStep6ProductionReadiness,checkAppleStep6ProductionReadinessOnce} from "../lib/server/apple-step6-machine.mjs";
 import {APPLE_STEP6_HEADER,APPLE_STEP6_PATH,classifyAppleStep6} from "../lib/server/apple-step6-machine-header.mjs";
 const rev="a".repeat(40),dep="b".repeat(40),key="synthetic-service-key",now=Date.now(),run="123456",owner=336123767,repo=1398296057,environment="hoopcheck-privacy-production",eid=30894603897,wf=".github/workflows/account-deletion-private-worker.yml";
 const base={ACCOUNT_DELETION_APPLE_REMOTE_ENABLED:"true",ACCOUNT_DELETION_APPLE_REMOTE_SCHEDULE_POLICY:"owner-reviewed",ACCOUNT_DELETION_APPLE_REMOTE_SCHEDULE_ACTOR_ID:String(owner),ACCOUNT_DELETION_APPLE_REMOTE_WORKER_SHA:rev,ACCOUNT_DELETION_APPLE_REMOTE_DEPLOYMENT_SHA:dep,VERCEL_ENV:"production",VERCEL_TARGET_ENV:"production",VERCEL_GIT_COMMIT_SHA:dep,NEXT_PUBLIC_SUPABASE_URL:"https://"+PROJECT+".supabase.co",ACCOUNT_DELETION_APPLE_REMOTE_SERVICE_KEY_SHA256:createHash("sha256").update(key).digest("hex"),SUPABASE_SERVICE_ROLE_KEY:key,APPLE_AUTHORIZATION_VAULT_KEY:Buffer.alloc(32).toString("base64"),APPLE_SIGN_IN_TEAM_ID:"ABCDEFGHIJ",APPLE_SIGN_IN_KEY_ID:"ABCDEFGHIJ",APPLE_SIGN_IN_PRIVATE_KEY:"synthetic-private-key"};
@@ -30,4 +31,103 @@ test("worker uses only platform OIDC plus exact one-use lease proof; ambiguous r
  const remote=createRemoteAppleStep6(env,fetchImpl),lease={requestId:"00000000-0000-4000-8000-000000000001",ownerId:"00000000-0000-4000-8000-000000000002",fence:"00000000-0000-4000-8000-000000000003",policyVersion:POLICY};const calls=[];const admin={rpc:async(name,args)=>{assert.equal(name,"account_deletion_apple_step6_transport");assert.equal(args.p_hash,step6Hash(token,{action:"revoke",...lease}));calls.push(args.p_action);return {data:true,error:null};}};
  assert.equal(await remote.preflight(),true);assert.deepEqual(await remote.execute(admin,lease,async()=>{}),{confirmed:true,receipt:"apple_revocations_verified"});assert.deepEqual(calls,["reserve","verify"]);assert.deepEqual(events,["preflight","revoke"]);
  lost=true;calls.length=0;events.length=0;await assert.rejects(remote.execute(admin,lease,async()=>{}));assert.deepEqual(calls,["reserve"]);assert.deepEqual(events,["revoke"]);
+});
+
+const readinessDep="dpl_fixtureReady1",readinessOrigin="https://hoopcheck-abc123def-hoopcheck.vercel.app",readinessProjectId="prj_E9zgRLvBt6FcxgwNZ0q9USmrup7s",readinessProjectName="hoopcheck";
+const readinessJwt=(event="workflow_dispatch",extra={})=>jwt(event,{aud:readinessOrigin+APPLE_STEP6_PATH,...extra});
+const serviceKey=(claims={},header={alg:"HS256",typ:"JWT"},sig=Buffer.alloc(32,17))=>enc(header)+"."+enc({iss:"supabase",ref:PROJECT,role:"service_role",iat:1,exp:4102444800,...claims})+"."+sig.toString("base64url");
+const prodKey=serviceKey();
+const readyCommon={ACCOUNT_DELETION_APPLE_READINESS_ENABLED:"true",ACCOUNT_DELETION_APPLE_READINESS_RUN_ID:run,ACCOUNT_DELETION_APPLE_READINESS_WORKER_SHA:rev,ACCOUNT_DELETION_APPLE_READINESS_DEPLOYMENT_SHA:dep,ACCOUNT_DELETION_APPLE_READINESS_PROJECT_ID:readinessProjectId,ACCOUNT_DELETION_APPLE_READINESS_PROJECT_NAME:readinessProjectName,NEXT_PUBLIC_SUPABASE_URL:"https://"+PROJECT+".supabase.co"};
+const readyServer={...readyCommon,VERCEL:"1",VERCEL_ENV:"production",VERCEL_TARGET_ENV:"production",VERCEL_GIT_COMMIT_SHA:dep,VERCEL_DEPLOYMENT_ID:readinessDep,VERCEL_PROJECT_ID:readinessProjectId,VERCEL_PROJECT_NAME:readinessProjectName,VERCEL_URL:readinessOrigin.slice(8),SUPABASE_SERVICE_ROLE_KEY:prodKey,APPLE_AUTHORIZATION_VAULT_KEY:Buffer.alloc(32,3).toString("base64")};
+const readyWorker={...readyCommon,ACCOUNT_DELETION_APPLE_READINESS_DEPLOYMENT_ID:readinessDep,ACCOUNT_DELETION_APPLE_READINESS_ORIGIN:readinessOrigin,ACCOUNT_DELETION_APPLE_READINESS_TARGET:"apple-step6-production-readiness",ACCOUNT_DELETION_EXPECTED_PROJECT_REF:PROJECT,ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY:prodKey,GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"jacoriejay-afk/Hoopcheck",GITHUB_REF:"refs/heads/main",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",GITHUB_ACTOR:"jacoriejay-afk",GITHUB_TRIGGERING_ACTOR:"jacoriejay-afk",GITHUB_WORKFLOW_REF:"jacoriejay-afk/Hoopcheck/"+wf+"@refs/heads/main",GITHUB_SHA:rev,GITHUB_RUN_ID:run,ACTIONS_ID_TOKEN_REQUEST_TOKEN:"fixture-request-token",ACTIONS_ID_TOKEN_REQUEST_URL:"https://token.actions.githubusercontent.com/request"};
+const readySettings={revision:rev,deployment:dep,deploymentId:readinessDep,readinessRun:run,projectId:readinessProjectId,projectName:readinessProjectName,origin:readinessOrigin};
+const readinessPath=readinessOrigin+APPLE_STEP6_PATH,dbPath="https://"+PROJECT+".supabase.co/rest/v1/rpc/account_deletion_apple_step6_transport";
+const wrapResponse=(body,url,status=200)=>{const r=Response.json(body,{status});Object.defineProperty(r,"url",{value:url});return r;};
+const readyBody=(token,k=prodKey,settings=readySettings)=>({action:"credential-readiness",keyProof:productionReadinessProof(k,token,settings)});
+const readyRequest=(token,b=readyBody(token),headers={})=>new Request(readinessPath,{method:"POST",headers:{[APPLE_STEP6_HEADER]:token,"Content-Type":"application/json",...headers},body:JSON.stringify(b)});
+function readyNetwork(event="workflow_dispatch",drift={},rpcValue=true,onRpc=()=>{}){
+ const gh=transport(event,drift),events=[];
+ const fetchImpl=async(url,init)=>{
+ events.push(url);
+ if(url===dbPath){assert.equal(init.method,"POST");assert.equal(init.redirect,"error");assert.equal(init.headers.apikey,prodKey);assert.equal(init.headers.Authorization,"Bearer "+prodKey);assert.deepEqual(JSON.parse(init.body),{p_request:null,p_owner:null,p_fence:null,p_policy:null,p_hash:null,p_action:"ready"});onRpc();return wrapResponse(rpcValue,url);}
+ assert.ok(url.startsWith("https://token.actions.githubusercontent.com/")||url.startsWith("https://api.github.com/repos/jacoriejay-afk/Hoopcheck/"));return gh(url,init);
+ };
+ return {fetchImpl,events};
+}
+test("production readiness is exact legacy key only; opaque, Test, malformed and wrong issuer or role fail",()=>{
+ assert.ok(productionReadinessKey(readyCommon.NEXT_PUBLIC_SUPABASE_URL,PROJECT,prodKey));
+ for(const k of ["sb_secret_fixture","bad.key.value",serviceKey({ref:"oibsppyngtbfaitlxlvl"}),serviceKey({role:"anon"}),serviceKey({iss:"unexpected"}),serviceKey({}, {alg:"none",typ:"JWT"}),serviceKey({},undefined,Buffer.alloc(31)),prodKey+"="])assert.equal(productionReadinessKey(readyCommon.NEXT_PUBLIC_SUPABASE_URL,PROJECT,k),false);
+ assert.equal(productionReadinessKey("https://oibsppyngtbfaitlxlvl.supabase.co",PROJECT,prodKey),false);
+});
+test("production readiness actual RSA+live exact review+HMAC+read-only RPC yields only three booleans",async()=>{
+ const token=readinessJwt(),n=readyNetwork(),calls=[];
+ const workerFetch=async(url,init)=>{calls.push(url);
+ if(url.startsWith("https://token.actions.githubusercontent.com/request?")){assert.equal(init.headers.Authorization,"Bearer fixture-request-token");assert.equal(new URL(url).searchParams.get("audience"),readinessPath);return wrapResponse({value:token},url);}
+ assert.equal(url,readinessPath);assert.equal(init.headers[APPLE_STEP6_HEADER],token);assert.equal(init.headers["x-vercel-trusted-oidc-idp-token"],token);assert.equal(init.headers.Authorization,undefined);assert.ok(!JSON.stringify(init).includes(prodKey));assert.deepEqual(Object.keys(JSON.parse(init.body)).sort(),["action","keyProof"]);
+ const appHeaders={...init.headers};delete appHeaders["x-vercel-trusted-oidc-idp-token"]; // Vercel may consume the ingress header.
+ const serverResponse=await handleAppleStep6ProductionReadiness(new Request(url,{method:"POST",headers:appHeaders,body:init.body}),readyServer,n.fetchImpl,()=>now);return wrapResponse(await serverResponse.json(),url,serverResponse.status);
+ };
+ const result=await checkAppleStep6ProductionReadinessOnce(readyWorker,workerFetch,()=>now);
+ assert.deepEqual(result,{ready:true,vaultKeyFormat:true,transportReady:true});assert.equal(calls.length,2);assert.equal(n.events.filter(x=>x===dbPath).length,1);
+ assert.equal(serverConfig(readyServer),null);assert.equal(createRemoteAppleStep6(readyWorker),null);
+});
+test("production readiness refuses all incorrect server bindings before any network",async()=>{
+ for(const drift of [{ACCOUNT_DELETION_APPLE_READINESS_ENABLED:"false"},{ACCOUNT_DELETION_APPLE_REMOTE_ENABLED:"true"},{VERCEL_ENV:"preview"},{VERCEL_PROJECT_ID:"prj_wrong"},{VERCEL_PROJECT_NAME:"wrong"},{VERCEL_URL:"hoopcheck.online"},{VERCEL_URL:"hoopcheck-hoopcheck.vercel.app"},{VERCEL_DEPLOYMENT_ID:"invalid-deployment"},{VERCEL_GIT_COMMIT_SHA:"c".repeat(40)},{APPLE_AUTHORIZATION_VAULT_KEY:""},{APPLE_AUTHORIZATION_VAULT_KEY:Buffer.alloc(31).toString("base64")},{SUPABASE_SERVICE_ROLE_KEY:serviceKey({ref:"oibsppyngtbfaitlxlvl"})},{SUPABASE_SERVICE_ROLE_KEY:"sb_secret_fixture"}]){
+ const n=readyNetwork();const r=await handleAppleStep6ProductionReadiness(readyRequest(readinessJwt()),{...readyServer,...drift},n.fetchImpl,()=>now);assert.equal(r.status,403);assert.equal(n.events.length,0);
+ }
+});
+test("readiness denies schedule, wrong run/attempt/revision, mixed credentials, reviewer drift, wrong or sparse HMAC, caller identity injection before RPC",async()=>{
+ const t=readinessJwt(),cases=[
+ [readyRequest(readinessJwt("schedule")),"schedule",{}],[readyRequest(readinessJwt("workflow_dispatch",{run_id:"999"})),"workflow_dispatch",{}],[readyRequest(readinessJwt("workflow_dispatch",{run_attempt:"2"})),"workflow_dispatch",{}],
+ [readyRequest(readinessJwt("workflow_dispatch",{sha:"c".repeat(40)})),"workflow_dispatch",{}],[readyRequest(t,readyBody(t),{Authorization:"Bearer fixture"}),"workflow_dispatch",{}],[readyRequest(t,readyBody(t),{"x-vercel-trusted-oidc-idp-token":"wrong"}),"workflow_dispatch",{}],
+ [readyRequest(t),"workflow_dispatch",{approvals:[]}],[readyRequest(t),"workflow_dispatch",{env:{can_admins_bypass:true}}],[readyRequest(t,readyBody(t,serviceKey({},undefined,Buffer.alloc(32,99)))),"workflow_dispatch",{}],
+ [readyRequest(t,{action:"credential-readiness"}),"workflow_dispatch",{}],[readyRequest(t,{...readyBody(t),requestId:"synthetic"}),"workflow_dispatch",{}],[readyRequest(t,readyBody(t,prodKey,{...readySettings,deploymentId:"dpl_other"})),"workflow_dispatch",{}],
+ [readyRequest(t,{action:"revoke",keyProof:readyBody(t).keyProof}),"workflow_dispatch",{}]
+ ];
+ for(const [req,event,drift] of cases){const n=readyNetwork(event,drift);const r=await handleAppleStep6ProductionReadiness(req,readyServer,n.fetchImpl,()=>now);assert.equal(r.status,403);assert.equal(n.events.includes(dbPath),false);}
+});
+test("wrong worker provenance or old vault/provider credentials never request OIDC; RPC refusal or lost response fail closed",async()=>{
+ for(const drift of [{GITHUB_EVENT_NAME:"schedule"},{ACCOUNT_DELETION_APPLE_READINESS_TARGET:"production"},{GITHUB_RUN_ID:"999"},{ACCOUNT_DELETION_APPLE_READINESS_DEPLOYMENT_ID:"invalid"},{ACCOUNT_DELETION_APPLE_READINESS_ORIGIN:ORIGIN},{ACCOUNT_DELETION_APPLE_READINESS_ORIGIN:"https://wrong.example"},{ACCOUNT_DELETION_APPLE_READINESS_ENABLED:"false"},{ACCOUNT_DELETION_APPLE_REMOTE_ENABLED:"true"},{ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY:serviceKey({ref:"oibsppyngtbfaitlxlvl"})},{ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY:"sb_secret_fixture"},{ACCOUNT_DELETION_APPLE_VAULT_ENCRYPTION_KEY:"forbidden"},{ACCOUNT_DELETION_APPLE_PRIVATE_KEY:"forbidden"}]){
+ let calls=0;await assert.rejects(checkAppleStep6ProductionReadinessOnce({...readyWorker,...drift},async()=>{calls++;throw Error("unexpected")},()=>now));assert.equal(calls,0);
+ }
+ for(const rpcValue of [false,null]){const n=readyNetwork("workflow_dispatch",{},rpcValue);const r=await handleAppleStep6ProductionReadiness(readyRequest(readinessJwt()),readyServer,n.fetchImpl,()=>now);assert.equal(r.status,403);assert.equal(n.events.filter(x=>x===dbPath).length,1);}
+ const t=readinessJwt();let posts=0;await assert.rejects(checkAppleStep6ProductionReadinessOnce(readyWorker,async(url)=>{if(url.startsWith("https://token.actions.githubusercontent.com/request?"))return wrapResponse({value:t},url);posts++;throw Error("lost");},()=>now));assert.equal(posts,1);
+});
+
+test("actual workflow and route wire readiness only, not ordinary scheduler or new approval path",()=>{
+ const workflow=readFileSync(new URL("../.github/workflows/account-deletion-private-worker.yml",import.meta.url),"utf8");
+ assert.match(workflow,/inputs.target == 'apple-step6-production-readiness' &&\s+vars.HOOPCHECK_ACCOUNT_DELETION_APPLE_READINESS_RUN_ENABLED == 'true' &&\s+vars.HOOPCHECK_ACCOUNT_DELETION_PRODUCTION_RUN_ENABLED != 'true' &&\s+vars.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED != 'true'/);
+ assert.equal(workflow.match(/if: inputs.target != 'apple-step6-qualification' && inputs.target != 'apple-step6-production-readiness'/g)?.length,2);
+ const step=workflow.slice(workflow.indexOf("      - name: Exact production Apple Step6 credential readiness only"));
+ assert.match(step,/checkAppleStep6ProductionReadinessOnce/);assert.doesNotMatch(step,/run-account-deletion-worker|VAULT_ENCRYPTION_KEY|APPLE_PRIVATE_KEY|MUX_TOKEN/);
+ const route=readFileSync(new URL("../app/api/internal/account-deletion-apple-step6/route.ts",import.meta.url),"utf8");
+ const gate=route.indexOf('if(process.env.ACCOUNT_DELETION_APPLE_READINESS_ENABLED==="true")return handleAppleStep6ProductionReadiness');assert.ok(gate>=0&&gate<route.indexOf('const cfg=serverConfig'));
+});
+
+test("server uses actual provider deployment ID not a circular operator env pin; two different actual IDs fail before SQL",async()=>{
+ assert.equal(readyServer.ACCOUNT_DELETION_APPLE_READINESS_DEPLOYMENT_ID,undefined);
+ const token=readinessJwt();
+ const n=readyNetwork(),r=await handleAppleStep6ProductionReadiness(readyRequest(token),{...readyServer,VERCEL_DEPLOYMENT_ID:"dpl_other"},n.fetchImpl,()=>now);
+ assert.equal(r.status,403);assert.equal(n.events.includes(dbPath),false);
+ const n2=readyNetwork(),r2=await handleAppleStep6ProductionReadiness(readyRequest(token),{...readyServer,ACCOUNT_DELETION_APPLE_READINESS_DEPLOYMENT_ID:"dpl_circularIgnored"},n2.fetchImpl,()=>now);
+ assert.equal(r2.status,200);assert.equal(n2.events.filter(x=>x===dbPath).length,1);
+});
+
+test("readiness immutable generated origin and exact audience deny production alias, branch alias, wrong project, host and present edge mismatch",async()=>{
+ const token=readinessJwt(),n=readyNetwork();
+ const aliasReq=new Request(ORIGIN+APPLE_STEP6_PATH,{method:"POST",headers:{[APPLE_STEP6_HEADER]:token,"Content-Type":"application/json"},body:JSON.stringify(readyBody(token))});
+ assert.equal((await handleAppleStep6ProductionReadiness(aliasReq,readyServer,n.fetchImpl,()=>now)).status,403);assert.equal(n.events.length,0);
+ const n2=readyNetwork();assert.equal((await handleAppleStep6ProductionReadiness(readyRequest(jwt()),readyServer,n2.fetchImpl,()=>now)).status,403);assert.equal(n2.events.length,0);
+ const otherOrigin="https://hoopcheck-xyz987abc-hoopcheck.vercel.app",otherToken=readinessJwt("workflow_dispatch",{aud:otherOrigin+APPLE_STEP6_PATH});const n3=readyNetwork();
+ assert.equal((await handleAppleStep6ProductionReadiness(readyRequest(otherToken,readyBody(otherToken,prodKey,{...readySettings,origin:otherOrigin})),readyServer,n3.fetchImpl,()=>now)).status,403);assert.equal(n3.events.length,0);
+ const n4=readyNetwork(),matched=await handleAppleStep6ProductionReadiness(readyRequest(token,readyBody(token),{"x-vercel-trusted-oidc-idp-token":token}),readyServer,n4.fetchImpl,()=>now);assert.equal(matched.status,200);assert.equal(n4.events.filter(x=>x===dbPath).length,1);
+ // Readiness cannot be used as a noncanonical-origin processing credential.
+ assert.equal(await verifyAppleStep6(readyRequest(token),base,transport("workflow_dispatch"),()=>now),null);
+});
+
+test("matching both configured sides on another Vercel project cannot admit readiness",async()=>{
+ const wrong={ACCOUNT_DELETION_APPLE_READINESS_PROJECT_ID:"prj_wrongOther",ACCOUNT_DELETION_APPLE_READINESS_PROJECT_NAME:"other"};
+ const n=readyNetwork(),r=await handleAppleStep6ProductionReadiness(readyRequest(readinessJwt()),{...readyServer,...wrong,VERCEL_PROJECT_ID:wrong.ACCOUNT_DELETION_APPLE_READINESS_PROJECT_ID,VERCEL_PROJECT_NAME:wrong.ACCOUNT_DELETION_APPLE_READINESS_PROJECT_NAME,VERCEL_URL:"other-abc123def-hoopcheck.vercel.app"},n.fetchImpl,()=>now);
+ assert.equal(r.status,403);assert.equal(n.events.length,0);
+ let calls=0;await assert.rejects(checkAppleStep6ProductionReadinessOnce({...readyWorker,...wrong,ACCOUNT_DELETION_APPLE_READINESS_ORIGIN:"https://other-abc123def-hoopcheck.vercel.app"},async()=>{calls++;throw Error("unexpected")},()=>now));assert.equal(calls,0);
 });

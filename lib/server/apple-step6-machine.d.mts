@@ -9,3 +9,6 @@ export function verifyAppleStep6(req:Request,env:Record<string,string|undefined>
 export function readStep6Body(req:Request):Promise<Step6Body|null>;
 export type RemoteAppleStep6={preflight:()=>Promise<boolean>;execute:(admin:SupabaseClient,lease:DeletionLease,guard:()=>Promise<void>)=>Promise<{confirmed:true;receipt:string}>};
 export function createRemoteAppleStep6(env:Record<string,string|undefined>,fetchImpl?:typeof fetch):RemoteAppleStep6|null;
+
+export function handleAppleStep6ProductionReadiness(req:Request,env:Record<string,string|undefined>,fetchImpl?:typeof fetch,now?:()=>number):Promise<Response>;
+export function checkAppleStep6ProductionReadinessOnce(env:Record<string,string|undefined>,fetchImpl?:typeof fetch,now?:()=>number):Promise<Readonly<{ready:true;vaultKeyFormat:true;transportReady:true}>>;

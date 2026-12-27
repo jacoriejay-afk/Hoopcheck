@@ -2,11 +2,13 @@
 import {createClient} from "@supabase/supabase-js";
 import {deletionSteps,revokeDeletionAppleAuthorizations,type DeletionLease} from "../../../../lib/server/account-deletion-orchestrator";
 import {revokeAppleAuthorization} from "../../../../lib/server/apple-sign-in-authorization";
-import {serverConfig,verifyAppleStep6,readStep6Body,step6Hash,POLICY,PROJECT} from "../../../../lib/server/apple-step6-machine.mjs";
+import {serverConfig,verifyAppleStep6,readStep6Body,step6Hash,POLICY,PROJECT,handleAppleStep6ProductionReadiness} from "../../../../lib/server/apple-step6-machine.mjs";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"private, no-store","Referrer-Policy":"no-referrer"}});
 export async function POST(request:Request){
+ // Separate read-only readiness gate cannot route into revocation or claim.
+ if(process.env.ACCOUNT_DELETION_APPLE_READINESS_ENABLED==="true")return handleAppleStep6ProductionReadiness(request,process.env);
  try{
  const cfg=serverConfig(process.env),auth=await verifyAppleStep6(request,process.env);
  if(!cfg||!auth||request.signal.aborted)return reply({error:"held"},403);
