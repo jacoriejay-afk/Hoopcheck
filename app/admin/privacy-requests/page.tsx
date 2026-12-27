@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import Logo from "../../../components/Logo";
 import Link from "next/link";
 import { supabase } from "../../../lib/supabase";
+import { readStableMfaSession } from "../../../lib/auth/mfa-core";
 
 type RequestStatus = "open" | "in_progress" | "waiting_on_user" | "completed" | "denied";
 type PrivacyRequestEvent = {
@@ -74,6 +75,14 @@ export default function AdminPrivacyRequestsPage() {
     setMessage("");
   }
 
+  async function staffProof(owner: string) {
+    const proof = await readStableMfaSession(supabase, owner);
+    if (proof.assurance.required || proof.assurance.level !== "aal2") throw Error("Authenticator session required");
+    const { data, error } = await supabase.rpc("is_current_user_admin_or_moderator").setHeader("Authorization", "Bearer " + proof.token);
+    if (error || data !== true) throw Error("Staff access unavailable");
+    return proof.token;
+  }
+
   async function load() {
     const generation = ++requestGeneration.current;
     setLoading(true);
@@ -81,6 +90,7 @@ export default function AdminPrivacyRequestsPage() {
     setRows([]);
     setEventsByRequest({});
     setDrafts({});
+    try {
     const { data: { user }, error: userError } = await supabase.auth.getUser();
     if (generation !== requestGeneration.current) return;
     if (userError || !user) {
@@ -88,33 +98,19 @@ export default function AdminPrivacyRequestsPage() {
       window.location.href = "/login";
       return;
     }
-    const { data: isAdmin, error: adminError } = await supabase.rpc("is_current_user_admin_or_moderator");
+    const token = await staffProof(user.id);
     if (generation !== requestGeneration.current) return;
-    if (adminError || !isAdmin) {
-      clearSensitiveState();
-      window.location.href = "/dashboard";
-      return;
-    }
-
     sessionOwner.current = user.id;
     setUserId(user.id);
-    let query = supabase
-      .from("privacy_requests")
-      .select("id,requester_id,request_type,details,status,admin_notes,assigned_to,created_at,updated_at,completed_at")
-      .order("created_at", { ascending: false })
-      .limit(300);
-
-    if (filter === "active") query = query.in("status", ["open", "in_progress", "waiting_on_user"]);
-    if (filter === "completed") query = query.in("status", ["completed", "denied"]);
-
-    const { data, error: loadError } = await query;
-    if (generation !== requestGeneration.current) return;
+    if (!["active", "all", "completed"].includes(filter)) throw Error("Invalid filter");
+    // No direct full-row fallback: missing or denied reviewed RPC fails closed.
+    const { data, error: loadError } = await supabase.rpc("admin_list_privacy_requests", { p_filter: filter }).setHeader("Authorization", "Bearer " + token);
+    if (generation !== requestGeneration.current || await staffProof(user.id) !== token || generation !== requestGeneration.current) throw Error("Staff session changed");
     if (loadError) {
       setError("Could not load privacy requests. Check the admin policy and try again.");
       setRows([]);
     } else {
       const items = (data ?? []) as PrivacyRequest[];
-      setRows(items);
       if (items.length === 0) {
         setEventsByRequest({});
       } else {
@@ -122,9 +118,10 @@ export default function AdminPrivacyRequestsPage() {
           .from("privacy_request_events")
           .select("id,request_id,actor_id,event_type,old_status,new_status,old_assigned_to,new_assigned_to,admin_notes_changed,created_at")
           .in("request_id", items.map((item) => item.id))
+          .setHeader("Authorization", "Bearer " + token)
           .order("created_at", { ascending: false })
           .limit(1000);
-        if (generation !== requestGeneration.current) return;
+        if (generation !== requestGeneration.current || await staffProof(user.id) !== token || generation !== requestGeneration.current) throw Error("Staff session changed");
         if (eventsError) {
           setError("Requests loaded, but the audit history could not be loaded.");
           setEventsByRequest({});
@@ -136,6 +133,7 @@ export default function AdminPrivacyRequestsPage() {
           setEventsByRequest(grouped);
         }
       }
+      setRows(items);
       setDrafts((current) => {
         const next = { ...current };
         for (const item of items) {
@@ -144,7 +142,15 @@ export default function AdminPrivacyRequestsPage() {
         return next;
       });
     }
-    setLoading(false);
+    } catch {
+      if (generation === requestGeneration.current) {
+        clearSensitiveState();
+        setError("Could not verify staff access or load privacy requests. Sign in with an authenticator and try again.");
+        setLoading(false);
+      }
+      return;
+    }
+    if (generation === requestGeneration.current) setLoading(false);
   }
 
   useEffect(() => {
@@ -172,6 +178,8 @@ export default function AdminPrivacyRequestsPage() {
     setSavingId(row.id);
     setMessage("");
     setError("");
+    let checkingAccess = true;
+    let capturedToken: string | null = null;
     try {
     const {data:{user},error:authError} = await supabase.auth.getUser();
     if (generation !== requestGeneration.current) return;
@@ -180,13 +188,10 @@ export default function AdminPrivacyRequestsPage() {
       window.location.href = "/login";
       return;
     }
-    const {data:isAdmin,error:adminError} = await supabase.rpc("is_current_user_admin_or_moderator");
+    const token = await staffProof(userId);
     if (generation !== requestGeneration.current) return;
-    if (adminError || !isAdmin) {
-      clearSensitiveState();
-      window.location.href = "/dashboard";
-      return;
-    }
+    capturedToken = token;
+    checkingAccess = false;
     const completed = draft.status === "completed" || draft.status === "denied";
     const { data: updated, error: updateError } = await supabase
       .from("privacy_requests")
@@ -199,9 +204,14 @@ export default function AdminPrivacyRequestsPage() {
       })
       .eq("id", row.id)
       .eq("updated_at", row.updated_at)
-      .select("id");
+      .select("id").setHeader("Authorization", "Bearer " + token);
 
     if (generation !== requestGeneration.current) return;
+    checkingAccess = true;
+    const afterToken = await staffProof(userId);
+    if (generation !== requestGeneration.current) return;
+    if (afterToken !== token) throw Error("Staff session changed");
+    checkingAccess = false;
     if (updateError || updated?.length !== 1 || updated[0]?.id !== row.id) {
       setError("Request was not saved. Refresh to check access or a newer update before trying again.");
     } else {
@@ -209,7 +219,21 @@ export default function AdminPrivacyRequestsPage() {
       await load();
     }
     } catch {
-      if (generation === requestGeneration.current) setError("Could not save this request. Refresh before trying again.");
+      if (generation !== requestGeneration.current) return;
+      // A failed/unconfirmed staff proof invalidates all sensitive receipts.
+      // A normal mutation failure retains them only with the same fresh proof.
+      let lostAccess = checkingAccess;
+      if (!lostAccess) {
+        try { lostAccess = !capturedToken || await staffProof(userId) !== capturedToken; }
+        catch { lostAccess = true; }
+      }
+      if (generation !== requestGeneration.current) return;
+      if (lostAccess) {
+        clearSensitiveState();
+        setError("Could not verify staff access. Sign in with an authenticator and try again.");
+      } else {
+        setError("Could not save this request. Refresh before trying again.");
+      }
     } finally {
       saving.current = false;
       setSavingId(null);

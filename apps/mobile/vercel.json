@@ -424,7 +424,8 @@
       "draft/signed-comment-receipt-20261224": false,
       "draft/recipient-comment-reply-alerts-20261224": false,
       "integrate/notification-completion-20261227": false,
-      "review/story-budgeted-test-claim-20261227": false
+      "review/story-budgeted-test-claim-20261227": false,
+      "review/privacy-request-boundaries-20261227": false
     }
   }
 }
