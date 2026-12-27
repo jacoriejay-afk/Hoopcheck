@@ -152,3 +152,5 @@ import "./test-private-chat-push-scheduler.mjs";
 import "../supabase/candidates/tests/dm2_os_push_isolated.mjs";
 // Single combined launch fixture; executes only in the existing disposable PG17 workflow.
 import "../supabase/candidates/tests/notification_launch_composition.test.mjs";
+// Structural worker-hook checks run beside the existing disposable PG17 fixture.
+import "./notification-worker-hooks-review.test.mjs";
