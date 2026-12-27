@@ -82,7 +82,7 @@ export function createProductionDeletionTick(
     const remoteMode=flag==="true";
     if(registeredRemote!==null&&registeredRemote!==remoteMode)return outcome("error");
     let remote;
-    if(remoteMode){try{remote=createRemoteAppleStep6(env);if(!remote||!await remote.preflight()||signal?.aborted)return outcome("error");}catch{return outcome("error");}}
+    if(remoteMode){if(env.ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED!=="true")return outcome("error");try{remote=createRemoteAppleStep6(env);if(!remote||!await remote.preflight()||signal?.aborted)return outcome("error");}catch{return outcome("error");}}
     if(registeredRemote===null)registeredRemote=remoteMode;
     // Registration is a code-level snapshot of the reviewed scope; the
     // private scheduler re-validates the environment binding on every

@@ -50,3 +50,10 @@ test("only one invocation runs and provider or registration errors are not expos
  assert.deepEqual(await broken(),{status:"error",completed:0});
  assert.deepEqual(await tick(AbortSignal.abort()),{status:"aborted",completed:0});
 });
+
+
+test("remote preflight-only mode cannot register; changing pinned deployment or effect switch blocks later database requests",async()=>{
+ let registrations=0,calls=0,env={...full,ACCOUNT_DELETION_APPLE_REMOTE_ENABLED:"true",ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED:"false",ACCOUNT_DELETION_APPLE_REMOTE_DEPLOYMENT_ID:"dpl_fixture"};
+ const tick=createPrivateDeletionScheduler(policy,b=>{registrations++;return async()=>{await b.databaseFetch(url+"/rest/v1/rpc/claim");env={...env,ACCOUNT_DELETION_APPLE_REMOTE_DEPLOYMENT_ID:"dpl_other"};assert.equal(b.stillEnabled(),false);assert.throws(()=>b.databaseFetch(url+"/rest/v1/rpc/checkpoint"));return idle;}},()=>env,async()=>{calls++;return new Response(null)});
+ assert.deepEqual(await tick(),{status:"error",completed:0});assert.equal(registrations,0);assert.equal(calls,0);env={...env,ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED:"true"};assert.deepEqual(await tick(),idle);assert.equal(registrations,1);assert.equal(calls,1);
+});
