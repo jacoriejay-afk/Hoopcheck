@@ -681,3 +681,6 @@ test("the generic reviewed runner refuses the production origin outright",async(
   /Production Reel processing runs only through the production worker/);
  assert.equal(clientCreations,0);
 });
+
+// Disconnected source-only Free operator contract; paid worker stays unchanged.
+import "./test-free-reviewed-operator.mjs";

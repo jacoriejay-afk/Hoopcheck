@@ -52,12 +52,12 @@ test("budgeted transcode refuses unavailable or denied admission without legacy 
  }
 });
 
-test("transcode target pin chooses budgeted Test and explicitly approved existing production only",async()=>{
+test("transcode target pin chooses budgeted Test and explicitly approved budgeted production only",async()=>{
  const isolated={NEXT_PUBLIC_SUPABASE_URL:"https://oibsppyngtbfaitlxlvl.supabase.co",HOOPCHECK_APPROVED_ISOLATED_MEDIA_PROJECT_URL:"https://oibsppyngtbfaitlxlvl.supabase.co"};
  const production={NEXT_PUBLIC_SUPABASE_URL:"https://ucbdceaieyenljcwlhnj.supabase.co",HOOPCHECK_APPROVED_PRODUCTION_MEDIA_PROJECT_URL:"https://ucbdceaieyenljcwlhnj.supabase.co",HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED:"true"};
  const calls=[],client={async rpc(name,args){calls.push([name,args]);return {data:{state:"disabled"}};}};
  const never=()=>{throw Error("must not read or write bytes");};
- for(const [target,name] of [[isolated,"claim_story_video_transcode_budgeted"],[production,"claim_story_video_transcode"]]){
+ for(const [target,name] of [[isolated,"claim_story_video_transcode_budgeted"],[production,"claim_story_video_transcode_budgeted"]]){
   calls.length=0;assert.equal(await runStoryTranscode(client,never,never,never,target),"disabled");
   assert.deepEqual(calls,[[name,undefined]]);
  }
