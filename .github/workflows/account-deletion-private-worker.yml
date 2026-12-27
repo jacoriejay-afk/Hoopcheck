@@ -12,6 +12,7 @@ on:
           - production
           - apple-step6-qualification
           - apple-step6-production-readiness
+          - apple-step6-production-remote-preflight
   schedule:
     - cron: '47 */6 * * *'
 permissions:
@@ -32,6 +33,11 @@ jobs:
         vars.HOOPCHECK_ACCOUNT_DELETION_APPLE_READINESS_RUN_ENABLED == 'true' &&
         vars.HOOPCHECK_ACCOUNT_DELETION_PRODUCTION_RUN_ENABLED != 'true' &&
         vars.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED != 'true') ||
+       (github.event_name == 'workflow_dispatch' && inputs.target == 'apple-step6-production-remote-preflight' &&
+        vars.HOOPCHECK_ACCOUNT_DELETION_APPLE_REMOTE_PREFLIGHT_RUN_ENABLED == 'true' &&
+        vars.HOOPCHECK_ACCOUNT_DELETION_PRODUCTION_RUN_ENABLED != 'true' &&
+        vars.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED == 'true' &&
+        vars.ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED != 'true') ||
        (github.event_name == 'workflow_dispatch' && inputs.target == 'isolated' &&
         vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' &&
         vars.HOOPCHECK_ACCOUNT_DELETION_ISOLATED_RUN_ENABLED == 'true') ||
@@ -54,10 +60,10 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install pinned runtime dependencies
-        if: inputs.target != 'apple-step6-qualification' && inputs.target != 'apple-step6-production-readiness'
+        if: inputs.target != 'apple-step6-qualification' && inputs.target != 'apple-step6-production-readiness' && inputs.target != 'apple-step6-production-remote-preflight'
         run: npm ci --ignore-scripts --omit=dev
       - name: Run the reviewed private deletion worker
-        if: inputs.target != 'apple-step6-qualification' && inputs.target != 'apple-step6-production-readiness'
+        if: inputs.target != 'apple-step6-qualification' && inputs.target != 'apple-step6-production-readiness' && inputs.target != 'apple-step6-production-remote-preflight'
         env:
           ACCOUNT_DELETION_WORKER_ENABLED: 'true'
           ACCOUNT_DELETION_ARENA_ERASURE_ENABLED: ${{ inputs.target == 'isolated' && 'true' || 'false' }}
@@ -74,9 +80,11 @@ jobs:
           ACCOUNT_DELETION_APPLE_REMOTE_SCHEDULE_ACTOR_ID: ${{ vars.ACCOUNT_DELETION_APPLE_REMOTE_SCHEDULE_ACTOR_ID }}
           ACCOUNT_DELETION_APPLE_REMOTE_WORKER_SHA: ${{ vars.ACCOUNT_DELETION_APPLE_REMOTE_WORKER_SHA }}
           ACCOUNT_DELETION_APPLE_REMOTE_DEPLOYMENT_SHA: ${{ vars.ACCOUNT_DELETION_APPLE_REMOTE_DEPLOYMENT_SHA }}
+          ACCOUNT_DELETION_APPLE_REMOTE_DEPLOYMENT_ID: ${{ vars.ACCOUNT_DELETION_APPLE_REMOTE_DEPLOYMENT_ID }}
+          ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED: ${{ vars.ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED }}
           ACCOUNT_DELETION_APPLE_TEAM_ID: ${{ vars.ACCOUNT_DELETION_APPLE_TEAM_ID }}
           ACCOUNT_DELETION_APPLE_KEY_ID: ${{ vars.ACCOUNT_DELETION_APPLE_KEY_ID }}
-          ACCOUNT_DELETION_APPLE_PRIVATE_KEY: ${{ secrets.ACCOUNT_DELETION_APPLE_PRIVATE_KEY }}
+          ACCOUNT_DELETION_APPLE_PRIVATE_KEY: ${{ (inputs.target == 'isolated' || vars.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED != 'true') && secrets.ACCOUNT_DELETION_APPLE_PRIVATE_KEY || '' }}
           ACCOUNT_DELETION_APPLE_VAULT_ENCRYPTION_KEY: ${{ (inputs.target == 'isolated' || vars.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED != 'true') && secrets.ACCOUNT_DELETION_APPLE_VAULT_ENCRYPTION_KEY || '' }}
           ACCOUNT_DELETION_COMPLETION_API_KEY: ${{ secrets.ACCOUNT_DELETION_COMPLETION_API_KEY }}
           ACCOUNT_DELETION_COMPLETION_ENCRYPTION_KEY: ${{ secrets.ACCOUNT_DELETION_COMPLETION_ENCRYPTION_KEY }}
@@ -122,3 +130,20 @@ jobs:
           ACCOUNT_DELETION_APPLE_READINESS_PROJECT_NAME: ${{ vars.ACCOUNT_DELETION_APPLE_READINESS_PROJECT_NAME }}
           ACCOUNT_DELETION_APPLE_READINESS_ORIGIN: ${{ vars.ACCOUNT_DELETION_APPLE_READINESS_ORIGIN }}
         run: node --input-type=module -e 'import("./lib/server/apple-step6-machine.mjs").then(async m=>console.log(JSON.stringify(await m.checkAppleStep6ProductionReadinessOnce(process.env)))).catch(()=>{console.error("Apple Step6 credential readiness held");process.exitCode=1})'
+
+      - name: Exact production canonical Apple Step6 remote preflight only
+        if: github.event_name == 'workflow_dispatch' && inputs.target == 'apple-step6-production-remote-preflight'
+        env:
+          ACCOUNT_DELETION_EXPECTED_PROJECT_REF: ucbdceaieyenljcwlhnj
+          NEXT_PUBLIC_SUPABASE_URL: https://ucbdceaieyenljcwlhnj.supabase.co
+          ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY }}
+          ACCOUNT_DELETION_APPLE_REMOTE_ENABLED: ${{ vars.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED }}
+          ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED: ${{ vars.ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED }}
+          ACCOUNT_DELETION_APPLE_REMOTE_SCHEDULE_POLICY: ${{ vars.ACCOUNT_DELETION_APPLE_REMOTE_SCHEDULE_POLICY }}
+          ACCOUNT_DELETION_APPLE_REMOTE_SCHEDULE_ACTOR_ID: ${{ vars.ACCOUNT_DELETION_APPLE_REMOTE_SCHEDULE_ACTOR_ID }}
+          ACCOUNT_DELETION_APPLE_REMOTE_WORKER_SHA: ${{ vars.ACCOUNT_DELETION_APPLE_REMOTE_WORKER_SHA }}
+          ACCOUNT_DELETION_APPLE_REMOTE_DEPLOYMENT_SHA: ${{ vars.ACCOUNT_DELETION_APPLE_REMOTE_DEPLOYMENT_SHA }}
+          ACCOUNT_DELETION_APPLE_REMOTE_DEPLOYMENT_ID: ${{ vars.ACCOUNT_DELETION_APPLE_REMOTE_DEPLOYMENT_ID }}
+          ACCOUNT_DELETION_APPLE_REMOTE_PREFLIGHT_RUN_ID: ${{ vars.ACCOUNT_DELETION_APPLE_REMOTE_PREFLIGHT_RUN_ID }}
+          ACCOUNT_DELETION_APPLE_REMOTE_PREFLIGHT_TARGET: apple-step6-production-remote-preflight
+        run: node --input-type=module -e 'import("./lib/server/apple-step6-machine.mjs").then(async m=>console.log(JSON.stringify(await m.checkAppleStep6ProductionRemotePreflightOnce(process.env)))).catch(()=>{console.error("Apple Step6 remote preflight held");process.exitCode=1})'

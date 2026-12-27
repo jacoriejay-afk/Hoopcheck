@@ -12,8 +12,8 @@ export async function POST(request:Request){
  try{
  const cfg=serverConfig(process.env),auth=await verifyAppleStep6(request,process.env);
  if(!cfg||!auth||request.signal.aborted)return reply({error:"held"},403);
- const body=await readStep6Body(request);if(!body)return reply({error:"held"},403);
  const binding=process.env.SUPABASE_SERVICE_ROLE_KEY!;
+ const body=await readStep6Body(request,auth,cfg,binding);if(!body)return reply({error:"held"},403);
  const origin="https://"+PROJECT+".supabase.co";
  const admin=createClient(origin,binding,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:(input,init)=>{
  const u=new URL(typeof input==="string"||input instanceof URL?input:input.url);
@@ -21,7 +21,7 @@ export async function POST(request:Request){
  if(request.signal.aborted||Date.now()>=auth.expires)throw Error("held");
  return fetch(input,{...init,redirect:"error",cache:"no-store",signal:AbortSignal.any([request.signal,AbortSignal.timeout(15000),...(init?.signal?[init.signal]:[])])});
  }}});
- const current=()=>{const s=serverConfig(process.env);if(!s||s.revision!==cfg.revision||s.deployment!==cfg.deployment||process.env.SUPABASE_SERVICE_ROLE_KEY!==binding||request.signal.aborted||Date.now()>=auth.expires)throw Error("held");};
+ const current=()=>{const s=serverConfig(process.env);if(!s||s.revision!==cfg.revision||s.deployment!==cfg.deployment||s.deploymentId!==cfg.deploymentId||s.effects!==cfg.effects||process.env.SUPABASE_SERVICE_ROLE_KEY!==binding||request.signal.aborted||Date.now()>=auth.expires)throw Error("held");};
  const rpcTrue=async(name:string,args:Record<string,unknown>)=>{current();const r=await admin.rpc(name,args);if(r.error||r.data!==true)throw Error("held");current();};
  if(body.action==="preflight"){
  await rpcTrue("account_deletion_apple_step6_transport",{p_request:null,p_owner:null,p_fence:null,p_policy:null,p_hash:null,p_action:"ready"});
