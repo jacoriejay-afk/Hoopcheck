@@ -70,8 +70,8 @@ export async function fetchInspectionBytes(origin,key,lease,request=fetch){
  if(size!==job.size_bytes)throw Error("Staged byte length changed.");
  return Buffer.concat(chunks,size);
 }
-export async function runStoryInspection(client,download,inspect=inspectVideoBytes){
- const claim=await client.rpc("claim_story_video_inspection");
+export async function runStoryInspection(client,download,inspect=inspectVideoBytes,environment){
+ const claim=await client.rpc(environment!==undefined&&resolveStoryWorkerTarget(environment).mode==="production"?"claim_story_video_inspection":"claim_story_video_inspection_budgeted");
  if(claim.error)throw Error("Inspection claim unavailable.");
  if(["disabled","idle"].includes(claim.data?.state))return claim.data.state;
  const lease=validateInspectionLease(claim.data);
@@ -105,7 +105,7 @@ async function main(){
   if(!key)throw Error("Unapproved worker project.");
   const {createClient}=await import("@supabase/supabase-js");
   const client=createClient(origin,key,{auth:{persistSession:false,autoRefreshToken:false}});
-  const status=await runStoryInspection(client,lease=>fetchInspectionBytes(origin,key,lease));
+  const status=await runStoryInspection(client,lease=>fetchInspectionBytes(origin,key,lease),undefined,process.env);
   console.log("story_inspection: "+status);
  }catch{console.error("story_inspection: unavailable");process.exitCode=1;}
 }
