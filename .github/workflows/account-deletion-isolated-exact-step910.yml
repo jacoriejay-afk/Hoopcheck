@@ -1,0 +1,52 @@
+name: Isolated exact Step9 and Step10 recovery (one use)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: account-deletion-private-isolated
+  cancel-in-progress: false
+jobs:
+  step910:
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+      github.run_attempt == 1 && github.actor_id == '336123767' &&
+      vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' &&
+      vars.HOOPCHECK_D5_EXACT_STEP910_RUN_ENABLED == 'true' &&
+      vars.HOOPCHECK_ACCOUNT_DELETION_ISOLATED_RUN_ENABLED != 'true' &&
+      vars.HOOPCHECK_D5_EXACT_STEP8_RUN_ENABLED != 'true' &&
+      vars.HOOPCHECK_D5_RESIDUAL_PROFILE_RUN_ENABLED != 'true' &&
+      vars.HOOPCHECK_APPLE_STEP6_PREPARATION_ENABLED != 'true' &&
+      vars.HOOPCHECK_ACCOUNT_DELETION_APPLE_QUALIFICATION_RUN_ENABLED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment: hoopcheck-privacy-isolated
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --omit=dev
+      - name: Exact Step9 and Step10 only; no completion or external provider credentials
+        env:
+          HOOPCHECK_D5_EXACT_STEP910_RUN_ENABLED: ${{ vars.HOOPCHECK_D5_EXACT_STEP910_RUN_ENABLED }}
+          HOOPCHECK_D5_EXACT_STEP910_RUN: ${{ vars.HOOPCHECK_D5_EXACT_STEP910_RUN }}
+          HOOPCHECK_D5_EXACT_STEP910_REVISION: ${{ vars.HOOPCHECK_D5_EXACT_STEP910_REVISION }}
+          HOOPCHECK_D5_EXACT_STEP910_GRANT: ${{ vars.HOOPCHECK_D5_EXACT_STEP910_GRANT }}
+          HOOPCHECK_D5_ISOLATED_RESTRICTED_REMAINING_ENABLED: 'true'
+          HOOPCHECK_FEED_MEDIA_CLEANUP_CAPTURE_REQUIRED: 'true'
+          ACCOUNT_DELETION_WORKER_ENABLED: 'true'
+          ACCOUNT_DELETION_PRIVATE_SCHEDULER_ENABLED: 'true'
+          ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED: 'true'
+          ACCOUNT_DELETION_ARENA_ERASURE_ENABLED: 'true'
+          ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED: 'true'
+          ACCOUNT_DELETION_APPLE_REMOTE_ENABLED: 'false'
+          ACCOUNT_DELETION_EXPECTED_PROJECT_REF: oibsppyngtbfaitlxlvl
+          NEXT_PUBLIC_SUPABASE_URL: https://oibsppyngtbfaitlxlvl.supabase.co
+          ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY }}
+          ACCOUNT_DELETION_APPROVED_POLICY_VERSION: ${{ vars.ACCOUNT_DELETION_APPROVED_POLICY_VERSION }}
+        run: node --experimental-strip-types ops/r2-exact-step910/runner.mjs
