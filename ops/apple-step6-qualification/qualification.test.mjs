@@ -92,8 +92,10 @@ test("finite local denial diagnostics distinguish config, URL, machine/trusted h
   [{VERCEL:"0"},"server_runtime"],[{VERCEL_ENV:"production"},"server_environment"],[{VERCEL_TARGET_ENV:"preview"},"server_target"],
   [{VERCEL_PROJECT_ID:"wrong"},"server_project"],[{VERCEL_GIT_COMMIT_SHA:"b".repeat(40)},"server_revision"],
   [{VERCEL_DEPLOYMENT_ID:"not-a-deployment"},"server_deployment"],[{VERCEL_URL:"hoopcheck-apple-sandbox-qa-03c7380a.vercel.app"},"server_origin"],
-  [{NEXT_PUBLIC_SUPABASE_URL:"https://ucbdceaieyenljcwlhnj.supabase.co"},"server_test_project_key"],
-  [{SUPABASE_SERVICE_ROLE_KEY:"sb_secret_synthetic_opaque"},"server_test_project_key"],
+  [{NEXT_PUBLIC_SUPABASE_URL:"https://ucbdceaieyenljcwlhnj.supabase.co"},"server_test_project_url"],
+  [{SUPABASE_SERVICE_ROLE_KEY:undefined},"server_test_key_missing"],
+  [{SUPABASE_SERVICE_ROLE_KEY:"sb_secret_synthetic_opaque"},"server_test_key_opaque"],
+  [{SUPABASE_SERVICE_ROLE_KEY:"malformed.legacy.jwt"},"server_test_legacy_key_invalid"],
   [{APPLE_IAP_ENABLED:"true"},"server_provider_env"],[{VERCEL_AUTOMATION_BYPASS_SECRET:"fixture"},"server_automation_bypass"]
  ])await reject(req(token),{...env,...drift},p,stage);
  const make=(url,headers)=>new Request(url,{method:"POST",headers,body:JSON.stringify(body)});

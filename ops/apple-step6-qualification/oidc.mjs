@@ -66,7 +66,10 @@ function serverConfigRejection(env,p){
  if(env.VERCEL_GIT_COMMIT_SHA&&env.VERCEL_GIT_COMMIT_SHA!==p.revision)return "server_revision";
  if(!validDeployment(env.VERCEL_DEPLOYMENT_ID))return "server_deployment";
  if(!validOrigin("https://"+env.VERCEL_URL))return "server_origin";
- if(env.NEXT_PUBLIC_SUPABASE_URL!=="https://"+PROJECT+".supabase.co"||!testServiceRoleKey(env.NEXT_PUBLIC_SUPABASE_URL,PROJECT,env.SUPABASE_SERVICE_ROLE_KEY))return "server_test_project_key";
+ if(env.NEXT_PUBLIC_SUPABASE_URL!=="https://"+PROJECT+".supabase.co")return "server_test_project_url";
+ if(typeof env.SUPABASE_SERVICE_ROLE_KEY!=="string"||!env.SUPABASE_SERVICE_ROLE_KEY)return "server_test_key_missing";
+ if(env.SUPABASE_SERVICE_ROLE_KEY.startsWith("sb_secret_"))return "server_test_key_opaque";
+ if(!testServiceRoleKey(env.NEXT_PUBLIC_SUPABASE_URL,PROJECT,env.SUPABASE_SERVICE_ROLE_KEY))return "server_test_legacy_key_invalid";
  if(Object.keys(env).some(k=>/^(?:APPLE_|ACCOUNT_DELETION_APPLE_|EXPO_PUBLIC_APPLE_|NEXT_PUBLIC_APPLE_)/.test(k)&&Boolean(env[k])))return "server_provider_env";
  if(env.VERCEL_AUTOMATION_BYPASS_SECRET)return "server_automation_bypass";
  return null;
