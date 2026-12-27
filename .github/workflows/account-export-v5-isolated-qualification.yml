@@ -1,0 +1,43 @@
+# REVIEW ONLY; no dispatch until owner approves exact permit/setup.
+name: Exact isolated V5 export qualification
+on:
+  workflow_dispatch:
+    inputs:
+      permit:
+        description: Exact one-use isolated V5 permit UUID
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: account-export-v5-isolated-qualification
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 &&
+      vars.HOOPCHECK_ACCOUNT_EXPORT_V5_QUALIFICATION_ENABLED == 'true' &&
+      vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl'
+    runs-on: ubuntu-latest
+    environment: hoopcheck-privacy-isolated
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --omit=dev
+      - name: Execute exact one-use Test V5 qualification
+        env:
+          V5_QUALIFICATION_ENABLED: 'true'
+          V5_QUALIFICATION_PERMIT: ${{ inputs.permit }}
+          V5_QUALIFICATION_PROJECT_REF: oibsppyngtbfaitlxlvl
+          NEXT_PUBLIC_SUPABASE_URL: https://oibsppyngtbfaitlxlvl.supabase.co
+          ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY }}
+          V5_QUALIFICATION_ANON_KEY: ${{ vars.HOOPCHECK_D5_PREP_TEST_ANON_KEY }}
+        run: node ops/account-export-v5-qualification/runner.mjs
