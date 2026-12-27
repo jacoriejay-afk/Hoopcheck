@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
+import { reconcileExactFollowOrigin } from "./notification-follow-origin-review.mjs";
 
 const inputs = [
   {
@@ -78,7 +79,9 @@ function allowlist(sql,kind,values) {
 }
 
 export function composeNotificationReview() {
-  const [dm,retire,push,receipt,checkOriginal,commentOriginal] = inputs.map(readCandidate);
+  const [dm,retire,push,receiptRaw,checkRaw,commentOriginal] = inputs.map(readCandidate);
+  const receipt = reconcileExactFollowOrigin(receiptRaw);
+  const checkOriginal = reconcileExactFollowOrigin(checkRaw);
   let check = exactlyOne(checkOriginal,/^ OR NOT EXISTS \(SELECT FROM pg_constraint WHERE conrelid='public\.notifications'::regclass AND conname='notifications_notification_type_check' AND pg_get_constraintdef\(oid\)=.*$/gm,parity("hc_expected_dm2_notice","type"));
   check = exactlyOne(check,/^ OR NOT EXISTS \(SELECT FROM pg_constraint WHERE conrelid='public\.notifications'::regclass AND conname='notifications_target_type_check' AND pg_get_constraintdef\(oid\)=.*$/gm,parity("hc_expected_dm2_notice","target"));
   check = allowlist(allowlist(check,"type",checkTypes),"target",feedTargets);
