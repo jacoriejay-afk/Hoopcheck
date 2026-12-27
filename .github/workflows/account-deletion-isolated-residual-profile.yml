@@ -1,0 +1,40 @@
+name: Isolated residual profile (one use)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: account-deletion-private-isolated
+  cancel-in-progress: false
+jobs:
+  residual-profile:
+    if: >-
+      github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+      github.run_attempt == 1 && github.actor_id == '336123767' &&
+      vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' &&
+      vars.HOOPCHECK_D5_RESIDUAL_PROFILE_RUN_ENABLED == 'true' &&
+      vars.HOOPCHECK_D5_EXACT_STEP8_RUN_ENABLED != 'true' &&
+      vars.HOOPCHECK_ACCOUNT_DELETION_ISOLATED_RUN_ENABLED != 'true' &&
+      vars.HOOPCHECK_APPLE_STEP6_PREPARATION_ENABLED != 'true' &&
+      vars.HOOPCHECK_ACCOUNT_DELETION_APPLE_QUALIFICATION_RUN_ENABLED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: hoopcheck-privacy-isolated
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Exact residual profile (no dependencies or provider credentials)
+        env:
+          HOOPCHECK_D5_RESIDUAL_PROFILE_RUN_ENABLED: ${{ vars.HOOPCHECK_D5_RESIDUAL_PROFILE_RUN_ENABLED }}
+          HOOPCHECK_D5_RESIDUAL_PROFILE_RUN: ${{ vars.HOOPCHECK_D5_RESIDUAL_PROFILE_RUN }}
+          HOOPCHECK_D5_RESIDUAL_PROFILE_REVISION: ${{ vars.HOOPCHECK_D5_RESIDUAL_PROFILE_REVISION }}
+          HOOPCHECK_D5_RESIDUAL_PROFILE_GRANT: ${{ vars.HOOPCHECK_D5_RESIDUAL_PROFILE_GRANT }}
+          ACCOUNT_DELETION_EXPECTED_PROJECT_REF: oibsppyngtbfaitlxlvl
+          NEXT_PUBLIC_SUPABASE_URL: https://oibsppyngtbfaitlxlvl.supabase.co
+          ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY }}
+        run: node ops/r2-residual-profile/runner.mjs
