@@ -53,10 +53,26 @@ export function testServiceRoleKey(origin,ref,key){
  }catch{return false;}
 }
 export function validPermit(p){return exact(p,["revision","runId","requestId","ownerId","fence","target"])&&SHA.test(p.revision)&&RUN.test(p.runId)&&[p.requestId,p.ownerId].every(x=>typeof x==="string"&&UUID.test(x))&&typeof p.fence==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(p.fence)&&p.target==="apple-step6-qualification";}
+// Finite, non-secret failure codes for this standalone qualification only.
+// Configuration gates are unchanged; the first failed predicate is classified.
+const serverDiagnostic=code=>console.warn("Apple Step6 qualification diagnostic: "+code);
+function safeDiagnostic(report,code){try{report(code);}catch{/* logging never changes admission */}}
+function serverConfigRejection(env,p){
+ if(!validPermit(p))return "server_permit";
+ if(env.VERCEL!=="1")return "server_runtime";
+ if(env.VERCEL_ENV!=="preview")return "server_environment";
+ if(env.VERCEL_TARGET_ENV!==p.target)return "server_target";
+ if(env.VERCEL_PROJECT_ID!==PROJECT_ID||env.VERCEL_PROJECT_NAME!=="hoopcheck-apple-sandbox")return "server_project";
+ if(env.VERCEL_GIT_COMMIT_SHA&&env.VERCEL_GIT_COMMIT_SHA!==p.revision)return "server_revision";
+ if(!validDeployment(env.VERCEL_DEPLOYMENT_ID))return "server_deployment";
+ if(!validOrigin("https://"+env.VERCEL_URL))return "server_origin";
+ if(env.NEXT_PUBLIC_SUPABASE_URL!=="https://"+PROJECT+".supabase.co"||!testServiceRoleKey(env.NEXT_PUBLIC_SUPABASE_URL,PROJECT,env.SUPABASE_SERVICE_ROLE_KEY))return "server_test_project_key";
+ if(Object.keys(env).some(k=>/^(?:APPLE_|ACCOUNT_DELETION_APPLE_|EXPO_PUBLIC_APPLE_|NEXT_PUBLIC_APPLE_)/.test(k)&&Boolean(env[k])))return "server_provider_env";
+ if(env.VERCEL_AUTOMATION_BYPASS_SECRET)return "server_automation_bypass";
+ return null;
+}
 export function serverConfig(env,p){
- if(!validPermit(p)||env.VERCEL!=="1"||env.VERCEL_ENV!=="preview"||env.VERCEL_TARGET_ENV!==p.target||env.VERCEL_PROJECT_ID!==PROJECT_ID||env.VERCEL_PROJECT_NAME!=="hoopcheck-apple-sandbox"||(env.VERCEL_GIT_COMMIT_SHA&&env.VERCEL_GIT_COMMIT_SHA!==p.revision)||!validDeployment(env.VERCEL_DEPLOYMENT_ID)||!validOrigin("https://"+env.VERCEL_URL)||
- env.NEXT_PUBLIC_SUPABASE_URL!=="https://"+PROJECT+".supabase.co"||!testServiceRoleKey(env.NEXT_PUBLIC_SUPABASE_URL,PROJECT,env.SUPABASE_SERVICE_ROLE_KEY)||
- Object.keys(env).some(k=>/^(?:APPLE_|ACCOUNT_DELETION_APPLE_|EXPO_PUBLIC_APPLE_|NEXT_PUBLIC_APPLE_)/.test(k)&&Boolean(env[k]))||env.VERCEL_AUTOMATION_BYPASS_SECRET)return null;
+ if(serverConfigRejection(env,p))return null;
  return Object.freeze({...p,origin:"https://"+env.VERCEL_URL,deploymentId:env.VERCEL_DEPLOYMENT_ID});
 }
 function decode(s){if(!/^[A-Za-z0-9_-]+$/.test(s))bad();const b=Buffer.from(s,"base64url");if(b.toString("base64url")!==s)bad();return b;}
@@ -84,21 +100,39 @@ async function getJson(url,fetchImpl,headers={Accept:"application/json"}){
  const r=await fetchImpl(url,{method:"GET",headers,redirect:"error",cache:"no-store",signal:AbortSignal.timeout(6000)});
  if(r.url!==url)bad();return readJson(r);
 }
-export async function verifyQualification(request,env,permit,fetchImpl=fetch,now=Date.now){
- try{const s=serverConfig(env,permit),mode=classifyAppleStep6(request,APPLE_STEP6_PATH);if(!s||request.url!==s.origin+APPLE_STEP6_PATH||mode.state!=="candidate"||request.headers.get("x-vercel-trusted-oidc-idp-token")!==mode.token)return null;
- const p=claims(mode.token,s,now());if(!p)return null;
- const keys=await getJson(ISS+"/.well-known/jwks",fetchImpl);if(!Array.isArray(keys?.keys)||keys.keys.length>16)return null;
- const ks=keys.keys.filter(k=>k?.kid===p.kid);if(ks.length!==1||ks[0].kty!=="RSA"||(ks[0].use&&ks[0].use!=="sig")||(ks[0].alg&&ks[0].alg!=="RS256"))return null;
- const pub=createPublicKey({key:ks[0],format:"jwk"});if(pub.asymmetricKeyType!=="rsa"||!verify("RSA-SHA256",p.input,pub,p.signature))return null;
+export async function verifyQualification(request,env,permit,fetchImpl=fetch,now=Date.now,report=serverDiagnostic){
+ let stage="server_config";
+ // Exact materialized permits only; a default-dark template stays silent.
+ // The actual HTTP denial remains identical and never exposes stage details.
+ const deny=code=>{if(validPermit(permit))safeDiagnostic(report,code);return null;};
+ try{
+ const s=serverConfig(env,permit);if(!s)return deny(serverConfigRejection(env,permit)??"server_config");
+ if(request.url!==s.origin+APPLE_STEP6_PATH)return deny("server_request_url");
+ const mode=classifyAppleStep6(request,APPLE_STEP6_PATH);
+ if(mode.state!=="candidate")return deny(mode.state==="absent"?"server_machine_header_absent":"server_machine_header_rejected");
+ // Trusted Sources checks this transport header at ingress, but the
+ // platform may consume it before invoking the function. It is NOT the app
+ // credential. If forwarded it must match; if absent, the distinct machine
+ // JWT still has to pass every independent check below and the handler HMAC.
+ const trusted=request.headers.get("x-vercel-trusted-oidc-idp-token");
+ if(trusted!==null&&trusted!==mode.token)return deny("server_trusted_header_mismatch");
+ const p=claims(mode.token,s,now());if(!p)return deny("server_claims");
+ stage="server_jwks";
+ const keys=await getJson(ISS+"/.well-known/jwks",fetchImpl);if(!Array.isArray(keys?.keys)||keys.keys.length>16)return deny(stage);
+ const ks=keys.keys.filter(k=>k?.kid===p.kid);if(ks.length!==1||ks[0].kty!=="RSA"||(ks[0].use&&ks[0].use!=="sig")||(ks[0].alg&&ks[0].alg!=="RS256"))return deny(stage);
+ stage="server_signature";
+ const pub=createPublicKey({key:ks[0],format:"jwk"});if(pub.asymmetricKeyType!=="rsa"||!verify("RSA-SHA256",p.input,pub,p.signature))return deny(stage);
+ stage="server_protected_review";
  const api="https://api.github.com/repos/"+REPO,ep=api+"/environments/"+ENV,rp=api+"/actions/runs/"+p.run;
  const [e,branches,r,reviews,jobs]=await Promise.all([getJson(ep,fetchImpl),getJson(ep+"/deployment-branch-policies",fetchImpl),getJson(rp,fetchImpl),getJson(rp+"/approvals",fetchImpl),getJson(rp+"/jobs?filter=latest&per_page=2",fetchImpl)]);
  const rr=e?.protection_rules?.filter(x=>x.type==="required_reviewers"),a=Array.isArray(reviews)&&reviews.length===1?reviews[0]:null,j=jobs?.total_count===1&&jobs.jobs?.length===1?jobs.jobs[0]:null;
  if(!(e?.id===EID&&e.name===ENV&&e.can_admins_bypass===false&&e.deployment_branch_policy?.custom_branch_policies===true&&e.deployment_branch_policy?.protected_branches===false&&e.protection_rules?.filter(x=>x.type==="branch_policy").length===1&&rr?.length===1&&rr[0].prevent_self_review===false&&rr[0].reviewers?.length===1&&rr[0].reviewers[0].type==="User"&&rr[0].reviewers[0].reviewer?.id===OWNER&&
  branches?.total_count===1&&branches.branch_policies?.length===1&&branches.branch_policies[0].name==="main"&&branches.branch_policies[0].type==="branch"&&
  String(r?.id)===p.run&&r.run_attempt===1&&r.status==="in_progress"&&r.event===p.event&&[WORKFLOW,WORKFLOW+"@main",WORKFLOW+"@refs/heads/main"].includes(r.path)&&r.head_sha===s.revision&&r.head_branch==="main"&&r.repository?.id===REPO_ID&&r.repository?.owner?.id===OWNER&&r.head_repository?.id===REPO_ID&&r.head_repository?.owner?.id===OWNER&&r.actor?.type==="User"&&r.actor?.id===OWNER&&r.triggering_actor?.type==="User"&&r.triggering_actor?.id===OWNER&&
- a?.state==="approved"&&a.user?.type==="User"&&a.user.id===OWNER&&a.environments?.length===1&&a.environments[0].id===EID&&a.environments[0].name===ENV&&j?.name==="deletion"&&j.status==="in_progress"&&j.head_sha===s.revision&&String(j.run_id)===p.run&&now()<p.expires))return null;
+ a?.state==="approved"&&a.user?.type==="User"&&a.user.id===OWNER&&a.environments?.length===1&&a.environments[0].id===EID&&a.environments[0].name===ENV&&j?.name==="deletion"&&j.status==="in_progress"&&j.head_sha===s.revision&&String(j.run_id)===p.run&&now()<p.expires))return deny(stage);
+ if(trusted===null)safeDiagnostic(report,"server_trusted_header_absent_app_auth_verified");
  return Object.freeze({token:mode.token,expires:p.expires});
- }catch{return null}
+ }catch{return deny(stage)}
 }
 export async function readQualificationBody(req){
  try{if(req.headers.get("content-type")?.split(";")[0]!=="application/json")return null;return parseAppleStep6Body(await readJson(new Response(req.body),4096));}catch{return null;}
