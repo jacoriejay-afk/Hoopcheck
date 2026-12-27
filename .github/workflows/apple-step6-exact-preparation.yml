@@ -1,0 +1,67 @@
+name: Isolated Apple Step6 exact preparation
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Exact isolated intake or preparation
+        type: choice
+        options: [intake, prepare]
+        required: true
+      permit:
+        description: Independently armed one-use preparation permit UUID
+        type: string
+        required: true
+      request:
+        description: Exact sealed request UUID (prepare only)
+        type: string
+        required: false
+        default: ''
+      owner:
+        description: Exact sealed synthetic owner UUID (prepare only)
+        type: string
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: account-deletion-private-isolated
+  cancel-in-progress: false
+jobs:
+  exact-preparation:
+    if: >-
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      vars.HOOPCHECK_APPLE_STEP6_PREPARATION_ENABLED == 'true' &&
+      vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' &&
+      vars.HOOPCHECK_ACCOUNT_DELETION_ISOLATED_RUN_ENABLED != 'true' &&
+      vars.HOOPCHECK_ACCOUNT_DELETION_APPLE_QUALIFICATION_RUN_ENABLED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    environment: hoopcheck-privacy-isolated
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --omit=dev
+      - name: Exact controlled isolated preparation
+        env:
+          D5_PREP_ENABLED: 'true'
+          D5_PREP_MODE: ${{ inputs.mode }}
+          D5_PREP_PERMIT: ${{ inputs.permit }}
+          D5_PREP_REQUEST: ${{ inputs.request }}
+          D5_PREP_OWNER: ${{ inputs.owner }}
+          D5_PREP_TEST_ANON_KEY: ${{ vars.HOOPCHECK_D5_PREP_TEST_ANON_KEY }}
+          ACCOUNT_DELETION_EXPECTED_PROJECT_REF: oibsppyngtbfaitlxlvl
+          NEXT_PUBLIC_SUPABASE_URL: https://oibsppyngtbfaitlxlvl.supabase.co
+          ACCOUNT_DELETION_APPROVED_POLICY_VERSION: hoopcheck-deletion-v1-owner-approved
+          ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY }}
+          ACCOUNT_DELETION_COMPLETION_API_KEY: ${{ secrets.ACCOUNT_DELETION_COMPLETION_API_KEY }}
+          ACCOUNT_DELETION_COMPLETION_ENCRYPTION_KEY: ${{ secrets.ACCOUNT_DELETION_COMPLETION_ENCRYPTION_KEY }}
+          ACCOUNT_DELETION_PRIVATE_SCHEDULER_ENABLED: 'true'
+          ACCOUNT_DELETION_WORKER_ENABLED: 'true'
+          ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED: 'true'
+        run: node --experimental-strip-types ops/apple-step6-preparation/runner.mjs
