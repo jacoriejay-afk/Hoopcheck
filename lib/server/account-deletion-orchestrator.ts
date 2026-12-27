@@ -252,7 +252,7 @@ export async function revokeDeletionAppleAuthorizations(client:Rpc,lease:Deletio
 // live activation is implied by this adapter. Key rotation/retention and
 // verified non-relay contact availability must be approved before rollout.
 type CompletionUser={id:string;email?:string;email_confirmed_at?:string};
-type CompletionConfig={key:Buffer;apiKey:string;from:string};
+type CompletionConfig={key:Buffer;apiKey:string;from:string;signedDelivery?:boolean};
 export function createCompletionEffects(client:Rpc,readUser:(id:string)=>Promise<CompletionUser>,config:CompletionConfig,request:typeof fetch=fetch,assertAuthorized:(lease:DeletionLease)=>Promise<void>=async()=>{}){
  // The delivery and contact scrub precede the final database transition.
  const subject="An update on your HoopCheck account deletion";
@@ -296,7 +296,9 @@ export function createCompletionEffects(client:Rpc,readUser:(id:string)=>Promise
  return {
   capture_completion_contact:async(l:DeletionLease)=>{
    const old=await action(l,"capture_read");
-   if(old.envelope){unseal(l,old.envelope);return {confirmed:true as const,receipt:"completion_contact_captured"};}
+   const signed=config.signedDelivery===true;
+   if(signed?(old.signed_mode!==true||old.signed_active!==true):old.signed_mode===true)throw Error("Completion contact delivery mode mismatch.");
+   if(old.envelope){if(signed&&old.capture_bound!==true)throw Error("Signed completion contact requires reconciliation.");unseal(l,old.envelope);return {confirmed:true as const,receipt:"completion_contact_captured"};}
    await assertAuthorized(l);
    const user=await readUser(l.ownerId);
    if(user.id!==l.ownerId||!user.email_confirmed_at||!validContact(user.email))throw Error("Verified non-relay completion contact required.");
@@ -305,7 +307,31 @@ export function createCompletionEffects(client:Rpc,readUser:(id:string)=>Promise
   },
   notify_completion:async(l:DeletionLease)=>{
    let state=await action(l,"read");const email=unseal(l,state.envelope);
-   if(state.delivered===true)return {confirmed:true as const,receipt:"completion_email_delivered"};
+   const signed=config.signedDelivery===true;
+   if(signed?(state.signed_mode!==true||state.signed_active!==true):state.signed_mode===true)throw Error("Completion delivery mode mismatch.");
+   if(state.delivered===true){
+    if(signed&&state.signed_ready!==true)throw Error("Signed completion delivery requires reconciliation.");
+    return {confirmed:true as const,receipt:"completion_email_delivered"};
+   }
+   if(signed){
+    if(config.from!=="privacy@hoopcheck.online")throw Error("Signed completion sender mismatch.");
+    if(!state.provider_id){
+     // An unknown prior provider outcome is held; never retry the POST in signed mode.
+     if(state.first_attempt_at)throw Error("Signed completion delivery requires reconciliation.");
+     state=await action(l,"prepare_signed",{p_envelope:createHash("sha256").update(email,"utf8").digest("hex")});
+     const tag=state.delivery_tag;
+     if(state.signed_mode!==true||state.signed_active!==true||typeof tag!=="string"||!uuid.test(tag)||state.first_attempt_at||state.provider_id)throw Error("Signed completion preparation unavailable.");
+     state=await action(l,"begin");
+     if(state.signed_mode!==true||state.signed_active!==true||state.delivery_tag!==tag||!state.first_attempt_at||state.provider_id)throw Error("Signed completion intent unavailable.");
+     const sent=await mail(l,"POST","/emails",{from:config.from,to:[email],subject,text:body,tags:[{name:"hoopcheck_deletion_delivery",value:tag}]},"deletion-complete/"+l.requestId);
+     if(typeof sent.id!=="string"||!uuid.test(sent.id))throw Error("Completion acceptance unverified.");
+     state=await action(l,"accepted",{p_provider:sent.id});
+     if(state.provider_id!==sent.id||state.delivery_tag!==tag)throw Error("Completion acceptance mismatch.");
+    }
+    if(typeof state.provider_id!=="string"||!uuid.test(state.provider_id)||state.signed_mode!==true||state.signed_active!==true||state.signed_ready!==true)throw Error("Signed provider delivery pending.");
+    if((await action(l,"delivered",{p_provider:state.provider_id})).delivered!==true)throw Error("Completion delivery not recorded.");
+    return {confirmed:true as const,receipt:"completion_email_delivered"};
+   }
    if(!state.provider_id){
     state=await action(l,"begin");
     const start=typeof state.first_attempt_at==="string"?Date.parse(state.first_attempt_at):NaN;
