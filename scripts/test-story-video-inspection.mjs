@@ -28,10 +28,34 @@ test("worker uses exact private path, bounded bytes, durable fence, and never ca
  const req=async(url,options)=>{assert.equal(url.pathname,"/storage/v1/object/authenticated/hoopfeed-private-videos/"+lease.object_path);assert.equal(options.redirect,"error");return new Response("abc",{headers:{"content-type":"video/mp4"}});};
  assert.equal((await fetchInspectionBytes("https://fixture.invalid","token",lease,req)).toString(),"abc");
  await assert.rejects(fetchInspectionBytes("https://fixture.invalid","token",lease,async()=>new Response("abcd",{headers:{"content-type":"video/mp4"}})));
- const calls=[],client={async rpc(name,args){calls.push([name,args]);return name==="claim_story_video_inspection"?{data:lease}:{data:true};}};
+ const calls=[],client={async rpc(name,args){calls.push([name,args]);return name==="claim_story_video_inspection_budgeted"?{data:lease}:{data:true};}};
  const result={state:"verified",sha256:"a".repeat(64),duration_ms:1000,width:160,height:90,audio:true};
  assert.equal(await runStoryInspection(client,async()=>Buffer.from("abc"),async()=>result),"verified");
- assert.deepEqual(calls,[["claim_story_video_inspection",undefined],["finish_story_video_inspection",{p_id:id,p_fence:fence,p_result:result}]]);
+ assert.deepEqual(calls,[["claim_story_video_inspection_budgeted",undefined],["finish_story_video_inspection",{p_id:id,p_fence:fence,p_result:result}]]);
  await assert.rejects(runStoryInspection(client,async()=>Buffer.from("abc"),async()=>{throw Error("decoder missing");}),/decoder missing/);
  assert.equal(await runStoryInspection(client,async()=>Buffer.from("abc"),async()=>{throw new InvalidVideo();}),"rejected");
+});
+
+test("budgeted inspection refuses unavailable or denied admission without legacy RPC or byte read",async()=>{
+ for(const reply of [{data:{state:"disabled"}},{data:{state:"idle"}},{error:{code:"42501"}},{data:{state:"unexpected"}}]){
+  const calls=[],client={async rpc(name,args){calls.push([name,args]);return reply;}};
+  const never=()=>{throw Error("must not read bytes");};
+  if(["disabled","idle"].includes(reply.data?.state))assert.equal(await runStoryInspection(client,never,never),reply.data.state);
+  else await assert.rejects(runStoryInspection(client,never,never),/claim unavailable|Invalid inspection lease/);
+  assert.deepEqual(calls,[["claim_story_video_inspection_budgeted",undefined]]);
+ }
+});
+
+test("inspection target pin chooses budgeted Test and explicitly approved existing production only",async()=>{
+ const isolated={NEXT_PUBLIC_SUPABASE_URL:"https://oibsppyngtbfaitlxlvl.supabase.co",HOOPCHECK_APPROVED_ISOLATED_MEDIA_PROJECT_URL:"https://oibsppyngtbfaitlxlvl.supabase.co"};
+ const production={NEXT_PUBLIC_SUPABASE_URL:"https://ucbdceaieyenljcwlhnj.supabase.co",HOOPCHECK_APPROVED_PRODUCTION_MEDIA_PROJECT_URL:"https://ucbdceaieyenljcwlhnj.supabase.co",HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED:"true"};
+ const calls=[],client={async rpc(name,args){calls.push([name,args]);return {data:{state:"disabled"}};}};
+ const never=()=>{throw Error("must not read bytes");};
+ for(const [target,name] of [[isolated,"claim_story_video_inspection_budgeted"],[production,"claim_story_video_inspection"]]){
+  calls.length=0;assert.equal(await runStoryInspection(client,never,never,target),"disabled");
+  assert.deepEqual(calls,[[name,undefined]]);
+ }
+ calls.length=0;await assert.rejects(runStoryInspection(client,never,never,{...production,HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED:"false"}),/Unapproved worker project/);
+ await assert.rejects(runStoryInspection(client,never,never,{...isolated,NEXT_PUBLIC_SUPABASE_URL:"https://wrong.supabase.co"}),/Unapproved worker project/);
+ assert.deepEqual(calls,[]);
 });

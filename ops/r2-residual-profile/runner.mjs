@@ -1,0 +1,13 @@
+// Exact isolated profile and owned DM continuation only. No global queue,
+// client-controlled identity, Auth, Storage, provider, or completion email.
+const e=process.env,ref='oibsppyngtbfaitlxlvl',origin=`https://${ref}.supabase.co`,key=e.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY,grant=e.HOOPCHECK_D5_RESIDUAL_PROFILE_GRANT,run=e.GITHUB_RUN_ID,rev=e.GITHUB_SHA;
+const validKey=()=>{try{const p=key.split('.');if(p.length!==3||!p.every(x=>/^[A-Za-z0-9_-]+$/.test(x)&&Buffer.from(x,'base64url').toString('base64url')===x))return false;const h=JSON.parse(Buffer.from(p[0],'base64url')),c=JSON.parse(Buffer.from(p[1],'base64url'));return h.alg==='HS256'&&Buffer.from(p[2],'base64url').length===32&&c.iss==='supabase'&&c.role==='service_role'&&c.ref===ref&&Number.isSafeInteger(c.exp)&&c.exp*1000>Date.now();}catch{return false;}};
+const enabled=()=>e.HOOPCHECK_D5_RESIDUAL_PROFILE_RUN_ENABLED==='true'&&e.HOOPCHECK_D5_RESIDUAL_PROFILE_GRANT===grant&&e.HOOPCHECK_D5_RESIDUAL_PROFILE_RUN===run&&e.HOOPCHECK_D5_RESIDUAL_PROFILE_REVISION===rev&&e.GITHUB_RUN_ID===run&&e.GITHUB_SHA===rev&&e.GITHUB_RUN_ATTEMPT==='1'&&e.GITHUB_EVENT_NAME==='workflow_dispatch'&&e.GITHUB_REPOSITORY==='jacoriejay-afk/Hoopcheck'&&e.GITHUB_REF==='refs/heads/main'&&e.GITHUB_ACTOR_ID==='336123767'&&e.ACCOUNT_DELETION_EXPECTED_PROJECT_REF===ref&&e.NEXT_PUBLIC_SUPABASE_URL===origin&&e.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY===key;
+const rpc=async(name)=>{if(!enabled()||!['ready_isolated_residual_profile','finish_isolated_residual_profile'].includes(name))throw Error('held');const r=await fetch(origin+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:key,authorization:'Bearer '+key,'content-type':'application/json'},body:JSON.stringify({p_grant:grant,p_run:run,p_revision:rev}),redirect:'error',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(30_000)});if(!r.ok)throw Error('held');const value=await r.json();if(typeof value!=='boolean')throw Error('held');return value;};
+try{if(!enabled()||!validKey()||!(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i).test(grant??'')||!(/^[1-9][0-9]{0,29}$/).test(run??'')||!(/^[a-f0-9]{40}$/).test(rev??'')||process.argv.length!==2)throw Error('held');
+ const until=Date.now()+90_000;let ready=false;do{if(await rpc('ready_isolated_residual_profile')){ready=true;break;}if(Date.now()>=until)break;await new Promise(r=>setTimeout(r,1000));}while(Date.now()<until&&enabled());
+ if(!ready||Date.now()>=until||!enabled())throw Error('held');
+ // Exactly one effect call. Unknown response holds; never retry.
+ if(!await rpc('finish_isolated_residual_profile'))throw Error('held');
+ console.log('exact_residual_profile: checkpointed; next_step_held');
+}catch{console.error('exact_residual_profile: held');process.exitCode=1;}

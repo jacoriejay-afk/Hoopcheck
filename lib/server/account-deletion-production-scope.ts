@@ -200,6 +200,17 @@ const remainingRows = Object.freeze([
   {table: "profiles", column: "id"},
 ] as const);
 
+// Exact isolated synthetic text-post correction; no production route or
+// relaxation of the existing relational scope. An absent permit/RPC holds.
+function isolatedRestrictedRowsEnabled(): boolean {
+  if (process.env.HOOPCHECK_D5_ISOLATED_RESTRICTED_REMAINING_ENABLED !== "true") return false;
+  if (process.env.ACCOUNT_DELETION_EXPECTED_PROJECT_REF !== "oibsppyngtbfaitlxlvl" ||
+      process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://oibsppyngtbfaitlxlvl.supabase.co")
+    throw fail("Isolated restricted remaining-row scope unavailable.");
+  return true;
+}
+const isolatedRestrictedTables = new Set(["feed_posts", "fan_feed_posts", "player_contact_requests", "player_contact_messages"]);
+
 async function countRows(admin: SupabaseClient, table: string, column: string, ownerId: string): Promise<number> {
   const result = await admin.from(table).select(column, {count: "exact", head: true}).eq(column, ownerId);
   if (result.error || typeof result.count !== "number") throw fail("Deletion row proof unavailable.");
@@ -208,6 +219,7 @@ async function countRows(admin: SupabaseClient, table: string, column: string, o
 
 const removeRemainingRows: Effect = async (lease, key) => {
   effectLease(lease, key, "remove_or_anonymize_user_data", 7);
+  const isolatedRestricted = isolatedRestrictedRowsEnabled();
   const admin = adminClient();
   await assertFrozen(lease);
   // Hold: open support tickets are security/legal evidence. Their presence
@@ -215,7 +227,12 @@ const removeRemainingRows: Effect = async (lease, key) => {
   // or bypassed here.
   if (await countRows(admin, "support_tickets", "requester_id", lease.ownerId) !== 0)
     throw fail("Deletion held by unresolved support records.");
+  if (isolatedRestricted) {
+    await rpcTrue(admin, "erase_isolated_approved_restricted_remaining_rows", policyBindings(lease));
+    await assertFrozen(lease);
+  }
   for (const mapping of remainingRows) {
+    if (isolatedRestricted && isolatedRestrictedTables.has(mapping.table)) continue;
     await assertFrozen(lease);
     const removed = await admin.from(mapping.table).delete().eq(mapping.column, lease.ownerId);
     if (removed.error) throw fail("Remaining row erasure not confirmed.");
@@ -387,6 +404,7 @@ const verifyFullErasure: Effect = async (lease, key) => {
   // check is that no review still carries the subject as its author, which
   // is exactly what the approved minimization guarantees.
   effectLease(lease, key, "verify_erasure", 9);
+  const isolatedRestricted = isolatedRestrictedRowsEnabled();
   const admin = adminClient();
   await assertLease(lease);
   await rpcTrue(admin, "verify_approved_deletion_known_absence", bindings(lease));
@@ -395,7 +413,12 @@ const verifyFullErasure: Effect = async (lease, key) => {
   await rpcTrue(admin, "verify_approved_deletion_exports_absent", policyBindings(lease));
   await rpcTrue(admin, "verify_approved_deletion_private_rows_absent", policyBindings(lease));
   await rpcTrue(admin, "verify_approved_deletion_provider_catalog_absent", policyBindings(lease));
+  if (isolatedRestricted) {
+    await rpcTrue(admin, "verify_isolated_approved_restricted_remaining_rows_absent", policyBindings(lease));
+    await assertLease(lease);
+  }
   for (const mapping of remainingRows) {
+    if (isolatedRestricted && isolatedRestrictedTables.has(mapping.table)) continue;
     if (await countRows(admin, mapping.table, mapping.column, lease.ownerId) !== 0)
       throw fail("Erasable rows remain.");
   }

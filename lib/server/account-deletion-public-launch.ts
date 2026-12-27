@@ -16,6 +16,10 @@ import {revokeAppleAuthorization} from "./apple-sign-in-authorization.ts";
 import type {RemoteAppleStep6} from "./apple-step6-machine.mjs";
 
 type Effect=DeletionEffects[keyof DeletionEffects];
+// Server-only recovery mode. The DB grant is one-use and exact to a protected
+// Test run. No account identifier is accepted from a workflow input.
+type ExactStep8Binding={grant:string;run:string;revision:string};
+const recoveryUuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 type Scope={
  policyVersion:string;
  approveScope:Effect;
@@ -40,7 +44,7 @@ const valid=(r:Awaited<ReturnType<Effect>>,receipt:string)=>{
 };
 const confirmed=(receipt:string)=>({confirmed:true as const,receipt});
 const count=(v:unknown)=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0;
-export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Scope,options:{enabled?:boolean;maxJobs?:number;allowReviewedCatalogRevocation?:boolean;runtimeGate?:()=>boolean;onDiagnostic?:(diagnostic:{step:string;error:string;where?:string})=>void}={}){
+export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Scope,options:{exactIsolatedStep910?:ExactStep8Binding;exactIsolatedStep8?:ExactStep8Binding;enabled?:boolean;maxJobs?:number;allowReviewedCatalogRevocation?:boolean;runtimeGate?:()=>boolean;onDiagnostic?:(diagnostic:{step:string;error:string;where?:string})=>void}={}){
  if(typeof input.policyVersion!=="string"||!input.policyVersion.trim()||input.policyVersion.length>100)throw Error("Deletion policy approval required.");
  for(const name of ["approveScope","freezeAllWrites","preserveBilling","removeProviderMedia","removeRemainingRows","verifyFullErasure","readUser"] as const)
   if(typeof input[name]!=="function")throw Error("Incomplete deletion composition.");
@@ -87,7 +91,11 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
   if(result.error||result.data?.ok!==true)throw Error("Deletion provider scope unconfirmed.");
   await boundary(l,true);return result.data;
  };
- const completion=createCompletionEffects(admin,scope.readUser,scope.completion,scope.completionFetcher,l=>boundary(l,false));
+ const exact910=options.exactIsolatedStep910?Object.freeze({...options.exactIsolatedStep910}):null;
+ const exact=options.exactIsolatedStep8?Object.freeze({...options.exactIsolatedStep8}):null;
+ if(exact&&exact910)throw Error("Exact recovery modes are mutually exclusive.");
+ const absentCompletionEffect:Effect=async()=>{throw Error("Completion not authorized for exact Step8 recovery.");};
+ const completion=(exact||exact910)?{capture_completion_contact:absentCompletionEffect,notify_completion:absentCompletionEffect,remove_completion_contact:absentCompletionEffect}:createCompletionEffects(admin,scope.readUser,scope.completion,scope.completionFetcher,l=>boundary(l,false));
  const base:DeletionEffects={
   approve_scope:async(l,k)=>{valid(await scope.approveScope(l,k),"approved_full_deletion_scope");return confirmed("approved_full_deletion_scope");},
   capture_completion_contact:completion.capture_completion_contact,
@@ -187,6 +195,61 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
   await boundary(l,index>=2&&index<=7);
   return result;
  }])) as DeletionEffects;
+ if(exact910){
+  let used=false;
+  const binding={p_grant:exact910.grant,p_run:exact910.run,p_revision:exact910.revision};
+  return async(signal?:AbortSignal)=>{
+   const held={status:"error" as const,completed:0};
+   if(used||signal?.aborted||!enabled()||process.env.HOOPCHECK_D5_ISOLATED_RESTRICTED_REMAINING_ENABLED!=="true"||process.env.HOOPCHECK_FEED_MEDIA_CLEANUP_CAPTURE_REQUIRED!=="true"||
+    process.env.ACCOUNT_DELETION_EXPECTED_PROJECT_REF!=="oibsppyngtbfaitlxlvl"||process.env.NEXT_PUBLIC_SUPABASE_URL!=="https://oibsppyngtbfaitlxlvl.supabase.co"||
+    !recoveryUuid.test(exact910.grant)||!(/^[1-9][0-9]{0,29}$/).test(exact910.run)||!(/^[a-f0-9]{40}$/).test(exact910.revision))return held;
+   used=true;
+   try{
+    const claim=await admin.rpc("claim_isolated_exact_step910",binding);
+    if(claim.error||!Array.isArray(claim.data)||claim.data.length!==1)return held;
+    const row=claim.data[0];
+    if(!recoveryUuid.test(row?.request_id??"")||!recoveryUuid.test(row?.owner_id??"")||!recoveryUuid.test(row?.fence??"")||row.policy_version!==scope.policyVersion||
+     !Array.isArray(row.completed)||row.completed.length!==8||!row.completed.every((s:unknown,i:number)=>s===deletionSteps[i]))return held;
+    let l:DeletionLease=Object.freeze({requestId:row.request_id,ownerId:row.owner_id,fence:row.fence,policyVersion:row.policy_version,completed:Object.freeze([...row.completed])});
+    for(const [step,receipt] of [["delete_auth_identity","auth_absence_verified"],["verify_erasure","arena_and_approved_account_absence_verified"]] as const){
+     const r=await guarded[step](l,l.requestId+":"+step);
+     if(r.confirmed!==true||r.receipt!==receipt)return held;
+     await boundary(l,true);
+     const ack=await admin.rpc("checkpoint_isolated_exact_step910",{...binding,...bindings(l),p_step:step});
+     if(ack.error||ack.data!==true)return held;
+     l=Object.freeze({...l,completed:Object.freeze([...l.completed,step])});
+    }
+    return {status:"limit" as const,completed:0}; // Step11/12 never enter this lane.
+   }catch{return held;}
+  };
+ }
+ if(exact){
+  let used=false;
+  const binding={p_grant:exact.grant,p_run:exact.run,p_revision:exact.revision};
+  return async(signal?:AbortSignal)=>{
+   const held={status:"error" as const,completed:0};
+   if(used||signal?.aborted||!enabled()||process.env.HOOPCHECK_D5_ISOLATED_RESTRICTED_REMAINING_ENABLED!=="true"||
+    process.env.ACCOUNT_DELETION_EXPECTED_PROJECT_REF!=="oibsppyngtbfaitlxlvl"||process.env.NEXT_PUBLIC_SUPABASE_URL!=="https://oibsppyngtbfaitlxlvl.supabase.co"||
+    !recoveryUuid.test(exact.grant)||!(/^[1-9][0-9]{0,29}$/).test(exact.run)||!(/^[a-f0-9]{40}$/).test(exact.revision))return held;
+   used=true;
+   try{
+    const claim=await admin.rpc("claim_isolated_exact_step8",binding);
+    if(claim.error||!Array.isArray(claim.data)||claim.data.length!==1)return held;
+    const row=claim.data[0];
+    if(!recoveryUuid.test(row?.request_id??"")||!recoveryUuid.test(row?.owner_id??"")||!recoveryUuid.test(row?.fence??"")||row.policy_version!==scope.policyVersion||
+     !Array.isArray(row.completed)||row.completed.length!==7||!row.completed.every((s:unknown,i:number)=>s===deletionSteps[i]))return held;
+    const l:DeletionLease=Object.freeze({requestId:row.request_id,ownerId:row.owner_id,fence:row.fence,policyVersion:row.policy_version,completed:Object.freeze([...row.completed])});
+    const r=await guarded.remove_or_anonymize_user_data(l,l.requestId+":remove_or_anonymize_user_data");
+    if(r.confirmed!==true||r.receipt!=="arena_and_approved_relational_erasure_verified")return held;
+    await boundary(l,true);
+    const ack=await admin.rpc("checkpoint_isolated_exact_step8",{...binding,...bindings(l)});
+    if(ack.error||ack.data!==true)return held;
+    // No full account completion status, no global claim, no fail/release,
+    // no Step9+ call. The durable ordinary lease expires naturally.
+    return {status:"limit" as const,completed:0};
+   }catch{return held;}
+  };
+ }
  const tick=createDeletionWorkerTick({rpc:(name,args)=>{if(!enabled())throw Error("Deletion composition unavailable.");return admin.rpc(name,args);}},guarded,{enabled:optionsEnabled,maxJobs:options.maxJobs,onDiagnostic:options.onDiagnostic});
  return async(signal?:AbortSignal)=>!enabled()?{status:"disabled" as const,completed:0}:tick(signal);
 }

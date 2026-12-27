@@ -49,8 +49,8 @@ export async function verifyStoryOutput(origin,key,path,bytes,type,request=fetch
  finally{reader.releaseLock();}
  if(size!==bytes.length||hash.digest("hex")!==digest(bytes))throw Error("Private output readback mismatch.");
 }
-export async function runStoryTranscode(client,download,store,transcode=transcodeVideo){
- const claim=await client.rpc("claim_story_video_transcode");
+export async function runStoryTranscode(client,download,store,transcode=transcodeVideo,environment){
+ const claim=await client.rpc(environment!==undefined&&resolveStoryWorkerTarget(environment).mode==="production"?"claim_story_video_transcode":"claim_story_video_transcode_budgeted");
  if(claim.error)throw Error("Transcode claim unavailable.");
  if(["disabled","idle"].includes(claim.data?.state))return claim.data.state;
  const j=validateTranscodeLease(claim.data),bytes=await download(j);
@@ -85,7 +85,7 @@ async function main(){
    const r=await client.storage.from("hoopfeed-private-videos").upload(path,bytes,{contentType:type,upsert:false,cacheControl:"0"});
    if(r.error||r.data?.path!==path)throw Error("Private output upload unavailable.");
    await verifyStoryOutput(origin,key,path,bytes,type);
-  });
+  },undefined,process.env);
   console.log("story_transcode: "+status);
  }catch{console.error("story_transcode: unavailable");process.exitCode=1;}
 }
