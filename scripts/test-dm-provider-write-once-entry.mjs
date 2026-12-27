@@ -17,7 +17,17 @@ function setup(fail=''){
   if(init.method==='POST'){assert.equal(cred,'Bearer '+owner.token);assert.equal(init.headers.apikey,keys.publishable);assert.equal(init.headers['x-upsert'],'false');assert.equal(init.headers['x-hoopcheck-write-once'],undefined);assert.equal(u.search,'');assert.equal(init.body.length,69);attempts++;if(fail==='unknown-upload')throw Error('lost');uploaded=true;return response(url,{Id:o.id,Key:bucket+'/'+path,version:'v1'})}
   assert.equal(init.headers['x-hoopcheck-write-once'],undefined);
   if(init.method==='DELETE'){assert.equal(cred,'Bearer '+keys.secret);assert.equal(u.searchParams.get('versionId'),o.version);if(fail==='unknown-delete')throw Error('lost');deleted=true;return response(url,{message:'Successfully deleted'})}
-  if(cred==='Bearer '+peer.token||cred===undefined)return response(url,{message:'Object not found'},404);
+  if(cred==='Bearer '+peer.token||cred===undefined){
+   if(fail==='wrapped-missing')return response(url,{statusCode:'404',error:'not_found',message:'Object not found'},400);
+   if(fail==='generic-400')return response(url,{statusCode:'400',error:'Bad Request',message:'Object not found'},400);
+   if(fail==='auth-400')return response(url,{statusCode:'401',error:'Unauthorized',message:'Object not found'},400);
+   if(fail==='wrong-missing-message')return response(url,{statusCode:'404',error:'not_found',message:'Invalid bucket'},400);
+   if(fail==='wrong-content-type')return response(url,{statusCode:'404',error:'not_found',message:'Object not found'},400,{'content-type':'text/plain'});
+   if(fail==='malformed-400')return response(url,'not json',400);
+   if(fail==='peer-info-generic'&&cred==='Bearer '+peer.token&&u.pathname.includes('/info/'))return response(url,{statusCode:'400',error:'Bad Request',message:'Invalid path'},400);
+   if(fail==='anon-generic'&&cred===undefined)return response(url,{statusCode:'400',error:'Bad Request',message:'Invalid path'},400);
+   return response(url,{message:'Object not found'},404);
+  }
   assert.equal(cred,'Bearer '+keys.secret);assert(uploaded);
   if(deleted){if(fail==='ambiguous-absence')return response(url,{error:'Unauthorized'},401);return response(url,{error:'not_found',message:'Object not found'},404)}
   if(u.pathname.includes('/info/'))return response(url,{id:fail==='foreign-id'?id(99):o.id,name:path,version:o.version,bucket_id:bucket,size:69,content_type:'image/png',etag:o.etag,archived_at:null,is_delete_marker:false,is_versioned:false,content_encoding:null});
@@ -30,3 +40,6 @@ test('trusted entry: exact owner-only one POST, admin exact read then version de
 });
 test('dark flag and invalid peer deny before any effect',async()=>{assert.equal(makeWriteOnceEntry({enabled:false}),null);const f=setup('invalid-peer');await assert.rejects(f.run()());assert.equal(f.requests.length,0);assert.equal(f.steps.length,0)});
 test('ambiguous upload / foreign info / ambiguous deletion or absence holds without retry',async()=>{for(const reason of ['unknown-upload','foreign-id','unknown-delete','ambiguous-absence']){const f=setup(reason);await assert.rejects(f.run()());assert.equal(f.attempts(),1);assert.equal(f.steps.at(-1),'hold');assert(!f.steps.includes('finish'));if(['unknown-upload','foreign-id'].includes(reason))assert(!f.requests.some(x=>x.method==='DELETE'));}});
+
+test('wrapped HTTP 400 with exact underlying object-not-found is a negative access proof',async()=>{const f=setup('wrapped-missing');assert.equal((await f.run()()).status,'passed-write-once-synthetic');assert.equal(f.requests.filter(x=>x.method==='DELETE').length,1);assert(f.auth.includes(peer.id));});
+test('generic, auth, malformed, mislabeled or incomplete HTTP 400 fails before cleanup',async()=>{for(const reason of ['generic-400','auth-400','wrong-missing-message','wrong-content-type','malformed-400','peer-info-generic','anon-generic']){const f=setup(reason);await assert.rejects(f.run()(),undefined,reason);assert.equal(f.attempts(),1);assert.equal(f.steps.at(-1),'hold');assert(!f.steps.includes('beginCleanup'));assert(!f.requests.some(x=>x.method==='DELETE'));}});

@@ -52,7 +52,19 @@ export function makeWriteOnceEntry({enabled=false,pin,proof,keys,owner,peer,veri
   must(r&&r.url===u.href&&!r.redirected);return r;
  };
  const info=async(s,o)=>{const r=await request(s,'info','trusted');must(r.status===200&&r.headers.get('content-type')?.split(';')[0]==='application/json');must(shape(await json(r),o));};
- const denied=async(s,kind,actor)=>{const r=await request(s,kind,actor);const good=actor==='peer'?[403,404].includes(r.status):[400,401,403,404].includes(r.status);await cancel(r);return good};
+ // Storage may report an underlying not-found as HTTP 400 to an ordinary
+ // authenticated or anonymous reader. Admit only the explicit missing-object
+ // envelope; a generic malformed request, unauthorized error, or unsupported
+ // selector is not a negative access proof. Keep trusted absence separate.
+ const denied=async(s,kind,actor)=>{
+  const r=await request(s,kind,actor);
+  if(r.status!==400){const good=actor==='peer'?[403,404].includes(r.status):[401,403,404].includes(r.status);await cancel(r);return good}
+  if(r.headers.get('content-type')?.split(';')[0]!=='application/json'){await cancel(r);return false}
+  const e=await json(r);
+  return record(e)&&[404,'404'].includes(e.statusCode)&&
+   (['NoSuchKey','not_found','Not Found'].includes(e.code)||['NoSuchKey','not_found','Not Found'].includes(e.error))&&
+   ['Object not found','The specified key does not exist'].includes(e.message);
+ };
  const absent=async(s,kind,version)=>{
   const r=await request(s,kind,'trusted',version);
   // Auth failure, policy denial, unsupported version and unknown error are not
