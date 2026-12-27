@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: account-export-v5-isolated-qualification
+  group: account-export-private-isolated
   cancel-in-progress: false
 jobs:
   qualify:
@@ -18,6 +18,8 @@ jobs:
       github.ref == 'refs/heads/main' &&
       github.run_attempt == 1 &&
       vars.HOOPCHECK_ACCOUNT_EXPORT_V5_QUALIFICATION_ENABLED == 'true' &&
+      vars.HOOPCHECK_ACCOUNT_EXPORT_ISOLATED_RUN_ENABLED == '' &&
+      vars.ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED == '' &&
       vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl'
     runs-on: ubuntu-latest
     environment: hoopcheck-privacy-isolated
@@ -35,6 +37,8 @@ jobs:
       - name: Execute exact one-use Test V5 qualification
         env:
           V5_QUALIFICATION_ENABLED: 'true'
+          V5_QUALIFICATION_ORDINARY_ISOLATED_FLAG: ${{ vars.HOOPCHECK_ACCOUNT_EXPORT_ISOLATED_RUN_ENABLED }}
+          V5_QUALIFICATION_ORDINARY_MEDIA_FLAG: ${{ vars.ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED }}
           V5_QUALIFICATION_PERMIT: ${{ inputs.permit }}
           V5_QUALIFICATION_PROJECT_REF: oibsppyngtbfaitlxlvl
           NEXT_PUBLIC_SUPABASE_URL: https://oibsppyngtbfaitlxlvl.supabase.co
