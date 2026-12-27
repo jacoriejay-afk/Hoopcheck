@@ -99,6 +99,8 @@ export function notificationPath(notice: Pick<Notice, "target_type" | "target_id
     }
     case "contact_request": return parseChatThread(notice.target_id)?(platform==="web"?"/messages":"/notifications?tab=requests"):null;
     case "conversation": {const id=parseChatThread(notice.target_id);return id?`/messages?thread=${id}`:null;}
+    // This recipient-only DM2 notice opens the signed Direct Messages inbox, never a legacy thread or peer-start action.
+    case "dm2_conversation": return parseChatThread(notice.target_id)?"/messages?dm=1":null;
     case PRIVATE_GROUP_NOTICE: return privateGroupEnabled?privateGroupNoticeUrl(notice.target_id):null;
     case "group_invite": {const id=parseChatThread(notice.target_id);return id?`/hoopgroups?invitation=${id}`:null;}
     case "group_discussion": {const id=parseChatThread(notice.target_id);return id?`/hoopgroups?channel=${id}`:null;}
