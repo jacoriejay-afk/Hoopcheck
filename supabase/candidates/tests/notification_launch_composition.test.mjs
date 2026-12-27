@@ -259,6 +259,7 @@ test("real PG17 composed notification constraints and exact synthetic producers"
 },()=>{
  const baseline=["BEGIN;",read("./fixtures/dm2_os_push_setup.fixture.sql"),feedSetup,bridgeSetup,
  read("./hoopfeed_text_receipt_fixture_helpers.sql"),
+ "REVOKE ALL ON FUNCTION private.hoopfeed_can_read_author(uuid),private.hoopfeed_can_read_post_author(uuid,boolean) FROM PUBLIC,anon,authenticated,service_role; GRANT EXECUTE ON FUNCTION private.hoopfeed_can_read_author(uuid),private.hoopfeed_can_read_post_author(uuid,boolean) TO authenticated;",
  "CREATE TRIGGER hoopfeed_comment_parent_guard BEFORE INSERT OR UPDATE OF parent_id,post_id ON public.feed_post_comments FOR EACH ROW EXECUTE FUNCTION public.hoopfeed_validate_comment_parent();",
  pushSetup].join("\n");
  const sql=[baseline,reviewedInFixture(generate()),reviewedBridge(),read("./fixtures/notification_worker_hooks_baseline.fixture.sql"),
