@@ -12,6 +12,7 @@ export async function materialize(root,permit=null){
  const h=createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
  if(h!==blob)throw Error("Reviewed production helper changed: reconcile first");
  return bytes.toString("utf8");};
+ const projectBinding=await pinned("../../lib/server/isolated-worker-project.mjs","173c2e11b10d07a211860e7fed58412467a4ca83");
  const header=await pinned("../../lib/server/apple-step6-machine-header.mjs","e2adb0096ded19dcc85d9c8b89d0a75bf677556b");
  await pinned("../../lib/server/apple-step6-machine.mjs","7051bade26d2e50306c7e7942531a6ef4400dbb8");
  const crypto=await pinned("../../lib/server/apple-sign-in-authorization.ts","976899fd4ba5238a45475c0a31bc58ffef84ca73");
@@ -23,8 +24,9 @@ export async function materialize(root,permit=null){
  "vercel.json":JSON.stringify({framework:null,functions:{"api/internal/account-deletion-apple-step6.mjs":{maxDuration:45}}},null,2)+"\n",
  "permit.mjs":"export default Object.freeze("+JSON.stringify(permit)+");\n",
  "api/internal/account-deletion-apple-step6.mjs":"import {handleQualification} from '../../handler.mjs';import permit from '../../permit.mjs';export default {fetch(request){return handleQualification(request,process.env,permit);}};\n",
- "oidc.mjs":(await readFile(new URL("./oidc.mjs",import.meta.url),"utf8")).replace("../../lib/server/apple-step6-machine-header.mjs","./apple-step6-machine-header.mjs"),
+ "oidc.mjs":(await readFile(new URL("./oidc.mjs",import.meta.url),"utf8")).replace("../../lib/server/apple-step6-machine-header.mjs","./apple-step6-machine-header.mjs").replace("../../lib/server/isolated-worker-project.mjs","./isolated-worker-project.mjs"),
  "apple-step6-machine-header.mjs":header,
+ "isolated-worker-project.mjs":projectBinding,
  "handler.mjs":(await readFile(new URL("./handler.mjs",import.meta.url),"utf8")).replace("../../lib/server/apple-sign-in-authorization.ts","./apple-sign-in-authorization.mjs"),
  "apple-sign-in-authorization.mjs":stripTypeScriptTypes(isolatedCrypto)
  };

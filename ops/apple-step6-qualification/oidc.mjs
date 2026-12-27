@@ -1,7 +1,8 @@
 // Isolated qualification-only verifier, derived from reviewed main production 7051bade.
 // No production route or provider. Fixed isolated identity and immutable server-generated deployment URL.
-import {createHash,createPublicKey,verify} from "node:crypto";
+import {createHash,createHmac,timingSafeEqual,createPublicKey,verify} from "node:crypto";
 import {APPLE_STEP6_PATH,APPLE_STEP6_HEADER,classifyAppleStep6} from "../../lib/server/apple-step6-machine-header.mjs";
+import {isolatedWorkerBindingMatches} from "../../lib/server/isolated-worker-project.mjs";
 export const PROJECT="oibsppyngtbfaitlxlvl", POLICY="hoopcheck-deletion-v1-owner-approved", PROJECT_ID="prj_InNcdj5WMBqXhO0kXEPFvA2npOEk";
 const ISS="https://token.actions.githubusercontent.com",REPO="jacoriejay-afk/Hoopcheck",REPO_ID=1398296057,OWNER=336123767;
 const WORKFLOW=".github/workflows/account-deletion-private-worker.yml",ENV="hoopcheck-privacy-isolated",EID=30864089267;
@@ -12,15 +13,49 @@ const bad=()=>{throw Error("Apple Step6 qualification held");};
 export const validOrigin=x=>typeof x==="string"&&/^https:\/\/hoopcheck-apple-sandbox-[a-z0-9]{9}-hoopcheck\.vercel\.app$/.test(x);
 export const validDeployment=x=>typeof x==="string"&&/^dpl_[A-Za-z0-9]+$/.test(x);
 export function parseAppleStep6Body(b){
- if(!exact(b,["action","requestId","ownerId","fence","policyVersion"])||!["qualify","qualification-preflight"].includes(b.action)||![b.requestId,b.ownerId,b.fence].every(x=>typeof x==="string"&&UUID.test(x))||b.policyVersion!==POLICY)return null;
+ if(!exact(b,["action","requestId","ownerId","fence","policyVersion","keyProof"])||!["qualify","qualification-preflight"].includes(b.action)||![b.requestId,b.ownerId,b.fence].every(x=>typeof x==="string"&&UUID.test(x))||b.policyVersion!==POLICY||typeof b.keyProof!=="string"||!HEX.test(b.keyProof))return null;
  return Object.freeze({...b});
 }
 export function scopedBody(b,p){return !!b&&b.requestId===p.requestId&&b.ownerId===p.ownerId&&b.fence===p.fence;}
-export function qualificationHash(token,b,origin,runId){return sha(JSON.stringify(["hoopcheck/apple-step6-isolated-qualification/v1",PROJECT,origin,runId,b.requestId,b.ownerId,b.fence,b.policyVersion,token]));}
-export function validPermit(p){return exact(p,["revision","runId","requestId","ownerId","fence","target","serviceDigest"])&&SHA.test(p.revision)&&RUN.test(p.runId)&&[p.requestId,p.ownerId,p.fence].every(x=>typeof x==="string"&&UUID.test(x))&&["preview","apple-step6-qualification"].includes(p.target)&&HEX.test(p.serviceDigest);}
+// The two isolated hosts prove possession of the same existing Test key only
+// inside this exact OIDC-authenticated request. No stable key digest or raw key is sent.
+function challenge(token,b,s,domain){
+ if(typeof token!=="string"||!token||token.length>12000||!validOrigin(s.origin)||!validDeployment(s.deploymentId)||!RUN.test(s.runId)||!SHA.test(s.revision)||!["qualify","qualification-preflight"].includes(b.action))bad();
+ return JSON.stringify([domain,PROJECT,s.origin,s.deploymentId,s.runId,s.revision,b.action,b.requestId,b.ownerId,b.fence,b.policyVersion,sha(token)]);
+}
+export function keyProof(key,token,b,s){
+ if(!testServiceRoleKey("https://"+PROJECT+".supabase.co",PROJECT,key))bad();
+ return createHmac("sha256",key).update(challenge(token,b,s,"hoopcheck/apple-step6-isolated-key-proof/v1")).digest("hex");
+}
+export function matchesKeyProof(key,token,b,s){
+ try{
+ if(typeof b?.keyProof!=="string"||!HEX.test(b.keyProof))return false;
+ const actual=Buffer.from(keyProof(key,token,b,s),"hex"),provided=Buffer.from(b.keyProof,"hex");
+ try{return timingSafeEqual(actual,provided);}finally{actual.fill(0);provided.fill(0);}
+ }catch{return false;}
+}
+export function qualificationHash(token,b,s){
+ if(!parseAppleStep6Body(b)||b.action!=="qualify")bad();
+ return sha(JSON.stringify([challenge(token,b,s,"hoopcheck/apple-step6-isolated-qualification/v2"),b.keyProof]));
+}
+// Defense before any outbound request: recognize only canonical legacy Test
+// service-role JWTs. This is a provenance preflight, not signature trust;
+// the exact Test Supabase RPC independently verifies the actual signature.
+export function testServiceRoleKey(origin,ref,key){
+ if(!isolatedWorkerBindingMatches(origin,ref,key))return false;
+ try{
+ const parts=key.split("."),bytes=parts.map(p=>Buffer.from(p,"base64url"));
+ try{
+ if(!bytes.every((b,i)=>b.toString("base64url")===parts[i])||bytes[2].length!==32)return false;
+ const header=JSON.parse(bytes[0].toString("utf8")),claims=JSON.parse(bytes[1].toString("utf8"));
+ return record(header)&&header.alg==="HS256"&&header.typ==="JWT"&&record(claims)&&claims.iss==="supabase"&&claims.ref===PROJECT&&claims.role==="service_role";
+ }finally{for(const b of bytes)b.fill(0);}
+ }catch{return false;}
+}
+export function validPermit(p){return exact(p,["revision","runId","requestId","ownerId","fence","target"])&&SHA.test(p.revision)&&RUN.test(p.runId)&&[p.requestId,p.ownerId,p.fence].every(x=>typeof x==="string"&&UUID.test(x))&&p.target==="apple-step6-qualification";}
 export function serverConfig(env,p){
  if(!validPermit(p)||env.VERCEL!=="1"||env.VERCEL_ENV!=="preview"||env.VERCEL_TARGET_ENV!==p.target||env.VERCEL_PROJECT_ID!==PROJECT_ID||env.VERCEL_PROJECT_NAME!=="hoopcheck-apple-sandbox"||(env.VERCEL_GIT_COMMIT_SHA&&env.VERCEL_GIT_COMMIT_SHA!==p.revision)||!validDeployment(env.VERCEL_DEPLOYMENT_ID)||!validOrigin("https://"+env.VERCEL_URL)||
- env.NEXT_PUBLIC_SUPABASE_URL!=="https://"+PROJECT+".supabase.co"||typeof env.SUPABASE_SERVICE_ROLE_KEY!=="string"||sha(env.SUPABASE_SERVICE_ROLE_KEY)!==p.serviceDigest||
+ env.NEXT_PUBLIC_SUPABASE_URL!=="https://"+PROJECT+".supabase.co"||!testServiceRoleKey(env.NEXT_PUBLIC_SUPABASE_URL,PROJECT,env.SUPABASE_SERVICE_ROLE_KEY)||
  Object.keys(env).some(k=>/^(?:APPLE_|ACCOUNT_DELETION_APPLE_|EXPO_PUBLIC_APPLE_|NEXT_PUBLIC_APPLE_)/.test(k)&&Boolean(env[k]))||env.VERCEL_AUTOMATION_BYPASS_SECRET)return null;
  return Object.freeze({...p,origin:"https://"+env.VERCEL_URL,deploymentId:env.VERCEL_DEPLOYMENT_ID});
 }
@@ -70,6 +105,7 @@ export async function readQualificationBody(req){
 }
 
 // Runner uses the same OIDC request and claim parsing without keeping any static bearer.
+export function workerTokenStillValid(token,p,origin){return !!claims(token,{...p,origin},Date.now());}
 export async function workerToken(env,p,origin,fetchImpl=fetch){
  if(!validPermit(p)||!validOrigin(origin)||env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!==REPO||env.GITHUB_REF!=="refs/heads/main"||env.GITHUB_EVENT_NAME!=="workflow_dispatch"||env.GITHUB_RUN_ATTEMPT!=="1"||env.GITHUB_ACTOR!=="jacoriejay-afk"||env.GITHUB_TRIGGERING_ACTOR!=="jacoriejay-afk"||env.GITHUB_WORKFLOW_REF!==REPO+"/"+WORKFLOW+"@refs/heads/main"||env.GITHUB_SHA!==p.revision||env.GITHUB_RUN_ID!==p.runId||typeof env.ACTIONS_ID_TOKEN_REQUEST_TOKEN!=="string"||!env.ACTIONS_ID_TOKEN_REQUEST_TOKEN)bad();
  const u=new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL??"");if(u.protocol!=="https:"||u.username||u.password||u.port||u.hash||!(u.hostname==="token.actions.githubusercontent.com"||u.hostname.endsWith(".actions.githubusercontent.com")))bad();
@@ -79,7 +115,7 @@ export async function workerToken(env,p,origin,fetchImpl=fetch){
  return token;
 }
 export async function rpcTrue(key,args,action,fetchImpl=fetch){
- if(!["reserve","consume","verify","ready"].includes(action)||(action==="ready"&&Object.values(args).some(v=>v!==null)))bad();
+ if(!testServiceRoleKey("https://"+PROJECT+".supabase.co",PROJECT,key)||!["reserve","consume","verify","ready"].includes(action)||(action==="ready"&&Object.values(args).some(v=>v!==null)))bad();
  const url="https://"+PROJECT+".supabase.co/rest/v1/rpc/account_deletion_apple_step6_transport";
  const r=await fetchImpl(url,{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({...args,p_action:action}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(12000)});
  if(r.url!==url||await readJson(r,256)!==true)bad();
