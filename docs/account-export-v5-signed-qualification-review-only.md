@@ -31,7 +31,14 @@ the exact owner-approved Test scope and independently verified pre/post proof**.
   `ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY` and Test-only
   `HOOPCHECK_D5_PREP_TEST_ANON_KEY` variable. No new secret or scope. The
   separate `HOOPCHECK_ACCOUNT_EXPORT_V5_QUALIFICATION_ENABLED` opt-in is unset
-  by default; leave ordinary isolated export run and media run settings unset.
+  by default; it shares the ordinary workflow's exact
+  `account-export-private-isolated` concurrency group. The ordinary isolated
+  and media opt-in variables must be strictly unset at job admission and in the
+  runner (including rejecting string false). Before reserve, bind and work,
+  fresh bounded locked checks refuse active export/deletion cron (names or
+  worker commands), enabled deletion worker, active lease, unrelated requests,
+  changed parked history or competing export jobs. Managed cron.job uses
+  SELECT-only ACCESS SHARE NOWAIT, never a stronger administrative grant.
   No bypass of required environment review. Confirm included GitHub minutes.
 - The operator assigns one random permit and job UUID to the exact dispatched
   run ID and main revision in the existing Test schema before approval, with an
@@ -70,10 +77,13 @@ HOOPCHECK_DISPOSABLE_PGLITE_MODULE=/path/to/disposable/pglite/dist/index.js \
 node ops/account-export-v5-qualification/runner-mock.test.mjs
 node ops/account-export-v5-qualification/runner-mock.test.mjs --fail-worker
 node ops/account-export-v5-qualification/runner-mock.test.mjs --wrong-key
+node ops/account-export-v5-qualification/runner-mock.test.mjs --ordinary-isolated
+node ops/account-export-v5-qualification/runner-mock.test.mjs --ordinary-media
+node ops/account-export-v5-qualification/runner-mock.test.mjs --ordinary-false
 ```
 
 The disposable PostgreSQL test uses the exact actual V5 candidate chain, local
 synthetic Auth/session rows and real SQL roles; those are not hosted signed
-evidence. The three SDK mock cases exercise the actual Supabase SDK transport
+evidence. The SDK mock cases exercise the actual Supabase SDK transport
 and exact endpoint guard without real network, credentials, actor or provider
 calls. These are source review proofs, not permission to deploy or run.
