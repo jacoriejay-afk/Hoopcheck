@@ -10,6 +10,9 @@ async function main(){
  const checked=admission(e);
  console.log("V5 admission "+JSON.stringify(checked));
  check(Object.values(checked).every(x=>x==="pass"));
+ const sealedHistory=permit==="2f6f1704-589b-43bc-857b-05dd94b7ecf6"||run===52136583568||revision==="a4091db906216a6f4851fb7115929beaa5ba0fdc";
+ if(sealedHistory)console.error("V5 admission historical-replay");
+ check(!sealedHistory);
  const serviceKey=e.ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY,anonKey=e.V5_QUALIFICATION_ANON_KEY;
  const fetchRaw=globalThis.fetch;
  let owner=null,session=null,job=null,token=null,wrong=null,reserved=false,qualified=false,created=false,loggedOut=false,rekeyed=false;
