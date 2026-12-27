@@ -64,3 +64,42 @@ After the Apple lane release and specific protected review:
    default-dark install, qualify, then propose the release decision. This PR
    does not authorize installing these bytes, live activation, a protected
    run, EAS build, deployment, or spending.
+
+## Exclusive Test rollback evidence
+
+The owner confirmed Apple's isolated lane was safely released and reserved
+Test exclusively for notifications. Read-only handoff confirmed zero deletion
+leases, empty notification and follow tables, both group gates false and no
+App Review private registry. Coordination is recorded in #1898.
+
+* The exact first-stage SQL at 898055cc8977a944f48fd7694d88f6b4a3466e82
+  passed a real Supabase rollback transaction, including all entry/exit
+  guards. Independent readback confirmed the old push definition and missing
+  Feed helper were restored, no rows changed.
+* Follow partial presence was further verified: the exact pair and unique
+  index exist, but the isolated follow table is an empty three-column,
+  service-role-only skeleton without event ID. The second candidate adds
+  canonical UUID identity, constraints and existing defaults only if the
+  exact empty preimage matches. It retains the Auth FK, adds the profile FK,
+  preserves existing RLS/ACLs, and reuses the four original follower producer
+  definitions byte-exactly with config disabled. No new signed table grant.
+* `scripts/compose-notification-isolated-review.mjs` composes the two rollback
+  prerequisites and the complete reviewed #1898 worker hooks. It pins the
+  original producer composition and edits only the two initial CHECK
+  fingerprints and 11 complete allowlist literals for this exact isolated
+  origin. Group/trust categories absent from this origin are not fabricated;
+  production composition remains unchanged. All notification producer/
+  retention/export hooks are included.
+* The full composed 188423-byte SQL SHA-256
+  `02bd00f387a2b5ac5bf27984db058adc3e4170d0b919f4603209fa5ef71885fc`
+  passed a real isolated PostgreSQL rollback transaction. The independent
+  readback verified no new follower, Feed, DM2 or push schema persisted,
+  zero notifications/follows and active deletion leases; both group gates
+  still false. The source-only structural suite passed 9/9.
+
+This supersedes only the earlier source-reconciliation steps 1 and 2, not
+the signed-actor qualification, install approval, or production release
+gate. The next isolated action, if specifically approved, is the exact
+default-dark installation of the verified bytes using a separately
+reviewed terminal commit. The signed-actor fence and all group holds remain
+intact. No provider call or app build authorized.
