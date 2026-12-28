@@ -22,7 +22,7 @@ const pins = Object.freeze({
   "lib/server/apple/review-cohort-proof.ts": "cc1a79794122af23da1e7adaec091ed744beedcc",
   "lib/server/apple/review-operation.ts": "ae2578e01505099ca27f19732540f5a4dbe435c9",
   "next.config.ts": "39354827c8663d71c67302aa98d23c3b766ea91d",
-  "vercel.json": "02c1cf649c91d2888140ba2fcc198d237f9623fd",
+  "vercel.json": "34812068e1253da803dd865fb575e538a05beaef",
 });
 const gitBlob = bytes => createHash("sha1").update("blob " + bytes.length + "\0").update(bytes).digest("hex");
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");

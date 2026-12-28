@@ -7,9 +7,16 @@ import {V9_JWKS_PATH,pinnedV9ActorToken,exactV9JwksRequest,checkV9JwksResponse} 
 const origin='https://oibsppyngtbfaitlxlvl.supabase.co',uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const check=x=>{if(!x)throw Error('Exact V9 provenance recovery held');};
 export async function recoverV9Provenance(){
- const e=process.env,p=e.HC_V9_PERMIT,old=e.HC_V9_ORIGINAL_RUN,run=e.GITHUB_RUN_ID,rev=e.GITHUB_SHA,cat=e.HC_V9_CLEANUP_CATALOG_SHA,exp=e.HC_V9_EXPIRES_AT,prior=e.HC_V9_RECOVERY_RUN,mode=e.HC_V9_PROVENANCE_MODE,anon=e.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,service=e.ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY;
+ const e=process.env,p=e.HC_V9_PERMIT,old=e.HC_V9_ORIGINAL_RUN,run=e.GITHUB_RUN_ID,executionRev=e.GITHUB_SHA,cat=e.HC_V9_CLEANUP_CATALOG_SHA,exp=e.HC_V9_EXPIRES_AT,prior=e.HC_V9_RECOVERY_RUN,mode=e.HC_V9_PROVENANCE_MODE,anon=e.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,service=e.ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY;
  check(e.GITHUB_ACTIONS==='true'&&e.GITHUB_REPOSITORY==='jacoriejay-afk/Hoopcheck'&&e.GITHUB_REPOSITORY_ID==='1398296057'&&e.GITHUB_ACTOR_ID==='336123767'&&e.GITHUB_EVENT_NAME==='workflow_dispatch'&&e.GITHUB_REF==='refs/heads/main'&&e.GITHUB_RUN_ATTEMPT==='1'&&e.HC_V9_PROTECTED_ENVIRONMENT==='hoopcheck-privacy-isolated'&&e.HC_V9_PROTECTED_ENVIRONMENT_ID==='30864089267'&&e.NEXT_PUBLIC_SUPABASE_URL===origin&&e.HC_V9_PROVENANCE_RECOVERY_APPROVED==='true');
  check(!e.OPENAI_API_KEY&&!e.HOOPCHECK_ACCOUNT_EXPORT_V9_PROVISIONING&&!e.HOOPCHECK_ACCOUNT_EXPORT_V9_QUALIFICATION&&!e.HC_V9_SOURCE_PROVIDER_APPROVED&&!e.HOOPCHECK_ACCOUNT_EXPORT_ISOLATED_RUN_ENABLED&&!e.V5_QUALIFICATION_ENABLED&&!e.ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED&&e.HOOPFEED_COMMENT_ATTACHMENTS_SERVER_ENABLED!=='true'&&e.ACCOUNT_EXPORT_COMMENT_MEDIA_V9_ENABLED!=='true');
+ // Exact historical sixth claimed-stage recovery only. Actual protected main
+ // execution revision is separately pinned by operator to the reviewed SHA;
+ // recorded original qualification revision remains immutable for RPC binding.
+ const historicalPermit='29fc0285-5694-4170-bc77-2b92c2461d3a',historicalRun='52388750265',historicalRev='7748e104eaf19c748e838946ee29421b740decaa';
+ const historical=p===historicalPermit||old===historicalRun,pin=e.HC_V9_SIXTH_RECOVERY_EXECUTION_REVISION;
+ check(/^[0-9a-f]{40}$/.test(executionRev??'')&&(historical?p===historicalPermit&&old===historicalRun&&executionRev!==historicalRev&&pin===executionRev:!pin));
+ const rev=historical?historicalRev:executionRev;
  const runId=x=>/^[1-9][0-9]{0,14}$/.test(x??'');check(uuid.test(p??'')&&runId(run)&&runId(old)&&old!==run&&/^[0-9a-f]{40}$/.test(rev??'')&&/^[0-9a-f]{64}$/.test(cat??'')&&typeof exp==='string'&&new Date(exp).toISOString()===exp&&Date.parse(exp)>Date.now()&&Date.parse(exp)-Date.now()<=900000&&keyContract(anon,'anon')==='pass'&&keyContract(service,'service_role')==='pass');
  check(mode==='recover'?!prior:mode==='seal'&&runId(prior)&&prior!==run&&prior!==old);
  const deadline=AbortSignal.timeout(Math.min(600000,Date.parse(exp)-Date.now())),raw=globalThis.fetch,common={p_subject:p,p_original_run:old,p_run:run,p_revision:rev,p_catalog_sha:cat};
