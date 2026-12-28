@@ -48,6 +48,12 @@ export function startSignedWebPlayback(
   void Promise.resolve().then(async () => {
     if (!active()) { fail(); return; }
     node.poster = source.posterUrl;
+    if (source.provider === "storage") {
+      if (!node.canPlayType("video/mp4")) { stop(); notify("unsupported"); return; }
+      node.src = source.videoUrl;
+      notify("ready");
+      return;
+    }
     if (node.canPlayType("application/vnd.apple.mpegurl") || node.canPlayType("application/x-mpegURL")) {
       node.src = source.hlsUrl;
       notify("ready");

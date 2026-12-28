@@ -21,7 +21,7 @@ export function parseNativeReelCatalog(input: unknown, now = Date.now(), request
       (row.body !== null && (typeof row.body !== "string" || row.body.length > 10000))) throw invalid();
     if (requested !== null && row.id.toLowerCase() !== requested.toLowerCase()) throw invalid();
     const source = resolveVideoSource(row.reel_source, now);
-    if (!source || source.postId !== row.id) throw invalid();
+    if (!source || source.postId !== row.id || (source.provider === "storage" && source.ownerId !== row.author_id)) throw invalid();
     seen.add(row.id.toLowerCase());
     const profile=object(row.profiles)?row.profiles:null;
     const creator=profile&&typeof profile.display_name==="string"&&profile.display_name.trim()&&profile.display_name.length<=120?{name:profile.display_name,username:typeof profile.username==="string"&&/^[a-z0-9_]{3,20}$/i.test(profile.username)?profile.username:null,player:profile.account_type==="player"}:undefined;
