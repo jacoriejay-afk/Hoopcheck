@@ -1,0 +1,9 @@
+# V5 recovery after notification hooks (review only)
+
+The earlier signed V5 synthetic qualification stopped before reserve. Its sealed failed permit and original runner contract are retained. The notification privacy bridge changes both export worker bodies and introduces the owner-only activity projection. The reviewed C6 scheduler also has unrelated expired-inline-receipt cleanup even when V9 is disabled. For this one-job qualification, invoke the ordinary V5 worker directly under the existing exact queue guard instead.
+
+Run `node --test scripts/test-v5-post-notification-composition.mjs` and generate the rollback-only artifact with `node scripts/compose-v5-post-notification-review.mjs > /tmp/v5-post-notification-review.sql`. Neither script connects to any database. Both inputs are SHA-256 sealed. The original acceptance, cancellation scrub, logout/rekey and finish/abort behavior is preserved.
+
+The eight function pins describe **expected** post-#1918 state, not a verified Test readback. Five unchanged definitions have full observed definition pins; the three changed functions have exact reviewed body pins and expected ownership, signature/volatility, security mode, search path and ACL. Independently verify full definitions, policy shapes, Test lane ownership, zero competing work, and exact preimages after the notification owner releases Test. Stop if anything differs; perform the exact rollback rehearsal before any separately reviewed persistent installation. Never replay the previous failed permit. A fresh, signed V5 permit would be required for real qualification, then V9 has its own qualification and activation gate. Both private-group flags remain off.
+
+No scheduler dispatch, provider contact, production migration, permit enrollment, build, OTA or submission is authorized by this candidate.
