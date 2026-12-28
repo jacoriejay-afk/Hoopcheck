@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 import {pathToFileURL} from "node:url";
-import {validateInspectionLease,fetchInspectionBytes,inspectVideoBytes,resolveStoryWorkerTarget} from "./run-story-video-inspection.mjs";
+import {validateInspectionLease,fetchInspectionBytes,inspectVideoBytes,resolveStoryWorkerTarget,storyWorkerKeyMatches} from "./run-story-video-inspection.mjs";
 const exec=promisify(execFile),digest=b=>createHash("sha256").update(b).digest("hex"),MAX=50*1024*1024;
 export function validateTranscodeLease(v){
  const j=validateInspectionLease(v),prefix="story-processed/"+j.owner_id+"/"+j.id+"/"+j.fence+"/";
@@ -50,7 +50,8 @@ export async function verifyStoryOutput(origin,key,path,bytes,type,request=fetch
  if(size!==bytes.length||hash.digest("hex")!==digest(bytes))throw Error("Private output readback mismatch.");
 }
 export async function runStoryTranscode(client,download,store,transcode=transcodeVideo,environment){
- const claim=await client.rpc(environment!==undefined&&resolveStoryWorkerTarget(environment).mode==="production"?"claim_story_video_transcode":"claim_story_video_transcode_budgeted");
+ if(environment!==undefined)resolveStoryWorkerTarget(environment);
+ const claim=await client.rpc("claim_story_video_transcode_budgeted");
  if(claim.error)throw Error("Transcode claim unavailable.");
  if(["disabled","idle"].includes(claim.data?.state))return claim.data.state;
  const j=validateTranscodeLease(claim.data),bytes=await download(j);
@@ -74,8 +75,8 @@ export function verifyStoryTranscodeBucket(bucket){
 async function main(){
  if(process.env.HOOPCHECK_VIDEO_TRANSCODE_ENABLED!=="true"){console.log("story_transcode: disabled");return;}
  try{
-  const key=process.env.SUPABASE_SERVICE_ROLE_KEY,{origin}=resolveStoryWorkerTarget(process.env);
-  if(!key)throw Error("Unapproved media project.");
+  const key=process.env.SUPABASE_SERVICE_ROLE_KEY,target=resolveStoryWorkerTarget(process.env),{origin}=target;
+  if(!storyWorkerKeyMatches(target,key))throw Error("Unapproved media project.");
   const {createClient}=await import("@supabase/supabase-js");
   const client=createClient(origin,key,{auth:{persistSession:false,autoRefreshToken:false}});
   const bucket=await client.storage.getBucket("hoopfeed-private-videos");
