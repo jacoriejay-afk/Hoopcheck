@@ -1,0 +1,36 @@
+// Offline mock JWT-shaped strings only: never use as hosted credentials.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {qualifySignedRead} from './signed-read-review.mjs';
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
+const mockToken=x=>enc({alg:'HS256'})+'.'+enc(x)+'.mock';
+const project='oibsppyngtbfaitlxlvl',origin='https://'+project+'.supabase.co';
+const build=()=>{
+ const actors=['A','B','C'].map((slot,i)=>({slot,owner:id(i+1),session:id(i+4),accessToken:mockToken({sub:id(i+1),session_id:id(i+4),role:'authenticated',aal:'aal2',iss:origin+'/auth/v1',exp:2000000000})}));
+ const notice={owner:actors[1].owner,id:id(10),target:id(11),type:'dm2_message',targetType:'dm2_conversation'};
+ let read=false,calls=0;
+ const fetchImpl=async(url,options)=>{
+  calls++;const a=actors.find(a=>options.headers.Authorization==='Bearer '+a.accessToken);
+  assert.ok(a);assert.equal(url.origin,origin);assert.equal(options.redirect,'error');
+  if(url.pathname==='/auth/v1/user')return Response.json({id:a.owner});
+  if(a.slot!=='B')return Response.json([]);
+  if(options.method==='HEAD')return new Response(null,{headers:{'content-range':read?'*/0':'0-0/1'}});
+  if(options.method==='PATCH'){assert.equal(url.searchParams.get('id'),'eq.'+notice.id);assert.equal(url.searchParams.get('user_id'),'eq.'+a.owner);assert.equal(url.searchParams.get('read_at'),'is.null');read=true;return Response.json([{id:notice.id}]);}
+  return Response.json([{id:notice.id,target_id:notice.target,notification_type:notice.type,target_type:notice.targetType,read_at:read?'2026-12-28T00:00:00Z':null}]);
+ };
+ return {args:{project,anonKey:mockToken({role:'anon',ref:project}),actors,notice,fetchImpl,now:()=>1800000000000},calls:()=>calls};
+};
+test('offline signed response mock: recipient, two foreign denials, unread mark and decrement',async()=>{
+ const f=build();assert.deepEqual(await qualifySignedRead(f.args),{recipient:true,foreignDenied:2,unreadDecrement:true,markRead:true});assert.equal(f.calls(),10);
+});
+test('wrong project, service key, wrong session, and private-group category fail closed',async()=>{
+ for(const change of [x=>x.project='ucbdceaieyenljcwlhnj',x=>x.anonKey=mockToken({role:'service_role',ref:project}),x=>x.actors[0].session=id(99),x=>x.notice.type='private_group_message']){
+  const f=build();change(f.args);await assert.rejects(qualifySignedRead(f.args));assert.equal(f.calls(),0);
+ }
+});
+test('foreign visible row fails before mark-read',async()=>{
+ const f=build(),original=f.args.fetchImpl;let wrote=false;
+ f.args.fetchImpl=async(url,opt)=>{if(opt.method==='PATCH')wrote=true;if(url.pathname.includes('notifications')&&opt.headers.Authorization==='Bearer '+f.args.actors[2].accessToken)return Response.json([{id:f.args.notice.id}]);return original(url,opt);};
+ await assert.rejects(qualifySignedRead(f.args),/foreign notification visible/);assert.equal(wrote,false);
+});
