@@ -1,0 +1,67 @@
+name: Story production supplemental clear scan worker
+# Manual, exact independently issued silent job/permit, default off.
+# A separately qualified production allowance and role/permit provenance
+# are mandatory; do not enable while the database credential hold exists.
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: Exact existing production Story video job UUID
+        type: string
+        required: true
+      permit_id:
+        description: Existing exact independently issued supplemental permit UUID
+        type: string
+        required: true
+      max_requests:
+        description: Optional ceiling (1-481, no higher than the issued permit); omitted uses its exact cap
+        type: string
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: story-clear-scan-production
+  cancel-in-progress: false
+jobs:
+  scan:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.HOOPCHECK_STORY_CLEAR_SCAN_PRODUCTION_RUN_ENABLED == 'true' &&
+      vars.HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: hoopcheck-story-clear-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked runtime dependencies
+        run: npm ci --ignore-scripts --omit=dev
+      - name: Verify media tools
+        run: |
+          set -eu
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg >/dev/null
+          command -v ffprobe >/dev/null
+      - name: Scan one Story video job
+        env:
+          HOOPCHECK_STORY_CLEAR_SCAN_PRODUCTION_RUN_ENABLED: 'true'
+          NEXT_PUBLIC_SUPABASE_URL: 'https://ucbdceaieyenljcwlhnj.supabase.co'
+          HOOPCHECK_APPROVED_PRODUCTION_MEDIA_PROJECT_URL: 'https://ucbdceaieyenljcwlhnj.supabase.co'
+          HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED: 'true'
+          HOOPCHECK_STORY_CLEAR_SCAN_DB_URL: ${{ secrets.STORY_CLEAR_SCAN_DB_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STORY_CLEAR_SCAN_SERVICE_ROLE_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          JOB_ID: ${{ inputs.job_id }}
+          PERMIT_ID: ${{ inputs.permit_id }}
+          MAX_REQUESTS: ${{ inputs.max_requests }}
+        run: node scripts/run-story-production-supplemental-clear-scan.mjs "$JOB_ID" "$PERMIT_ID" "$MAX_REQUESTS"
