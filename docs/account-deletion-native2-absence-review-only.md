@@ -1,0 +1,12 @@
+# Native2 account-deletion absence guard (source review only)
+
+Read-only production metadata on 2026-12-27 at source `274710c6c8b008f8316b0adf53b0ece0a3bd3eab` confirms the reviewed protected `service_role` can SELECT but cannot DELETE either `public.native2_highlight_assets` or `public.native2_verification_video_assets`. Both relations currently contain zero rows. The earlier generic Step 8 mapped DELETE loop attempts to DELETE even an already-empty relation, which fails under these privileges. Do not grant DELETE, loosen an RLS policy, use owner connection, or assume all future owners lack assets.
+
+The narrow correction:
+- Before any composed Step 8 erasure (including Arena and Reel operations), independently require exact owner-only HEAD counts of zero for both Native2 relations, under the current frozen lease, exact seven-step prefix, and existing runtime/policy guard. The boundary is rechecked before and after each count. Missing, denied, unsafe/nonzero or malformed count, wrong prefix or lost lease stops the effects.
+- Recheck immediately before the mapped remaining-row effects. Neither Native2 relation can occur in that DELETE list, regardless of project or switch. Canonical pre-Auth owner-residual proofs stay intact; Step 10 independently rechecks both counts under the exact nine-step prefix/current frozen lease. A subsequent asset never gets a false absence receipt. An owner with a Native2 asset requires a separately reviewed provider/metadata/retention disposition; this correction intentionally holds their path.
+- The exact R2 Step 8 and Step 9/10 isolated recovery bindings, claim/permit/receipt guards, and other deletion-scope mappings stay intact. The correction adds only read-only owner-bound absence checks; no new credential, grant, route, scheduler, gate or database write.
+
+Disconnected tests use the actual scope, composer and protected R2 runner entrypoints with synthetic HTTP doubles. Focused helper checks also cover wrong prefix, denied/missing/negative/overflow/nonzero count and a lost lease after a count. No real account or provider request is made. Normal hosted CI review is still required.
+
+This is not generic D5 fulfillment or activation. Independent gaps remain: F5 billing counsel and proof installation, signed Resend delivery, deferred archive checks, production catalog-dependent relational disposition, Story issuance/drain, full linked working-record/freeze retirement, and appropriate retention scheduling. No live schema install, provider effect, user deletion, spend, or public release authorized.
