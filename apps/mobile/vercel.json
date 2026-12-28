@@ -80,6 +80,7 @@
       "fix/build31-native-back-and-home-login": false,
       "fix/build31-text-publication-recovery": false,
       "fix/build32-camera-frame-consolidation": false,
+      "fix/build32-gallery-foreground": false,
       "fix/build32-feed-media-withdrawal": false,
       "fix/build32-feed-story-stabilization": false,
       "fix/build32-home-dm-live-contract-20261223": false,
