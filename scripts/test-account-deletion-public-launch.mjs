@@ -146,3 +146,33 @@ test("private scheduler runtime gate holds the real composer before claiming",as
   assert.deepEqual(f.calls,["claim_account_deletion_worker"]);
  }finally{keys.forEach((k,i)=>prior[i]===undefined?delete process.env[k]:process.env[k]=prior[i]);}
 });
+
+test("composed Step8 checks both Native2 assets before Arena, Reel or any erasure",async()=>{
+ const names=[...keys,"ACCOUNT_DELETION_ARENA_ERASURE_ENABLED","ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED"];
+ const previous=names.map(k=>process.env[k]);
+ const {deletionSteps}=await import("../lib/server/account-deletion-orchestrator.ts");
+ const requestId="11111111-1111-4111-8111-111111111111",ownerId="22222222-2222-4222-8222-222222222222",fence="33333333-3333-4333-8333-333333333333";
+ try{
+  names.forEach(k=>process.env[k]="true");
+  for(const held of ["nonempty","unknown","denied","stale"]){
+   const f=fixture();let lost=false;
+   const admin={
+    rpc:async(name,args)=>{
+     f.calls.push(name);
+     if(name==="claim_account_deletion_worker")return {data:[{request_id:requestId,owner_id:ownerId,fence,policy_version:f.scope.policyVersion,completed:deletionSteps.slice(0,7)}],error:null};
+     return {data:true,error:null};
+    },
+    from(table){f.calls.push("head:"+table);return {select(column,options){assert.equal(column,"owner_id");assert.deepEqual(options,{count:"exact",head:true});return {eq:async(field,id)=>{
+     assert.equal(field,"owner_id");assert.equal(id,ownerId);
+     if(table==="native2_highlight_assets")return {count:0,error:null};
+     if(held==="stale")lost=true;
+     return {count:held==="nonempty"?1:held==="unknown"?null:0,error:held==="denied"?{code:"42501"}:null};
+    }};}};}
+   };
+   const tick=composePublicLaunchDeletionWorker(admin,{...f.scope,guards:{...f.scope.guards,assertLease:async()=>{if(lost)throw Error("lease lost");},assertFrozen:async()=>{if(lost)throw Error("lease lost");}}},{enabled:true});
+   assert.ok(["retry","error"].includes((await tick()).status),held);
+   assert.deepEqual(f.calls.filter(name=>name.startsWith("head:")),["head:native2_highlight_assets","head:native2_verification_video_assets"]);
+   assert.ok(!f.calls.some(name=>/^(erase_|scrub_|retain_|checkpoint_|complete_)/.test(name)),held);
+  }
+ }finally{names.forEach((k,i)=>previous[i]===undefined?delete process.env[k]:process.env[k]=previous[i]);}
+});

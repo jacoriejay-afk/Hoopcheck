@@ -23,6 +23,8 @@ test('actual exact runner executes real composed Step8 only and no provider/Auth
    assert.ok(['assert_account_deletion_worker','verify_approved_deletion_account_frozen','erase_approved_deletion_preferences','erase_approved_deletion_private_rows','erase_approved_deletion_owner_residuals','erase_approved_deletion_shared_groups','erase_approved_deletion_feed_comments','erase_isolated_approved_restricted_remaining_rows'].includes(name),name);return reply(true);
   };
   const oldCode=process.exitCode;await import('./runner.mjs');assert.equal(process.exitCode,oldCode);
+  assert.ok(events.indexOf('HEAD:native2_highlight_assets')<events.indexOf('POST:erase_approved_deletion_arena_unverified'));
+  assert.ok(!events.some(e=>e==='DELETE:native2_highlight_assets'||e==='DELETE:native2_verification_video_assets'));
   assert.equal(events.filter(x=>x==='POST:claim_isolated_exact_step8').length,1);assert.equal(events.filter(x=>x==='POST:erase_isolated_approved_restricted_remaining_rows').length,1);assert.equal(events.at(-1),'POST:checkpoint_isolated_exact_step8');
   assert.ok(!events.some(x=>/claim_account_deletion_worker|auth|complete_account_deletion_worker|fail_account_deletion_worker|notify/.test(x)));
   for(const variant of ['denied','wrong-prefix','unknown-checkpoint','wrong-revision']){

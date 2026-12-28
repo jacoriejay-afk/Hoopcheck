@@ -30,11 +30,12 @@ const state = {
   rpc: new Map(),        // name -> data value (default true)
   rpcError: new Set(),   // names that return a PostgREST error
   counts: new Map(),     // "table.column" -> row count for the lease owner
+  headErrors: new Set(), // unavailable/denied exact HEAD count
   requests: [],          // {method, url} log
 };
 
 function resetState() {
-  state.rpc.clear(); state.rpcError.clear(); state.counts.clear(); state.requests = [];
+  state.rpc.clear(); state.rpcError.clear(); state.counts.clear(); state.headErrors.clear(); state.requests = [];
   state.rpc.set("deletion_billing_inventory", {
     stripe: {subscriptions: 1, trial_claims: 0},
     apple: {memberships: 1, owners: 1, transactions: 2, intents: 0, trials: 0, payment_history: 2},
@@ -76,6 +77,7 @@ async function fakeFetch(input, init = {}) {
     assert.equal(raw, ownerId, "every table operation must be scoped to the exact lease owner");
     const key = table + "." + column;
     if (method === "DELETE") { state.counts.set(key, 0); return new Response(null, {status: 204}); }
+    if (state.headErrors.has(key)) return json({message:"count unavailable",code:"42501"},403);
     const count = state.counts.get(key) ?? 0;
     return new Response(null, {status: 200, headers: {"content-range": count === 0 ? "*/0" : `0-${count - 1}/${count}`}});
   }
@@ -265,7 +267,11 @@ test("removeRemainingRows erases only the subject's rows and holds on support ti
   assert.deepEqual(await productionDeletionScope.removeRemainingRows(lease(7), keyFor("remove_or_anonymize_user_data")),
     {confirmed: true, receipt: "all_remaining_approved_relational_rows_resolved"});
   const deletes = state.requests.filter(r => r.method === "DELETE");
-  assert.ok(deletes.length >= 15, "every mapped surface must be erased");
+  assert.equal(deletes.length, 14, "only reviewed mapped writable surfaces are erased");
+  for (const relation of ["native2_highlight_assets","native2_verification_video_assets"]) {
+    assert.ok(state.requests.some(r=>r.method==="HEAD"&&new URL(r.url).pathname==="/rest/v1/"+relation));
+    assert.ok(!deletes.some(r=>new URL(r.url).pathname==="/rest/v1/"+relation));
+  }
   // The fetch stub already asserts every delete is eq-filtered to the owner;
   // retained surfaces are never targeted.
   for (const retained of ["reviews", "womens_team_reviews", "subscriptions", "support_tickets"])
@@ -416,4 +422,31 @@ test("exact isolated scoped helper replaces only restricted mappings and indepen
  assert.deepEqual(calls,["verify_isolated_approved_restricted_remaining_rows_absent"]);
  assert.ok(!state.requests.some(r=>restricted.some(tab=>new URL(r.url).pathname==="/rest/v1/"+tab)));
  assert.ok(state.requests.some(r=>new URL(r.url).pathname==="/rest/v1/profiles"));
+});
+
+test("Native2 assets remain SELECT-only: prior absence required, bad counts/leases fail before mapped deletes, Step10 re-proves",async(t)=>{
+ bindEnv(t);const relation="native2_highlight_assets",key=relation+".owner_id";
+ async function held(){
+  await assert.rejects(productionDeletionScope.removeRemainingRows(lease(7),keyFor("remove_or_anonymize_user_data")),/Native2 asset absence|Deletion proof unavailable/);
+  assert.ok(!state.requests.some(r=>r.method==="DELETE"));
+ }
+ for(const count of [1,Number.MAX_SAFE_INTEGER+1,-1,NaN]){
+  resetState();state.counts.set(key,count);await held();
+ }
+ resetState();state.headErrors.add(key);await held();
+ resetState();const wrongPrefix=deletionSteps.slice(0,7);wrongPrefix[0]=deletionSteps[1];
+ await assert.rejects(productionDeletionScope.removeRemainingRows(lease(7,{completed:wrongPrefix}),keyFor("remove_or_anonymize_user_data")),/Native2 asset absence lease unavailable/);
+ assert.ok(!state.requests.some(r=>r.method==="DELETE"));
+ resetState();globalThis.fetch=async(input,init)=>{
+  const r=await fakeFetch(input,init);
+  if(init?.method==="HEAD"&&new URL(typeof input==="string"?input:input.url).pathname==="/rest/v1/"+relation)
+   state.rpc.set("assert_account_deletion_worker",false);
+  return r;
+ };
+ await held();globalThis.fetch=fakeFetch;
+ resetState();assert.equal((await productionDeletionScope.removeRemainingRows(lease(7),keyFor("remove_or_anonymize_user_data"))).confirmed,true);
+ assert.ok(!state.requests.some(r=>r.method==="DELETE"&&new URL(r.url).pathname.includes("native2_")));
+ resetState();state.counts.set("native2_verification_video_assets.owner_id",1);
+ await assert.rejects(productionDeletionScope.verifyFullErasure(lease(9),keyFor("verify_erasure")),/Native2 asset absence not confirmed/);
+ assert.ok(!state.requests.some(r=>r.method==="DELETE"));
 });

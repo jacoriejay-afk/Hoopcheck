@@ -20,6 +20,7 @@ const allowed=new Set([
  "lib/server/account-deletion-private-scheduler.ts",
  "lib/server/account-deletion-production-adapter.ts",
  "lib/server/account-deletion-production-scope.ts",
+ "lib/server/account-deletion-native2-absence.ts",
  "lib/server/account-deletion-public-launch.ts",
  "lib/server/account-deletion-reel-cleanup.ts",
  "lib/server/account-deletion-scheduler-entry.ts",
