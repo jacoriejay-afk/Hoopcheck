@@ -60,6 +60,7 @@ function fixture(){
   throw Error("unexpected RPC");
  }};
  const provider={
+  readWhoami:async()=>{calls.whoami++;return{organization_id:flags.identityOrg,organization_name:"HoopCheck",environment_id:"82rt25",environment_name:"Production",environment_type:"production",permissions}},
   async create(){calls.create++;events.push("provider:create");if(flags.loseCreate)throw Error("simulated lost POST");if(flags.alterReceiptAfterCreate){const r=receipts.get(active.authorization_id);r.writer_fence_sha256="f".repeat(64)}if(flags.expireAfterCreate)clock+=300000;return {uploadId,url:"https://not-used.example/upload"}},
   async transfer(){calls.transfer++;events.push("provider:transfer");if(flags.loseTransfer)throw Error("simulated lost PUT");return true},
   async asset(p,u,{requireGeneratedCaptions}={}){calls.asset++;events.push("provider:asset");assert.equal(p,post);assert.equal(u,uploadId);
@@ -71,7 +72,6 @@ function fixture(){
  };
  const config=()=>({origin:"https://ucbdceaieyenljcwlhnj.supabase.co",project_ref:"ucbdceaieyenljcwlhnj",revision,pilot_owner_id:owner,private_bucket:true,preflight_approved:true,worker_enabled:true,provider_approved:true,pilot_owner_current:true,paid_route_disabled:true,isolated_auto_publish:false,auto_publish:true,durable_publication:true});
  const run=(p,patch={})=>runFreeReviewedReelOperator({enabled:true,pin:p,expectedRevision:revision,coordinator,appClient,reviewedProvider:provider,
-  readWhoami:async()=>{calls.whoami++;return{organization_id:flags.identityOrg,organization_name:"HoopCheck",environment_id:"82rt25",environment_name:"Production",environment_type:"production",permissions}},
   assertProduction:config,download:async()=>Buffer.from(bytes),inspect:async()=>({state:"verified",sha256:sha,duration_ms:1000,width:1920,height:1080,audio:true}),now:()=>clock,...patch});
  return {pin,prepare,run,calls,events,flags,config,coordinator,appClient,provider,state:()=>baseRow,app:()=>app,active:()=>active,clock:()=>clock,advance:n=>clock+=n};
 }
