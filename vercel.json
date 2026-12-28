@@ -275,6 +275,7 @@
       "review/iphone-first-native-target-20261228": false,
       "review/story-audio-evidence-20261228": false,
       "review/reel-signed-delivery-qualification-20261229": false,
+      "review/build32-hoopcam-ota-publisher-20261229": false,
       "main": false,
       "ops/apple-sandbox-device-preflight-20261221": false,
       "ops/hoopstories-mux-cleanup-20261221": false,

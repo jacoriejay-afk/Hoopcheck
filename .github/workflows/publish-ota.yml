@@ -22,6 +22,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: hoopcheck-production-ota
+  cancel-in-progress: false
+
 jobs:
   publish-ota:
     if: github.ref == 'refs/heads/main' && inputs.approved_source == '567b7e6e975b060a4efbded6e6681a8c11d6df9b'
