@@ -349,7 +349,7 @@ export function HoopCheckCamera({onClose,onCapture,videoOnly=false,photoOnly=fal
    let failed=false;
    try{
     await new Promise<void>(done=>requestAnimationFrame(()=>done()));
-    if(!alive.current||closing.current)return;
+    if(!alive.current||closing.current||AppState.currentState!=="active")return;
     await onOpenGallery();
    }catch{failed=true;}
    finally{
