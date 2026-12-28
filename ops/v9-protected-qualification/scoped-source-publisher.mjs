@@ -6,7 +6,8 @@ import {createClient} from '@supabase/supabase-js';
 import {keyContract} from '../account-export-v5-qualification/admission.mjs';
 import {V9_JWKS_PATH,pinnedV9ActorToken,exactV9JwksRequest,checkV9JwksResponse} from '../../lib/server/comment-media-v9-jwks.ts';
 const ORIGIN='https://oibsppyngtbfaitlxlvl.supabase.co', UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const ROUTE_BLOB='db2b376ae115a4bc277c4dd66ddcb322b5abb1a7';
+// Reviewed text-only source compatibility: route adds a video-only publication hold.
+const ROUTE_BLOB='5b1bb508011df4fff1cc2c37ec3818fe0010a8b3';
 const fixture=JSON.parse(readFileSync(new URL('./fixture.json',import.meta.url),'utf8'));
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const fail=()=>{throw Error('Exact synthetic source held');};
