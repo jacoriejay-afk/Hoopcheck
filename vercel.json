@@ -512,7 +512,11 @@
       "review/notification-test-baseline-repair-20261227": false,
       "review/privacy-native2-absence-preflight-20261227": false,
       "review/reel-free-org-allowance-20261227": false,
-      "review/story-production-technical-claim-routing-20261227": false
+      "review/story-production-technical-claim-routing-20261227": false,
+      "review/notification-dm2-es256-recovery-20261228": false,
+      "review/notification-dm2-fresh-retry-20261228": false,
+      "review/notification-dm2-web-compat-20261228": false,
+      "review/media-activation-guards-20261228": false
     }
   }
 }
