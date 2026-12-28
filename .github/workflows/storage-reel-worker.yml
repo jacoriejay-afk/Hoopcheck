@@ -10,7 +10,7 @@ on:
       mode:
         description: One rights-approved queue item, exact process, scan recovery or cleanup
         type: choice
-        options: [next, process, scan, cleanup]
+        options: [next, process, scan, cleanup, qualify-delivery]
         default: next
         required: true
       post_id:
@@ -29,7 +29,7 @@ concurrency:
 jobs:
   worker:
     if: >-
-      github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/main' && inputs.mode != 'qualify-delivery' &&
       ((inputs.target == 'production' &&
        vars.HOOPREELS_STORAGE_PRODUCTION_APPROVED == 'true' &&
        ((inputs.mode == 'cleanup' && vars.HOOPREELS_STORAGE_CLEANUP_ENABLED == 'true') ||
@@ -73,3 +73,29 @@ jobs:
           POST_ID: ${{ inputs.post_id }}
           FENCE: ${{ inputs.fence }}
         run: node scripts/run-storage-reel-worker.mjs "$MODE" "${POST_ID:-}" "${FENCE:-}"
+
+  qualify-delivery:
+    if: >-
+      github.ref == 'refs/heads/main' && inputs.target == 'isolated' &&
+      inputs.mode == 'qualify-delivery' && inputs.post_id == 'cc0aac88-133f-47ea-b9f1-316e30736161' &&
+      inputs.fence == '81f1c335-dc35-469e-9476-2e9f3dd82c4d'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: hoopcheck-reels-isolated
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Qualify one exact approved Test Reel (no upload or paid provider)
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://oibsppyngtbfaitlxlvl.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.REEL_ISOLATED_SERVICE_ROLE_KEY }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.HOOPCHECK_ISOLATED_PUBLISHABLE_KEY }}
+          HOOPREELS_STORAGE_DELIVERY_QUALIFICATION: exact-test-v1
+        run: node scripts/qualify-storage-reel-delivery.mjs
