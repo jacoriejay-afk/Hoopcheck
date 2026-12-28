@@ -60,7 +60,7 @@ test('token claims cannot cross issuer, owner, role, audience, expiry or session
   assert.ok(core.sameReviewSession(accepted,core.readReviewSession(context,jwt({exp:claims.exp+60}),now)));
   assert.equal(core.sameReviewSession(accepted,core.readReviewSession(context,jwt({session_id:other}),now)),false);
   for(const extra of [{iss:core.PRODUCTION_SUPABASE_ORIGIN+'/auth/v1'},{iss:context.issuer+'/'},{sub:null},
-    {aud:'service_role'},{role:'service_role'},{is_anonymous:true},{is_anonymous:undefined},
+    {aud:'service_role'},{role:'service_role'},{is_anonymous:true},{is_anonymous:undefined},{client_id:null},{client_id:'oauth-fixture'},{client_id:false},
     {exp:Math.floor(now/1000)-1},{exp:'9999999999'},{iat:9999999999},{session_id:null},{aal:'aal3'}])
     assert.throws(()=>core.readReviewSession(context,jwt(extra),now),/isolated review/);
 });

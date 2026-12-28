@@ -33,7 +33,7 @@ test("actual endpoint is default-dark and requires the exact signed ordinary Tes
     for(const changed of [{HOOPCHECK_APP_REVIEW_COHORT_READY:"false"},{VERCEL_ENV:"production"},{HOOPCHECK_APP_REVIEW_COHORT_HMAC_KEY:"invalid"},{APPLE_IAP_ENVIRONMENT:"Production"},{NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"sb_publishable_foreign"},{HOOPCHECK_APP_REVIEW_PUBLIC_KEY_SHA256:"0".repeat(64)}]){
       Object.assign(process.env,changed);calls=[];assert.equal((await route.POST(req())).status,403);assert.deepEqual(calls,[]);Object.assign(process.env,env);
     }
-    for(const bad of [req(jwt({sub:other})),req(jwt({iss:core.PRODUCTION_SUPABASE_ORIGIN+"/auth/v1"})),req(jwt(),url+"?owner="+other),req(jwt(),"https://hoopcheck.online/api/mobile/review/cohort"),req(jwt(),url,"{}")]){
+    for(const bad of [req(jwt({sub:other})),req(jwt({client_id:null})),req(jwt({client_id:"oauth-fixture"})),req(jwt({iss:core.PRODUCTION_SUPABASE_ORIGIN+"/auth/v1"})),req(jwt(),url+"?owner="+other),req(jwt(),"https://hoopcheck.online/api/mobile/review/cohort"),req(jwt(),url,"{}")]){
       calls=[];assert.equal((await route.POST(bad)).status,403);assert.deepEqual(calls,[]);
     }
     for(const alter of [()=>active=false,()=>role="admin",()=>verified=false,()=>verifiedOwner=other,()=>email=false,()=>anonymous=true,()=>mfa=true,()=>revokeDuringRead=true]){
