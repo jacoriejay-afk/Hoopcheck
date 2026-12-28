@@ -23,7 +23,7 @@ CREATE TABLE hoopcheck_reel_submission_private.storage_work(
  source_id uuid NOT NULL, source_reference text NOT NULL, source_version text, source_updated_at timestamptz NOT NULL,
  source_bytes bigint NOT NULL CHECK(source_bytes BETWEEN 1 AND 52428800),
  source_sha256 text NOT NULL CHECK(source_sha256 ~ '^[0-9a-f]{64}$'),
- state text NOT NULL DEFAULT 'claimed' CHECK(state IN ('claimed','storing','stored','scanning','approved','held','flagged')),
+ state text NOT NULL DEFAULT 'claimed' CHECK(state IN ('claimed','storing','stored','scanning','approved','held','flagged','cleaning','cleaned')),
  transcode_evidence_sha256 text CHECK(transcode_evidence_sha256 ~ '^[0-9a-f]{64}$'),
  video_sha256 text CHECK(video_sha256 ~ '^[0-9a-f]{64}$'), thumbnail_sha256 text CHECK(thumbnail_sha256 ~ '^[0-9a-f]{64}$'),
  video_bytes bigint CHECK(video_bytes BETWEEN 1 AND 52428800), thumbnail_bytes bigint CHECK(thumbnail_bytes BETWEEN 4 AND 750000),
@@ -54,7 +54,7 @@ CREATE FUNCTION hoopcheck_reel_submission_private.storage_source_current(p_post 
  LANGUAGE sql STABLE SET search_path='' AS $f$
  SELECT EXISTS(SELECT FROM hoopcheck_reel_submission_private.storage_work w
  JOIN hoopcheck_reel_submission_private.requests r ON r.post_id=w.post_id AND r.owner_id=w.owner_id
- JOIN hoopcheck_reel_submission_private.approved_sources a ON a.post_id=w.post_id AND a.approved_sha256=w.source_sha256
+ JOIN hoopcheck_reel_submission_private.approved_sources a ON a.post_id=w.post_id AND a.approved_sha256=w.source_sha256 AND (to_jsonb(a)->>'machine_rights_verified')='true'
  WHERE w.post_id=p_post AND r.source_id=w.source_id AND r.source_reference=w.source_reference
  AND r.source_version IS NOT DISTINCT FROM w.source_version AND r.source_updated_at=w.source_updated_at AND r.source_bytes=w.source_bytes
  AND hoopcheck_reel_submission_private.current_source(w.post_id))
@@ -68,7 +68,7 @@ CREATE FUNCTION hoopcheck_reel_submission_private.storage_outputs_current(p_post
  WHERE w.post_id=p_post AND v.name='reel-processed/'||w.owner_id||'/'||w.post_id||'/'||w.fence||'/video.mp4'
  AND t.name='reel-processed/'||w.owner_id||'/'||w.post_id||'/'||w.fence||'/thumbnail.jpg'
  AND v.archived_at IS NULL AND t.archived_at IS NULL AND NOT v.is_delete_marker AND NOT t.is_delete_marker
- AND NOT v.is_versioned AND NOT t.is_versioned AND v.metadata->>'size'=w.video_bytes::text AND t.metadata->>'size'=w.thumbnail_bytes::text
+ AND b.versioning_status::text='DISABLED' AND NOT v.is_versioned AND NOT t.is_versioned AND v.metadata->>'size'=w.video_bytes::text AND t.metadata->>'size'=w.thumbnail_bytes::text
  AND v.metadata->>'mimetype'='video/mp4' AND t.metadata->>'mimetype'='image/jpeg')
 $f$;
 -- A single coordinator, owner lock then config lock, per-post fenced effects.
@@ -93,13 +93,13 @@ BEGIN
   OR EXISTS(SELECT FROM hoopcheck_reel_submission_private.work WHERE post_id=p_post) THEN RETURN NULL; END IF;
   INSERT INTO hoopcheck_reel_submission_private.storage_work(post_id,owner_id,source_id,source_reference,source_version,source_updated_at,source_bytes,source_sha256)
   SELECT r.post_id,r.owner_id,r.source_id,r.source_reference,r.source_version,r.source_updated_at,r.source_bytes,a.approved_sha256
-  FROM hoopcheck_reel_submission_private.approved_sources a WHERE a.post_id=p_post RETURNING * INTO w;
+  FROM hoopcheck_reel_submission_private.approved_sources a WHERE a.post_id=p_post AND (to_jsonb(a)->>'machine_rights_verified')='true' RETURNING * INTO w;
   IF NOT FOUND THEN RETURN NULL; END IF;
   UPDATE hoopcheck_reel_submission_private.config SET storage_lifetime_used=storage_lifetime_used+1 WHERE singleton;
   RETURN jsonb_build_object('state','claimed','post_id',w.post_id,'owner_id',w.owner_id,'fence',w.fence,
    'source_id',w.source_id,'source_reference',w.source_reference,'source_bytes',w.source_bytes,'approved_sha256',w.source_sha256);
  END IF;
- IF NOT FOUND OR w.fence IS DISTINCT FROM p_fence OR NOT hoopcheck_reel_submission_private.storage_source_current(p_post)
+ IF NOT FOUND OR w.fence IS DISTINCT FROM p_fence OR w.state IN ('cleaning','cleaned') OR NOT hoopcheck_reel_submission_private.storage_source_current(p_post)
  OR EXISTS(SELECT FROM hoopcheck_reel_submission_private.work WHERE post_id=p_post) THEN RETURN NULL; END IF;
  prefix:='reel-processed/'||w.owner_id||'/'||w.post_id||'/'||w.fence||'/';
  IF p_action='current' THEN
@@ -190,9 +190,12 @@ CREATE FUNCTION public.read_durable_storage_reel_catalog() RETURNS jsonb LANGUAG
 $f$;
 CREATE FUNCTION hoopcheck_reel_submission_private.storage_delivery(p_post uuid,p_fence uuid,p_viewer uuid) RETURNS boolean
  LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
-DECLARE cfg hoopcheck_reel_submission_private.config%ROWTYPE;
+DECLARE cfg hoopcheck_reel_submission_private.config%ROWTYPE; owner uuid;
 BEGIN
  IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' OR p_viewer IS NULL THEN RETURN false;END IF;
+ SELECT owner_id INTO owner FROM hoopcheck_reel_submission_private.storage_work WHERE post_id=p_post AND fence=p_fence;
+ IF NOT FOUND THEN RETURN false; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(owner::text,17001));
  SELECT * INTO cfg FROM hoopcheck_reel_submission_private.config WHERE singleton FOR UPDATE;
  IF NOT FOUND OR NOT cfg.enabled OR NOT cfg.publication_enabled OR NOT cfg.storage_delivery_enabled OR NOT cfg.storage_cleanup_qualified
  OR cfg.storage_allowance_evidence IS NULL OR cfg.storage_allowance_until IS NULL OR cfg.storage_allowance_until<=clock_timestamp()
@@ -212,6 +215,247 @@ REVOKE ALL ON FUNCTION hoopcheck_reel_submission_private.storage_source_current(
 GRANT EXECUTE ON FUNCTION hoopcheck_reel_submission_private.storage_worker(text,uuid,uuid,jsonb),hoopcheck_reel_submission_private.storage_catalog(),
  hoopcheck_reel_submission_private.storage_delivery(uuid,uuid,uuid),public.storage_reel_worker(text,uuid,uuid,jsonb),
  public.read_durable_storage_reel_catalog(),public.reserve_storage_reel_delivery(uuid,uuid,uuid) TO service_role;
--- Do not install until isolated qualification, shared provider allowance and
--- exact cleanup/deletion integration are approved. No automatic migration.
+-- A protected queue runner can read exactly one rights-approved source.
+-- Claim remains the write-side authority; a lost race has no provider effect.
+CREATE FUNCTION hoopcheck_reel_submission_private.storage_next() RETURNS uuid
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE result uuid;
+BEGIN
+ IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' THEN RETURN NULL; END IF;
+ IF NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.config WHERE singleton AND enabled AND storage_worker_enabled
+ AND NOT worker_enabled AND storage_cleanup_qualified AND storage_allowance_evidence IS NOT NULL
+ AND storage_allowance_until>clock_timestamp() AND storage_lifetime_used<storage_lifetime_budget) THEN RETURN NULL; END IF;
+ SELECT r.post_id INTO result FROM hoopcheck_reel_submission_private.requests r
+ JOIN hoopcheck_reel_submission_private.approved_sources a ON a.post_id=r.post_id AND (to_jsonb(a)->>'machine_rights_verified')='true'
+ WHERE hoopcheck_reel_submission_private.current_source(r.post_id)
+ AND NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.storage_work w WHERE w.post_id=r.post_id)
+ AND NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.work w WHERE w.post_id=r.post_id)
+ ORDER BY r.created_at,r.post_id LIMIT 1;
+ RETURN result;
+END $f$;
+CREATE FUNCTION public.next_storage_reel() RETURNS uuid LANGUAGE sql SECURITY INVOKER SET search_path='' AS $f$
+ SELECT hoopcheck_reel_submission_private.storage_next()
+$f$;
+REVOKE ALL ON FUNCTION hoopcheck_reel_submission_private.storage_next(),public.next_storage_reel() FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_reel_submission_private.storage_next(),public.next_storage_reel() TO service_role;
+
+-- Exact cleanup journal. Only the two immutable paths of a known fence qualify.
+CREATE TABLE hoopcheck_reel_submission_private.storage_cleanup(
+ post_id uuid NOT NULL REFERENCES hoopcheck_reel_submission_private.storage_work(post_id),
+ filename text NOT NULL CHECK(filename IN ('video.mp4','thumbnail.jpg')),
+ object_id uuid, object_version text,
+ state text NOT NULL DEFAULT 'claimed' CHECK(state IN ('claimed','issued','confirmed')),
+ PRIMARY KEY(post_id,filename),
+ CHECK((object_id IS NULL)=(object_version IS NULL))
+);
+ALTER TABLE hoopcheck_reel_submission_private.storage_cleanup ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hoopcheck_reel_submission_private.storage_cleanup FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON hoopcheck_reel_submission_private.storage_cleanup FROM PUBLIC,anon,authenticated,service_role;
+-- Prevent switching back to Mux for a post with an independent storage fence.
+CREATE FUNCTION hoopcheck_reel_submission_private.deny_mux_overlap() RETURNS trigger
+ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+BEGIN
+ IF EXISTS(SELECT FROM hoopcheck_reel_submission_private.storage_work WHERE post_id=NEW.post_id)
+ THEN RAISE EXCEPTION 'Storage Reel fence already exists'; END IF;
+ RETURN NEW;
+END $f$;
+REVOKE ALL ON FUNCTION hoopcheck_reel_submission_private.deny_mux_overlap() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER reel_storage_no_mux_overlap BEFORE INSERT ON hoopcheck_reel_submission_private.work
+ FOR EACH ROW EXECUTE FUNCTION hoopcheck_reel_submission_private.deny_mux_overlap();
+
+CREATE FUNCTION hoopcheck_reel_submission_private.storage_cleanup_action(
+ p_action text,p_post uuid,p_fence uuid,p_filename text,p_request uuid,p_deletion_fence uuid,p_policy text)
+ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE w hoopcheck_reel_submission_private.storage_work%ROWTYPE;
+DECLARE j hoopcheck_reel_submission_private.storage_cleanup%ROWTYPE;
+DECLARE o storage.objects%ROWTYPE;
+DECLARE prefix text; file text; permit boolean; observed text; result jsonb;
+BEGIN
+ IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' OR p_post IS NULL OR p_fence IS NULL
+ OR p_action IS NULL OR p_action NOT IN ('claim','inspect','issue','settle','finish')
+ OR (p_action IN ('inspect','issue','settle') AND (p_filename IS NULL OR p_filename NOT IN ('video.mp4','thumbnail.jpg')))
+ OR (p_action IN ('claim','finish') AND p_filename IS NOT NULL) THEN RETURN NULL; END IF;
+ SELECT * INTO w FROM hoopcheck_reel_submission_private.storage_work WHERE post_id=p_post AND fence=p_fence;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(w.owner_id::text,17001));
+ SELECT * INTO w FROM hoopcheck_reel_submission_private.storage_work WHERE post_id=p_post AND fence=p_fence FOR UPDATE;
+ IF NOT FOUND OR NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.config WHERE singleton AND storage_cleanup_qualified)
+ OR NOT EXISTS(SELECT FROM storage.buckets WHERE id='hoopfeed-private-videos' AND public=false AND versioning_status::text='DISABLED')
+ THEN RETURN NULL; END IF;
+ IF p_request IS NOT NULL OR p_deletion_fence IS NOT NULL OR p_policy IS NOT NULL THEN
+  IF p_request IS NULL OR p_deletion_fence IS NULL OR p_policy IS NULL THEN RETURN NULL; END IF;
+  SELECT EXISTS(SELECT FROM public.account_deletion_requests r
+   JOIN hoopcheck_deletion_private.worker_state s ON s.request_id=r.id
+   JOIN hoopcheck_deletion_private.frozen_accounts z ON z.request_id=r.id AND z.owner_id=r.user_id
+   JOIN hoopcheck_deletion_private.reel_erasure_approvals a ON a.request_id=r.id AND a.policy_version=s.policy_version
+   WHERE r.id=p_request AND r.user_id=w.owner_id AND s.fence=p_deletion_fence AND s.policy_version=p_policy AND s.next_step=7
+   AND a.legal_hold_cleared AND a.provider_retention_cleared
+   AND public.assert_account_deletion_worker(p_request,w.owner_id,p_deletion_fence)
+   AND NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.requests x WHERE x.owner_id=w.owner_id AND x.state<>'withdrawn')) INTO permit;
+  IF NOT permit THEN RETURN NULL; END IF;
+ ELSE
+  IF EXISTS(SELECT FROM public.account_deletion_requests x WHERE x.user_id=w.owner_id AND x.status IN ('pending','processing','failed','completed'))
+   OR EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts z WHERE z.owner_id=w.owner_id) THEN RETURN NULL; END IF;
+ END IF;
+ prefix:='reel-processed/'||w.owner_id||'/'||w.post_id||'/'||w.fence||'/';
+ IF EXISTS(SELECT FROM storage.objects x WHERE x.bucket_id='hoopfeed-private-videos' AND x.name LIKE prefix||'%' AND x.name NOT IN(prefix||'video.mp4',prefix||'thumbnail.jpg')) THEN RETURN NULL; END IF;
+ IF w.state='cleaned' THEN
+  IF p_action='claim' OR p_action='finish' THEN RETURN CASE WHEN NOT EXISTS(SELECT FROM storage.objects x WHERE x.bucket_id='hoopfeed-private-videos' AND x.name LIKE prefix||'%') THEN '"confirmed"'::jsonb ELSE NULL END; END IF;
+  RETURN NULL;
+ END IF;
+ IF p_action='claim' THEN
+  IF w.state<>'cleaning' THEN
+   -- An in-flight upload or scanner may have an ambiguous result. Wait beyond
+   -- the protected job timeout; no new worker effects are admitted after claim.
+   IF w.updated_at>clock_timestamp()-interval '3 hours' THEN RETURN NULL; END IF;
+   IF w.state='approved' AND NOT (
+    EXISTS(SELECT FROM hoopcheck_reel_submission_private.requests r WHERE r.post_id=w.post_id AND r.owner_id=w.owner_id AND r.state='withdrawn')
+    OR NOT EXISTS(SELECT FROM public.feed_posts p WHERE p.id=w.post_id AND p.author_id=w.owner_id)
+   ) THEN RETURN NULL; END IF;
+   FOR file IN SELECT unnest(ARRAY['video.mp4','thumbnail.jpg']) LOOP
+    IF (SELECT count(*) FROM storage.objects x WHERE x.bucket_id='hoopfeed-private-videos' AND x.name=prefix||file)>1 THEN RAISE EXCEPTION 'Storage Reel cleanup identity conflict'; END IF;
+    SELECT * INTO o FROM storage.objects x WHERE x.bucket_id='hoopfeed-private-videos' AND x.name=prefix||file;
+    IF FOUND AND (o.version IS NULL OR o.archived_at IS NOT NULL OR o.is_delete_marker IS DISTINCT FROM false OR o.is_versioned IS DISTINCT FROM false
+      OR (file='video.mp4' AND (w.video_bytes IS NULL OR o.metadata->>'size' IS DISTINCT FROM w.video_bytes::text OR o.metadata->>'mimetype' IS DISTINCT FROM 'video/mp4'
+       OR (w.video_id IS NOT NULL AND (o.id IS DISTINCT FROM w.video_id OR o.version IS DISTINCT FROM w.video_version))))
+      OR (file='thumbnail.jpg' AND (w.thumbnail_bytes IS NULL OR o.metadata->>'size' IS DISTINCT FROM w.thumbnail_bytes::text OR o.metadata->>'mimetype' IS DISTINCT FROM 'image/jpeg'
+       OR (w.thumbnail_id IS NOT NULL AND (o.id IS DISTINCT FROM w.thumbnail_id OR o.version IS DISTINCT FROM w.thumbnail_version)))))
+    THEN RAISE EXCEPTION 'Storage Reel cleanup identity conflict'; END IF;
+    INSERT INTO hoopcheck_reel_submission_private.storage_cleanup(post_id,filename,object_id,object_version) VALUES(p_post,file,o.id,o.version);
+   END LOOP;
+   UPDATE hoopcheck_reel_submission_private.storage_work SET state='cleaning',updated_at=clock_timestamp() WHERE post_id=p_post;
+  END IF;
+  SELECT jsonb_agg(jsonb_build_object('filename',x.filename,'objectId',x.object_id,'version',x.object_version,'state',x.state) ORDER BY x.filename) INTO result
+  FROM hoopcheck_reel_submission_private.storage_cleanup x WHERE x.post_id=p_post;
+  RETURN jsonb_build_object('ownerId',w.owner_id,'postId',w.post_id,'fence',w.fence,'objects',result);
+ END IF;
+ IF w.state<>'cleaning' THEN RETURN NULL; END IF;
+ IF p_action='finish' THEN
+  IF (SELECT count(*) FROM hoopcheck_reel_submission_private.storage_cleanup WHERE post_id=p_post AND state='confirmed')<>2
+    OR EXISTS(SELECT FROM storage.objects x WHERE x.bucket_id='hoopfeed-private-videos' AND x.name LIKE prefix||'%') THEN RETURN NULL; END IF;
+  UPDATE hoopcheck_reel_submission_private.storage_work SET state='cleaned',updated_at=clock_timestamp() WHERE post_id=p_post;
+  RETURN '"confirmed"'::jsonb;
+ END IF;
+ SELECT * INTO j FROM hoopcheck_reel_submission_private.storage_cleanup WHERE post_id=p_post AND filename=p_filename FOR UPDATE;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ IF (SELECT count(*) FROM storage.objects x WHERE x.bucket_id='hoopfeed-private-videos' AND x.name=prefix||p_filename)>1 THEN RETURN NULL; END IF;
+ SELECT * INTO o FROM storage.objects x WHERE x.bucket_id='hoopfeed-private-videos' AND x.name=prefix||p_filename;
+ observed:=CASE WHEN NOT FOUND THEN 'absent' WHEN o.id=j.object_id AND o.version=j.object_version
+   AND o.archived_at IS NULL AND o.is_delete_marker IS FALSE AND o.is_versioned IS FALSE THEN 'present' ELSE 'unknown' END;
+ IF j.state='confirmed' AND observed<>'absent' THEN RETURN NULL; END IF;
+ IF p_action='inspect' THEN RETURN jsonb_build_object('catalogState',observed,'state',j.state); END IF;
+ IF p_action='issue' AND j.state='claimed' AND observed='present' THEN
+  UPDATE hoopcheck_reel_submission_private.storage_cleanup SET state='issued' WHERE post_id=p_post AND filename=p_filename;
+  RETURN 'true'::jsonb;
+ ELSIF p_action='settle' AND observed='absent' THEN
+  UPDATE hoopcheck_reel_submission_private.storage_cleanup SET state='confirmed' WHERE post_id=p_post AND filename=p_filename;
+  RETURN 'true'::jsonb;
+ END IF;
+ RETURN NULL;
+END $f$;
+CREATE FUNCTION public.storage_reel_cleanup(p_action text,p_post uuid,p_fence uuid,p_filename text DEFAULT NULL,
+ p_request uuid DEFAULT NULL,p_deletion_fence uuid DEFAULT NULL,p_policy text DEFAULT NULL)
+ RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path='' AS $f$
+ SELECT hoopcheck_reel_submission_private.storage_cleanup_action(p_action,p_post,p_fence,p_filename,p_request,p_deletion_fence,p_policy)
+$f$;
+REVOKE ALL ON FUNCTION hoopcheck_reel_submission_private.storage_cleanup_action(text,uuid,uuid,text,uuid,uuid,text),
+ public.storage_reel_cleanup(text,uuid,uuid,text,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_reel_submission_private.storage_cleanup_action(text,uuid,uuid,text,uuid,uuid,text),
+ public.storage_reel_cleanup(text,uuid,uuid,text,uuid,uuid,text) TO service_role;
+
+-- Service-only list: binds every storage cleanup to the exact frozen deletion
+-- lease and pre-existing legal/provider approval, no Mux credential required.
+CREATE FUNCTION hoopcheck_deletion_private.storage_reel_deletion_list(p_request uuid,p_owner uuid,p_fence uuid,p_policy text)
+ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE result jsonb;
+BEGIN
+ IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' OR p_request IS NULL OR p_owner IS NULL OR p_fence IS NULL OR p_policy IS NULL THEN RETURN NULL; END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_owner::text,17001));
+ IF NOT EXISTS(SELECT FROM public.account_deletion_requests r JOIN hoopcheck_deletion_private.worker_state s ON s.request_id=r.id
+ JOIN hoopcheck_deletion_private.frozen_accounts z ON z.request_id=r.id AND z.owner_id=r.user_id
+ JOIN hoopcheck_deletion_private.reel_erasure_approvals a ON a.request_id=r.id AND a.policy_version=s.policy_version
+ WHERE r.id=p_request AND r.user_id=p_owner AND s.fence=p_fence AND s.policy_version=p_policy AND s.next_step=7
+ AND a.legal_hold_cleared AND a.provider_retention_cleared AND public.assert_account_deletion_worker(p_request,p_owner,p_fence)) THEN RETURN NULL; END IF;
+ SELECT coalesce(jsonb_agg(jsonb_build_object('postId',w.post_id,'fence',w.fence) ORDER BY w.post_id),'[]'::jsonb) INTO result
+ FROM hoopcheck_reel_submission_private.storage_work w WHERE w.owner_id=p_owner AND w.state<>'cleaned';
+ IF jsonb_array_length(result)>10 THEN RETURN NULL; END IF;
+ RETURN result;
+END $f$;
+CREATE FUNCTION public.storage_reel_deletion_list(p_request uuid,p_owner uuid,p_fence uuid,p_policy text)
+ RETURNS jsonb LANGUAGE sql SECURITY INVOKER SET search_path='' AS $f$
+ SELECT hoopcheck_deletion_private.storage_reel_deletion_list(p_request,p_owner,p_fence,p_policy)
+$f$;
+REVOKE ALL ON FUNCTION hoopcheck_deletion_private.storage_reel_deletion_list(uuid,uuid,uuid,text),public.storage_reel_deletion_list(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_deletion_private.storage_reel_deletion_list(uuid,uuid,uuid,text),public.storage_reel_deletion_list(uuid,uuid,uuid,text) TO service_role;
+-- Exact existing deletion function must match its reviewed production baseline.
+DO $guard$ BEGIN
+ IF md5(pg_get_functiondef('hoopcheck_deletion_private.reel_erasure(uuid,uuid,uuid,text)'::regprocedure))<>'3cae63be80b3e8401b5eac7fb3dbcea9'
+ THEN RAISE EXCEPTION 'Reel account erasure baseline drift'; END IF;
+END $guard$;
+CREATE OR REPLACE FUNCTION hoopcheck_deletion_private.reel_erasure(p_request uuid, p_owner uuid, p_fence uuid, p_action text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+DECLARE version text; pos integer; n integer; old hoopcheck_deletion_private.reel_erasure_receipts%ROWTYPE;
+BEGIN
+ IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' OR p_owner IS NULL OR p_action IS NULL OR p_action NOT IN ('prepare','scrub') THEN RAISE EXCEPTION 'Reel erasure denied' USING ERRCODE='42501';END IF;
+ PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_owner::text,17001));
+ SELECT w.policy_version,w.next_step INTO version,pos FROM hoopcheck_deletion_private.worker_state w JOIN public.account_deletion_requests r ON r.id=w.request_id
+ WHERE w.request_id=p_request AND r.user_id=p_owner AND w.fence=p_fence FOR UPDATE OF r,w;
+ IF NOT FOUND OR NOT coalesce(public.assert_account_deletion_worker(p_request,p_owner,p_fence),false)
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts WHERE request_id=p_request AND owner_id=p_owner)
+ OR pos IS DISTINCT FROM (CASE WHEN p_action='prepare' THEN 7 ELSE 8 END)
+ THEN RAISE EXCEPTION 'Frozen deletion lease required' USING ERRCODE='42501';END IF;
+ IF p_action='scrub' THEN
+  SELECT * INTO old FROM hoopcheck_deletion_private.reel_erasure_receipts WHERE request_id=p_request;
+  IF FOUND THEN
+   IF old.policy_version IS DISTINCT FROM version OR EXISTS(SELECT FROM hoopcheck_reel_submission_private.storage_work WHERE owner_id=p_owner)
+   OR EXISTS(SELECT FROM storage.objects WHERE bucket_id='hoopfeed-private-videos' AND name LIKE 'reel-processed/'||p_owner||'/%')
+   OR EXISTS(SELECT FROM hoopcheck_reel_submission_private.work WHERE owner_id=p_owner)
+   OR EXISTS(SELECT FROM hoopcheck_reel_submission_private.requests WHERE owner_id=p_owner)
+   OR EXISTS(SELECT FROM hoopcheck_reel_submission_private.reviews WHERE reviewer_id=p_owner OR revoked_by=p_owner)
+   OR EXISTS(SELECT FROM hoopcheck_reel_submission_private.approved_sources a JOIN public.feed_posts p ON p.id=a.post_id WHERE p.author_id=p_owner)
+   THEN RAISE EXCEPTION 'Reel erasure receipt inconsistent';END IF;
+   RETURN jsonb_build_object('ok',true,'removed_jobs',old.removed_jobs);
+  END IF;
+ END IF;
+ PERFORM 1 FROM hoopcheck_deletion_private.reel_erasure_approvals WHERE request_id=p_request AND policy_version=version AND legal_hold_cleared
+  AND (p_action='prepare' OR provider_retention_cleared) FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Reel erasure scope not approved' USING ERRCODE='42501';END IF;
+ IF p_action='prepare' THEN
+  -- Irreversible withdrawal only after approved, frozen deletion reaches
+  -- media removal. The provider cleanup runner remains a separate effect.
+  UPDATE hoopcheck_reel_submission_private.requests SET state='withdrawn',withdrawn_at=clock_timestamp()
+  WHERE owner_id=p_owner AND state='pending_review';
+  RETURN jsonb_build_object('ok',true,'provider_cleanup_required',hoopcheck_deletion_private.reel_media_unresolved(p_owner),
+   'storage_cleanup_required',EXISTS(SELECT FROM hoopcheck_reel_submission_private.storage_work WHERE owner_id=p_owner AND state<>'cleaned')
+   OR EXISTS(SELECT FROM storage.objects WHERE bucket_id='hoopfeed-private-videos' AND name LIKE 'reel-processed/'||p_owner||'/%'));
+ END IF;
+ IF hoopcheck_deletion_private.reel_media_unresolved(p_owner)
+ OR EXISTS(SELECT FROM hoopcheck_reel_submission_private.storage_work WHERE owner_id=p_owner AND state<>'cleaned')
+ OR EXISTS(SELECT FROM storage.objects WHERE bucket_id='hoopfeed-private-videos' AND name LIKE 'reel-processed/'||p_owner||'/%')
+ OR EXISTS(SELECT FROM hoopcheck_reel_submission_private.requests WHERE owner_id=p_owner AND state<>'withdrawn')
+ THEN RAISE EXCEPTION 'Reel media erasure not confirmed' USING ERRCODE='42501';END IF;
+ -- Do not retain owner identifiers, media IDs, digests or provider receipts
+ -- after approved erasure. The anonymous aggregate lifetime budget is fixed.
+ DELETE FROM hoopcheck_reel_submission_private.storage_cleanup j USING hoopcheck_reel_submission_private.storage_work w WHERE j.post_id=w.post_id AND w.owner_id=p_owner;
+ DELETE FROM hoopcheck_reel_submission_private.storage_scan_inputs j USING hoopcheck_reel_submission_private.storage_work w WHERE j.post_id=w.post_id AND w.owner_id=p_owner;
+ DELETE FROM hoopcheck_reel_submission_private.storage_work WHERE owner_id=p_owner;
+ DELETE FROM hoopcheck_reel_submission_private.reviews d USING hoopcheck_reel_submission_private.work w WHERE d.post_id=w.post_id AND w.owner_id=p_owner;
+ DELETE FROM hoopcheck_reel_submission_private.cleanup c USING hoopcheck_reel_submission_private.work w WHERE c.post_id=w.post_id AND w.owner_id=p_owner;
+ DELETE FROM hoopcheck_reel_submission_private.work WHERE owner_id=p_owner;
+ GET DIAGNOSTICS n=ROW_COUNT;
+ DELETE FROM hoopcheck_reel_submission_private.approved_sources a USING public.feed_posts p WHERE a.post_id=p.id AND p.author_id=p_owner;
+ DELETE FROM hoopcheck_reel_submission_private.requests WHERE owner_id=p_owner;
+ UPDATE hoopcheck_reel_submission_private.reviews SET reviewer_id=NULL WHERE reviewer_id=p_owner;
+ UPDATE hoopcheck_reel_submission_private.reviews SET revoked_by=NULL WHERE revoked_by=p_owner;
+ IF NOT coalesce(public.assert_account_deletion_worker(p_request,p_owner,p_fence),false) THEN RAISE EXCEPTION 'Deletion lease expired' USING ERRCODE='42501';END IF;
+ INSERT INTO hoopcheck_deletion_private.reel_erasure_receipts VALUES(p_request,version,n);
+ DELETE FROM hoopcheck_deletion_private.reel_erasure_approvals WHERE request_id=p_request;
+ RETURN jsonb_build_object('ok',true,'removed_jobs',n);
+END $function$;
+
+-- Review-only rollback. No automatic migration or live enablement.
 ROLLBACK;
