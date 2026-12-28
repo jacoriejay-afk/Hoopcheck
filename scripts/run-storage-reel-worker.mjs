@@ -1,5 +1,6 @@
 // Dedicated one-job protected operator. No scheduler, automatic retries,
 // public entry point or implicit provider/storage access. Source default off.
+import {cleanupStorageReel} from "../lib/hoopreels/storage-reel-cleanup.mjs";
 import {createHash} from "node:crypto";
 import {pathToFileURL} from "node:url";
 import {prepareStorageReel,reviewStorageReel} from "../lib/hoopreels/storage-reel-processing.mjs";
@@ -25,23 +26,34 @@ async function bytesOf(response,limit){
 }
 
 export async function runStorageReelWorker({mode,postId,fence,env=process.env,createClient,request=fetch,prepare=prepareStorageReel,review=reviewStorageReel}={}){
- if(env.HOOPREELS_STORAGE_WORKER_ENABLED!=="true")return "disabled";
- if(!["prepare","scan"].includes(mode)||!UUID.test(postId??"")||(mode==="scan"&&!UUID.test(fence??"")))throw error();
+ if(mode==="cleanup"?env.HOOPREELS_STORAGE_CLEANUP_ENABLED!=="true":env.HOOPREELS_STORAGE_WORKER_ENABLED!=="true")return "disabled";
+ if(!["prepare","scan","cleanup","process","next"].includes(mode)||(mode!=="next"&&!UUID.test(postId??""))||(mode==="next"&&postId)||(mode==="scan"||mode==="cleanup")&&!UUID.test(fence??""))throw error();
  const origin=env.NEXT_PUBLIC_SUPABASE_URL,key=env.SUPABASE_SERVICE_ROLE_KEY,apiKey=env.OPENAI_API_KEY;
  const pinned=origin===isolatedProjectOrigin&&isolatedWorkerBindingMatches(origin,isolatedProjectRef,key)||
   env.HOOPREELS_STORAGE_PRODUCTION_APPROVED==="true"&&origin===productionProjectOrigin&&productionWorkerBindingMatches(origin,productionProjectRef,key);
  if(!pinned||origin!==env.HOOPREELS_STORAGE_APPROVED_ORIGIN||
-   (mode==="scan"&&(typeof apiKey!=="string"||!apiKey||apiKey.length>512||/\s/.test(apiKey))))throw error();
+   (["scan","process","next"].includes(mode)&&(typeof apiKey!=="string"||!apiKey||apiKey.length>512||/\s/.test(apiKey))))throw error();
  const currentConfig=()=>{
-  if(env.HOOPREELS_STORAGE_WORKER_ENABLED!=="true"||env.NEXT_PUBLIC_SUPABASE_URL!==origin||env.SUPABASE_SERVICE_ROLE_KEY!==key||
+  if((mode==="cleanup"?env.HOOPREELS_STORAGE_CLEANUP_ENABLED!=="true":env.HOOPREELS_STORAGE_WORKER_ENABLED!=="true")||env.NEXT_PUBLIC_SUPABASE_URL!==origin||env.SUPABASE_SERVICE_ROLE_KEY!==key||
     env.HOOPREELS_STORAGE_APPROVED_ORIGIN!==origin||env.OPENAI_API_KEY!==apiKey||
     (origin===productionProjectOrigin&&env.HOOPREELS_STORAGE_PRODUCTION_APPROVED!=="true"))throw error();
  };
  currentConfig();
  const make=createClient??(await import("@supabase/supabase-js")).createClient;
- const db=make(origin,key,{auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}});
+ const db=make(origin,key,{auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false},global:{fetch:(url,options)=>request(url,{...options,redirect:"error",signal:AbortSignal.timeout(30000)})}});
+ if(mode==="next"||mode==="process"){
+  if(mode==="next"){
+   currentConfig();const next=await db.rpc("next_storage_reel");currentConfig();
+   if(next.error)throw error();if(next.data===null)return "idle";
+   if(!UUID.test(next.data??""))throw error();postId=next.data;
+  }
+  const stored=await runStorageReelWorker({mode:"prepare",postId,env,createClient,request,prepare,review});
+  if(stored?.state!=="stored"||stored.postId!==postId||!UUID.test(stored.fence??""))return "held";
+  return runStorageReelWorker({mode:"scan",postId,fence:stored.fence,env,createClient,request,prepare,review});
+ }
+ if(mode==="cleanup")return cleanupStorageReel({client:db,postId,fence,assertCurrent:async()=>currentConfig(),enabled:true});
  const cfg=await db.storage.getBucket(bucket);currentConfig();
- if(cfg.error||cfg.data?.public!==false||!cfg.data?.allowed_mime_types?.includes("video/mp4")||!cfg.data?.allowed_mime_types?.includes("image/jpeg")||!Number.isSafeInteger(cfg.data?.file_size_limit)||cfg.data.file_size_limit<max)throw error();
+ if(cfg.error||cfg.data?.public!==false||(cfg.data?.versioningStatus??cfg.data?.versioning_status)!=="DISABLED"||!cfg.data?.allowed_mime_types?.includes("video/mp4")||!cfg.data?.allowed_mime_types?.includes("image/jpeg")||!Number.isSafeInteger(cfg.data?.file_size_limit)||cfg.data.file_size_limit<max)throw error();
  const call=async(action,data={},f=fence)=>{
   currentConfig();const r=await db.rpc("storage_reel_worker",{p_action:action,p_post:postId,p_fence:f??null,p_data:data});currentConfig();
   if(r.error)throw error();return r.data;
