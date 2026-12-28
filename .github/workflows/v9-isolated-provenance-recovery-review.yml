@@ -1,0 +1,84 @@
+# REVIEW ONLY. Exact post-provenance cleanup, then a distinct protected
+# same-revision seal after independently verified natural journal expiry.
+name: Exact isolated V9 post-provenance recovery review
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        options: [recover, seal]
+        required: true
+      permit:
+        type: string
+        required: true
+      original_run:
+        type: string
+        required: true
+      recovery_run:
+        description: Exact prior recovery run ID, only for seal mode
+        type: string
+        required: false
+      expires_at:
+        type: string
+        required: true
+      cleanup_catalog_sha:
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: account-export-private-isolated
+  cancel-in-progress: false
+jobs:
+  recovery:
+    if: >-
+      github.repository_id == '1398296057' && github.actor_id == '336123767' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' &&
+      vars.HC_V9_PROVENANCE_RECOVERY_APPROVED == 'true' &&
+      vars.HOOPCHECK_ACCOUNT_EXPORT_V9_QUALIFICATION_ENABLED == '' &&
+      vars.HC_V9_SOURCE_PROVIDER_APPROVED == '' &&
+      vars.HOOPCHECK_ACCOUNT_EXPORT_ISOLATED_RUN_ENABLED == '' &&
+      vars.ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED == '' &&
+      vars.HOOPCHECK_ACCOUNT_EXPORT_V5_QUALIFICATION_ENABLED == '' &&
+      ((inputs.mode == 'recover' && inputs.recovery_run == '') ||
+       (inputs.mode == 'seal' && inputs.recovery_run != ''))
+    runs-on: ubuntu-latest
+    environment: hoopcheck-privacy-isolated
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.24.0
+          cache: npm
+      - run: npm ci --ignore-scripts --omit=dev
+      - name: One exact cleanup or natural terminal proof, no provider
+        env:
+          HC_V9_PROVENANCE_MODE: ${{ inputs.mode }}
+          HC_V9_PERMIT: ${{ inputs.permit }}
+          HC_V9_ORIGINAL_RUN: ${{ inputs.original_run }}
+          HC_V9_RECOVERY_RUN: ${{ inputs.recovery_run }}
+          HC_V9_EXPIRES_AT: ${{ inputs.expires_at }}
+          HC_V9_CLEANUP_CATALOG_SHA: ${{ inputs.cleanup_catalog_sha }}
+          HC_V9_PROTECTED_ENVIRONMENT: hoopcheck-privacy-isolated
+          HC_V9_PROTECTED_ENVIRONMENT_ID: '30864089267'
+          HC_V9_PROVENANCE_RECOVERY_APPROVED: ${{ vars.HC_V9_PROVENANCE_RECOVERY_APPROVED }}
+          NEXT_PUBLIC_SUPABASE_URL: https://oibsppyngtbfaitlxlvl.supabase.co
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.HOOPCHECK_D5_PREP_TEST_ANON_KEY }}
+          ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY }}
+          HOOPCHECK_ACCOUNT_EXPORT_V9_QUALIFICATION: ${{ vars.HOOPCHECK_ACCOUNT_EXPORT_V9_QUALIFICATION_ENABLED }}
+          HC_V9_SOURCE_PROVIDER_APPROVED: ${{ vars.HC_V9_SOURCE_PROVIDER_APPROVED }}
+          HOOPCHECK_ACCOUNT_EXPORT_ISOLATED_RUN_ENABLED: ${{ vars.HOOPCHECK_ACCOUNT_EXPORT_ISOLATED_RUN_ENABLED }}
+          V5_QUALIFICATION_ENABLED: ${{ vars.HOOPCHECK_ACCOUNT_EXPORT_V5_QUALIFICATION_ENABLED }}
+          ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED: ${{ vars.ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED }}
+          HOOPFEED_COMMENT_ATTACHMENTS_SERVER_ENABLED: ${{ vars.HOOPFEED_COMMENT_ATTACHMENTS_SERVER_ENABLED }}
+          ACCOUNT_EXPORT_COMMENT_MEDIA_V9_ENABLED: ${{ vars.ACCOUNT_EXPORT_COMMENT_MEDIA_V9_ENABLED }}
+        run: >-
+          node --import ./ops/v9-protected-qualification/source-loader.mjs --input-type=module -e
+          'import {recoverV9Provenance} from "./ops/v9-protected-qualification/provenance-recovery-runner-review-only.mjs";
+          const r=await recoverV9Provenance(); console.log(r.state);
+          if(!["actors-locked-natural-expiry-held","sealed-attested","sealed-unqualified"].includes(r.state)) process.exitCode=1'
