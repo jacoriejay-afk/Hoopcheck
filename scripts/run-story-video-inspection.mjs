@@ -7,6 +7,8 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createHash} from "node:crypto";
 import {pathToFileURL} from "node:url";
+import {isolatedWorkerBindingMatches} from "../lib/server/isolated-worker-project.mjs";
+import {productionWorkerBindingMatches} from "../lib/server/production-worker-project.mjs";
 import {storyDecoderEnv} from "../lib/hoopfeed/story-decoder-env.mjs";
 const exec=promisify(execFile);
 const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -71,7 +73,8 @@ export async function fetchInspectionBytes(origin,key,lease,request=fetch){
  return Buffer.concat(chunks,size);
 }
 export async function runStoryInspection(client,download,inspect=inspectVideoBytes,environment){
- const claim=await client.rpc(environment!==undefined&&resolveStoryWorkerTarget(environment).mode==="production"?"claim_story_video_inspection":"claim_story_video_inspection_budgeted");
+ if(environment!==undefined)resolveStoryWorkerTarget(environment);
+ const claim=await client.rpc("claim_story_video_inspection_budgeted");
  if(claim.error)throw Error("Inspection claim unavailable.");
  if(["disabled","idle"].includes(claim.data?.state))return claim.data.state;
  const lease=validateInspectionLease(claim.data);
@@ -98,11 +101,16 @@ export function resolveStoryWorkerTarget(env){
  if(env?.HOOPCHECK_STORY_VIDEO_PRODUCTION_APPROVED==="true"&&typeof origin==="string"&&origin===env?.HOOPCHECK_APPROVED_PRODUCTION_MEDIA_PROJECT_URL&&ref==="ucbdceaieyenljcwlhnj")return Object.freeze({mode:"production",origin,ref});
  throw Error("Unapproved worker project.");
 }
+// Project binding preflight only; Supabase verifies the JWT signature.
+export function storyWorkerKeyMatches(target,key){
+ return target?.mode==="isolated"?isolatedWorkerBindingMatches(target.origin,target.ref,key):
+ target?.mode==="production"?productionWorkerBindingMatches(target.origin,target.ref,key):false;
+}
 async function main(){
  if(process.env.HOOPCHECK_VIDEO_STORY_INSPECTION_ENABLED!=="true"){console.log("story_inspection: disabled");return;}
  try{
-  const key=process.env.SUPABASE_SERVICE_ROLE_KEY,{origin}=resolveStoryWorkerTarget(process.env);
-  if(!key)throw Error("Unapproved worker project.");
+  const key=process.env.SUPABASE_SERVICE_ROLE_KEY,target=resolveStoryWorkerTarget(process.env),{origin}=target;
+  if(!storyWorkerKeyMatches(target,key))throw Error("Unapproved worker project.");
   const {createClient}=await import("@supabase/supabase-js");
   const client=createClient(origin,key,{auth:{persistSession:false,autoRefreshToken:false}});
   const status=await runStoryInspection(client,lease=>fetchInspectionBytes(origin,key,lease),undefined,process.env);

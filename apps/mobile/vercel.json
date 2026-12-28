@@ -446,7 +446,16 @@
       "review/apple-step6-production-remote-credential-cutover-20261227": false,
       "review/apple-step6-remote-preauth-hmac-20261227": false,
       "review/notification-follow-origin-parity-20261227": false,
-      "review/privacy-native2-absence-preflight-20261227": false
+      "fix/native-preview-callback-lifetime-20261227": false,
+      "fix/native-profile-option-window-20261227": false,
+      "review/apple-review-registry-lease-rehearsal-20261227": false,
+      "review/dm-certified-binary-transport-20261227": false,
+      "review/hoopcheck-parallel-source-union-20261227": false,
+      "review/notification-isolated-origin-20261227": false,
+      "review/notification-test-baseline-repair-20261227": false,
+      "review/privacy-native2-absence-preflight-20261227": false,
+      "review/reel-free-org-allowance-20261227": false,
+      "review/story-production-technical-claim-routing-20261227": false
     }
   }
 }

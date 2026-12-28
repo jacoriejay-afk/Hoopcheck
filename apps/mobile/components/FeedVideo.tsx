@@ -32,6 +32,10 @@ export function FeedVideo(props: FeedVideoProps) {
 function PreviewVideo({ uri, enabled, loop, autoplay = false, onFailure, height, previewVolume=1, editingOverlay=false }: FeedVideoProps) {
   const player = useVideoPlayer(null, value => configureFeedPlayback(value,loop,autoplay));
   const readyUri = useRef<string | null>(null);
+  // Callback identity can change on an otherwise identical parent render.
+  // Keep the native source and listeners attached while delivering to the latest callback.
+  const failure = useRef(onFailure);
+  useEffect(() => { failure.current = onFailure; }, [onFailure]);
   const shouldAutoPlay = loop || autoplay;
   const playback = useRef({ enabled, shouldAutoPlay, uri });
   useEffect(() => { playback.current = { enabled, shouldAutoPlay, uri }; }, [enabled, shouldAutoPlay, uri]);
@@ -46,9 +50,9 @@ function PreviewVideo({ uri, enabled, loop, autoplay = false, onFailure, height,
       if(!alive||playback.current.uri!==uri)return;
       readyUri.current=uri;
       if (playback.current.enabled && playback.current.shouldAutoPlay && AppState.currentState === "active") player.play();
-    }).catch(() => { if (alive) onFailure(); });
+    }).catch(() => { if (alive && playback.current.uri===uri) failure.current(); });
     return () => { alive = false; player.pause(); };
-  }, [uri, player, onFailure]);
+  }, [uri, player]);
 
   // eslint-disable-next-line react-hooks/immutability -- Expo Video exposes playback options through imperative native setters.
   useEffect(() => { configureFeedPlayback(player,loop,autoplay); },[player,loop,autoplay]);
@@ -61,10 +65,10 @@ function PreviewVideo({ uri, enabled, loop, autoplay = false, onFailure, height,
     synchronize();
     const appState = AppState.addEventListener("change", synchronize);
     const status = player.addListener("statusChange", event => {
-      if (event.status === "error") onFailure();
+      if (event.status === "error" && playback.current.uri===uri) failure.current();
     });
     return () => { appState.remove(); status.remove(); player.pause(); };
-  }, [enabled, shouldAutoPlay, uri, player, onFailure]);
+  }, [enabled, shouldAutoPlay, uri, player]);
 
   useEffect(()=>{
     // eslint-disable-next-line react-hooks/immutability -- native player volume.

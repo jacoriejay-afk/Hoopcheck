@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {countryFlag} from "../src/countryFlag.ts";
+import {countryFlag,countryChoices} from "../src/countryFlag.ts";
 import {readFileSync} from "node:fs";
 const read=path=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
 test("the own Career Passport surfaces its self-reported current club and opens targeted edit without activating private claims",()=>{
@@ -72,7 +72,7 @@ test("short option lists are searchable and selection can be cleared while filte
  const require=createRequire(import.meta.url),exports={},selected=[];
  let dismissed=0;
  const stubs={
-  "react-native":{Keyboard:{dismiss(){dismissed++}},KeyboardAvoidingView:"KeyboardAvoidingView",Platform:{OS:"ios"},Modal:"Modal",Pressable:"Pressable",ScrollView:"ScrollView",TextInput:"TextInput",View:"View"},
+  "react-native":{Keyboard:{dismiss(){dismissed++}},KeyboardAvoidingView:"KeyboardAvoidingView",Platform:{OS:"ios"},Modal:"Modal",Pressable:"Pressable",ScrollView:"ScrollView",FlatList:({data,renderItem,ListEmptyComponent})=>React.createElement("FlatList",null,data.length?data.map((item,index)=>renderItem({item,index})):ListEmptyComponent),TextInput:"TextInput",View:"View"},
   "react-native-safe-area-context":{SafeAreaView:"SafeAreaView"},"@expo/vector-icons":{Ionicons:"Ionicons"},
   "./AppText":{AppText:"Text"},"./NativePageHeader":{NativePageHeader:"NativePageHeader"},
   "../src/theme":{useEntryTheme:()=>({radius:{control:8},type:{metadata:{}}})},
@@ -91,4 +91,53 @@ test("short option lists are searchable and selection can be cleared while filte
  assert.equal(dismissed,1);
  assert.equal(tree.root.findAllByType("Modal").length,0);
  await act(async()=>tree.unmount());
+});
+
+test("native country picker delegates the complete catalogue to a bounded list without eager row creation",async()=>{
+ const {default:ts}=await import("typescript"),exports={},slots=[],selected=[];
+ let index=0,dismissed=0;
+ const jsx=(type,props,key)=>({type,props,key});
+ const platform={OS:"ios"};
+ const stubs={
+  react:{useState(initial){const slot=index++;if(!(slot in slots))slots[slot]=initial;return [slots[slot],next=>{slots[slot]=typeof next==="function"?next(slots[slot]):next;}];}},
+  "react/jsx-runtime":{jsx,jsxs:jsx,Fragment:"Fragment"},
+  "react-native":{Keyboard:{dismiss(){dismissed++;}},Platform:platform,FlatList:"FlatList",ScrollView:"ScrollView",KeyboardAvoidingView:"KeyboardAvoidingView",Modal:"Modal",Pressable:"Pressable",TextInput:"TextInput",View:"View"},
+  "react-native-safe-area-context":{SafeAreaView:"SafeAreaView"},"@expo/vector-icons":{Ionicons:"Ionicons"},
+  "./AppText":{AppText:"Text"},"./NativePageHeader":{NativePageHeader:"NativePageHeader"},
+  "../src/theme":{useEntryTheme:()=>({radius:{control:8},type:{metadata:{}}})},"../src/countryFlag":{countryFlag},
+ };
+ new Function("exports","require",ts.transpileModule(read("components/ProfileOptionPicker.tsx"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText)(exports,id=>{assert.ok(stubs[id],id);return stubs[id];});
+ const options=countryChoices.map(country=>({value:country.name,label:country.name}));
+ assert.ok(options.length>100);
+ const props={label:"Nationality",value:options[0].value,options,disabled:false,onSelect:value=>selected.push(value)};
+ const render=()=>{index=0;return exports.ProfileOptionPicker(props);};
+ const nodes=(tree)=>Array.isArray(tree)?tree.flatMap(nodes):tree&&typeof tree==="object"?[tree,...nodes(tree.props?.children)]:[];
+ const find=(tree,predicate)=>nodes(tree).find(predicate);
+ const button=(tree,label)=>find(tree,node=>node.type==="Pressable"&&node.props.accessibilityLabel===label);
+ const radios=tree=>nodes(tree).filter(node=>node.type==="Pressable"&&node.props.accessibilityRole==="radio");
+ let tree=render();button(tree,"Nationality").props.onPress();tree=render();
+ assert.equal(radios(tree).length,0,"native must not eagerly create every catalogue row");
+ const list=()=>find(tree,node=>node.type==="FlatList").props;
+ assert.equal(list().data.length,options.length);
+ assert.equal(list().initialNumToRender,16);
+ assert.equal(list().keyboardShouldPersistTaps,"handled");
+ assert.equal(list().keyboardDismissMode,"interactive");
+ assert.equal(list().keyExtractor(options.at(-1)),options.at(-1).value);
+ const first=list().renderItem({item:options[0],index:0});
+ assert.equal(first.props.accessibilityState.checked,true);
+ const input=()=>find(tree,node=>node.type==="TextInput").props;
+ input().onChangeText("no-such-country-fixture");tree=render();
+ assert.equal(list().data.length,0);
+ assert.equal(list().ListEmptyComponent.props.children,"No matching options.");
+ const last=options.at(-1);
+ input().onChangeText(last.label);tree=render();
+ const match=list().data.find(item=>item.value===last.value);
+ assert.ok(match,"filter retains even a country outside the initial render window");
+ list().renderItem({item:match,index:0}).props.onPress();
+ tree=render();assert.deepEqual(selected,[last.value]);assert.equal(dismissed,1);
+ assert.equal(find(tree,node=>node.type==="Modal"),undefined);
+ // The unchanged web path keeps its existing ScrollView and complete rows.
+ platform.OS="web";button(tree,"Nationality").props.onPress();tree=render();
+ assert.equal(radios(tree).length,options.length);
+ assert.equal(find(tree,node=>node.type==="ScrollView").props.keyboardShouldPersistTaps,"handled");
 });
