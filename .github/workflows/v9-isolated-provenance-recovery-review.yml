@@ -36,6 +36,8 @@ jobs:
       github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
       vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' &&
       vars.HC_V9_PROVENANCE_RECOVERY_APPROVED == 'true' &&
+      ((inputs.permit == '29fc0285-5694-4170-bc77-2b92c2461d3a' && inputs.original_run == '52388750265' && vars.HC_V9_SIXTH_RECOVERY_EXECUTION_REVISION == github.sha) ||
+       (inputs.permit != '29fc0285-5694-4170-bc77-2b92c2461d3a' && inputs.original_run != '52388750265' && vars.HC_V9_SIXTH_RECOVERY_EXECUTION_REVISION == '')) &&
       vars.HOOPCHECK_ACCOUNT_EXPORT_V9_QUALIFICATION_ENABLED == '' &&
       vars.HC_V9_SOURCE_PROVIDER_APPROVED == '' &&
       vars.HOOPCHECK_ACCOUNT_EXPORT_ISOLATED_RUN_ENABLED == '' &&
@@ -67,6 +69,7 @@ jobs:
           HC_V9_PROTECTED_ENVIRONMENT: hoopcheck-privacy-isolated
           HC_V9_PROTECTED_ENVIRONMENT_ID: '30864089267'
           HC_V9_PROVENANCE_RECOVERY_APPROVED: ${{ vars.HC_V9_PROVENANCE_RECOVERY_APPROVED }}
+          HC_V9_SIXTH_RECOVERY_EXECUTION_REVISION: ${{ vars.HC_V9_SIXTH_RECOVERY_EXECUTION_REVISION }}
           NEXT_PUBLIC_SUPABASE_URL: https://oibsppyngtbfaitlxlvl.supabase.co
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.HOOPCHECK_D5_PREP_TEST_ANON_KEY }}
           ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY }}
