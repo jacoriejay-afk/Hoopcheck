@@ -41,7 +41,8 @@ export async function recoverV9Provenance(){
  const verifyMarkedAdmin=async()=>{live();const read=await admin.auth.admin.getUserById(actor.owner);check(!read.error&&marked(read.data.user)&&!!read.data.user.email_confirmed_at&&!read.data.user.is_anonymous);};
  const login=async()=>{
   check(actor&&!actor.banned);await verifyMarkedAdmin();pendingPassword=randomBytes(32).toString('base64url')+'!Aa1';live();const reset=await admin.auth.admin.updateUserById(actor.owner,{password:pendingPassword});check(!reset.error&&marked(reset.data.user));
-  const client=createClient(origin,anon,opts);live();const signed=await client.auth.signInWithPassword({email:actor.email,password:pendingPassword});check(!signed.error&&marked(signed.data.user)&&typeof signed.data.session?.access_token==='string');token=signed.data.session.access_token;sid=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8')).session_id;check(pinnedV9ActorToken(token,actor.owner,sid));
+  const loginClient=createClient(origin,anon,opts);live();const signed=await loginClient.auth.signInWithPassword({email:actor.email,password:pendingPassword});check(!signed.error&&marked(signed.data.user)&&typeof signed.data.session?.access_token==='string');token=signed.data.session.access_token;sid=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8')).session_id;check(pinnedV9ActorToken(token,actor.owner,sid));
+  const client=createClient(origin,anon,{...opts,global:{fetch:scoped,headers:{Authorization:'Bearer '+token}}});
   const u=await client.auth.getUser(token),c=await client.auth.getClaims(token);check(!u.error&&marked(u.data.user)&&u.data.user.email_confirmed_at&&!u.data.user.is_anonymous&&!c.error&&c.data.claims?.session_id===sid);
   const a=await client.rpc('confirm_active_account_session');check(!a.error&&a.data===true);signedActors.set(actor.owner,{client,token,sid});pendingPassword=null;return client;
  };
