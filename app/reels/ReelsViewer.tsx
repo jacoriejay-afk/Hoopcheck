@@ -94,7 +94,7 @@ function ScopedReelsViewer({ owner,requested }: { owner: string | null;requested
       try {
         const bearer=await verifiedBearer(id);
         if(!active())return;
-        const response=await fetch(requested ? "/api/hoopreels/catalog?post="+encodeURIComponent(requested) : "/api/hoopreels/catalog",{headers:{Authorization:bearer,Accept:"application/json"},cache:"no-store",redirect:"error",signal:controller.signal});
+        const response=await fetch(requested ? "/api/hoopreels/catalog?post="+encodeURIComponent(requested) : "/api/hoopreels/catalog",{headers:{Authorization:bearer,Accept:"application/json","X-HoopCheck-Reel-Delivery":"storage-v1"},cache:"no-store",redirect:"error",signal:controller.signal});
         if(response.redirected||!active())return;
         const data:unknown=await response.json();
         if(await verifiedBearer(id)!==bearer||!active())return;

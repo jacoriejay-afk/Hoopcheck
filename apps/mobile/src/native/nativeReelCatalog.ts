@@ -40,7 +40,7 @@ export async function readNativeReelCatalog(client: SupabaseClient, origin: stri
     return await readWithDeadline(async () => {
       const token = await ownerToken();
       if (!active()) throw invalid();
-      const response = await awaitAbortable(() => fetcher(url.toString(), { method: "GET", headers: { Authorization: "Bearer " + token, Accept: "application/json" }, cache: "no-store", redirect: "error", signal: controller.signal }), controller.signal, "Reels catalog unavailable.");
+      const response = await awaitAbortable(() => fetcher(url.toString(), { method: "GET", headers: { Authorization: "Bearer " + token, Accept: "application/json", "X-HoopCheck-Reel-Delivery": "storage-v1" }, cache: "no-store", redirect: "error", signal: controller.signal }), controller.signal, "Reels catalog unavailable.");
       if (!response.ok || response.redirected || response.url !== url.toString() || !active()) throw invalid();
       const body: unknown = await awaitAbortable(() => response.json(), controller.signal, "Reels catalog unavailable.");
       if (!active() || await ownerToken() !== token || !active()) throw invalid();

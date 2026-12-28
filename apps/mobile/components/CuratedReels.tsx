@@ -52,7 +52,7 @@ function SignedReelPlayer({ reel, authorizationDeadline, onFailure, onStep, sele
   selected:boolean; signal?:AbortSignal; onReady:(id:string,signal:AbortSignal,ready:boolean)=>void;
 }) {
   const {language}=useNativeLanguage();const ct=(key:ReelEditorKey)=>reelEditorText(language,key);
-  const player = useVideoPlayer({ uri: reel.source.hlsUrl, contentType: "hls", useCaching: false }, p => {
+  const player = useVideoPlayer(reel.source.provider === "storage" ? { uri: reel.source.videoUrl, contentType: "progressive", useCaching: false } : { uri: reel.source.hlsUrl, contentType: "hls", useCaching: false }, p => {
     p.loop = true; p.muted = true; p.audioMixingMode = "auto"; p.staysActiveInBackground = false; p.showNowPlayingNotification = false;
     p.bufferOptions = { preferredForwardBufferDuration: selected ? (Platform.OS === "android" ? 20 : 0) : 4 };
   });

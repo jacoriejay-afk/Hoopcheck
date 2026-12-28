@@ -37,6 +37,7 @@
 import {createClient, type SupabaseClient} from "@supabase/supabase-js";
 import {createDeletionStorageCatalog} from "./account-deletion-storage-catalog.ts";
 import {gatherBillingReconciliation} from "./account-deletion-billing-evidence.ts";
+import {assertNative2AssetsAbsent} from "./account-deletion-native2-absence.ts";
 import {createReelCleanupProvider} from "../hoopreels/provider-cleanup.mjs";
 import type {DeletionLease} from "./account-deletion-orchestrator.ts";
 import type {ProductionDeletionScope} from "./account-deletion-production-adapter.ts";
@@ -180,9 +181,8 @@ const remainingRows = Object.freeze([
   {table: "player_contact_messages", column: "sender_id"},
   // Identity verification sessions owned by the subject.
   {table: "identity_verification_sessions", column: "user_id"},
-  // Arena/native media asset ownership rows for the subject.
-  {table: "native2_highlight_assets", column: "owner_id"},
-  {table: "native2_verification_video_assets", column: "owner_id"},
+  // Native2 assets are independently proved absent; these SELECT-only
+  // relations never occur in the mapped DELETE list.
   // Live-chat controls that target the subject (the subject's own controls
   // are erased by the owner-residuals RPC).
   {table: "fan_live_chat_user_controls", column: "target_user_id"},
@@ -227,6 +227,7 @@ const removeRemainingRows: Effect = async (lease, key) => {
   // or bypassed here.
   if (await countRows(admin, "support_tickets", "requester_id", lease.ownerId) !== 0)
     throw fail("Deletion held by unresolved support records.");
+  await assertNative2AssetsAbsent(admin, lease, 7, () => assertFrozen(lease));
   if (isolatedRestricted) {
     await rpcTrue(admin, "erase_isolated_approved_restricted_remaining_rows", policyBindings(lease));
     await assertFrozen(lease);
@@ -422,6 +423,8 @@ const verifyFullErasure: Effect = async (lease, key) => {
     if (await countRows(admin, mapping.table, mapping.column, lease.ownerId) !== 0)
       throw fail("Erasable rows remain.");
   }
+  // Independent post-Auth Step 10 readback. Never trust the prior zero count.
+  await assertNative2AssetsAbsent(admin, lease, 9, () => assertFrozen(lease));
   if (await countRows(admin, "reviews", "author_id", lease.ownerId) !== 0)
     throw fail("Erasable rows remain.");
   if (await countRows(admin, "womens_team_reviews", "author_id", lease.ownerId) !== 0)

@@ -37,7 +37,7 @@ node ops/apple-review-api-only/materialize.mjs <source> <new-output> <exact-comm
 node --test scripts/app-review-api-only.test.mjs
 ```
 
-The exact source pins currently match main 67293a35271cfd5d243373cada19107ca49c273e.
+The twelve route/helper/proxy/Next pins remain byte-identical to main e55e3cc1b841c5bd748c846803a4897a15dd0bad. The exact root Vercel config pin is the reviewed latest-main union adding only this branch's false hold, 02c1cf649c91d2888140ba2fcc198d237f9623fd.
 A deliberate later route/helper/config change requires fresh review and re-pinning.
 Generation is source-only; no Vercel alias, project, deploy, environment variable,
 provider, Test account, secret, key, DB or production change is implied.

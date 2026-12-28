@@ -578,6 +578,11 @@ export async function POST(request: Request) {
       if(existing.data.state === "cancelled" || existing.data.state === "removed")
         return NextResponse.json({allowed:false,message:"This publication request has already been resolved. Check its receipt."},{status:409});
     }
+    // Caption and container metadata checks are not actual video/audio moderation.
+    // Reject before any publication while preserving already-published receipt replay.
+    if (kind === "post" && videoPath && !isStory && !isReplay) {
+      return NextResponse.json({allowed:false,message:"Video posts are temporarily unavailable until visual and audio safety moderation is verified. Your draft was not published."},{status:422});
+    }
     if (!isStory && !isReplay) {
       const captionDecision = screenFeedCaption([text,...(pollOptions??[]),location].join("\n"));
       if(captionDecision) return NextResponse.json({allowed:false,message:captionDecision.message},{status:400});

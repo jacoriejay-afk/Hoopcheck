@@ -65,7 +65,9 @@ test("new clients are held by independent flags, never populate legacy consent o
  const shared=readFileSync(new URL("../../../lib/hoopchat/use-direct-messages.ts",import.meta.url),"utf8");
  const native=readFileSync(new URL("../components/NativeDirectMessages.tsx",import.meta.url),"utf8");
  const web=readFileSync(new URL("../../../components/HoopChatDirectMessages.tsx",import.meta.url),"utf8");
- assert.match(native,/EXPO_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED==="true"/);
+ const nativeFlags=readFileSync(new URL("../src/native/dm2NativeCapability.ts",import.meta.url),"utf8");
+ assert.match(nativeFlags,/export const nativeBasicDmEnabled = process\.env\.EXPO_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED === "true"/);
+ assert.match(native,/export \{nativeBasicDmEnabled\} from "\.\.\/src\/native\/dm2NativeCapability"/);
  assert.match(web,/NEXT_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED==="true"/);
  assert.doesNotMatch(source+shared,/player_contact_requests|AsyncStorage|localStorage/);
  assert.match(shared,/schema:"public",table:"hoop_dm_signals",filter:"member_id=eq."\+owner/);

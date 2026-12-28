@@ -125,7 +125,13 @@ test("DM-1 consent requests and DM-2 pending conversations use distinct RPCs",as
 test("native DM v2 remains held by default, DM typing is accepted, and legacy messaging is preserved",()=>{
  const native=readFileSync(new URL("../components/NativeDirectMessages.tsx",import.meta.url),"utf8");
  const conversation=readFileSync(new URL("../components/chat/DmConversation.tsx",import.meta.url),"utf8");
- assert.match(native,/nativeBasicDmEnabled&&nativeDmRequestsEnabled&&nativeDmV2Enabled\?<NativeDirectMessagesV2/);
+ const nativeFlags=readFileSync(new URL("../src/native/dm2NativeCapability.ts",import.meta.url),"utf8");
+ const transport=readFileSync(new URL("../src/lib/supabase.ts",import.meta.url),"utf8");
+ assert.match(nativeFlags,/export const nativeBasicDmEnabled = process\.env\.EXPO_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED === "true"/);
+ assert.match(nativeFlags,/export const nativeDmRequestsEnabled = process\.env\.EXPO_PUBLIC_HOOPCHECK_DM_REQUESTS_ENABLED === "true"/);
+ assert.match(nativeFlags,/export const nativeDm2InboxEnabled = nativeBasicDmEnabled && nativeDmRequestsEnabled &&\s*process\.env\.EXPO_PUBLIC_HOOPCHECK_DM_V2_ENABLED === "true"/);
+ assert.match(native,/nativeDm2InboxEnabled\?<NativeDirectMessagesV2/);
+ assert.match(transport,/!supabaseConfigurationError && !runtime\.review && Platform\.OS === "ios" && nativeDm2InboxEnabled\s*\? withNativeDm2NotificationCapability\(effectiveProjectUrl, fetch\)/);
  assert.match(native,/<LegacyNativeDirectMessages peer=\{peer\}/);
  assert.match(conversation,/const typingRealtimeAccepted=true/);
 });

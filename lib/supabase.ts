@@ -1,3 +1,4 @@
+import { withDm2WebNotificationCapability } from "./alerts/dm2-web-capability";
 import { sessionIdOf } from "./auth/mfa-core";
 import { COMMENT_ATTACHMENT_RECEIPT_KEY, createCommentAttachmentReceiptStore } from "./social/comment-attachment-receipts";
 import { createAuthIntents, browserAuthIntentStore, browserAuthActionLock, guardAuthResponses, bindAuthIntents } from "./auth/auth-intents";
@@ -50,7 +51,7 @@ export function takeRecoveryEntry(path: string) {
 
 const authIntents = createAuthIntents(browserAuthIntentStore(supabaseUrl));
 export const supabase = createBrowserClient(supabaseUrl, supabaseKey, {
-  global: { fetch: guardSharedRecoveryExchange(supabaseUrl, guardAuthResponses(supabaseUrl, authIntents)) },
+  global: { fetch: withDm2WebNotificationCapability(supabaseUrl, guardSharedRecoveryExchange(supabaseUrl, guardAuthResponses(supabaseUrl, authIntents))) },
   auth: {
     autoRefreshToken: true,
     detectSessionInUrl: true,

@@ -2,6 +2,9 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
+      "fix/feed-video-moderation-publication-hold-20261228": false,
+      "fix/hoopcam-gallery-foreground-20261228": false,
+      "review/dm-writer-drain-fixture-20261228": false,
       "review/account-export-v5-pre-reserve-recovery-20261227": false,
       "review/account-export-v5-credential-diagnostic-20261227": false,
       "review/account-export-v5-signed-qualification-20261227": false,
@@ -236,6 +239,9 @@
       "integration/build9-role-hoopchat-completion-20261122": false,
       "integration/final-candidate-2026-12-12": false,
       "integration/public-launch-build28": false,
+      "review/v5-post-notification-recovery-20261228": false,
+      "review/v9-cleanup-successor-20261228": false,
+      "review/native-feed-notification-completion-20261228": false,
       "main": false,
       "ops/apple-sandbox-device-preflight-20261221": false,
       "ops/hoopstories-mux-cleanup-20261221": false,
@@ -449,7 +455,6 @@
       "fix/native-preview-callback-lifetime-20261227": false,
       "fix/native-profile-option-window-20261227": false,
       "review/apple-review-registry-lease-rehearsal-20261227": false,
-      "review/apple-review-api-only-runtime-20261228": false,
       "review/dm-certified-binary-transport-20261227": false,
       "review/hoopcheck-parallel-source-union-20261227": false,
       "review/notification-isolated-origin-20261227": false,
@@ -458,7 +463,13 @@
       "review/reel-free-org-allowance-20261227": false,
       "review/story-production-technical-claim-routing-20261227": false,
       "review/notification-dm2-es256-recovery-20261228": false,
-      "review/notification-dm2-fresh-retry-20261228": false
+      "review/notification-dm2-fresh-retry-20261228": false,
+      "review/notification-dm2-web-compat-20261228": false,
+      "review/media-activation-guards-20261228": false,
+      "review/reels-independent-storage-processing-20261228": false,
+      "review/reel-storage-runtime-20261228": false,
+      "review/reel-storage-cleanup-runtime-20261228": false,
+      "review/apple-review-api-only-runtime-20261228": false
     }
   }
 }

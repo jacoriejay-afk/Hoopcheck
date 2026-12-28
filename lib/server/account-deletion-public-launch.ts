@@ -9,11 +9,13 @@ import {checkDurableFeedCommentStep} from "./account-deletion-feed-comments.ts";
 import {removeApprovedExportCopiesAndRetainReviews} from "./account-deletion-export-review.ts";
 import {composeArenaDeletionEffects} from "./account-deletion-arena-composition.ts";
 import {createDeletionStorageCatalog} from "./account-deletion-storage-catalog.ts";
+import {cleanupDeletionStorageReels} from "../hoopreels/storage-reel-cleanup.mjs";
 import {removeApprovedDeletionReels} from "./account-deletion-reel-cleanup.ts";
 import {removeApprovedDeletionDmMedia} from "./account-deletion-dm-media-cleanup.ts";
 import type {ReelCleanupProvider} from "../hoopreels/provider-cleanup.mjs";
 import {revokeAppleAuthorization} from "./apple-sign-in-authorization.ts";
 import type {RemoteAppleStep6} from "./apple-step6-machine.mjs";
+import {assertNative2AssetsAbsent} from "./account-deletion-native2-absence.ts";
 
 type Effect=DeletionEffects[keyof DeletionEffects];
 // Server-only recovery mode. The DB grant is one-use and exact to a protected
@@ -112,6 +114,10 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
    await feedMediaCleanupGate(l,"erasure_ready");
    const prepared=await rpc(l,"prepare_approved_deletion_reels");
    if(typeof prepared.provider_cleanup_required!=="boolean")throw Error("Reel scope unavailable.");
+   if(prepared.storage_cleanup_required!==undefined&&typeof prepared.storage_cleanup_required!=="boolean")throw Error("Storage Reel scope unavailable.");
+   if(prepared.storage_cleanup_required===true){
+    valid(await cleanupDeletionStorageReels({client:admin,lease:l,assertCurrent:()=>boundary(l,true)}),"approved_storage_reel_media_absent");
+   }
    if(prepared.provider_cleanup_required&&scope.reelCleanupProvider){
     valid(await removeApprovedDeletionReels(admin,l,scope.reelCleanupProvider,()=>boundary(l,true)),"approved_reel_provider_media_absent");
    }
@@ -120,7 +126,7 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
    await boundary(l,true);
    valid(await scope.removeProviderMedia(l,k),"all_approved_external_media_absent");
    const after=await rpc(l,"prepare_approved_deletion_reels");
-   if(after.provider_cleanup_required!==false)throw Error("Reel media still unresolved.");
+   if(after.provider_cleanup_required!==false||(after.storage_cleanup_required!==undefined&&after.storage_cleanup_required!==false))throw Error("Reel media still unresolved.");
    const plan=await scope.storagePlan(l);await boundary(l,true);
    valid(await removeApprovedAccountMedia(admin,l,plan,scope.guards),"media_verified");
    await boundary(l,true);
@@ -191,6 +197,9 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
  const guarded=Object.fromEntries(deletionSteps.map((step,index)=>[step,async(l:DeletionLease,k:string)=>{
   if(k!==l.requestId+":"+step)throw Error("Invalid deletion step key.");
   await boundary(l,index>=3&&index<=8);
+  // Run before the composed Arena and other Step 8 effects; do not partially
+  // erase related records when the owner still has a held Native2 asset.
+  if(step==="remove_or_anonymize_user_data")await assertNative2AssetsAbsent(admin,l,7,()=>boundary(l,true));
   const result=await composed[step](l,k);
   await boundary(l,index>=2&&index<=7);
   return result;

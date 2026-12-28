@@ -8,11 +8,17 @@ export const REEL_CATALOG_LIMIT = 20;
 export const REEL_MAX_SECONDS = 60;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const providerId = /^[a-zA-Z0-9_-]{8,120}$/;
-export type ReelVideoSource = {
+export type MuxReelVideoSource = {
   provider: "mux"; postId: string; playbackId: string;
   hlsUrl: string; posterUrl: string; duration: number;
   width: number; height: number; expiresAt: number;
 };
+export type StorageReelVideoSource = {
+  provider: "storage"; postId: string; ownerId: string; fence: string;
+  videoUrl: string; posterUrl: string; duration: number; width: number; height: number; expiresAt: number;
+};
+export type ReelVideoSource = MuxReelVideoSource | StorageReelVideoSource;
+export const storageReelCapability = "storage-v1";
 export function isReelId(value: unknown): value is string { return typeof value === "string" && uuid.test(value); }
 function signedUrl(value: unknown, host: string, path: RegExp): value is string {
   if (typeof value !== "string" || value.length > 4096) return false;
@@ -27,15 +33,34 @@ function signedUrl(value: unknown, host: string, path: RegExp): value is string 
 export function resolveVideoSource(value: unknown, now = Date.now()): ReelVideoSource | null {
   if (!value || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
-  if (v.provider !== "mux" || !isReelId(v.postId) || typeof v.playbackId !== "string" || !providerId.test(v.playbackId)) return null;
-  const id = v.playbackId;
-  if (!signedUrl(v.hlsUrl, "stream.mux.com", new RegExp("^/" + id + "\\.m3u8$")) ||
-      !signedUrl(v.posterUrl, "image.mux.com", new RegExp("^/" + id + "/thumbnail\\.(jpg|jpeg|png|webp)$"))) return null;
+  if (!isReelId(v.postId)) return null;
   const duration = v.duration, width = v.width, height = v.height, expiresAt = v.expiresAt;
   if (typeof duration !== "number" || !Number.isFinite(duration) || duration <= 0 || duration > REEL_MAX_SECONDS ||
       typeof width !== "number" || typeof height !== "number" || !Number.isInteger(width) || !Number.isInteger(height) ||
       Math.min(width, height) <= 0 || Math.min(width, height) > 1080 || Math.max(width, height) > 1920 ||
       typeof expiresAt !== "number" || !Number.isSafeInteger(expiresAt) || expiresAt <= now + 90_000) return null;
+  if (v.provider === "storage") {
+    if (!isReelId(v.ownerId) || !isReelId(v.fence) || expiresAt > now + 300_000) return null;
+    const prefix = "/storage/v1/object/sign/hoopfeed-private-videos/reel-processed/" + v.ownerId + "/" + v.postId + "/" + v.fence + "/";
+    const privateUrl = (value: unknown, file: string): value is string => {
+      if (typeof value !== "string" || value.length > 4096) return false;
+      try {
+        const url = new URL(value);
+        return url.protocol === "https:" &&
+          ["ucbdceaieyenljcwlhnj.supabase.co", "oibsppyngtbfaitlxlvl.supabase.co"].includes(url.hostname) &&
+          !url.port && !url.username && !url.password && !url.hash && url.pathname === prefix + file &&
+          [...url.searchParams.keys()].length === 1 && url.searchParams.getAll("token").length === 1 &&
+          /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(url.searchParams.get("token") || "");
+      } catch { return false; }
+    };
+    if (!privateUrl(v.videoUrl,"video.mp4") || !privateUrl(v.posterUrl,"thumbnail.jpg") ||
+        new URL(v.videoUrl).origin !== new URL(v.posterUrl).origin) return null;
+    return {provider:"storage",postId:v.postId,ownerId:v.ownerId,fence:v.fence,videoUrl:v.videoUrl,posterUrl:v.posterUrl,duration,width,height,expiresAt};
+  }
+  if (v.provider !== "mux" || typeof v.playbackId !== "string" || !providerId.test(v.playbackId)) return null;
+  const id = v.playbackId;
+  if (!signedUrl(v.hlsUrl, "stream.mux.com", new RegExp("^/" + id + "\\.m3u8$")) ||
+      !signedUrl(v.posterUrl, "image.mux.com", new RegExp("^/" + id + "/thumbnail\\.(jpg|jpeg|png|webp)$"))) return null;
   return { provider: "mux", postId: v.postId, playbackId: id, hlsUrl: v.hlsUrl, posterUrl: v.posterUrl, duration, width, height, expiresAt };
 }
 /**
@@ -50,7 +75,7 @@ export function curatedReelCatalog(provider: string | undefined, raw: string | u
     const input: unknown = JSON.parse(raw);
     if (!Array.isArray(input) || input.length > REEL_CATALOG_LIMIT) return { configured: false, assets: [] as ReelVideoSource[] };
     const assets = input.map(value => resolveVideoSource(value, now));
-    if (assets.some(asset => !asset) || new Set(assets.map(asset => asset?.postId)).size !== assets.length) return { configured: false, assets: [] as ReelVideoSource[] };
+    if (assets.some(asset => !asset || asset.provider !== "mux") || new Set(assets.map(asset => asset?.postId)).size !== assets.length) return { configured: false, assets: [] as ReelVideoSource[] };
     return { configured: true, assets: assets.filter((asset): asset is ReelVideoSource => Boolean(asset)) };
   } catch { return { configured: false, assets: [] as ReelVideoSource[] }; }
 }

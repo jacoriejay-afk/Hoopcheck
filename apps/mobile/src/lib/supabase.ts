@@ -13,6 +13,7 @@ import { serializeAuthStorage } from "../../../../lib/auth/serialized-storage";
 import { validateSupabaseUrl } from "./supabase-url";
 import { readWithDeadline } from "../native/readDeadline";
 import { createForegroundAuthStorage } from "./foregroundAuthStorage";
+import { nativeDm2InboxEnabled, withNativeDm2NotificationCapability } from "../native/dm2NativeCapability";
 
 const runtime = nativeEnvironment();
 const supabaseUrl = runtime.supabaseUrl;
@@ -44,12 +45,15 @@ const webStorage = {
   removeItem: (key: string) => AsyncStorage.removeItem(key),
 };
 
+const dm2NativeNotificationTransport = !supabaseConfigurationError && !runtime.review && Platform.OS === "ios" && nativeDm2InboxEnabled
+  ? withNativeDm2NotificationCapability(effectiveProjectUrl, fetch)
+  : undefined;
 const authIntents = createAuthIntents(Platform.OS === "web" ? browserAuthIntentStore(supabaseConfigurationError ? "https://placeholder.supabase.co" : projectUrl!) : undefined);
 export const supabase = createClient(
   supabaseConfigurationError ? "https://placeholder.supabase.co" : projectUrl!,
   supabaseConfigurationError ? "placeholder-publishable-key" : publishableKey!,
   {
-    global: { fetch: guardAuthResponses(supabaseConfigurationError ? "https://placeholder.supabase.co" : projectUrl!, authIntents, runtime.review ? createReviewSupabaseFetch(runtime) : undefined) },
+    global: { fetch: guardAuthResponses(supabaseConfigurationError ? "https://placeholder.supabase.co" : projectUrl!, authIntents, runtime.review ? createReviewSupabaseFetch(runtime) : dm2NativeNotificationTransport) },
     ...(runtime.review ? {realtime:{transport:blockedReviewRealtimeTransport()}} : {}),
     auth: {
       storage: Platform.OS === "web" ? webStorage : secureStorage,

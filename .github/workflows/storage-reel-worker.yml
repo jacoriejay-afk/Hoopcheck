@@ -1,0 +1,75 @@
+name: Independent private Storage Reel worker
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        options: [isolated, production]
+        default: isolated
+        required: true
+      mode:
+        description: One rights-approved queue item, exact process, scan recovery or cleanup
+        type: choice
+        options: [next, process, scan, cleanup]
+        default: next
+        required: true
+      post_id:
+        description: Exact post UUID (empty for next)
+        type: string
+        required: false
+      fence:
+        description: Exact existing fence UUID (scan or cleanup only)
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency:
+  group: account-deletion-private-${{ inputs.target == 'isolated' && 'isolated' || 'production' }}
+  cancel-in-progress: false
+jobs:
+  worker:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((inputs.target == 'production' &&
+       vars.HOOPREELS_STORAGE_PRODUCTION_APPROVED == 'true' &&
+       ((inputs.mode == 'cleanup' && vars.HOOPREELS_STORAGE_CLEANUP_ENABLED == 'true') ||
+        (inputs.mode != 'cleanup' && vars.HOOPREELS_STORAGE_WORKER_ENABLED == 'true'))) ||
+       (inputs.target == 'isolated' &&
+       ((inputs.mode == 'cleanup' && vars.HOOPREELS_STORAGE_ISOLATED_CLEANUP_ENABLED == 'true') ||
+        (inputs.mode != 'cleanup' && vars.HOOPREELS_STORAGE_ISOLATED_WORKER_ENABLED == 'true'))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ inputs.target == 'isolated' && 'hoopcheck-reels-isolated' || 'hoopcheck-reels-production-pilot' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --omit=dev
+      - name: Verify existing decoder for process or scan
+        if: inputs.mode != 'cleanup'
+        run: |
+          set -eu
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg
+          command -v ffprobe
+      - name: Run one explicitly authorized Storage operation
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ inputs.target == 'isolated' && 'https://oibsppyngtbfaitlxlvl.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
+          HOOPREELS_STORAGE_APPROVED_ORIGIN: ${{ inputs.target == 'isolated' && 'https://oibsppyngtbfaitlxlvl.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets[inputs.target == 'isolated' && 'REEL_ISOLATED_SERVICE_ROLE_KEY' || 'REEL_PRODUCTION_SERVICE_ROLE_KEY'] }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          HOOPREELS_STORAGE_PRODUCTION_APPROVED: ${{ vars.HOOPREELS_STORAGE_PRODUCTION_APPROVED }}
+          HOOPREELS_STORAGE_WORKER_ENABLED: ${{ vars[inputs.target == 'isolated' && 'HOOPREELS_STORAGE_ISOLATED_WORKER_ENABLED' || 'HOOPREELS_STORAGE_WORKER_ENABLED'] }}
+          HOOPREELS_STORAGE_CLEANUP_ENABLED: ${{ vars[inputs.target == 'isolated' && 'HOOPREELS_STORAGE_ISOLATED_CLEANUP_ENABLED' || 'HOOPREELS_STORAGE_CLEANUP_ENABLED'] }}
+          MODE: ${{ inputs.mode }}
+          POST_ID: ${{ inputs.post_id }}
+          FENCE: ${{ inputs.fence }}
+        run: node scripts/run-storage-reel-worker.mjs "$MODE" "${POST_ID:-}" "${FENCE:-}"

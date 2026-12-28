@@ -9,6 +9,7 @@ const allowed=new Set([
  "lib/server/account-deletion-orchestrator.ts",
  "lib/server/account-deletion-cleanup.ts",
  "lib/server/account-deletion-production-scope.ts",
+ "lib/server/account-deletion-native2-absence.ts",
  "lib/server/account-deletion-storage-catalog.ts",
  "lib/server/account-deletion-billing-evidence.ts",
  "lib/billing/apple-products.ts",

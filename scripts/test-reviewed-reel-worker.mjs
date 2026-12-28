@@ -42,12 +42,22 @@ test("provider moderation requests bounded samples and deletion on flag; held ho
  let calls=0;
  const env={HOOPREELS_REVIEWED_MEDIA_WORKER_ENABLED:"true",HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED:"true",MUX_TOKEN_ID:"fixture",MUX_TOKEN_SECRET:"fixture"};
  const p=createReviewedReelProvider({env,fetcher:async(url,opts)=>{
+  assert.equal(opts.headers.Authorization, "Basic " + Buffer.from("fixture:fixture").toString("base64"));
+  if (url === "https://api.mux.com/system/v1/whoami") {
+   assert.equal(opts.method, "GET");
+   assert.equal(opts.redirect, "error");
+   return Response.json({data:{organization_id:"fixture-organization"}});
+  }
   calls++;assert.equal(url,"https://api.mux.com/robots/v1/jobs/moderate");assert.equal(opts.method,"POST");assert.equal(opts.redirect,"error");
   const {parameters}=JSON.parse(opts.body);
   assert.equal(parameters.asset_id,"asset_fixture");assert.equal(parameters.on_flagged.action,"delete_playback_ids");assert.equal(parameters.max_samples,13);assert.equal(parameters.sampling_interval,5);assert.equal(parameters.include_transcript,true);
   return Response.json({data:{id:"moderation_fixture",workflow:"moderate",status:"pending",parameters}});
  }});
+ assert.deepEqual(await p.readWhoami(), {organization_id:"fixture-organization"});
  assert.equal(await p.moderate("asset_fixture"),"moderation_fixture");assert.equal(calls,1);
+ env.MUX_TOKEN_SECRET = "rotated";
+ await assert.rejects(p.readWhoami());
+ assert.equal(calls, 1);
 });
 
 test("mismatched moderation request receipt holds, never accepts weaker or higher-sample settings",async()=>{

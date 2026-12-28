@@ -71,7 +71,7 @@ test("the shutter-side gallery is only offered by normal HoopCam and uses a sing
  assert.match(gallery,/galleryRequest\.current=true;captureLock\.current\.lock\(\)[\s\S]*?await onOpenGallery\(\)[\s\S]*?finally[\s\S]*?galleryRequest\.current=false;captureLock\.current\.unlock\(\)/);
  assert.match(camera,/!galleryPicking&&\(!suspended\|\|keepSuspendedView\)\?<CameraView/);
  assert.match(camera,/name="images-outline"[\s\S]*?void pickFromGallery\(\)/);
- assert.match(camera,/await onOpenGallery\(\)/);
+ assert.match(gallery,/await new Promise<void>\(done=>requestAnimationFrame\(\(\)=>done\(\)\)\);\s*if\(!alive\.current\|\|closing\.current\|\|AppState\.currentState!=="active"\)return;\s*await onOpenGallery\(\)/);
  assert.match(camera,/state==="background"&&verification&&!audioRequest.current&&!galleryRequest.current/);
 });
 test("picker results stay tied to their original capture and require review",()=>{

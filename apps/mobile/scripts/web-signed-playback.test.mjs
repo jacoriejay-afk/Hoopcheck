@@ -24,3 +24,9 @@ test("late HLS import after cleanup cannot attach playback",async()=>{
  await tick();stop();resolve({default:class{constructor(){constructed++;}static isSupported(){return true;}}});await tick();
  assert.equal(constructed,0);assert.equal(node.poster,undefined);assert.equal(node.src,undefined);
 });
+test("private MP4 plays without HLS and clears on hide",async()=>{
+ const {doc,node,source}=fixture();
+ Object.assign(source,{provider:"storage",videoUrl:"https://example.test/signed.mp4"});
+ const statuses=[];const stop=startSignedWebPlayback(node,source,doc,s=>statuses.push(s),async()=>{throw Error("HLS must not load");});
+ try{await tick();assert.equal(node.src,source.videoUrl);assert.deepEqual(statuses,["ready"]);doc.hidden=true;doc.dispatchEvent(new Event("visibilitychange"));assert.equal(node.src,undefined);assert.equal(node.poster,undefined);}finally{stop();}
+});
