@@ -13,14 +13,14 @@ const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const hash=(v:Uint8Array)=>createHash("sha256").update(v).digest("hex");
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 type Observer=Readonly<{id:string;session:string;token:string}>;
-type SignedQualification=Readonly<{permit:Permit;input:Input;ownerToken:string;observer:Observer;expectedPostingActivity:boolean}>;
+type SignedQualification=Readonly<{permit:Permit;input:Input;ownerToken:string;observer:Observer;expectedPostingActivity:false;expectedManualEntitlementExpiry:string}>;
 
 /** Only already-bound synthetic signed actors may enter. This does not create
  * accounts, change readiness, grant a caller or clean up actual data.
  * Future protected installer must prove exact Test grant/trigger/FK preimages. */
 export async function qualifyExactV9Transport(qualification:SignedQualification,signal:AbortSignal) {
- const {permit:p,input,ownerToken,observer:o,expectedPostingActivity}=qualification,e=process.env;
- if(typeof expectedPostingActivity!=="boolean"||e.HOOPCHECK_ACCOUNT_EXPORT_V9_QUALIFICATION!=="true"||e.GITHUB_ACTIONS!=="true"||
+ const {permit:p,input,ownerToken,observer:o,expectedPostingActivity,expectedManualEntitlementExpiry}=qualification,e=process.env;
+ if(expectedPostingActivity!==false||typeof expectedManualEntitlementExpiry!=="string"||!/^20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/.test(expectedManualEntitlementExpiry)||!Number.isFinite(Date.parse(expectedManualEntitlementExpiry))||new Date(expectedManualEntitlementExpiry).toISOString()!==expectedManualEntitlementExpiry||Date.parse(expectedManualEntitlementExpiry)<=Date.now()||e.HOOPCHECK_ACCOUNT_EXPORT_V9_QUALIFICATION!=="true"||e.GITHUB_ACTIONS!=="true"||
   e.GITHUB_REPOSITORY_ID!=="1398296057"||e.GITHUB_ACTOR_ID!=="336123767"||e.GITHUB_EVENT_NAME!=="workflow_dispatch"||
   e.GITHUB_RUN_ATTEMPT!=="1"||e.GITHUB_REF!=="refs/heads/main"||e.GITHUB_RUN_ID!==p.run||e.GITHUB_SHA!==p.revision||
   e.NEXT_PUBLIC_SUPABASE_URL!==origin||e.ACCOUNT_EXPORT_COMMENT_MEDIA_V9_ENABLED==="true"||
@@ -116,12 +116,25 @@ export async function qualifyExactV9Transport(qualification:SignedQualification,
    if(observerProof.error||observerProof.data!==true||!await observerCheck())return "held" as const;
    const rows=validateExportResponse(await ownerRpc("rows"),"download",p.job,0,Date.now(),true);
    if(rows.kind!=="page"||rows.value.next_after!==null||rows.value.row_count!==status.value.row_count||rows.value.rows.filter(r=>r.section==="own_comment_attachments").length!==1)return "held" as const;
-   const expectedSections=["profile","player_posts","feed_comments","own_comment_attachments","chat_attachment_scope_receipt",...(expectedPostingActivity?["posting_activity"]:[])].sort();
+   const expectedSections=["profile","player_posts","feed_comments","own_comment_attachments","chat_attachment_scope_receipt","subscriptions"].sort();
    const actualSections=rows.value.rows.map(r=>r.section).sort();
    if(JSON.stringify(actualSections)!==JSON.stringify(expectedSections))return "held" as const;
    if(rows.value.rows.find(r=>r.section==="profile")?.data.id!==p.owner||
       rows.value.rows.find(r=>r.section==="player_posts")?.data.id!==p.post||
       rows.value.rows.find(r=>r.section==="feed_comments")?.data.id!==published.comment_id)return "held" as const;
+   // The fixture's actual owner-approved nonpayment Pro row is exported by
+   // the canonical worker. Its nine-field signed projection must be present,
+   // with no provider identifiers; SQL attestation independently binds the
+   // exact subscription ID and full actual approval/source hashes.
+   const subscription=rows.value.rows.find(r=>r.section==="subscriptions")?.data;
+   const subscriptionKeys=["access_status","billing_interval","cancel_at_period_end","created_at","current_period_end","id","plan","status","updated_at"].sort();
+   if(!subscription||JSON.stringify(Object.keys(subscription).sort())!==JSON.stringify(subscriptionKeys)||
+      typeof subscription.id!=="string"||!uuid.test(subscription.id)||subscription.plan!=="pro"||subscription.status!=="active"||subscription.access_status!=="pro"||
+      subscription.billing_interval!=="month"||subscription.cancel_at_period_end!==false||
+      typeof subscription.current_period_end!=="string"||Date.parse(subscription.current_period_end)!==Date.parse(expectedManualEntitlementExpiry)||
+      typeof subscription.created_at!=="string"||typeof subscription.updated_at!=="string"||
+      !Number.isFinite(Date.parse(subscription.created_at))||!Number.isFinite(Date.parse(subscription.updated_at))||Date.parse(subscription.created_at)>Date.parse(subscription.updated_at)||
+      Date.parse(subscription.updated_at)>Date.parse(expectedManualEntitlementExpiry))return "held" as const;
    const chatReceipt=rows.value.rows.find(r=>r.section==="chat_attachment_scope_receipt")?.data;
    if(!chatReceipt||chatReceipt.owned_dm_count!==0||chatReceipt.owned_group_count!==0||chatReceipt.attachment_metadata_complete!==true||chatReceipt.original_media_included!==false||chatReceipt.account_wide_complete!==false)return "held" as const;
    const attachment=rows.value.rows.find(r=>r.section==="own_comment_attachments")?.data;
