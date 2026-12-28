@@ -1,0 +1,49 @@
+# Review-only until exact owner-approved dormant DB setup and one-use permit.
+name: Exact isolated signed DM2 notification qualification
+on:
+ workflow_dispatch:
+  inputs:
+   permit:
+    description: Exact approved one-use Test permit UUID
+    required: true
+    type: string
+   expires_at:
+    description: Exact UTC permit expiry (ISO milliseconds)
+    required: true
+    type: string
+permissions:
+ contents: read
+concurrency:
+ group: private-chat-push-isolated
+ cancel-in-progress: false
+jobs:
+ qualify:
+  if: >-
+   github.ref == 'refs/heads/main' &&
+   github.run_attempt == 1 &&
+   vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl' &&
+   vars.HOOPCHECK_PUSH_ISOLATED_RUN_ENABLED != 'true'
+  runs-on: ubuntu-latest
+  environment: hoopcheck-push-isolated
+  timeout-minutes: 12
+  steps:
+   - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+     with:
+      ref: ${{ github.sha }}
+      persist-credentials: false
+   - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+     with:
+      node-version: 22
+      cache: npm
+   - run: npm ci --ignore-scripts --omit=dev
+   - name: Exact signed DM2 Test qualification only
+     env:
+      HC_NOTIFICATION_PROJECT_REF: oibsppyngtbfaitlxlvl
+      HC_NOTIFICATION_QUALIFICATION_ENABLED: 'true'
+      HC_NOTIFICATION_ENVIRONMENT: hoopcheck-push-isolated
+      HC_NOTIFICATION_ENVIRONMENT_ID: '30840442097'
+      HC_NOTIFICATION_PERMIT: ${{ inputs.permit }}
+      HC_NOTIFICATION_EXPIRES_AT: ${{ inputs.expires_at }}
+      PUSH_NOTIFICATION_ISOLATED_ANON_KEY: ${{ vars.PUSH_NOTIFICATION_ISOLATED_ANON_KEY }}
+      PUSH_ISOLATED_SERVICE_ROLE_KEY_V2: ${{ secrets.PUSH_ISOLATED_SERVICE_ROLE_KEY_V2 }}
+     run: node ops/notification-signed-qualification/hosted-runner.mjs
