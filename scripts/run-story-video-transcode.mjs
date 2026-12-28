@@ -13,9 +13,18 @@ export function validateTranscodeLease(v){
  if(!/^[0-9a-f]{64}$/.test(j.source_digest)||!Number.isSafeInteger(j.duration_ms)||j.duration_ms<1||j.duration_ms>60000||typeof j.audio!=="boolean"||j.video_path!==prefix+"video.mp4"||j.thumbnail_path!==prefix+"thumbnail.jpg")throw Error("Invalid transcode lease.");
  return j;
 }
-export async function transcodeVideo(bytes,lease,{binary="ffmpeg"}={}){
+export async function transcodeVideo(bytes,lease,options={}){
  const j=validateTranscodeLease(lease);
- if(!Buffer.isBuffer(bytes)||bytes.length!==j.size_bytes||digest(bytes)!==j.source_digest)throw Error("Source digest changed.");
+ return transcodeVerifiedVideo(bytes,j,options);
+}
+// Shared local codec only. Callers own authorization, source/lease validation,
+// storage and publication. This function does not claim or write any job.
+export async function transcodeVerifiedVideo(bytes,j,{binary="ffmpeg"}={}){
+ if(!j||!["video/mp4","video/quicktime","video/webm"].includes(j.content_type)||
+ !Number.isSafeInteger(j.size_bytes)||j.size_bytes<1||j.size_bytes>MAX||
+ typeof j.source_digest!=="string"||!/^[0-9a-f]{64}$/.test(j.source_digest)||
+ !Number.isSafeInteger(j.duration_ms)||j.duration_ms<1||j.duration_ms>60000||typeof j.audio!=="boolean"||
+ !Buffer.isBuffer(bytes)||bytes.length!==j.size_bytes||digest(bytes)!==j.source_digest)throw Error("Source digest changed.");
  const dir=await mkdtemp(join(tmpdir(),"hc-transcode-")),src=join(dir,"source"),video=join(dir,"video.mp4"),thumb=join(dir,"thumbnail.jpg");
  const format=j.content_type==="video/webm"?"matroska":"mov";
  const demux=format==="mov"?["-enable_drefs","0","-use_absolute_path","0"]:[];
