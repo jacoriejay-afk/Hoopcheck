@@ -71,7 +71,7 @@
       "typedRoutes": true
     },
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "online.hoopcheck.app",
       "associatedDomains": [
         "applinks:hoopcheck.online"
