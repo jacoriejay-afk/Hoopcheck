@@ -1,5 +1,7 @@
 -- HOOPCHECK TEST ONLY, OWNER-APPROVED ROLLBACK-ONLY REHEARSAL.
 -- Registry dormant, no reviewer, no key, no receipt, no provider, no committed state.
+-- Retry correction: the installed sessions table is broker-owned; postgres has SELECT but no REFERENCES.
+-- Create the foreign-key table as its existing intended NOLOGIN owner, not by granting postgres REFERENCES.
 -- Existing fixtures preserved: Apple operation blob 497d5c5b0764c41854e22aaf3b603f64e76ae4d2 and membership overlay c72f67892e8d68d71d2318bafea8b59ab2630424.
 BEGIN;
 SET LOCAL lock_timeout='2s';
@@ -125,6 +127,17 @@ REVOKE ALL ON FUNCTION public.apple_take_purchase_intent(uuid),public.apple_reco
 GRANT EXECUTE ON FUNCTION public.apple_take_purchase_intent(uuid),public.apple_record_membership(uuid,text,text,jsonb,jsonb) TO service_role;
 
 
+DO $fk_owner_preflight$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM pg_class WHERE oid='hoopcheck_app_review_private.sessions'::regclass AND relowner='hoopcheck_app_review_broker'::regrole AND relrowsecurity)
+ OR has_table_privilege('postgres','hoopcheck_app_review_private.sessions','REFERENCES')
+ OR NOT has_table_privilege('hoopcheck_app_review_broker','hoopcheck_app_review_private.sessions','REFERENCES')
+ OR NOT pg_has_role('postgres','hoopcheck_app_review_broker','MEMBER')
+ OR has_schema_privilege('hoopcheck_app_review_broker','hoopcheck_app_review_private','CREATE')
+ THEN RAISE EXCEPTION 'Exact broker-owned FK baseline required'; END IF;
+END $fk_owner_preflight$;
+GRANT CREATE ON SCHEMA hoopcheck_app_review_private TO hoopcheck_app_review_broker;
+SET LOCAL ROLE hoopcheck_app_review_broker;
 CREATE TABLE hoopcheck_app_review_private.apple_operations(
  ticket uuid PRIMARY KEY, owner_id uuid NOT NULL,generation text NOT NULL,session_id uuid NOT NULL,
  operation text NOT NULL CHECK(operation IN ('intent','record')),expires_at_ms bigint NOT NULL,
@@ -134,6 +147,8 @@ CREATE TABLE hoopcheck_app_review_private.apple_operations(
 );
 ALTER TABLE hoopcheck_app_review_private.apple_operations ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON hoopcheck_app_review_private.apple_operations FROM PUBLIC,anon,authenticated,service_role;
+RESET ROLE;
+REVOKE CREATE ON SCHEMA hoopcheck_app_review_private FROM hoopcheck_app_review_broker;
 
 -- A transaction-bound signed caller check: exact active Auth session and
 -- opted-in MFA through existing lease helper; lock the enrollment, key,
@@ -223,7 +238,6 @@ GRANT EXECUTE ON FUNCTION public.app_review_begin_apple_operation(uuid,text,text
 
 GRANT CREATE ON SCHEMA public TO hoopcheck_app_review_broker;
 GRANT CREATE ON SCHEMA hoopcheck_app_review_private TO hoopcheck_app_review_broker;
-ALTER TABLE hoopcheck_app_review_private.apple_operations OWNER TO hoopcheck_app_review_broker;
 ALTER FUNCTION hoopcheck_app_review_private.apple_operation_key(text,bigint) OWNER TO hoopcheck_app_review_broker;
 ALTER FUNCTION public.app_review_begin_apple_operation(uuid,text,text,bigint) OWNER TO hoopcheck_app_review_broker;
 ALTER FUNCTION public.app_review_commit_apple_operation(uuid,text,text) OWNER TO hoopcheck_app_review_broker;
@@ -329,6 +343,7 @@ END $overlays$;
 DO $acl$
 DECLARE r text; f text;
 BEGIN
+ IF has_schema_privilege('hoopcheck_app_review_broker','hoopcheck_app_review_private','CREATE') OR has_schema_privilege('hoopcheck_app_review_broker','public','CREATE') OR has_table_privilege('postgres','hoopcheck_app_review_private.sessions','REFERENCES') THEN RAISE EXCEPTION 'Temporary owner setup privilege not restored'; END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_class WHERE oid='hoopcheck_app_review_private.apple_operations'::regclass AND relrowsecurity AND relowner='hoopcheck_app_review_broker'::regrole) OR EXISTS(SELECT 1 FROM hoopcheck_app_review_private.apple_operations) THEN RAISE EXCEPTION 'Empty RLS operations table required'; END IF;
  FOR r IN SELECT unnest(ARRAY['anon','authenticated','service_role']) LOOP
   FOR f IN SELECT unnest(ARRAY['hoopcheck_app_review_private.apple_lock_auth_caller()','hoopcheck_app_review_private.apple_lock_business_caller()','hoopcheck_app_review_private.apple_operation_key(text,bigint)','hoopcheck_app_review_private.take_apple_intent(uuid)','hoopcheck_app_review_private.record_apple_membership(uuid,text,text,jsonb,jsonb)']) LOOP
