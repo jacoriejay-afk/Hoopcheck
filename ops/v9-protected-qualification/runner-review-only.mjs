@@ -55,8 +55,9 @@ export async function runExactV9Review(){
   for(const slot of ['owner','observer']){
    const email='export-v9-'+(slot==='observer'?'observer-':'')+id+'@example.invalid',pw=randomBytes(32).toString('base64url')+'!Aa1';pending.add(email);
    const created=await admin.auth.admin.createUser({email,password:pw,email_confirm:true,app_metadata:{hc_v9_fixture_permit:id,hc_v9_fixture_slot:slot}});check(!created.error&&created.data.user?.email===email&&uuid.test(created.data.user?.id??''));
-   const client=createClient(origin,anon,opts),signed=await client.auth.signInWithPassword({email,password:pw});check(!signed.error&&signed.data.user?.id===created.data.user.id&&typeof signed.data.session?.access_token==='string');
+   const loginClient=createClient(origin,anon,opts),signed=await loginClient.auth.signInWithPassword({email,password:pw});check(!signed.error&&signed.data.user?.id===created.data.user.id&&typeof signed.data.session?.access_token==='string');
    const token=signed.data.session.access_token,claims=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString('utf8')),owner=created.data.user.id,session=claims.session_id;check(pinnedV9ActorToken(token,owner,session));known.set(slot,{slot,owner,session,token});pending.delete(email);
+   const client=createClient(origin,anon,{...opts,global:{fetch:scoped,headers:{Authorization:'Bearer '+token}}});
    const u=await client.auth.getUser(token),c=await client.auth.getClaims(token);check(!u.error&&u.data.user?.id===owner&&u.data.user?.email===email&&u.data.user?.email_confirmed_at&&!c.error&&c.data?.claims?.session_id===session);
    const active=await client.rpc('confirm_active_account_session');check(!active.error&&active.data===true);
    const bound=await rpc('actor',{slot,owner,session});check(bound.state==='actor-bound'&&bound.slot===slot);
