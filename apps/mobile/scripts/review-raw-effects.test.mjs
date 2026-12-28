@@ -4,6 +4,7 @@ import { readFileSync,readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import ts from "typescript";
+import { getOwnProfile } from "../../../lib/auth/own-profile.ts";
 import { createNativeRuntimeLatch } from "../src/lib/runtimeEnvironmentCore.ts";
 import { ordinaryRawEffects,rawEffectsFor } from "./review-raw-effects-fixture.mjs";
 const origin="https://review.example.test",owner="11111111-1111-4111-8111-111111111111";
@@ -59,6 +60,7 @@ test("actual source wraps discovered raw outbound calls and file construction; n
  assert.match(read("../components/EntitySchedule.tsx"),/allowed = nativeRawCapabilityAllowed\("first-party-api"\)/);
  assert.match(read("../components/StaffReelModeration.tsx"),/if\(!nativeRawCapabilityAllowed\("first-party-api"\)\|\|lock.current/);
  assert.match(read("../src/native/profileEditor.ts"),/guardNativeRawHttp\(\(\)=>getOwnProfile/);
+ for(const p of ["../src/native/NativeLanguageProvider.tsx","../components/AccountLanguageSetting.tsx"])assert.match(read(p),/guardNativeRawHttp\(\(\)=>getOwnProfile</,p);
  const passport=read("../components/PlayerPassport.tsx");
  assert.match(passport,/if\(!nativeRawCapabilityAllowed\("data-export"\)\)[\s\S]*?guardNativeRawHttp\(\(\)=>requestNativeAccount/);
  assert.match(passport,/guardNativeFileAccess\(\(\)=>printer.printToFileAsync/);
@@ -69,4 +71,19 @@ test("actual source wraps discovered raw outbound calls and file construction; n
  for(const p of ["../components/NativeProfessionalVerification.tsx","../components/NativeClubClaim.tsx"])assert.ok(read(p).includes("guardNativeDeviceAction(()=>picker.getDocumentAsync"),p);
  assert.match(read("../src/native/cameraCapture.ts"),/nativeCameraEnabled = nativeRawCapabilityAllowed\("device-files"\)/);
  assert.doesNotMatch(read("../src/lib/runtimeEnvironment.ts"),/selectReviewBeforeImport\(/);
+});
+
+test("root language and language settings profile compatibility is ordinary-only, before any RPC or bearer HTTP fallback",async()=>{
+ const calls=[];
+ const token="fixture-token";
+ const client={auth:{getSession:async()=>({data:{session:{user:{id:owner},access_token:token}}})},
+  rpc(name){calls.push(name);return {setHeader(header,value){assert.equal(header,"Authorization");assert.equal(value,"Bearer "+token);return {abortSignal:async()=>({data:null,error:{code:"PGRST202",message:"absent"}})};}};}};
+ const compatibility={origin:"https://hoopcheck.online",request:async(url,init)=>{
+  calls.push(url);assert.equal(init.headers.Authorization,"Bearer "+token);return Response.json({owner,profile:{id:owner,preferred_language:"en"}});
+ }};
+ const read=()=>getOwnProfile(client,owner,compatibility);
+ await assert.rejects(held.guardNativeRawHttp(read),/isolated review/);
+ assert.deepEqual(calls,[]);
+ assert.deepEqual(await ordinaryRawEffects.guardNativeRawHttp(read),{data:{id:owner,preferred_language:"en"},error:null});
+ assert.deepEqual(calls,["get_own_profile","https://hoopcheck.online/api/mobile/own-profile"]);
 });

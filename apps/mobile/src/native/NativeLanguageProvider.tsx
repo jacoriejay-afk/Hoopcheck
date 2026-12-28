@@ -1,3 +1,4 @@
+import { guardNativeRawHttp } from "./reviewRawEffects";
 import AsyncStorage from "../lib/scopedAsyncStorage";
 import {createContext,useCallback,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {AppState} from "react-native";
@@ -48,7 +49,7 @@ export function NativeLanguageProvider({owner,children}:{owner:string|null;child
       const revision=++generation.current;
       if(!allowedOwner)return;
       try{
-        const result=await getOwnProfile<{id:string;preferred_language?:unknown}>(supabase,allowedOwner,{origin:process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online"});
+        const result=await guardNativeRawHttp(()=>getOwnProfile<{id:string;preferred_language?:unknown}>(supabase,allowedOwner,{origin:process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online"}));
         if(alive&&generation.current===revision&&currentOwner.current===allowedOwner&&!result.error&&result.data?.id===allowedOwner){
           const value=readStoredAccountLanguage(result.data.preferred_language);
           setSnapshot(value?{owner:allowedOwner,language:value}:null);

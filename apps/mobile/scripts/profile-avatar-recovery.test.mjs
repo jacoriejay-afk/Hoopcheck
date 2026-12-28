@@ -6,12 +6,16 @@ import ts from 'typescript';
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 
+import { ordinaryRawEffects, rawEffectsFor } from "./review-raw-effects-fixture.mjs";
+let reviewMode=false;
+const reviewRawEffects=rawEffectsFor(Object.freeze({mode:"apple-review",review:Object.freeze({})}));
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const require = createRequire(import.meta.url), exports = {};
 const code = ts.transpileModule(readFileSync(new URL('../components/ProfileAvatar.tsx', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
 const stubs = {
+  "../src/native/reviewRawEffects": {nativeRawCapabilityAllowed: capability => (reviewMode?reviewRawEffects:ordinaryRawEffects).nativeRawCapabilityAllowed(capability)},
   'react-native': { Text: 'Text', View: 'View' },
   'expo-image': { Image: 'Image' },
   '../src/motion/Provider': { useMotionSetting: () => true },
@@ -82,4 +86,24 @@ test('initial avatar warmup dedupes approved public objects and only samples the
   const row=(avatar_url,avatar_moderation_status="approved")=>({profiles:{avatar_url,avatar_moderation_status}});
   assert.deepEqual(visibleAvatarPrefetchUrls([row(url),row(url),row(second,"pending"),row(second+"?token=fixture"),row(second)],project),[url]);
   assert.deepEqual(visibleAvatarPrefetchUrls([row(url)],undefined),[]);
+});
+
+test("Review never mounts remote ProfileAvatar artwork, even with isolated or production public/signed URLs", async()=>{
+ reviewMode=true;
+ try{
+  for(const url of ["https://oibsppyngtbfaitlxlvl.supabase.co/storage/v1/object/public/profile-avatars/avatar.jpg","https://ucbdceaieyenljcwlhnj.supabase.co/storage/v1/object/public/club-logos/logo.png","https://fixture.test/image.png?token=fixture"]){
+   let tree;
+   await act(async()=>{tree=create(React.createElement(exports.ProfileAvatar,{name:"Player",url}));});
+   try{assert.equal(tree.root.findAllByType("Image").length,0);}
+   finally{await act(async()=>tree.unmount());}
+  }
+ }finally{reviewMode=false;}
+});
+
+test("Feed cannot prefetch avatar bytes from Review before native image capability is separately approved",()=>{
+ const source=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
+ assert.match(source,/const avatarWarmList=nativeRawCapabilityAllowed\("private-media"\) && lookaheadEligible/);
+ assert.match(source,/if\(!nativeRawCapabilityAllowed\("private-media"\)\|\|avatarWarmList[\s\S]+?ExpoImage\.prefetch/);
+ assert.equal(reviewRawEffects.nativeRawCapabilityAllowed("private-media"),false);
+ assert.equal(ordinaryRawEffects.nativeRawCapabilityAllowed("private-media"),true);
 });
