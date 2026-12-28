@@ -1,3 +1,4 @@
+import { withDm2IosNotificationCapability } from "../../../../lib/alerts/dm2-web-capability";
 import { nativeEnvironment } from "./runtimeEnvironment.ts";
 import { createReviewSupabaseFetch, blockedReviewRealtimeTransport } from "./reviewSupabaseFetch";
 import "react-native-url-polyfill/auto";
@@ -45,11 +46,16 @@ const webStorage = {
 };
 
 const authIntents = createAuthIntents(Platform.OS === "web" ? browserAuthIntentStore(supabaseConfigurationError ? "https://placeholder.supabase.co" : projectUrl!) : undefined);
+const guardedFetch = guardAuthResponses(effectiveProjectUrl, authIntents, runtime.review ? createReviewSupabaseFetch(runtime) : undefined);
+const canOpenDm2 = Platform.OS === "ios" && !runtime.review && !supabaseConfigurationError
+  && process.env.EXPO_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED === "true"
+  && process.env.EXPO_PUBLIC_HOOPCHECK_DM_REQUESTS_ENABLED === "true"
+  && process.env.EXPO_PUBLIC_HOOPCHECK_DM_V2_ENABLED === "true";
 export const supabase = createClient(
   supabaseConfigurationError ? "https://placeholder.supabase.co" : projectUrl!,
   supabaseConfigurationError ? "placeholder-publishable-key" : publishableKey!,
   {
-    global: { fetch: guardAuthResponses(supabaseConfigurationError ? "https://placeholder.supabase.co" : projectUrl!, authIntents, runtime.review ? createReviewSupabaseFetch(runtime) : undefined) },
+    global: { fetch: canOpenDm2 ? withDm2IosNotificationCapability(effectiveProjectUrl, guardedFetch) : guardedFetch },
     ...(runtime.review ? {realtime:{transport:blockedReviewRealtimeTransport()}} : {}),
     auth: {
       storage: Platform.OS === "web" ? webStorage : secureStorage,
