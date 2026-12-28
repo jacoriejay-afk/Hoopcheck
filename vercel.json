@@ -525,7 +525,8 @@
       "review/media-activation-guards-20261228": false,
       "review/reels-independent-storage-processing-20261228": false,
       "review/reel-storage-runtime-20261228": false,
-      "review/reel-storage-cleanup-runtime-20261228": false
+      "review/reel-storage-cleanup-runtime-20261228": false,
+      "review/v9-permit-bound-attachment-20261228": false
     }
   }
 }

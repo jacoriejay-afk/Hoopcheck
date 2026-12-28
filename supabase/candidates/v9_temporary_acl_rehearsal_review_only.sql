@@ -31,7 +31,7 @@ GRANT EXECUTE ON FUNCTION public.v9_qualification_reviewing_exact(uuid,uuid,uuid
 GRANT EXECUTE ON FUNCTION public.v9_qualification_owner_exact(uuid,text,text,text,uuid,uuid,text,text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.v9_qualification_observer_exact(uuid,text,text,uuid,uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.v9_provision_remove_source_exact(uuid,text,text,text) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.hoopfeed_comment_attachment_target(uuid,uuid) TO authenticated;
+-- Canonical target stays owner-only: the signed exact reserve/reviewing RPCs call it under their postgres definer.
 DO $check$ BEGIN
  IF (SELECT count(*) FROM (VALUES ('public.v9_provision_exact(uuid,text,text,text,jsonb)','service_role'),
 ('public.v9_provision_write_source_exact(uuid,text,text)','service_role'),
@@ -42,8 +42,7 @@ DO $check$ BEGIN
 ('public.v9_qualification_reviewing_exact(uuid,uuid,uuid,text,text)','authenticated'),
 ('public.v9_qualification_owner_exact(uuid,text,text,text,uuid,uuid,text,text)','authenticated'),
 ('public.v9_qualification_observer_exact(uuid,text,text,uuid,uuid)','authenticated'),
-('public.v9_provision_remove_source_exact(uuid,text,text,text)','authenticated'),
-('public.hoopfeed_comment_attachment_target(uuid,uuid)','authenticated')) v(sig,role_name) JOIN pg_proc f ON f.oid=to_regprocedure(v.sig) WHERE has_function_privilege(v.role_name,f.oid,'EXECUTE') AND NOT has_function_privilege('anon',f.oid,'EXECUTE') AND NOT has_function_privilege(v.role_name,f.oid,'EXECUTE WITH GRANT OPTION') AND (SELECT count(*) FROM aclexplode(f.proacl) a WHERE a.privilege_type='EXECUTE' AND a.grantee=(SELECT oid FROM pg_roles WHERE rolname=v.role_name) AND a.grantor=f.proowner AND NOT a.is_grantable)=1 AND CASE WHEN v.role_name='authenticated' THEN NOT has_function_privilege('service_role',f.oid,'EXECUTE') ELSE NOT has_function_privilege('authenticated',f.oid,'EXECUTE') END)<> 11
+('public.v9_provision_remove_source_exact(uuid,text,text,text)','authenticated')) v(sig,role_name) JOIN pg_proc f ON f.oid=to_regprocedure(v.sig) WHERE has_function_privilege(v.role_name,f.oid,'EXECUTE') AND NOT has_function_privilege('anon',f.oid,'EXECUTE') AND NOT has_function_privilege(v.role_name,f.oid,'EXECUTE WITH GRANT OPTION') AND (SELECT count(*) FROM aclexplode(f.proacl) a WHERE a.privilege_type='EXECUTE' AND a.grantee=(SELECT oid FROM pg_roles WHERE rolname=v.role_name) AND a.grantor=f.proowner AND NOT a.is_grantable)=1 AND CASE WHEN v.role_name='authenticated' THEN NOT has_function_privilege('service_role',f.oid,'EXECUTE') ELSE NOT has_function_privilege('authenticated',f.oid,'EXECUTE') END)<> 10
  OR EXISTS(SELECT FROM pg_proc f JOIN pg_namespace n ON n.oid=f.pronamespace WHERE ((n.nspname='public' AND (f.proname LIKE 'v9_qualification_%' OR f.proname LIKE 'v9_provision_%' OR f.proname LIKE 'v9_provenance_%' OR (f.oid=to_regprocedure('public.hoopfeed_comment_attachment_target(uuid,uuid)')))) OR n.nspname IN('hoopcheck_v9_provision_private','hoopcheck_v9_qualification_private')) AND (has_function_privilege('anon',f.oid,'EXECUTE') OR (has_function_privilege('authenticated',f.oid,'EXECUTE') AND NOT EXISTS(SELECT FROM (VALUES ('public.v9_provision_exact(uuid,text,text,text,jsonb)','service_role'),
 ('public.v9_provision_write_source_exact(uuid,text,text)','service_role'),
 ('public.v9_qualification_record_provider_exact(uuid,uuid,uuid,text,text,text,int,text,text,text,text,text,text,text,text)','service_role'),
@@ -53,8 +52,7 @@ DO $check$ BEGIN
 ('public.v9_qualification_reviewing_exact(uuid,uuid,uuid,text,text)','authenticated'),
 ('public.v9_qualification_owner_exact(uuid,text,text,text,uuid,uuid,text,text)','authenticated'),
 ('public.v9_qualification_observer_exact(uuid,text,text,uuid,uuid)','authenticated'),
-('public.v9_provision_remove_source_exact(uuid,text,text,text)','authenticated'),
-('public.hoopfeed_comment_attachment_target(uuid,uuid)','authenticated')) v(sig,role_name) WHERE v.role_name='authenticated' AND f.oid=to_regprocedure(v.sig))) OR (has_function_privilege('service_role',f.oid,'EXECUTE') AND NOT EXISTS(SELECT FROM (VALUES ('public.v9_provision_exact(uuid,text,text,text,jsonb)','service_role'),
+('public.v9_provision_remove_source_exact(uuid,text,text,text)','authenticated')) v(sig,role_name) WHERE v.role_name='authenticated' AND f.oid=to_regprocedure(v.sig))) OR (has_function_privilege('service_role',f.oid,'EXECUTE') AND NOT EXISTS(SELECT FROM (VALUES ('public.v9_provision_exact(uuid,text,text,text,jsonb)','service_role'),
 ('public.v9_provision_write_source_exact(uuid,text,text)','service_role'),
 ('public.v9_qualification_record_provider_exact(uuid,uuid,uuid,text,text,text,int,text,text,text,text,text,text,text,text)','service_role'),
 ('public.v9_qualification_worker_exact(uuid,text,text,text,text,integer,text,text)','service_role'),
@@ -63,8 +61,7 @@ DO $check$ BEGIN
 ('public.v9_qualification_reviewing_exact(uuid,uuid,uuid,text,text)','authenticated'),
 ('public.v9_qualification_owner_exact(uuid,text,text,text,uuid,uuid,text,text)','authenticated'),
 ('public.v9_qualification_observer_exact(uuid,text,text,uuid,uuid)','authenticated'),
-('public.v9_provision_remove_source_exact(uuid,text,text,text)','authenticated'),
-('public.hoopfeed_comment_attachment_target(uuid,uuid)','authenticated')) v(sig,role_name) WHERE v.role_name='service_role' AND f.oid=to_regprocedure(v.sig))))) THEN RAISE EXCEPTION 'Exact temporary stage ACL rehearsal held'; END IF;
+('public.v9_provision_remove_source_exact(uuid,text,text,text)','authenticated')) v(sig,role_name) WHERE v.role_name='service_role' AND f.oid=to_regprocedure(v.sig))))) THEN RAISE EXCEPTION 'Exact temporary stage ACL rehearsal held'; END IF;
  END $check$;
 REVOKE EXECUTE ON FUNCTION public.v9_provision_exact(uuid,text,text,text,jsonb) FROM service_role;
 REVOKE EXECUTE ON FUNCTION public.v9_provision_write_source_exact(uuid,text,text) FROM service_role;
@@ -76,7 +73,7 @@ REVOKE EXECUTE ON FUNCTION public.v9_qualification_reviewing_exact(uuid,uuid,uui
 REVOKE EXECUTE ON FUNCTION public.v9_qualification_owner_exact(uuid,text,text,text,uuid,uuid,text,text) FROM authenticated;
 REVOKE EXECUTE ON FUNCTION public.v9_qualification_observer_exact(uuid,text,text,uuid,uuid) FROM authenticated;
 REVOKE EXECUTE ON FUNCTION public.v9_provision_remove_source_exact(uuid,text,text,text) FROM authenticated;
-REVOKE EXECUTE ON FUNCTION public.hoopfeed_comment_attachment_target(uuid,uuid) FROM authenticated;
+-- No direct target grant was made; exact owner-only preimage remains pinned below.
 DO $restored$ BEGIN IF ((SELECT count(*) FROM (VALUES ('public.hoopfeed_comment_attachment_target(uuid,uuid)','29e484255c60d6a6ffdb5904eceed6d7','hoopcheck_comment_checks_runtime',true,'s',ARRAY['search_path=""'],'{hoopcheck_comment_checks_runtime=X/hoopcheck_comment_checks_runtime}'),
 ('public.v9_provenance_bind_owner_exact(uuid,text,text,text,text)','1f0fdc017bda0e3af4d8e119d990cace','postgres',true,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
 ('public.v9_provenance_cancel_queued_exact(uuid,text,text,text,text)','3560ece4f58c036c29efc57a7948f998','postgres',true,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),

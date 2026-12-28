@@ -85,9 +85,10 @@ export async function qualifyExactV9Transport(qualification:SignedQualification,
   return r.data as unknown;
  };
  try{
-   if(!await ownerCheck()||!await observerCheck())return "held" as const;
+   if(!await ownerCheck()){console.log("V9 transport held: owner-signed");return "held" as const;}
+   if(!await observerCheck()){console.log("V9 transport held: observer-signed");return "held" as const;}
    const reviewed=await reviewExactV9Fixture(p,input,ownerToken,deadline);
-   if(typeof reviewed!=="object"||reviewed.status!=="provider-reviewed"||hash(reviewed.bytes)!==reviewed.canonicalSha)return "held" as const;
+   if(typeof reviewed!=="object"||reviewed.status!=="provider-reviewed"||hash(reviewed.bytes)!==reviewed.canonicalSha){console.log("V9 transport held: comment-provider-receipt");return "held" as const;}
    const admitted=await ownerRpc("admit");
    if(!obj(admitted)||admitted.status!=="admitted"||typeof admitted.admission_id!=="string"||!uuid.test(admitted.admission_id))return "held" as const;
    if(await work("claim")!=="claimed"||await work("text")!=="recorded")return "held" as const;
