@@ -45,3 +45,15 @@ Run the disconnected structural tests with:
 node --test ops/notification-signed-qualification/scope-review.test.mjs
 ```
 This does not prove PostgreSQL execution or genuine signed HTTP acceptance.
+
+The separate signed-read-review.mjs component is callable only by a future
+approved protected runner; no CLI or credential discovery. It pins Test origin,
+legacy anon key shape (never service role), actual Auth user responses and
+AAL2 owner/session claims, requires a designated B-recipient nonlegacy notice,
+queries the actual signed list and HEAD unread count, checks A/C foreign
+denials, marks only the exact unread B row, and verifies a one-count decrement
+and readback. Failure/ambiguous PATCH is never retried. The protected runner
+still must provision/verify actors, fence active writers, produce real notices,
+run positive/negative producer cases, disarm/clean up and retain evidence.
+The three client mock cases use local fake JWT-shaped strings solely with
+injected offline responses. No hosted call or signing proof is claimed.
