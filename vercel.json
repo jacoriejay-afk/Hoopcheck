@@ -505,6 +505,7 @@
       "fix/native-preview-callback-lifetime-20261227": false,
       "fix/native-profile-option-window-20261227": false,
       "review/apple-review-registry-lease-rehearsal-20261227": false,
+      "review/apple-review-api-only-runtime-20261228": false,
       "review/dm-certified-binary-transport-20261227": false,
       "review/hoopcheck-parallel-source-union-20261227": false,
       "review/notification-isolated-origin-20261227": false,
