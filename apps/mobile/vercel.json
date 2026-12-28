@@ -236,6 +236,7 @@
       "integration/build9-role-hoopchat-completion-20261122": false,
       "integration/final-candidate-2026-12-12": false,
       "integration/public-launch-build28": false,
+      "review/v5-post-notification-recovery-20261228": false,
       "main": false,
       "ops/apple-sandbox-device-preflight-20261221": false,
       "ops/hoopstories-mux-cleanup-20261221": false,
