@@ -2,8 +2,8 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
-      "review/dm-writer-drain-fixture-20261228": false,
       "fix/hoopcam-gallery-foreground-20261228": false,
+      "review/dm-writer-drain-fixture-20261228": false,
       "review/account-export-v5-pre-reserve-recovery-20261227": false,
       "review/account-export-v5-credential-diagnostic-20261227": false,
       "review/account-export-v5-signed-qualification-20261227": false,
@@ -463,7 +463,8 @@
       "review/notification-dm2-es256-recovery-20261228": false,
       "review/notification-dm2-fresh-retry-20261228": false,
       "review/notification-dm2-web-compat-20261228": false,
-      "review/media-activation-guards-20261228": false
+      "review/media-activation-guards-20261228": false,
+      "review/reels-independent-storage-processing-20261228": false
     }
   }
 }
