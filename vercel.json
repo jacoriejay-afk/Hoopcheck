@@ -267,6 +267,7 @@
       "integration/secondary-feature-completion": false,
       "review/v5-post-notification-recovery-20261228": false,
       "review/v9-cleanup-successor-20261228": false,
+      "review/native-feed-notification-completion-20261228": false,
       "main": false,
       "ops/apple-sandbox-device-preflight-20261221": false,
       "ops/hoopstories-mux-cleanup-20261221": false,

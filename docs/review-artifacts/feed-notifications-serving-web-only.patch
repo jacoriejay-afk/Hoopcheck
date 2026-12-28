@@ -1,0 +1,317 @@
+diff --git a/app/api/hoopfeed/moderate/route.ts b/app/api/hoopfeed/moderate/route.ts
+--- a/app/api/hoopfeed/moderate/route.ts
++++ b/app/api/hoopfeed/moderate/route.ts
+@@ -1,4 +1,5 @@
+ import { after, NextResponse } from "next/server";
++import { createHash } from "node:crypto";
+ import { acknowledgePhotoStory } from "../../../../lib/hoopfeed/photo-story-ack";
+ import { canPinPermanentProfilePost } from "../../../../lib/hoopfeed/profile-pins";
+ import {isLegacyGifOnlyReply} from "../../../../apps/mobile/src/native/replyGifs";
+@@ -120,7 +121,10 @@
+     return { allowed: false, status: 502, message: "Safety moderation returned no valid result. Your content was not published." };
+   }
+   if (result.flagged) return { allowed: false, status: 400, message: "This content was blocked by HoopFeed safety moderation. Remove sexual/nude, violent, hateful, abusive, or otherwise prohibited content and try again." };
+-  return { allowed: true, status: 200, message: "ok" };
++  const providerReceipt = typeof data.id === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(data.id) &&
++    typeof data.model === "string" && /^[A-Za-z0-9._-]{1,160}$/.test(data.model)
++    ? createHash("sha256").update(data.id + "\n" + data.model).digest("hex") : null;
++  return { allowed: true, status: 200, message: "ok", providerReceipt };
+ }
+ 
+ export async function POST(request: Request) {
+@@ -484,9 +488,47 @@
+           return NextResponse.json({ allowed: false, message: "Reply target not found in this post." }, { status: 400 });
+         }
+       }
++      // Opt-in only after the reviewed DB claim/receipt functions, deletion scope,
++      // signed acceptance and bounded expiry worker are live. Never fall back
++      // to service-role insert on failure/unknown outcome for an eligible post.
++      let textClaim: string | null = null;
++      let textSha: string | null = null;
++      if (process.env.HOOPCHECK_TEXT_COMMENT_RECEIPTS_ENABLED === "true") {
++        if (!viewerDb) return NextResponse.json({ allowed:false,message:"Sign in is required." },{status:401});
++        const {data: target,error: targetError}=await viewerDb.from("feed_posts")
++          .select("id,post_kind,shared_post_id,video_url").eq("id",actionPostId).maybeSingle();
++        if(targetError||!target||target.id!==actionPostId||typeof target.post_kind!=="string"||
++          !(target.shared_post_id===null||typeof target.shared_post_id==="string")||
++          !(target.video_url===null||typeof target.video_url==="string"))
++          return NextResponse.json({allowed:false,message:"Post unavailable."},{status:404});
++        // Existing other approved post/comment functionality is unchanged.
++        if(target.post_kind==="discussion"&&target.shared_post_id===null&&target.video_url===null){
++          textSha=createHash("sha256").update(text,"utf8").digest("hex");
++          const {data: claim,error: claimError}=await viewerDb.rpc("hoopfeed_begin_text_comment_moderation",{
++            p_post:actionPostId,p_parent:parentId||null,p_text_sha:textSha,
++          });
++          if(claimError||typeof claim!=="string"||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(claim))
++            return NextResponse.json({allowed:false,message:"Comment authorization unavailable. Please try again."},{status:409});
++          textClaim=claim;
++        }
++      }
+       const decision = await moderate(text, null);
+       if (!decision.allowed) return NextResponse.json({ allowed: false, message: decision.message }, { status: decision.status });
+       if (!(await canInteractWithPost(actionPostId))) return NextResponse.json({ allowed: false, message: "Post unavailable." }, { status: 404 });
++      if(textClaim!==null){
++        if(!viewerDb||!textSha||!("providerReceipt" in decision)||!decision.providerReceipt)
++          return NextResponse.json({allowed:false,message:"Safety moderation receipt unavailable."},{status:502});
++        const {data: recorded,error: receiptError}=await db.rpc("hoopfeed_record_text_comment_clean",{
++          p_claim:textClaim,p_owner:user.id,p_text_sha:textSha,p_provider_sha:decision.providerReceipt,
++        });
++        if(receiptError||recorded!==true)return NextResponse.json({allowed:false,message:"Safety moderation receipt unavailable."},{status:409});
++        // Use the actual same verified bearer. The returned JSON is the exact
++        // consumed source row; no privileged fallback or retry on unknown result.
++        const {data: comment,error: publishError}=await viewerDb.rpc("hoopfeed_publish_text_comment_receipt",{p_claim:textClaim,p_text:text});
++        if(publishError||!comment||typeof comment!=="object"||comment.author_id!==user.id||comment.post_id!==actionPostId||comment.parent_id!==(parentId||null)||comment.body!==text||typeof comment.id!=="string")
++          return NextResponse.json({allowed:false,message:"Could not confirm publication. Refresh HoopFeed before retrying."},{status:409});
++        return NextResponse.json({allowed:true,comment});
++      }
+       const { data: publishedComment, error } = await db.from("feed_post_comments").insert({
+         post_id: actionPostId,
+         author_id: user.id,
+diff --git a/app/notifications/page.tsx b/app/notifications/page.tsx
+--- a/app/notifications/page.tsx
++++ b/app/notifications/page.tsx
+@@ -1,10 +1,13 @@
+ "use client";
+ 
++import {feedCheckAlertCopy} from "../../lib/mobile-copy/feed-check-alert-copy";
++import {FEED_COMMENT_ALERT_KINDS,feedCommentAlertCopy,feedCommentNoticeCopy,feedCommentNoticeKind,type FeedCommentAlertKind} from "../../lib/mobile-copy/feed-comment-alert-copy";
++import {updateFeedCommentAlertConsent} from "../../apps/mobile/src/native/feedCommentAlertConsent";
+ import {privateGroupNoticeCopy} from "../../lib/mobile-copy/private-group-notification-copy";
+ import {privateWebGroupNotificationsEnabled} from "../../lib/hoopgroups/private-group-web-flags";
+ import {readChatPushPreference} from "../../apps/mobile/src/native/chatPush";
+ import { useCallback, useEffect, useRef, useState } from "react";
+-import {refreshGroupAlertsForInbox,readNotifications,readUnreadNotificationCount,markNotificationsRead,verifiedAlertSession,withAlertDeadline,notificationPath,appendNotificationPage,NOTIFICATION_PAGE_SIZE} from "../../apps/mobile/src/native/notifications";
++import {refreshGroupAlertsForInbox,readNotifications,readUnreadNotificationCount,markNotificationsRead,verifiedAlertSession,withAlertDeadline,notificationPath,appendNotificationPage,NOTIFICATION_PAGE_SIZE,setFeedCheckAlertConsent} from "../../apps/mobile/src/native/notifications";
+ import Link from "next/link";
+ import { useRouter } from "next/navigation";
+ import { identityTagRequest } from "../../apps/mobile/src/native/identityTags";
+@@ -20,9 +23,11 @@
+ import { ALERT_FILTERS, matchesAlertFilter, matchesAlertSearch, type AlertFilter } from "../../lib/alerts/list";
+ import "./notifications-threads.css";
+ 
+-type Notice={id:string;target_type:"team"|"coach"|"league"|"game"|"conversation"|"group_invite"|"group_discussion"|"private_group_event"|"fan_career"|"follow_event"|"contact_request"|"dm2_conversation";target_id:string;notification_type:"review"|"rating"|"update"|"trust_score"|"roster_spot"|"pay_warning"|"game_reminder"|"chat_message"|"group_invitation"|"group_channel_message"|"private_group_message"|"player_team_change"|"new_follower"|"new_contact_request"|"dm2_message"|"dm2_request";title:string;body:string;read_at:string|null;created_at:string};
+-
++type Notice={id:string;target_type:"team"|"coach"|"league"|"game"|"conversation"|"group_invite"|"group_discussion"|"private_group_event"|"fan_career"|"follow_event"|"contact_request"|"feed_post"|"dm2_conversation";target_id:string;notification_type:"review"|"rating"|"update"|"trust_score"|"roster_spot"|"pay_warning"|"game_reminder"|"chat_message"|"group_invitation"|"group_channel_message"|"private_group_message"|"player_team_change"|"new_follower"|"new_contact_request"|"feed_post_check"|"feed_post_comment"|"feed_post_reply"|"dm2_message"|"dm2_request";title:string;body:string;read_at:string|null;created_at:string};
++
++const commentAlertsEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_FEED_COMMENT_ALERTS_ENABLED==="true";
+ const pushEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_CHAT_PUSH_PREFERENCES_ENABLED==="true";
++const checkAlertsEnabled=process.env.NEXT_PUBLIC_HOOPCHECK_FEED_CHECK_ALERTS_ENABLED==="true";
+ export default function NotificationsPage(){
+   const router=useRouter();
+   const {language,t,formatDate,formatNumber}=useLanguage();
+@@ -33,6 +38,10 @@
+   const unreadRevision=useRef(0);
+   const [pushPreference,setPushPreference]=useState<boolean|null>(null),[pushBusy,setPushBusy]=useState(false),[pushMessage,setPushMessage]=useState("");
+   const pushLock=useRef<number|null>(null);
++  const [checkPrefMessage,setCheckPrefMessage]=useState<"saved"|"unavailable"|null>(null);
++  const checkWords=feedCheckAlertCopy(language);
++  const [commentPreferences,setCommentPreferences]=useState<Partial<Record<FeedCommentAlertKind,boolean>>>({});
++  const [commentPreferenceErrors,setCommentPreferenceErrors]=useState<Partial<Record<FeedCommentAlertKind,boolean>>>({});
+ 
+   const [tagAlert,setTagAlert]=useState<{owner:string;count:number}|null>(null);
+   const generation=useRef(0),owner=useRef<string|null>(null),locked=useRef(false);
+@@ -57,11 +66,11 @@
+   useEffect(()=>{
+     let timer:ReturnType<typeof setTimeout>|undefined;
+     let tagCheck:AbortController|undefined;
+-    const clear=()=>{tagCheck?.abort();setTagAlert(null);generation.current++;owner.current=null;setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false);locked.current=false;setItems([]);setTotalUnread(null);setQuery("");setFilter("all");setHasMore(false);setLoadingOlder(false);setMarking(false);};
++    const clear=()=>{tagCheck?.abort();setTagAlert(null);generation.current++;owner.current=null;setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false);locked.current=false;setCheckPrefMessage(null);setItems([]);setCommentPreferences({});setCommentPreferenceErrors({});setTotalUnread(null);setQuery("");setFilter("all");setHasMore(false);setLoadingOlder(false);setMarking(false);};
+     async function loadAlerts(){
+       tagCheck?.abort();setTagAlert(null);
+       const rev=++generation.current;
+-      owner.current=null;setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false);locked.current=false;setMarking(false);setLoading(true);setErrorMessage("");setLoadFailed(false);setItems([]);setTotalUnread(null);setHasMore(false);setLoadingOlder(false);
++      owner.current=null;setPushPreference(null);setPushMessage("");pushLock.current=null;setPushBusy(false);locked.current=false;setCheckPrefMessage(null);setMarking(false);setLoading(true);setErrorMessage("");setLoadFailed(false);setItems([]);setCommentPreferences({});setCommentPreferenceErrors({});setTotalUnread(null);setHasMore(false);setLoadingOlder(false);
+       try{
+         const result=await withAlertDeadline(async signal=>{
+           const scope=await verifiedAlertSession(supabase,signal);
+@@ -98,7 +107,7 @@
+   },[retryKey,refreshUnread]);
+   async function loadOlder(){
+     const uid=owner.current,rev=generation.current,cursor=items[items.length-1];
+-    if(!uid||!cursor||!hasMore||locked.current||loadFailed||loading)return;
++    if(!uid||!cursor||!hasMore||locked.current||loadFailed||loading||pushLock.current!==null)return;
+     locked.current=true;setLoadingOlder(true);setErrorMessage("");
+     try{
+       const older=await withAlertDeadline(async signal=>{
+@@ -114,7 +123,7 @@
+   }
+   async function markRead(notificationId?:string, destination?:string){
+     const uid=owner.current,rev=generation.current;
+-    if(locked.current||loadFailed||!uid)return;
++    if(locked.current||loadFailed||!uid||pushLock.current!==null)return;
+     locked.current=true;setMarking(true);setErrorMessage("");
+     try{
+       const result=await withAlertDeadline(async signal=>{
+@@ -144,8 +153,32 @@
+     }catch{if(rev===generation.current&&owner.current===uid){setPushPreference(null);setPushMessage("Push preference could not be verified.");}}
+     finally{if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current) setPushBusy(false);}}
+   }
++  async function updateCheckAlerts(enabled:boolean){
++    const uid=owner.current,rev=generation.current;
++    if(!checkAlertsEnabled||!uid||pushLock.current!==null||locked.current||loading||loadFailed)return;
++    pushLock.current=rev;setPushBusy(true);setCheckPrefMessage(null);
++    try{
++      await withAlertDeadline(signal=>setFeedCheckAlertConsent(supabase,uid,enabled,signal));
++      if(rev!==generation.current||owner.current!==uid)return;
++      setCheckPrefMessage("saved");
++      if(!enabled){setItems(previous=>previous.filter(n=>n.notification_type!=="feed_post_check"));setTotalUnread(null);window.dispatchEvent(new Event("hoopcheck:alerts-changed"));void refreshUnread(uid,rev);}
++    }catch{if(rev===generation.current&&owner.current===uid)setCheckPrefMessage("unavailable");}
++    finally{if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current)setPushBusy(false);}}
++  }
++  async function updateCommentPreference(kind:FeedCommentAlertKind,enabled:boolean|null){
++    const uid=owner.current,rev=generation.current;
++    if(!commentAlertsEnabled||!uid||pushLock.current!==null||locked.current||loading||loadFailed)return;
++    pushLock.current=rev;setPushBusy(true);setCommentPreferenceErrors(p=>({...p,[kind]:false}));
++    try{
++      const value=await withAlertDeadline(signal=>updateFeedCommentAlertConsent(supabase,uid,kind,enabled,signal));
++      if(rev!==generation.current||owner.current!==uid)return;
++      setCommentPreferences(p=>({...p,[kind]:value}));
++      if(value===false){setItems(p=>p.filter(n=>feedCommentNoticeKind(n)!==kind));setTotalUnread(null);window.dispatchEvent(new Event("hoopcheck:alerts-changed"));void refreshUnread(uid,rev);}
++    }catch{if(rev===generation.current&&owner.current===uid){setCommentPreferences(p=>({...p,[kind]:undefined}));setCommentPreferenceErrors(p=>({...p,[kind]:true}));}}
++    finally{if(pushLock.current===rev){pushLock.current=null;if(rev===generation.current)setPushBusy(false);}}
++  }
+   const unreadCount=totalUnread??items.filter(n=>!n.read_at).length;
+-  const searched=items.filter(n=>matchesAlertSearch(n,query));
++  const searched=items.filter(n=>matchesAlertSearch({...n,...(n.notification_type==="feed_post_check"?feedCheckAlertCopy(language):feedCommentNoticeCopy(language,n))},query));
+   const filtered=searched.filter(n=>matchesAlertFilter(n,filter));
+   const hasFilters=filter!=="all"||Boolean(query.trim());
+   return <main className="page-shell hc-notifications-page" dir={alertDirection(language)}><div className="page-container">
+@@ -165,13 +198,15 @@
+     </aside>}
+     {section==="messages"&&<><div className="hc-notifications-messages-link"><span>PRIVATE HOOPCHAT</span><Link href="/messages">{settingsAlertText(language,"openChat")}</Link></div><HoopChatInbox /></>}
+     {section==="alerts"&&errorMessage&&<div role="alert" className="hc-smooth-inbox-error"><span>{errorMessage}</span> {loadFailed&&<button type="button" onClick={()=>setRetryKey(v=>v+1)}>{emptyCopy.retry}</button>}</div>}
++    {checkAlertsEnabled&&section==="alerts"&&!loading&&!loadFailed&&<section className="dashboard-card" aria-label={checkWords.label}><strong>{checkWords.label}</strong><button type="button" disabled={pushBusy} onClick={()=>void updateCheckAlerts(true)}>{checkWords.allow}</button><button type="button" disabled={pushBusy} onClick={()=>void updateCheckAlerts(false)}>{checkWords.disable}</button>{checkPrefMessage&&<p role="status">{checkWords[checkPrefMessage]}</p>}</section>}
++    {commentAlertsEnabled&&section==="alerts"&&!loading&&!loadFailed&&FEED_COMMENT_ALERT_KINDS.map(kind=>{const words=feedCommentAlertCopy(language,kind),value=commentPreferences[kind];return <section key={kind} className="dashboard-card" aria-label={words.label}><strong>{words.label}</strong><button type="button" disabled={pushBusy||marking||loadingOlder} onClick={()=>void updateCommentPreference(kind,null)}>{words.check}</button><button type="button" disabled={pushBusy||marking||loadingOlder} onClick={()=>void updateCommentPreference(kind,true)}>{words.allow}</button><button type="button" disabled={pushBusy||marking||loadingOlder} onClick={()=>void updateCommentPreference(kind,false)}>{words.disable}</button>{commentPreferenceErrors[kind]?<p role="status">{words.unavailable}</p>:value!==undefined?<p role="status">{value?words.enabled:words.disabled}</p>:null}</section>;})}
+     {pushEnabled&&section==="alerts"&&!loading&&!loadFailed&&<section className="dashboard-card" aria-label="Private HoopChat push preference"><strong>Private HoopChat push preference</strong><p>Generic alerts only. Message content stays in HoopChat. Device registration and provider acceptance are required.</p><button type="button" disabled={pushBusy} onClick={()=>void updatePush(pushPreference===null?null:!pushPreference)}>{pushPreference===null?"Check push preference":pushPreference?"Disable chat push":"Allow chat push"}</button>{pushMessage&&<p role="status">{pushMessage}</p>}</section>}
+     {section==="alerts"&&!loading&&!loadFailed&&<><div className="hc-alert-search"><label htmlFor="alert-search">{ft("Search loaded alerts")}</label><div><input id="alert-search" type="search" value={query} maxLength={120} placeholder={ft("Search loaded alerts")} onChange={event=>setQuery(event.target.value)} />{query&&<button type="button" onClick={()=>setQuery("")}>{ft("Clear")}</button>}</div><small role="status">{loadedAlertLabel(language)}: {formatNumber(filtered.length)}{hasMore?` · ${emptyCopy.searchOlder}`:""}</small></div>
+     <nav className="hc-smooth-inbox-tabs hc-alerts-filters" aria-label={ft("Alerts")}>{ALERT_FILTERS.map(([key])=><button key={key} type="button" aria-pressed={filter===key} className={filter===key?"is-active":""} onClick={()=>setFilter(key)}>{emptyCopy[key]}<span>{formatNumber(searched.filter(n=>matchesAlertFilter(n,key)).length)}</span></button>)}</nav></>}
+     {section==="alerts"&&!loading&&!loadFailed&&<section className="hc-alert-list" aria-label={ft("Alerts")}>
+       {filtered.length ? filtered.map(n => {
+         const href=notificationPath(n,"web",privateWebGroupNotificationsEnabled);
+-        const noticeWords=n.target_type==="private_group_event"?privateGroupNoticeCopy(language):null;
++        const noticeWords=n.target_type==="private_group_event"?privateGroupNoticeCopy(language):n.notification_type==="feed_post_check"?feedCheckAlertCopy(language):feedCommentNoticeCopy(language,n);
+         const meta: Record<string, {icon: "message-square" | "star" | "external-link" | "shield-check" | "users" | "whistle" | "bell" }> = {
+           new_follower: {icon: "users"},
+           new_contact_request: {icon: "users"},
+@@ -189,7 +224,7 @@
+         };
+         const item = meta[n.notification_type] || meta.update;
+         const details=<>
+-            <span className={"hc-alert-type hc-alert-type--" + n.notification_type}><HoopIcon name={item.icon} size={14} />{alertCategory(language,n.notification_type,n.target_type)} · {formatDate(n.created_at,{dateStyle:"medium",timeStyle:"short"})}</span>
++            <span className={"hc-alert-type hc-alert-type--" + n.notification_type}><HoopIcon name={item.icon} size={14} />{feedCommentNoticeCopy(language,n)?.label??alertCategory(language,n.notification_type,n.target_type)} · {formatDate(n.created_at,{dateStyle:"medium",timeStyle:"short"})}</span>
+             <strong dir="auto">{noticeWords?.title??n.title}</strong><small dir="auto">{noticeWords?.body??n.body}</small>
+         </>;
+         return <article key={n.id} className={"hc-alert-card " + (!n.read_at ? "unread" : "")}>
+diff --git a/apps/mobile/src/native/feedCommentAlertConsent.ts b/apps/mobile/src/native/feedCommentAlertConsent.ts
+new file mode 100644
+--- /dev/null
++++ b/apps/mobile/src/native/feedCommentAlertConsent.ts
+@@ -0,0 +1,16 @@
++import type {SupabaseClient} from "@supabase/supabase-js";
++import type {FeedCommentAlertKind} from "../../../../lib/mobile-copy/feed-comment-alert-copy.ts";
++import {verifiedAlertSession} from "./notifications.ts";
++
++// Only explicit UI actions invoke these RPCs. No default opt-in, and no
++// account ID in the body: the server derives the signed current owner.
++export async function updateFeedCommentAlertConsent(client:SupabaseClient,uid:string,kind:FeedCommentAlertKind,enabled:boolean|null,signal:AbortSignal):Promise<boolean>{
++ if((kind!=="comment"&&kind!=="reply")||(enabled!==null&&typeof enabled!=="boolean"))throw Error("Invalid preference.");
++ const scope=await verifiedAlertSession(client,signal,uid);
++ const query=enabled===null?client.rpc("hoopfeed_comment_alert_status",{p_kind:kind}):client.rpc("hoopfeed_comment_alert_consent",{p_kind:kind,p_enabled:enabled});
++ const response=await query.setHeader("Authorization",scope.bearer).abortSignal(signal);
++ const latest=await client.auth.getSession();
++ if(signal.aborted||latest.error||latest.data.session?.user.id!==uid||"Bearer "+latest.data.session.access_token!==scope.bearer)throw Error("Account session changed.");
++ if(response.error||typeof response.data!=="boolean"||(enabled!==null&&response.data!==enabled))throw Error("Preference unavailable.");
++ return response.data;
++}
+diff --git a/apps/mobile/src/native/notifications.ts b/apps/mobile/src/native/notifications.ts
+--- a/apps/mobile/src/native/notifications.ts
++++ b/apps/mobile/src/native/notifications.ts
+@@ -28,6 +28,17 @@
+ }
+ function requireAlertScope(uid:string,scope?:AlertSession){
+  if(scope&&(scope.uid!==uid||scope.signal.aborted||!/^Bearer [^\s]+$/.test(scope.bearer)))throw Error("Invalid alert session.");
++}
++// Only an intentional tap calls this isolated in-app preference RPC. The
++// existing chat push opt-in/device registration is completely independent.
++export async function setFeedCheckAlertConsent(client:SupabaseClient,uid:string,enabled:boolean,signal:AbortSignal){
++ const scope=await verifiedAlertSession(client,signal,uid);
++ requireAlertScope(uid,scope);
++ const result=await client.rpc("hoopfeed_check_alert_consent",{p_enabled:enabled}).setHeader("Authorization",scope.bearer).abortSignal(signal);
++ const latest=await client.auth.getSession();
++ if(signal.aborted||latest.error||latest.data.session?.user.id!==uid||"Bearer "+latest.data.session.access_token!==scope.bearer)throw Error("Account changed.");
++ if(result.error||result.data!==enabled)throw Error("Check alert preference unavailable.");
++ return enabled;
+ }
+ export async function readNotifications(client: SupabaseClient, userId: string, before?: NotificationCursor, scope?:AlertSession) {
+   if (!uuid.test(userId)) throw new Error("Invalid notification request");
+diff --git a/lib/mobile-copy/feed-check-alert-copy.ts b/lib/mobile-copy/feed-check-alert-copy.ts
+new file mode 100644
+--- /dev/null
++++ b/lib/mobile-copy/feed-check-alert-copy.ts
+@@ -0,0 +1,26 @@
++// Canonical DB notice remains generic; UI localizes without actor identifiers.
++const copy={
++ en:["HoopFeed Check alerts","Allow","Disable","Preference saved.","Preference unavailable.","New HoopFeed Check","Open HoopFeed to view your activity."],
++ es:["Alertas de Checks de HoopFeed","Permitir","Desactivar","Preferencia guardada.","Preferencia no disponible.","Nuevo Check en HoopFeed","Abre HoopFeed para ver tu actividad."],
++ fr:["Alertes Check HoopFeed","Autoriser","Désactiver","Préférence enregistrée.","Préférence indisponible.","Nouveau Check HoopFeed","Ouvrez HoopFeed pour voir votre activité."],
++ de:["HoopFeed-Check-Meldungen","Erlauben","Deaktivieren","Einstellung gespeichert.","Einstellung nicht verfügbar.","Neuer HoopFeed-Check","Öffne HoopFeed für deine Aktivitäten."],
++ tr:["HoopFeed Check bildirimleri","İzin ver","Devre dışı bırak","Tercih kaydedildi.","Tercih kullanılamıyor.","Yeni HoopFeed Check","Etkinliğini görmek için HoopFeed’i aç."],
++ pt:["Alertas de Checks do HoopFeed","Permitir","Desativar","Preferência salva.","Preferência indisponível.","Novo Check no HoopFeed","Abra o HoopFeed para ver sua atividade."],
++ it:["Avvisi Check di HoopFeed","Consenti","Disattiva","Preferenza salvata.","Preferenza non disponibile.","Nuovo Check su HoopFeed","Apri HoopFeed per vedere la tua attività."],
++ el:["Ειδοποιήσεις HoopFeed Check","Να επιτρέπεται","Απενεργοποίηση","Η προτίμηση αποθηκεύτηκε.","Η προτίμηση δεν είναι διαθέσιμη.","Νέο HoopFeed Check","Άνοιξε το HoopFeed για τη δραστηριότητά σου."],
++ ar:["تنبيهات Check في HoopFeed","السماح","تعطيل","تم حفظ التفضيل.","التفضيل غير متاح.","Check جديد في HoopFeed","افتح HoopFeed للاطلاع على نشاطك."],
++ ru:["Уведомления Check в HoopFeed","Разрешить","Отключить","Настройка сохранена.","Настройка недоступна.","Новый Check в HoopFeed","Откройте HoopFeed, чтобы посмотреть активность."],
++ az:["HoopFeed Check bildirişləri","İcazə ver","Söndür","Seçim saxlanıldı.","Seçim əlçatan deyil.","Yeni HoopFeed Check","Fəaliyyətinizə baxmaq üçün HoopFeed-i açın."],
++ pl:["Alerty Check w HoopFeed","Zezwól","Wyłącz","Ustawienie zapisano.","Ustawienie niedostępne.","Nowy Check w HoopFeed","Otwórz HoopFeed, aby zobaczyć aktywność."],
++ zh:["HoopFeed Check 提醒","允许","停用","偏好已保存。","偏好不可用。","新的 HoopFeed Check","打开 HoopFeed 查看你的活动。"],
++ ja:["HoopFeed Check 通知","許可","無効にする","設定を保存しました。","設定を利用できません。","新しい HoopFeed Check","HoopFeed を開いてアクティビティを確認してください。"],
++ sr:["HoopFeed Check обавештења","Дозволи","Искључи","Подешавање је сачувано.","Подешавање није доступно.","Нови HoopFeed Check","Отвори HoopFeed да видиш своју активност."],
++ fi:["HoopFeed Check -ilmoitukset","Salli","Poista käytöstä","Asetus tallennettu.","Asetus ei ole käytettävissä.","Uusi HoopFeed Check","Avaa HoopFeed nähdäksesi toimintasi."],
++ he:["התראות Check ב-HoopFeed","אפשר","השבת","ההעדפה נשמרה.","ההעדפה אינה זמינה.","Check חדש ב-HoopFeed","פתח את HoopFeed כדי לראות את הפעילות שלך."],
++ lt:["HoopFeed Check pranešimai","Leisti","Išjungti","Nuostata išsaugota.","Nuostata nepasiekiama.","Naujas HoopFeed Check","Atidarykite HoopFeed ir peržiūrėkite savo veiklą."],
++ uk:["Сповіщення Check у HoopFeed","Дозволити","Вимкнути","Налаштування збережено.","Налаштування недоступне.","Новий Check у HoopFeed","Відкрийте HoopFeed, щоб переглянути свою активність."],
++} as const;
++export function feedCheckAlertCopy(language:string){
++ const [label,allow,disable,saved,unavailable,title,body]=Object.hasOwn(copy,language)?copy[language as keyof typeof copy]:copy.en;
++ return {label,allow,disable,saved,unavailable,title,body};
++}
+diff --git a/lib/mobile-copy/feed-comment-alert-copy.ts b/lib/mobile-copy/feed-comment-alert-copy.ts
+new file mode 100644
+--- /dev/null
++++ b/lib/mobile-copy/feed-comment-alert-copy.ts
+@@ -0,0 +1,35 @@
++// Existing inbox settings and generic notices, never actor or comment content.
++const copy={
++ en:["HoopFeed comment alerts","HoopFeed reply alerts","Check preference","Allow","Disable","Enabled","Disabled","Preference unavailable.","New HoopFeed comment","New HoopFeed reply","Open HoopFeed to view your activity."],
++ es:["Alertas de comentarios de HoopFeed","Alertas de respuestas de HoopFeed","Consultar preferencia","Permitir","Desactivar","Activadas","Desactivadas","Preferencia no disponible.","Nuevo comentario en HoopFeed","Nueva respuesta en HoopFeed","Abre HoopFeed para ver tu actividad."],
++ fr:["Alertes de commentaires HoopFeed","Alertes de réponses HoopFeed","Vérifier la préférence","Autoriser","Désactiver","Activées","Désactivées","Préférence indisponible.","Nouveau commentaire HoopFeed","Nouvelle réponse HoopFeed","Ouvrez HoopFeed pour voir votre activité."],
++ de:["HoopFeed-Kommentarhinweise","HoopFeed-Antworthinweise","Einstellung prüfen","Erlauben","Deaktivieren","Aktiviert","Deaktiviert","Einstellung nicht verfügbar.","Neuer HoopFeed-Kommentar","Neue HoopFeed-Antwort","Öffne HoopFeed für deine Aktivitäten."],
++ tr:["HoopFeed yorum bildirimleri","HoopFeed yanıt bildirimleri","Tercihi kontrol et","İzin ver","Devre dışı bırak","Etkin","Devre dışı","Tercih kullanılamıyor.","Yeni HoopFeed yorumu","Yeni HoopFeed yanıtı","Etkinliğini görmek için HoopFeed’i aç."],
++ pt:["Alertas de comentários do HoopFeed","Alertas de respostas do HoopFeed","Consultar preferência","Permitir","Desativar","Ativados","Desativados","Preferência indisponível.","Novo comentário no HoopFeed","Nova resposta no HoopFeed","Abra o HoopFeed para ver sua atividade."],
++ it:["Avvisi commenti HoopFeed","Avvisi risposte HoopFeed","Verifica preferenza","Consenti","Disattiva","Attivati","Disattivati","Preferenza non disponibile.","Nuovo commento su HoopFeed","Nuova risposta su HoopFeed","Apri HoopFeed per vedere la tua attività."],
++ el:["Ειδοποιήσεις σχολίων HoopFeed","Ειδοποιήσεις απαντήσεων HoopFeed","Έλεγχος προτίμησης","Να επιτρέπεται","Απενεργοποίηση","Ενεργές","Ανενεργές","Η προτίμηση δεν είναι διαθέσιμη.","Νέο σχόλιο στο HoopFeed","Νέα απάντηση στο HoopFeed","Άνοιξε το HoopFeed για τη δραστηριότητά σου."],
++ ar:["تنبيهات التعليقات في HoopFeed","تنبيهات الردود في HoopFeed","تحقق من التفضيل","السماح","تعطيل","مفعّلة","معطّلة","التفضيل غير متاح.","تعليق جديد في HoopFeed","رد جديد في HoopFeed","افتح HoopFeed للاطلاع على نشاطك."],
++ ru:["Уведомления о комментариях HoopFeed","Уведомления об ответах HoopFeed","Проверить настройку","Разрешить","Отключить","Включены","Отключены","Настройка недоступна.","Новый комментарий в HoopFeed","Новый ответ в HoopFeed","Откройте HoopFeed, чтобы посмотреть активность."],
++ az:["HoopFeed şərh bildirişləri","HoopFeed cavab bildirişləri","Seçimi yoxla","İcazə ver","Söndür","Aktivdir","Söndürülüb","Seçim əlçatan deyil.","HoopFeed-də yeni şərh","HoopFeed-də yeni cavab","Fəaliyyətinizə baxmaq üçün HoopFeed-i açın."],
++ pl:["Alerty komentarzy HoopFeed","Alerty odpowiedzi HoopFeed","Sprawdź ustawienie","Zezwól","Wyłącz","Włączone","Wyłączone","Ustawienie niedostępne.","Nowy komentarz w HoopFeed","Nowa odpowiedź w HoopFeed","Otwórz HoopFeed, aby zobaczyć aktywność."],
++ zh:["HoopFeed 评论提醒","HoopFeed 回复提醒","检查偏好","允许","停用","已启用","已停用","偏好不可用。","新的 HoopFeed 评论","新的 HoopFeed 回复","打开 HoopFeed 查看你的活动。"],
++ ja:["HoopFeed コメント通知","HoopFeed 返信通知","設定を確認","許可","無効にする","有効","無効","設定を利用できません。","新しい HoopFeed のコメント","新しい HoopFeed の返信","HoopFeed を開いてアクティビティを確認してください。"],
++ sr:["Обавештења о коментарима HoopFeed","Обавештења о одговорима HoopFeed","Провери подешавање","Дозволи","Искључи","Укључено","Искључено","Подешавање није доступно.","Нови коментар на HoopFeed","Нови одговор на HoopFeed","Отвори HoopFeed да видиш своју активност."],
++ fi:["HoopFeed-kommentti-ilmoitukset","HoopFeed-vastausilmoitukset","Tarkista asetus","Salli","Poista käytöstä","Käytössä","Pois käytöstä","Asetus ei ole käytettävissä.","Uusi HoopFeed-kommentti","Uusi HoopFeed-vastaus","Avaa HoopFeed nähdäksesi toimintasi."],
++ he:["התראות תגובות ב-HoopFeed","התראות תשובות ב-HoopFeed","בדיקת העדפה","אפשר","השבת","מופעלות","מושבתות","ההעדפה אינה זמינה.","תגובה חדשה ב-HoopFeed","תשובה חדשה ב-HoopFeed","פתח את HoopFeed כדי לראות את הפעילות שלך."],
++ lt:["HoopFeed komentarų pranešimai","HoopFeed atsakymų pranešimai","Patikrinti nuostatą","Leisti","Išjungti","Įjungta","Išjungta","Nuostata nepasiekiama.","Naujas HoopFeed komentaras","Naujas HoopFeed atsakymas","Atidarykite HoopFeed ir peržiūrėkite savo veiklą."],
++ uk:["Сповіщення про коментарі HoopFeed","Сповіщення про відповіді HoopFeed","Перевірити налаштування","Дозволити","Вимкнути","Увімкнено","Вимкнено","Налаштування недоступне.","Новий коментар у HoopFeed","Нова відповідь у HoopFeed","Відкрийте HoopFeed, щоб переглянути свою активність."],
++} as const;
++export const FEED_COMMENT_ALERT_KINDS=["comment","reply"] as const;
++export type FeedCommentAlertKind=typeof FEED_COMMENT_ALERT_KINDS[number];
++export function feedCommentAlertCopy(language:string,kind:FeedCommentAlertKind){
++ const [commentLabel,replyLabel,check,allow,disable,enabled,disabled,unavailable,commentTitle,replyTitle,body]=Object.hasOwn(copy,language)?copy[language as keyof typeof copy]:copy.en;
++ return {label:kind==="comment"?commentLabel:replyLabel,check,allow,disable,enabled,disabled,unavailable,title:kind==="comment"?commentTitle:replyTitle,body};
++}
++export function feedCommentNoticeKind(notice:{target_type:string;notification_type:string}):FeedCommentAlertKind|null{
++ return notice.target_type!=="feed_post"?null:notice.notification_type==="feed_post_comment"?"comment":notice.notification_type==="feed_post_reply"?"reply":null;
++}
++export function feedCommentNoticeCopy(language:string,notice:{target_type:string;notification_type:string}){
++ const kind=feedCommentNoticeKind(notice);
++ return kind===null?null:feedCommentAlertCopy(language,kind);
++}
