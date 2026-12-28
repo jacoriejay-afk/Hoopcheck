@@ -457,7 +457,8 @@
       "review/reel-free-org-allowance-20261227": false,
       "review/story-production-technical-claim-routing-20261227": false,
       "review/notification-dm2-es256-recovery-20261228": false,
-      "review/notification-dm2-fresh-retry-20261228": false
+      "review/notification-dm2-fresh-retry-20261228": false,
+      "review/notification-dm2-web-compat-20261228": false
     }
   }
 }
