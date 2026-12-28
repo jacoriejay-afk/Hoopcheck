@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { GET as bootstrap } from "../../mobile/bootstrap/route";
+import { issueStorageReelCatalog, readStorageReelManifest, type StorageReelManifestEntry } from "../../../../lib/hoopreels/storage-reel-catalog";
 import { muxPilotCatalog } from "../../../../lib/hoopreels/mux-pilot";
 import { requestedReelId } from "../../../../lib/hoopreels/share-link";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
@@ -68,7 +69,9 @@ export async function GET(request: Request) {
       return r.data.length===1 && r.data[0]?.id===player;
     }
     if (!await readPlayerVisibility()) return reply({ configured: true, highlights: [] });
+    const storageDelivery=process.env.HOOPREELS_STORAGE_DELIVERY_ENABLED==="true" && request.headers.get("X-HoopCheck-Reel-Delivery")==="storage-v1";
     async function readManifest(){
+      if(storageDelivery)return readStorageReelManifest(manifestClient);
       const covers=process.env.HOOPREELS_CUSTOM_COVERS_ENABLED==="true";
       const r=await manifestClient.rpc(covers?"read_durable_reel_catalog_with_covers":"read_durable_reel_catalog");
       if(r.error||!Array.isArray(r.data)||r.data.length>10)throw Error("Reel manifest unavailable");
@@ -112,7 +115,9 @@ export async function GET(request: Request) {
     }
     const allowed = await readIssuablePosts();
     const visibleIds = new Set(allowed.map(post => post.id));
-    const catalog = await muxPilotCatalog({...process.env,HOOPREELS_MUX_PILOT_ASSETS:JSON.stringify(selected.filter(entry=>visibleIds.has(entry.postId)))}, account.user.id, undefined, undefined, user.id);
+    const catalog = storageDelivery
+      ? await issueStorageReelCatalog(manifestClient,selected.filter(entry=>visibleIds.has(entry.postId)) as StorageReelManifestEntry[],new Map(allowed.map(post=>[post.id,post.author_id])),account.user.id,url)
+      : await muxPilotCatalog({...process.env,HOOPREELS_MUX_PILOT_ASSETS:JSON.stringify(selected.filter(entry=>visibleIds.has(entry.postId)))}, account.user.id, undefined, undefined, user.id);
     if (player) {
       if (!catalog.configured || !allowed.length) return reply({configured:catalog.configured,highlights:[]});
       const playable=new Set(catalog.assets.map(source=>source.postId));

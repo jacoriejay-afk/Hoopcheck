@@ -17,7 +17,7 @@ export async function readPlayerHighlights({client,origin,player,owner,signal,fe
  const initial=await client.auth.getSession();
  const session=initial.data.session,token=session?.access_token;
  if(initial.error||!session||!token||token.length>16384||/\s/.test(token)||(owner!==undefined&&session.user.id!==owner)||signal.aborted)throw unavailable();
- const response=await fetcher(endpoint.href,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store",redirect:"error",signal});
+ const response=await fetcher(endpoint.href,{method:"GET",headers:{Authorization:"Bearer "+token,Accept:"application/json","X-HoopCheck-Reel-Delivery":"storage-v1"},cache:"no-store",redirect:"error",signal});
  if(!response.ok||response.redirected||response.url!==endpoint.href||signal.aborted)throw unavailable();
  const result=await response.json();
  const after=await client.auth.getSession();
