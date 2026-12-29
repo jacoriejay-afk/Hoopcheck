@@ -71,14 +71,14 @@ export function TeamReferenceActions({ id, name, women = false }: { id: string; 
   </View>;
 }
 
-export function TeamReferenceTabs({ value, onChange, showRoster = true }: { value: TeamReferenceTab; onChange: (tab: TeamReferenceTab) => void; showRoster?: boolean }) {
+export function TeamReferenceTabs({ value, onChange, showRoster = true, showStats = true }: { value: TeamReferenceTab; onChange: (tab: TeamReferenceTab) => void; showRoster?: boolean; showStats?: boolean }) {
   const theme = useEntryTheme();
   const { language } = useNativeLanguage();
   const {width,fontScale}=useWindowDimensions();
   const haptic=useHaptics();
   const twoColumns=width<350||fontScale>1.24;
   return <View accessibilityRole="tablist" style={{ direction: nativeDirection(language), flexDirection:"row", flexWrap:twoColumns?"wrap":"nowrap", borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border, backgroundColor: "transparent" }}>
-    {teamTabs.filter(label => showRoster || label !== "Roster").map(label => <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected: value === label }} aria-selected={value===label}
+    {teamTabs.filter(label => (showRoster || label !== "Roster") && (showStats || label !== "Stats")).map(label => <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected: value === label }} aria-selected={value===label}
       onPress={() => {if(value!==label){haptic("tab");onChange(label);}}} style={({ pressed }) => ({
         minHeight:48, flexBasis:twoColumns?"50%":0,flexGrow:twoColumns?0:1,minWidth:0,paddingHorizontal:7,paddingVertical:6, alignItems: "center", justifyContent: "center",
         borderBottomWidth: 2, borderBottomColor: value === label ? theme.button : "transparent", backgroundColor:pressed?theme.accentSurface:"transparent",

@@ -3,9 +3,25 @@
 BEGIN;
 SET LOCAL lock_timeout='2s';
 SET LOCAL statement_timeout='20s';
+-- The registry is owned by a NOLOGIN/NOBYPASSRLS broker; postgres has SET
+-- membership, not inherited write/lock rights. Use only that owner for locks.
+DO $lock_owner_preflight$
+BEGIN
+ IF current_user<>'postgres' OR current_database()<>'postgres'
+ OR (SELECT oid FROM pg_database WHERE datname=current_database())<>5
+ OR (SELECT system_identifier::text FROM pg_control_system()) IS DISTINCT FROM '7720368535670470033'
+ OR NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='hoopcheck_app_review_broker' AND NOT rolcanlogin AND NOT rolbypassrls)
+ OR NOT pg_has_role(current_user,'hoopcheck_app_review_broker','SET')
+ OR (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+     WHERE n.nspname='hoopcheck_app_review_private' AND c.relname IN ('settings','subjects','enrollments','resources','sessions','lease_keys','apple_operations')
+     AND c.relkind='r' AND c.relowner='hoopcheck_app_review_broker'::regrole)<>7
+ THEN RAISE EXCEPTION 'Exact App Review registry lock owner held'; END IF;
+END $lock_owner_preflight$;
+SET LOCAL ROLE hoopcheck_app_review_broker;
 LOCK TABLE hoopcheck_app_review_private.settings,hoopcheck_app_review_private.subjects,
  hoopcheck_app_review_private.enrollments,hoopcheck_app_review_private.resources,hoopcheck_app_review_private.sessions,
  hoopcheck_app_review_private.lease_keys,hoopcheck_app_review_private.apple_operations IN SHARE ROW EXCLUSIVE MODE NOWAIT;
+RESET ROLE;
 DO $preflight$
 BEGIN
  IF current_user<>'postgres' OR current_database()<>'postgres'

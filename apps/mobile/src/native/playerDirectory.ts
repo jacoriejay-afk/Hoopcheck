@@ -1,3 +1,4 @@
+import { nativeEnvironment } from "../lib/runtimeEnvironment.ts";
 import { scopedReadDeadline } from "./scopedReadDeadline.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 export type PlayerCard = { id: string; display_name: string | null; username: string | null; country: string | null; current_country: string | null; current_team: string | null; position: string | null; years_pro: number | null; free_agent: boolean; avatar_url: string | null; player_verified: boolean };
@@ -19,6 +20,16 @@ export async function readPlayerDirectory(client: SupabaseClient, input: string,
   const country = typeof filters.country === "string" ? filters.country.trim().replace(/\s+/g, " ").slice(0, 120) : "";
   const verifiedOnly = filters.verifiedOnly === true;
   if ((!username && name.length < 2) || !Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 100) return { data: [], error: null };
+  if(nativeEnvironment().review){
+    if(start!==0)return {data:[],error:null};
+    try{
+      const {readReviewDirectory}=await import("./reviewDirectory.ts");
+      const {peer}=await readReviewDirectory(client,signal);
+      const matches=username?peer.username?.toLowerCase()===username:name.toLocaleLowerCase().split(" ").every(word=>[peer.display_name,peer.username,peer.country].some(value=>value?.toLocaleLowerCase().includes(word)));
+      if(!matches||(country&&peer.country!==country)||(verifiedOnly&&peer.player_verified!==true))return {data:[],error:null};
+      return {data:[{id:peer.id,display_name:peer.display_name,username:peer.username,country:peer.country,current_country:null,current_team:null,position:null,years_pro:null,free_agent:peer.free_agent===true,avatar_url:null,player_verified:peer.player_verified===true}],error:null};
+    }catch(error){return {data:null,error};}
+  }
   try {
     const result = await scopedReadDeadline(child => username
       ? client.rpc("search_public_players_by_username", { p_username: username, p_country: country || null, p_limit: pageSize + 1, p_offset: start }).abortSignal(child)

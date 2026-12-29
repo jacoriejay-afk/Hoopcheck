@@ -27,7 +27,7 @@ test("native document intake remains separately gated and shares verified claim 
 });
 
 test("club claims remain accessible in Overview without restoring Roster Research",()=>{
- for(const [path,gate] of [["../app/teams/[id].tsx","showRoster={nativeVerifiedRosterEnabled}"],["../app/womens/[id].tsx","showRoster={false}"]]){
+ for(const [path,gate] of [["../app/teams/[id].tsx","showRoster={!reviewMode&&nativeVerifiedRosterEnabled}"],["../app/womens/[id].tsx","showRoster={false}"]]){
   const screen=readFileSync(new URL(path,import.meta.url),"utf8");
   const overview=screen.indexOf('tab === "Overview" ? <>');
   const claim=screen.indexOf("<NativeClubClaim");
