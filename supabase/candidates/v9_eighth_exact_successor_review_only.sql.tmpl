@@ -1,0 +1,1291 @@
+-- EIGHTH-ONLY rollback template. Unmaterialized input tokens are deliberately invalid.
+-- Install nothing without exact protected run, independent review and owner approval.
+BEGIN;
+SET LOCAL lock_timeout='4s'; SET LOCAL statement_timeout='20s'; SET LOCAL timezone='UTC'; SET LOCAL search_path='';
+LOCK TABLE hoopcheck_v9_provision_private.permit,hoopcheck_v9_qualification_private.permits,hoopcheck_v9_provision_private.provenance_recovery,hoopcheck_v9_qualification_private.scheduler_fence,hoopcheck_comment_attachment_private.journal,hoopcheck_comment_attachment_private.inline_media,hoopcheck_export_private.jobs,hoopcheck_export_private.policy,hoopcheck_export_private.comment_v9_worker_policy,hoopcheck_export_private.comment_v9_release_policy,hoopcheck_deletion_private.worker_config,hoopcheck_deletion_private.worker_state,hoopcheck_export_private.inline_comment_policy,hoopcheck_export_private.media_policy,hoopcheck_export_private.comment_v9_legacy_media_policy,hoopcheck_comment_attachment_private.policy,hoopcheck_comment_attachment_private.inline_limits,public.account_deletion_requests,hoopcheck_v9_provision_private.closed_fence_history,hoopcheck_v9_provision_private.failed_seal_authority_history,hoopcheck_v9_provision_private.startup_abort_receipt,hoopcheck_export_private.records,hoopcheck_export_private.inline_comment_items IN SHARE MODE NOWAIT;
+DO $inputs$ BEGIN IF '__EIGHTH_PERMIT__' !~ '^[0-9a-f-]{36}$' OR '__EIGHTH_RUN__' !~ '^[1-9][0-9]{0,14}$' OR '__EIGHTH_REVISION__' !~ '^[0-9a-f]{40}$' OR '__EIGHTH_ARM_APPROVAL_SHA__' !~ '^[0-9a-f]{64}$' OR '__EIGHTH_CLEANUP_APPROVAL_SHA__' !~ '^[0-9a-f]{64}$' THEN RAISE EXCEPTION 'Unmaterialized eighth identity'; END IF; END $inputs$;
+DO $eighth_before$
+DECLARE p hoopcheck_v9_provision_private.permit; v hoopcheck_v9_qualification_private.permits; r hoopcheck_v9_provision_private.provenance_recovery;
+BEGIN
+ SELECT * INTO STRICT p FROM hoopcheck_v9_provision_private.permit WHERE id='bbcfefb1-c7b6-4140-8070-a8339cc5646b' AND run_id='52440121614' AND revision='bb46314035895a53bbe39e86585e0a28038ed6af' AND state='sealed';
+ SELECT * INTO STRICT v FROM hoopcheck_v9_qualification_private.permits WHERE id=p.id AND state='sealed' AND phase='queued' AND transport_attested_at IS NULL;
+ SELECT * INTO STRICT r FROM hoopcheck_v9_provision_private.provenance_recovery WHERE permit_id=p.id AND original_run=p.run_id AND revision=p.revision AND seal_run='52443564802' AND terminal_sha='de4b17b42624b3f48039fae68c662226403c92681bedb62ce9ddd8913daaf3da';
+ IF current_user<>'postgres'
+ OR encode(sha256(convert_to((to_jsonb(p)||jsonb_build_object('state','provenance-bound'))::text,'UTF8')),'hex') IS DISTINCT FROM '4aba04526d938923a96ce723d76769dce7bfad88ac55f6c4a147e4545c0d61e6'
+ OR encode(sha256(convert_to((to_jsonb(v)||jsonb_build_object('state','held'))::text,'UTF8')),'hex') IS DISTINCT FROM '1acdb0b9528cc5a6c82b6905586953fd6a05eb99c9a707aed5cf463344427dac'
+ OR encode(sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') IS DISTINCT FROM '998dbff6008f87c98fae7af2f890554b220613bc2795d69b76c577c57b33d7a7'
+ OR NOT EXISTS(SELECT FROM hoopcheck_v9_qualification_private.scheduler_fence f WHERE singleton AND state='released' AND permit_id=p.id AND run_id=p.run_id AND revision=p.revision AND terminal_sha=r.terminal_sha AND released_at='2026-12-29T03:52:41.899217Z'::timestamptz)
+ OR hoopcheck_v9_provision_private.closed_fence_history_matches(p.id,p.run_id,p.revision) IS DISTINCT FROM true
+ OR hoopcheck_v9_provision_private.provenance_terminal_digest(p,v,r) IS DISTINCT FROM r.terminal_sha
+ OR hoopcheck_v9_provision_private.provenance_job_terminal(v,r) IS DISTINCT FROM true
+ OR hoopcheck_v9_provision_private.provenance_source_terminal(p,v,r) IS DISTINCT FROM true
+ OR hoopcheck_v9_provision_private.provenance_actors_terminal(p) IS DISTINCT FROM true
+ OR hoopcheck_v9_provision_private.provenance_manual_revoked(p) IS DISTINCT FROM true
+ OR hoopcheck_v9_provision_private.retirement_catalog_sha() IS DISTINCT FROM 'efcdceed57a2f110491bce139dfb83adee3d90b7217d45af852581ce8c76ba13'
+ OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.journal) OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_media) OR EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE state IN('queued','ready')) OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state WHERE lease_until>clock_timestamp())
+ OR v.project_ref IS DISTINCT FROM 'oibsppyngtbfaitlxlvl' OR v.cleanup_catalog_sha IS NULL OR v.cleanup_authorized_at IS NULL OR v.cleanup_run_id IS NULL OR v.cleanup_revision IS NULL
+ OR hoopcheck_v9_qualification_private.notification_history_held() IS DISTINCT FROM true
+ OR hoopcheck_v9_qualification_private.app_review_broker_no_effect() IS DISTINCT FROM true
+ OR NOT EXISTS(SELECT FROM hoopcheck_comment_attachment_private.policy cp WHERE cp.singleton AND NOT cp.enabled AND NOT cp.lifecycle_accepted)
+ OR NOT EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_limits il WHERE il.singleton AND NOT il.accepted AND il.used_bytes=0)
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.policy ep WHERE ep.singleton AND NOT ep.enabled AND ep.scope_version IS NULL AND ep.download_ttl IS NULL AND ep.max_attempts IS NULL AND ep.retry_delay IS NULL AND ep.request_interval IS NULL AND ep.max_rows IS NULL)
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.inline_comment_policy ic WHERE ic.singleton AND NOT ic.enabled AND ic.accepted_scope IS NULL AND ic.max_objects IS NULL)
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.media_policy mp WHERE mp.singleton AND NOT mp.enabled AND mp.max_objects IS NULL AND mp.max_file_bytes IS NULL)
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.comment_v9_legacy_media_policy lm WHERE lm.singleton AND NOT lm.enabled)
+ OR hoopcheck_deletion_private.apple_step6_fresh_history_matches() IS DISTINCT FROM true
+ OR (SELECT count(*) FROM public.account_deletion_requests WHERE status IN ('pending','processing','failed'))<>2
+ OR EXISTS(SELECT FROM public.account_deletion_requests prq WHERE prq.status IN ('pending','processing','failed') AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.apple_step6_preparation_permit a WHERE a.request_id=prq.id AND a.owner_id=prq.user_id) AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.apple_step6_fresh_preparation_permit a WHERE a.request_id=prq.id AND a.owner_id=prq.user_id))
+ OR EXISTS(SELECT FROM cron.job WHERE active AND (jobname ILIKE '%export%' OR jobname ILIKE '%deletion%' OR command ILIKE '%run_account_export_worker%' OR command ILIKE '%account_deletion%'))
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.comment_v9_worker_policy WHERE singleton AND NOT enabled)
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.comment_v9_release_policy WHERE singleton AND NOT enabled AND NOT signed_transport_accepted AND NOT client_compatibility_accepted)
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.worker_config WHERE singleton AND NOT worker_enabled)
+ OR NOT EXISTS(SELECT FROM pg_proc f WHERE oid=to_regprocedure('hoopcheck_v9_qualification_private.work_one_exact(uuid,text,text)') AND md5(prosrc)='fb8580feee3cac404640f2d5b0cd34e4' AND proacl::text='{postgres=X/postgres}' AND proowner='postgres'::regrole AND prosecdef AND proconfig=ARRAY['search_path=""'])
+ OR NOT EXISTS(SELECT FROM pg_proc f WHERE oid=to_regprocedure('hoopcheck_v9_qualification_private.release_scheduler_fence(uuid,text,text,text)') AND md5(prosrc)='dd44bbe91ac8ddc3fa2a0627e1fcc76d' AND proacl::text='{postgres=X/postgres}' AND proowner='postgres'::regrole AND NOT prosecdef AND proconfig=ARRAY['search_path=""'])
+ OR EXISTS(SELECT FROM pg_proc f JOIN pg_namespace n ON n.oid=f.pronamespace WHERE ((n.nspname='public' AND (f.proname LIKE 'v9_qualification_%' OR f.proname LIKE 'v9_provision_%' OR f.proname LIKE 'v9_provenance_%' OR f.oid=to_regprocedure('public.hoopfeed_comment_attachment_target(uuid,uuid)'))) OR n.nspname IN('hoopcheck_v9_provision_private','hoopcheck_v9_qualification_private')) AND (has_function_privilege('anon',f.oid,'EXECUTE') OR has_function_privilege('authenticated',f.oid,'EXECUTE') OR has_function_privilege('service_role',f.oid,'EXECUTE')))
+ OR (SELECT count(*) FROM hoopcheck_v9_provision_private.permit)<>7 OR (SELECT count(*) FROM hoopcheck_v9_qualification_private.permits)<>3 OR (SELECT count(*) FROM hoopcheck_v9_provision_private.closed_fence_history)<>6
+ OR (SELECT md5(jsonb_agg(to_jsonb(hp) ORDER BY hp.id)::text) FROM hoopcheck_v9_provision_private.permit hp) IS DISTINCT FROM '849b36b7af200aba93f802a5c950a8dc'
+ OR (SELECT md5(jsonb_agg(to_jsonb(hv) ORDER BY hv.id)::text) FROM hoopcheck_v9_qualification_private.permits hv) IS DISTINCT FROM 'f39318ad0953cb51bfcd36dcf105c215'
+ OR (SELECT md5(jsonb_agg(to_jsonb(hr) ORDER BY hr.original_run)::text) FROM hoopcheck_v9_provision_private.provenance_recovery hr) IS DISTINCT FROM 'b20745d7d6c69f24f137b4586dcda1bd'
+ OR (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(hf) ORDER BY hf.old_permit)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.closed_fence_history hf) IS DISTINCT FROM 'ae2cb70126fb0c2058254d676ba889df0d07dd20b194969dc9b55b27687aa876'
+ OR (SELECT md5(jsonb_agg(to_jsonb(hf) ORDER BY hf.failed_run)::text) FROM hoopcheck_v9_provision_private.failed_seal_authority_history hf) IS DISTINCT FROM 'b454a600adac05df1915e8696fb95df9'
+ OR (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(ha) ORDER BY ha.permit_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.startup_abort_receipt ha) IS DISTINCT FROM 'fb66ad19760511b9da831c4c0aa21094123029f4998c54f732fabb03f8e14d8a'
+ OR NOT EXISTS(SELECT FROM hoopcheck_v9_qualification_private.scheduler_fence hf WHERE singleton AND encode(sha256(convert_to(to_jsonb(hf)::text,'UTF8')),'hex')='14c71c8e49d25e8bd13ab65bac8560053f2af1fce48ea26f10c292751b6d86ec')
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.jobs j WHERE j.id='8483e1e0-0c9c-416b-a819-e6fc7000c777' AND j.state='cancelled' AND j.attempts=0 AND j.row_count=0 AND encode(sha256(convert_to(to_jsonb(j)::text,'UTF8')),'hex')='0d7b8a7c9cf41cedb924f333566f56fbe90355b89f2831e619f990a41f8008f9')
+ OR EXISTS(SELECT FROM hoopcheck_export_private.records WHERE job_id='8483e1e0-0c9c-416b-a819-e6fc7000c777') OR EXISTS(SELECT FROM hoopcheck_export_private.inline_comment_items WHERE job_id='8483e1e0-0c9c-416b-a819-e6fc7000c777')
+ OR NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_v9_qualification_private.publish_exact(uuid,uuid,uuid,uuid,text,text,text)') AND md5(prosrc)='30b4c5d1d2245b36136311029bb49f5e' AND proowner='postgres'::regrole AND prosecdef AND proconfig=ARRAY['search_path=""'] AND proacl::text='{postgres=X/postgres}')
+ THEN RAISE EXCEPTION 'Exact isolated alias correction readback held'; END IF;
+END $eighth_before$;
+
+DO $old_pins$ BEGIN
+IF NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_v9_provision_private.closed_fence_history_matches(uuid,text,text)') AND md5(prosrc)='bcaee8fe14304528d0ef8b1ec6981a3b' AND proacl::text='{postgres=X/postgres}' AND proowner='postgres'::regrole) THEN RAISE EXCEPTION 'Exact closed_fence_history_matches pin held'; END IF;
+IF NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_v9_provision_private.pre_provenance_terminal_digest(uuid,text,text)') AND md5(prosrc)='e7b831c916d66f009da21507b831d718' AND proacl::text='{postgres=X/postgres}' AND proowner='postgres'::regrole) THEN RAISE EXCEPTION 'Exact pre_provenance_terminal_digest pin held'; END IF;
+IF NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_v9_provision_private.record_startup_abort(uuid,text,text,text,timestamp with time zone,text,text)') AND md5(prosrc)='abecddd2fd848e5d8048181761a4955c' AND proacl::text='{postgres=X/postgres}' AND proowner='postgres'::regrole) THEN RAISE EXCEPTION 'Exact record_startup_abort pin held'; END IF;
+IF NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_v9_provision_private.startup_abort_no_effect(uuid,text,text)') AND md5(prosrc)='db90590fb59ffc95607adf2e5f231fca' AND proacl::text='{postgres=X/postgres}' AND proowner='postgres'::regrole) THEN RAISE EXCEPTION 'Exact startup_abort_no_effect pin held'; END IF;
+IF NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_v9_qualification_private.release_scheduler_fence(uuid,text,text,text)') AND md5(prosrc)='dd44bbe91ac8ddc3fa2a0627e1fcc76d' AND proacl::text='{postgres=X/postgres}' AND proowner='postgres'::regrole) THEN RAISE EXCEPTION 'Exact release_scheduler_fence pin held'; END IF;
+IF NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('public.v9_provision_exact(uuid,text,text,text,jsonb)') AND md5(prosrc)='4de1ef71c66cde9c8827a121b86cee92' AND proacl::text='{postgres=X/postgres}' AND proowner='postgres'::regrole) THEN RAISE EXCEPTION 'Exact v9_provision_exact pin held'; END IF;
+END $old_pins$;
+DO $constraint_before$ BEGIN IF (SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='hoopcheck_v9_provision_private.closed_fence_history'::regclass AND conname='closed_fence_history_old_permit_check' AND convalidated) IS DISTINCT FROM $old_constraint$CHECK (((old_permit = 'e5c72cbe-8417-4750-92d1-d41579854827'::uuid) OR ((old_permit = '30752b95-0461-4d4b-a6e2-dd3025e5734d'::uuid) AND (next_permit = 'bdace7a5-cc46-42ba-9b38-3471dcc2b3af'::uuid) AND (next_run = '52323189828'::text) AND (next_revision = '894a2b52da1b9ed4e9865af84e44a5438bf8db08'::text)) OR ((old_permit = 'bdace7a5-cc46-42ba-9b38-3471dcc2b3af'::uuid) AND (next_permit = '18e8a86f-dcff-405c-be86-b52f5a065310'::uuid) AND (next_revision = 'fb886332ecaf5dbb3229bde7e973b80f8843d668'::text) AND (next_run = '52331508679'::text)) OR ((old_permit = '18e8a86f-dcff-405c-be86-b52f5a065310'::uuid) AND (next_permit = '7875c032-1791-4825-b626-8791a021b624'::uuid) AND (next_revision = '5d841c800fd30478b6be6df966e58cc1e5b24094'::text) AND (next_run = '52352107190'::text) AND (next_approval_sha = '2fbca94176560038a24291aa935555317cb9d04cb827ca1d860f4565176fd85b'::text)) OR ((old_permit = '7875c032-1791-4825-b626-8791a021b624'::uuid) AND (next_permit = '29fc0285-5694-4170-bc77-2b92c2461d3a'::uuid) AND (next_revision = '7748e104eaf19c748e838946ee29421b740decaa'::text) AND (next_run = '52388750265'::text) AND (next_approval_sha = 'e16e24c249e633adb5581788ad0af3a36ee080155e34638f205149027de58158'::text)) OR ((old_permit = '29fc0285-5694-4170-bc77-2b92c2461d3a'::uuid) AND (next_permit = 'bbcfefb1-c7b6-4140-8070-a8339cc5646b'::uuid) AND (next_revision = 'bb46314035895a53bbe39e86585e0a28038ed6af'::text) AND (next_run = '52440121614'::text) AND (next_approval_sha = 'baded5caf71bcb82e6d99a6591dcd4e2ea6552e6ca53b26115f0e70a9c2eb02a'::text))))$old_constraint$ THEN RAISE EXCEPTION 'Exact history constraint preimage held'; END IF; END $constraint_before$;
+ALTER TABLE hoopcheck_v9_provision_private.closed_fence_history DROP CONSTRAINT closed_fence_history_old_permit_check;
+ALTER TABLE hoopcheck_v9_provision_private.closed_fence_history ADD CONSTRAINT closed_fence_history_old_permit_check CHECK ((((old_permit = 'e5c72cbe-8417-4750-92d1-d41579854827'::uuid) OR ((old_permit = '30752b95-0461-4d4b-a6e2-dd3025e5734d'::uuid) AND (next_permit = 'bdace7a5-cc46-42ba-9b38-3471dcc2b3af'::uuid) AND (next_run = '52323189828'::text) AND (next_revision = '894a2b52da1b9ed4e9865af84e44a5438bf8db08'::text)) OR ((old_permit = 'bdace7a5-cc46-42ba-9b38-3471dcc2b3af'::uuid) AND (next_permit = '18e8a86f-dcff-405c-be86-b52f5a065310'::uuid) AND (next_revision = 'fb886332ecaf5dbb3229bde7e973b80f8843d668'::text) AND (next_run = '52331508679'::text)) OR ((old_permit = '18e8a86f-dcff-405c-be86-b52f5a065310'::uuid) AND (next_permit = '7875c032-1791-4825-b626-8791a021b624'::uuid) AND (next_revision = '5d841c800fd30478b6be6df966e58cc1e5b24094'::text) AND (next_run = '52352107190'::text) AND (next_approval_sha = '2fbca94176560038a24291aa935555317cb9d04cb827ca1d860f4565176fd85b'::text)) OR ((old_permit = '7875c032-1791-4825-b626-8791a021b624'::uuid) AND (next_permit = '29fc0285-5694-4170-bc77-2b92c2461d3a'::uuid) AND (next_revision = '7748e104eaf19c748e838946ee29421b740decaa'::text) AND (next_run = '52388750265'::text) AND (next_approval_sha = 'e16e24c249e633adb5581788ad0af3a36ee080155e34638f205149027de58158'::text)) OR ((old_permit = '29fc0285-5694-4170-bc77-2b92c2461d3a'::uuid) AND (next_permit = 'bbcfefb1-c7b6-4140-8070-a8339cc5646b'::uuid) AND (next_revision = 'bb46314035895a53bbe39e86585e0a28038ed6af'::text) AND (next_run = '52440121614'::text) AND (next_approval_sha = 'baded5caf71bcb82e6d99a6591dcd4e2ea6552e6ca53b26115f0e70a9c2eb02a'::text)))) OR (old_permit='bbcfefb1-c7b6-4140-8070-a8339cc5646b'::uuid AND next_permit='__EIGHTH_PERMIT__'::uuid AND next_run='__EIGHTH_RUN__' AND next_revision='__EIGHTH_REVISION__' AND next_approval_sha='__EIGHTH_ARM_APPROVAL_SHA__'));
+DO $constraint_after$ BEGIN IF NOT EXISTS(SELECT FROM pg_constraint WHERE conrelid='hoopcheck_v9_provision_private.closed_fence_history'::regclass AND conname='closed_fence_history_old_permit_check' AND convalidated) THEN RAISE EXCEPTION 'Exact extended history constraint missing'; END IF; END $constraint_after$;
+CREATE OR REPLACE FUNCTION hoopcheck_v9_provision_private.closed_fence_history_matches(p_id uuid, p_run text, p_revision text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SET search_path TO ''
+ SET "TimeZone" TO 'UTC'
+AS $function$
+DECLARE h hoopcheck_v9_provision_private.closed_fence_history; f hoopcheck_v9_qualification_private.scheduler_fence;
+ p hoopcheck_v9_provision_private.permit; r hoopcheck_v9_provision_private.cleanup_approval;
+ a hoopcheck_v9_provision_private.manual_entitlement_approval; c hoopcheck_v9_provision_private.source_cleanup_receipt;
+ actors jsonb; own uuid; obs uuid; actual_hash text; d text; s public.subscriptions%ROWTYPE;
+BEGIN
+ IF current_user<>'postgres' OR p_id IS NULL OR p_run IS NULL OR p_revision IS NULL THEN RETURN false; END IF;
+ LOCK TABLE hoopcheck_v9_qualification_private.scheduler_fence,hoopcheck_v9_qualification_private.permits IN SHARE MODE NOWAIT;
+ LOCK TABLE hoopcheck_v9_provision_private.closed_fence_history,hoopcheck_v9_provision_private.permit,hoopcheck_v9_provision_private.cleanup_approval,hoopcheck_v9_provision_private.manual_entitlement_approval,hoopcheck_v9_provision_private.source_cleanup_receipt IN SHARE MODE NOWAIT;
+ LOCK TABLE hoopcheck_export_private.jobs,hoopcheck_export_private.events,hoopcheck_export_private.records IN SHARE MODE NOWAIT;
+ LOCK TABLE auth.users,auth.sessions,auth.refresh_tokens,auth.mfa_factors,public.profiles,public.admin_roles,public.subscriptions,public.apple_memberships,public.play_memberships,public.feed_posts,public.feed_post_comments,public.feed_posting_activity,public.notifications,public.user_blocks,hoop_dm_private.conversations,hoop_dm_private.messages IN SHARE MODE NOWAIT;
+
+ -- Fifth-run only, exact operator-authorized successor. The fourth sealed
+ -- provenance history is retained in place; its released fence is archived
+ -- once and linked to the exact fifth fence. Older branch logic is unchanged.
+ -- Eighth-only review template. Preserve all seven historical branches.
+ IF p_id='__EIGHTH_PERMIT__'::uuid THEN
+  IF p_run IS DISTINCT FROM '__EIGHTH_RUN__' OR p_revision IS DISTINCT FROM '__EIGHTH_REVISION__' THEN RETURN false; END IF;
+  LOCK TABLE hoopcheck_v9_provision_private.unused_cleanup_history,hoopcheck_v9_provision_private.provenance_recovery,hoopcheck_v9_provision_private.failed_seal_authority_history,hoopcheck_v9_provision_private.startup_abort_receipt,hoopcheck_export_private.inline_comment_items,hoopcheck_export_private.media_inventory,hoopcheck_export_private.media_items,hoopcheck_comment_attachment_private.inline_media,hoopcheck_comment_attachment_private.inline_limits IN SHARE MODE NOWAIT;
+  -- No global active-job-zero test here: this exact eighth job is allowed to
+  -- execute. All predicates below concern only immutable historical subjects
+  -- or the eighth identity/fence linkage.
+  RETURN (WITH old_users AS (
+     SELECT u.id,u.raw_app_meta_data->>'hc_v9_fixture_permit' permit,u.raw_app_meta_data->>'hc_v9_fixture_slot' slot,u.email,u.email_confirmed_at,u.banned_until
+     FROM auth.users u JOIN hoopcheck_v9_provision_private.permit op ON u.raw_app_meta_data->>'hc_v9_fixture_permit'=op.id::text
+     WHERE op.id<>p_id AND op.state='sealed'
+   )
+   SELECT (SELECT count(*) FROM hoopcheck_v9_provision_private.closed_fence_history)=7
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(hist5) ORDER BY hist5.old_permit)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.closed_fence_history hist5 WHERE hist5.old_permit<>'bbcfefb1-c7b6-4140-8070-a8339cc5646b')='ae2cb70126fb0c2058254d676ba889df0d07dd20b194969dc9b55b27687aa876'
+   AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.closed_fence_history hist5 JOIN hoopcheck_v9_qualification_private.scheduler_fence sf ON sf.singleton AND sf.state IN('held','released') AND sf.permit_id=hist5.next_permit AND sf.run_id=hist5.next_run AND sf.revision=hist5.next_revision AND sf.approval_sha=hist5.next_approval_sha AND sf.armed_at>=hist5.archived_at
+      WHERE hist5.old_permit='bbcfefb1-c7b6-4140-8070-a8339cc5646b' AND hist5.next_permit=p_id AND hist5.next_run=p_run AND hist5.next_revision=p_revision AND hist5.next_approval_sha='__EIGHTH_ARM_APPROVAL_SHA__'
+      AND encode(sha256(convert_to(hist5.fence_snapshot::text,'UTF8')),'hex')='14c71c8e49d25e8bd13ab65bac8560053f2af1fce48ea26f10c292751b6d86ec')
+   AND (SELECT count(*) FROM hoopcheck_v9_provision_private.permit op WHERE op.id<>p_id AND op.state='sealed')=6
+   AND (SELECT md5(jsonb_agg(to_jsonb(op) ORDER BY op.id)::text) FROM hoopcheck_v9_provision_private.permit op WHERE op.id<>p_id)='849b36b7af200aba93f802a5c950a8dc'
+   AND (SELECT count(*) FROM hoopcheck_v9_qualification_private.permits ov WHERE ov.id<>p_id AND ov.state='sealed' AND ov.transport_attested_at IS NULL)=3
+   AND (SELECT md5(jsonb_agg(to_jsonb(ov) ORDER BY ov.id)::text) FROM hoopcheck_v9_qualification_private.permits ov WHERE ov.id<>p_id)='f39318ad0953cb51bfcd36dcf105c215'
+   AND (SELECT md5(jsonb_agg(to_jsonb(rr) ORDER BY rr.original_run)::text) FROM hoopcheck_v9_provision_private.provenance_recovery rr WHERE rr.permit_id<>p_id)='b20745d7d6c69f24f137b4586dcda1bd'
+   AND (SELECT md5(jsonb_agg(to_jsonb(hist5) ORDER BY hist5.failed_run)::text) FROM hoopcheck_v9_provision_private.failed_seal_authority_history hist5)='b454a600adac05df1915e8696fb95df9'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(a0) ORDER BY a0.permit_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.manual_entitlement_approval a0 WHERE a0.permit_id<>p_id)='bc4002b4b1dd0b546d9615da2744f6be4bd7e837c614436e106bc6659372371b'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(c0) ORDER BY c0.permit_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.source_cleanup_receipt c0 WHERE c0.permit_id<>p_id)='1c448403a59dc9f9b1241a8af0fafc1e70aca602322fbbded9b16c21a35fce6e'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(c0) ORDER BY c0.subject_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.cleanup_approval c0 WHERE c0.subject_id<>p_id)='9e0fc911db4dc0a229923ec18e0e714352f09791f7eb53671dd1d9dac5507145'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(u0) ORDER BY u0.subject_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.unused_cleanup_history u0 WHERE u0.subject_id<>p_id)='733a68855f673368a08c4fd60394ed6b5da396f812d25cabf65b3e49689b0d21'
+   AND (SELECT count(*) FROM hoopcheck_v9_provision_private.startup_abort_receipt ab WHERE ab.permit_id<>p_id)=1
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(ab) ORDER BY ab.permit_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.startup_abort_receipt ab WHERE ab.permit_id<>p_id)='fb66ad19760511b9da831c4c0aa21094123029f4998c54f732fabb03f8e14d8a'
+   AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.permit oldp JOIN hoopcheck_v9_provision_private.startup_abort_receipt oldab ON oldab.permit_id=oldp.id JOIN hoopcheck_v9_provision_private.closed_fence_history oldhist ON oldhist.old_permit=oldp.id
+      WHERE oldp.id='7875c032-1791-4825-b626-8791a021b624' AND oldp.run_id='52352107190' AND oldp.revision='5d841c800fd30478b6be6df966e58cc1e5b24094' AND oldp.state='prepared'
+      AND encode(sha256(convert_to(to_jsonb(oldp)::text,'UTF8')),'hex')='cc2c78c2f0f8c0a52d555b4cce8bdfa853c619755bf90d3730cb16083a8e75e0'
+      AND oldab.run_conclusion='cancelled' AND oldab.prior_state='prepared' AND oldab.prior_sha=encode(sha256(convert_to(to_jsonb(oldp)::text,'UTF8')),'hex')
+      AND oldab.run_receipt_sha='12f9d4e06f83cfad941cc37e566c5a7969ddeffa085ff1fb793075c00a7f3667' AND oldab.abort_approval_sha='3545d011c8035400ad9af02e981ca6bd14e4dbdd05760fefec2cbbc71e61a2d5'
+      AND oldab.arm_approval_sha='2fbca94176560038a24291aa935555317cb9d04cb827ca1d860f4565176fd85b' AND oldab.arm_time=(oldhist.fence_snapshot->>'armed_at')::timestamptz
+      AND oldhist.fence_snapshot->>'state'='released' AND oldhist.fence_snapshot->>'terminal_sha'=oldab.terminal_sha
+      AND oldab.terminal_sha='bf9d800a57fb5e6041f040554d8c2edb28953a5bec017aa029ff7602baa63c11'
+      AND encode(sha256(convert_to(jsonb_build_array('v9-startup-failed-no-effect-v1',oldp.id,oldp.run_id,oldp.revision,jsonb_build_object('priorState',oldab.prior_state,'priorSha',oldab.prior_sha,'armApprovalSha',oldab.arm_approval_sha,'armTime',oldab.arm_time),oldab.run_conclusion,oldab.run_completed_at,oldab.run_receipt_sha,oldab.abort_approval_sha,oldab.recorded_at)::text,'UTF8')),'hex')=oldab.terminal_sha
+      AND NOT EXISTS(SELECT FROM auth.users oldau WHERE oldau.raw_app_meta_data->>'hc_v9_fixture_permit'=oldp.id::text OR oldau.email IN('export-v9-'||oldp.id::text||'@example.invalid','export-v9-observer-'||oldp.id::text||'@example.invalid'))
+      AND NOT EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits oldq WHERE oldq.id=oldp.id OR oldq.run_id=oldp.run_id OR oldq.revision=oldp.revision)
+      AND NOT EXISTS(SELECT FROM hoopcheck_export_private.jobs oldjob WHERE oldjob.id=oldp.job_id)
+      AND NOT EXISTS(SELECT FROM hoopcheck_v9_provision_private.manual_entitlement_approval oldma WHERE oldma.permit_id=oldp.id)
+      AND NOT EXISTS(SELECT FROM hoopcheck_v9_provision_private.source_cleanup_receipt oldsc WHERE oldsc.permit_id=oldp.id)
+      AND NOT EXISTS(SELECT FROM hoopcheck_v9_provision_private.provenance_recovery oldrr WHERE oldrr.permit_id=oldp.id))
+   AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.permit op JOIN hoopcheck_v9_qualification_private.permits ov ON ov.id=op.id JOIN hoopcheck_v9_provision_private.provenance_recovery rr ON rr.permit_id=op.id
+     WHERE op.id='18e8a86f-dcff-405c-be86-b52f5a065310' AND op.state='sealed' AND ov.state='sealed' AND ov.phase='provenance' AND ov.transport_attested_at IS NULL
+      AND rr.seal_run='52344507977' AND rr.terminal_sha='abd3c4dd74339ebfcd78cbc062154da310a9b5f14458514ca71350cfd02bf1aa' AND rr.sealed_at IS NOT NULL
+      AND hoopcheck_v9_provision_private.provenance_terminal_digest(op,ov,rr)=rr.terminal_sha
+      AND hoopcheck_v9_provision_private.provenance_job_terminal(ov,rr) IS TRUE AND (EXISTS(SELECT FROM hoopcheck_v9_provision_private.source_cleanup_receipt oldsrc WHERE oldsrc.permit_id=op.id AND oldsrc.owner_id=op.owner_id AND oldsrc.post_id=op.post_id AND oldsrc.post_sha=op.source_post_sha AND oldsrc.cleanup_run IN(op.run_id,rr.recovery_run) AND oldsrc.cleanup_revision=op.revision AND oldsrc.catalog_sha=rr.catalog_sha AND CASE WHEN ov.phase IN('published','queued','ready') THEN oldsrc.comment_id=ov.comment_id AND oldsrc.comment_sha IS NOT NULL AND oldsrc.attachment_id=ov.object_id AND oldsrc.attachment_sha=ov.canonical_sha AND oldsrc.removed_media_bytes=ov.media_bytes ELSE num_nonnulls(oldsrc.comment_id,oldsrc.comment_sha,oldsrc.attachment_id,oldsrc.attachment_sha)=0 AND oldsrc.removed_media_bytes=0 END)
+      AND NOT EXISTS(SELECT FROM public.feed_posts WHERE id=op.post_id OR author_id IN(op.owner_id,op.observer_id))
+      AND NOT EXISTS(SELECT FROM public.feed_post_comments WHERE id=ov.comment_id OR post_id=op.post_id OR author_id IN(op.owner_id,op.observer_id))
+      AND NOT EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_media oldmedia WHERE oldmedia.owner IN(op.owner_id,op.observer_id) OR oldmedia.comment_id=ov.comment_id OR oldmedia.admission_id=ov.admission_id)
+      AND EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_limits WHERE singleton AND NOT accepted)) AND hoopcheck_v9_provision_private.provenance_actors_terminal(op) IS TRUE AND hoopcheck_v9_provision_private.provenance_manual_revoked(op) IS TRUE)
+   AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.permit op JOIN hoopcheck_v9_qualification_private.permits ov ON ov.id=op.id JOIN hoopcheck_v9_provision_private.provenance_recovery rr ON rr.permit_id=op.id
+     WHERE op.id='29fc0285-5694-4170-bc77-2b92c2461d3a' AND op.state='sealed' AND ov.state='sealed' AND ov.phase='claimed' AND ov.transport_attested_at IS NULL
+     AND rr.seal_run='52398696649' AND rr.terminal_sha='12af7224bd02737f517ed26e0a28eaa453f7fdf12c7ca3d3b64b157e5f174115' AND rr.sealed_at IS NOT NULL
+     AND hoopcheck_v9_provision_private.provenance_terminal_digest(op,ov,rr)=rr.terminal_sha
+     AND hoopcheck_v9_provision_private.provenance_job_terminal(ov,rr) IS TRUE AND (EXISTS(SELECT FROM hoopcheck_v9_provision_private.source_cleanup_receipt oldsrc WHERE oldsrc.permit_id=op.id AND oldsrc.owner_id=op.owner_id AND oldsrc.post_id=op.post_id AND oldsrc.post_sha=op.source_post_sha AND oldsrc.cleanup_run IN(op.run_id,rr.recovery_run) AND oldsrc.cleanup_revision=op.revision AND oldsrc.catalog_sha=rr.catalog_sha AND CASE WHEN ov.phase IN('published','queued','ready') THEN oldsrc.comment_id=ov.comment_id AND oldsrc.comment_sha IS NOT NULL AND oldsrc.attachment_id=ov.object_id AND oldsrc.attachment_sha=ov.canonical_sha AND oldsrc.removed_media_bytes=ov.media_bytes ELSE num_nonnulls(oldsrc.comment_id,oldsrc.comment_sha,oldsrc.attachment_id,oldsrc.attachment_sha)=0 AND oldsrc.removed_media_bytes=0 END)
+      AND NOT EXISTS(SELECT FROM public.feed_posts WHERE id=op.post_id OR author_id IN(op.owner_id,op.observer_id))
+      AND NOT EXISTS(SELECT FROM public.feed_post_comments WHERE id=ov.comment_id OR post_id=op.post_id OR author_id IN(op.owner_id,op.observer_id))
+      AND NOT EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_media oldmedia WHERE oldmedia.owner IN(op.owner_id,op.observer_id) OR oldmedia.comment_id=ov.comment_id OR oldmedia.admission_id=ov.admission_id)
+      AND EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_limits WHERE singleton AND NOT accepted)) AND hoopcheck_v9_provision_private.provenance_actors_terminal(op) IS TRUE AND hoopcheck_v9_provision_private.provenance_manual_revoked(op) IS TRUE)
+   AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.permit op JOIN hoopcheck_v9_qualification_private.permits ov ON ov.id=op.id JOIN hoopcheck_v9_provision_private.provenance_recovery rr ON rr.permit_id=op.id
+     WHERE op.id='bbcfefb1-c7b6-4140-8070-a8339cc5646b' AND op.state='sealed' AND ov.state='sealed' AND ov.phase='queued' AND ov.transport_attested_at IS NULL
+     AND rr.seal_run='52443564802' AND rr.terminal_sha='de4b17b42624b3f48039fae68c662226403c92681bedb62ce9ddd8913daaf3da' AND rr.sealed_at IS NOT NULL
+     AND hoopcheck_v9_provision_private.provenance_terminal_digest(op,ov,rr)=rr.terminal_sha
+     AND hoopcheck_v9_provision_private.provenance_job_terminal(ov,rr) IS TRUE AND (EXISTS(SELECT FROM hoopcheck_v9_provision_private.source_cleanup_receipt oldsrc WHERE oldsrc.permit_id=op.id AND oldsrc.owner_id=op.owner_id AND oldsrc.post_id=op.post_id AND oldsrc.post_sha=op.source_post_sha AND oldsrc.cleanup_run IN(op.run_id,rr.recovery_run) AND oldsrc.cleanup_revision=op.revision AND oldsrc.catalog_sha=rr.catalog_sha AND CASE WHEN ov.phase IN('published','queued','ready') THEN oldsrc.comment_id=ov.comment_id AND oldsrc.comment_sha IS NOT NULL AND oldsrc.attachment_id=ov.object_id AND oldsrc.attachment_sha=ov.canonical_sha AND oldsrc.removed_media_bytes=ov.media_bytes ELSE num_nonnulls(oldsrc.comment_id,oldsrc.comment_sha,oldsrc.attachment_id,oldsrc.attachment_sha)=0 AND oldsrc.removed_media_bytes=0 END)
+      AND NOT EXISTS(SELECT FROM public.feed_posts WHERE id=op.post_id OR author_id IN(op.owner_id,op.observer_id))
+      AND NOT EXISTS(SELECT FROM public.feed_post_comments WHERE id=ov.comment_id OR post_id=op.post_id OR author_id IN(op.owner_id,op.observer_id))
+      AND NOT EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_media oldmedia WHERE oldmedia.owner IN(op.owner_id,op.observer_id) OR oldmedia.comment_id=ov.comment_id OR oldmedia.admission_id=ov.admission_id)
+      AND EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_limits WHERE singleton AND NOT accepted)) AND hoopcheck_v9_provision_private.provenance_actors_terminal(op) IS TRUE AND hoopcheck_v9_provision_private.provenance_manual_revoked(op) IS TRUE)
+   AND (SELECT count(*) FROM hoopcheck_export_private.jobs j WHERE j.id<>'__EIGHTH_JOB__'::uuid)=2
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(j) ORDER BY j.id)::text,'UTF8')),'hex') FROM hoopcheck_export_private.jobs j WHERE j.id<>'__EIGHTH_JOB__'::uuid)='174bf8b47c50b0e8682e2d7eb7399ad5aa87f94900b23f1cbdc3253223897c10'
+   AND (SELECT count(*) FROM hoopcheck_export_private.events e WHERE e.job_id<>'__EIGHTH_JOB__'::uuid)=6
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(e) ORDER BY e.id)::text,'UTF8')),'hex') FROM hoopcheck_export_private.events e WHERE e.job_id<>'__EIGHTH_JOB__'::uuid)='7f4a6814f021c8108562a95c85b9c320299f48db7b11f412b704a1eec4d6c37b'
+   AND (SELECT count(*) FROM old_users)=10
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(u) ORDER BY u.id)::text,'UTF8')),'hex') FROM old_users u)='46669983a8190f61b0af3f59852eed817c989ffb88dd52cf493d3be81f94ce8e'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(sub5) ORDER BY sub5.id)::text,'UTF8')),'hex') FROM public.subscriptions sub5 JOIN old_users u ON u.id=sub5.user_id)='84120bd9bd911c9d6a8323138e32330b71e833c03037ca8c5f5b0fdbc070fd9d'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(jsonb_build_array(pr.id,pr.profile_visibility,pr.moderation_status,pr.account_type,pr.is_adult) ORDER BY pr.id)::text,'UTF8')),'hex') FROM public.profiles pr JOIN old_users u ON u.id=pr.id)='19a1139803c0af4e5d696721d7bb90791a1848612cb8382d7721689d03f51e4e'
+   AND NOT EXISTS(SELECT FROM auth.users a0 WHERE a0.raw_app_meta_data?'hc_v9_fixture_permit' AND a0.raw_app_meta_data->>'hc_v9_fixture_permit' IS DISTINCT FROM p_id::text AND NOT EXISTS(SELECT FROM old_users u WHERE u.id=a0.id))
+   AND (SELECT count(*) FROM auth.users a0 WHERE a0.raw_app_meta_data->>'hc_v9_fixture_permit'=p_id::text)<=2
+   AND NOT EXISTS(SELECT FROM old_users u WHERE u.banned_until<=clock_timestamp() OR u.banned_until IS NULL OR u.email_confirmed_at IS NULL
+      OR EXISTS(SELECT FROM auth.sessions sub5 WHERE sub5.user_id=u.id) OR EXISTS(SELECT FROM auth.refresh_tokens t WHERE t.user_id::text=u.id::text) OR EXISTS(SELECT FROM auth.mfa_factors feed5 WHERE feed5.user_id=u.id)
+      OR EXISTS(SELECT FROM public.admin_roles adm5 WHERE adm5.user_id=u.id)
+      OR EXISTS(SELECT FROM public.apple_memberships adm5 WHERE adm5.user_id=u.id) OR EXISTS(SELECT FROM public.play_memberships adm5 WHERE adm5.user_id=u.id)
+      OR EXISTS(SELECT FROM public.feed_posts feed5 WHERE feed5.author_id=u.id) OR EXISTS(SELECT FROM public.feed_post_comments comment5 WHERE comment5.author_id=u.id) OR EXISTS(SELECT FROM public.feed_posting_activity adm5 WHERE adm5.user_id=u.id)
+      OR EXISTS(SELECT FROM public.notifications n WHERE n.user_id=u.id) OR EXISTS(SELECT FROM public.user_blocks b WHERE u.id IN(b.blocker_id,b.blocked_id))
+      OR EXISTS(SELECT FROM hoop_dm_private.conversations comment5 WHERE u.id IN(comment5.participant_a_id,comment5.participant_b_id,comment5.started_by)) OR EXISTS(SELECT FROM hoop_dm_private.messages m WHERE m.sender_id=u.id)
+      OR EXISTS(SELECT FROM hoopcheck_export_private.jobs j WHERE j.owner_id=u.id AND NOT (j.id='8483e1e0-0c9c-416b-a819-e6fc7000c777'::uuid AND j.state='cancelled' AND j.row_count=0 AND j.attempts=0 AND EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits oldq WHERE oldq.id='bbcfefb1-c7b6-4140-8070-a8339cc5646b'::uuid AND oldq.job_id=j.id AND oldq.owner_id=u.id AND oldq.state='sealed' AND oldq.transport_attested_at IS NULL))))
+   AND NOT EXISTS(SELECT FROM public.membership_entitlements e JOIN old_users u ON u.id=e.user_id WHERE e.plan IN('pro','premium') AND e.status IN('active','trialing'))
+   AND NOT EXISTS(SELECT FROM public.membership_authorizations e JOIN old_users u ON u.id=e.user_id WHERE e.plan IN('pro','premium') AND e.status IN('active','trialing'))
+  ) IS TRUE;
+ END IF;
+ IF p_id='bbcfefb1-c7b6-4140-8070-a8339cc5646b'::uuid THEN
+  IF p_run IS DISTINCT FROM '52440121614' OR p_revision IS DISTINCT FROM 'bb46314035895a53bbe39e86585e0a28038ed6af' THEN RETURN false; END IF;
+  LOCK TABLE hoopcheck_v9_provision_private.unused_cleanup_history,hoopcheck_v9_provision_private.provenance_recovery,hoopcheck_v9_provision_private.failed_seal_authority_history,hoopcheck_v9_provision_private.startup_abort_receipt,hoopcheck_export_private.inline_comment_items,hoopcheck_export_private.media_inventory,hoopcheck_export_private.media_items,hoopcheck_comment_attachment_private.inline_media,hoopcheck_comment_attachment_private.inline_limits IN SHARE MODE NOWAIT;
+  -- No global active-job-zero test here: this exact seventh job is allowed to
+  -- execute. All predicates below concern only immutable historical subjects
+  -- or the seventh identity/fence linkage.
+  RETURN (WITH old_users AS (
+     SELECT u.id,u.raw_app_meta_data->>'hc_v9_fixture_permit' permit,u.raw_app_meta_data->>'hc_v9_fixture_slot' slot,u.email,u.email_confirmed_at,u.banned_until
+     FROM auth.users u JOIN hoopcheck_v9_provision_private.permit op ON u.raw_app_meta_data->>'hc_v9_fixture_permit'=op.id::text
+     WHERE op.id<>p_id AND op.state='sealed'
+   )
+   SELECT (SELECT count(*) FROM hoopcheck_v9_provision_private.closed_fence_history)=6
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(hist5) ORDER BY hist5.old_permit)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.closed_fence_history hist5 WHERE hist5.old_permit<>'29fc0285-5694-4170-bc77-2b92c2461d3a')='786a6b411a916240437ecdb222900dbc4ab761104453edd61dff4d4e46dbd25f'
+   AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.closed_fence_history hist5 JOIN hoopcheck_v9_qualification_private.scheduler_fence sf ON sf.singleton AND sf.state IN('held','released') AND sf.permit_id=hist5.next_permit AND sf.run_id=hist5.next_run AND sf.revision=hist5.next_revision AND sf.approval_sha=hist5.next_approval_sha AND sf.armed_at>=hist5.archived_at
+      WHERE hist5.old_permit='29fc0285-5694-4170-bc77-2b92c2461d3a' AND hist5.next_permit=p_id AND hist5.next_run=p_run AND hist5.next_revision=p_revision AND hist5.next_approval_sha='baded5caf71bcb82e6d99a6591dcd4e2ea6552e6ca53b26115f0e70a9c2eb02a'
+      AND encode(sha256(convert_to(hist5.fence_snapshot::text,'UTF8')),'hex')='a86a1d8269c8c5cbaff64c5ff549460d68a3e6a0a41ef244846183af3514531e')
+   AND (SELECT count(*) FROM hoopcheck_v9_provision_private.permit op WHERE op.id<>p_id AND op.state='sealed')=5
+   AND (SELECT md5(jsonb_agg(to_jsonb(op) ORDER BY op.id)::text) FROM hoopcheck_v9_provision_private.permit op WHERE op.id<>p_id)='170dd6345f2f59949cecee8aca3e8122'
+   AND (SELECT count(*) FROM hoopcheck_v9_qualification_private.permits ov WHERE ov.id<>p_id AND ov.state='sealed' AND ov.transport_attested_at IS NULL)=2
+   AND (SELECT md5(jsonb_agg(to_jsonb(ov) ORDER BY ov.id)::text) FROM hoopcheck_v9_qualification_private.permits ov WHERE ov.id<>p_id)='99de8a711631053618a654b5a65babfa'
+   AND (SELECT md5(jsonb_agg(to_jsonb(rr) ORDER BY rr.original_run)::text) FROM hoopcheck_v9_provision_private.provenance_recovery rr WHERE rr.permit_id<>p_id)='8b130d3d7ae54c7613b7ac8c03f18aeb'
+   AND (SELECT md5(jsonb_agg(to_jsonb(hist5) ORDER BY hist5.failed_run)::text) FROM hoopcheck_v9_provision_private.failed_seal_authority_history hist5)='b454a600adac05df1915e8696fb95df9'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(a0) ORDER BY a0.permit_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.manual_entitlement_approval a0 WHERE a0.permit_id<>p_id)='fe28a262b442b76970843c9fa37cb75082d10dd40a89ace102d35c9b458c1311'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(c0) ORDER BY c0.permit_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.source_cleanup_receipt c0 WHERE c0.permit_id<>p_id)='dadce597b81f819b3869d54f723c0af0916129de6b8a700ecb0626ef3aa19a0d'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(c0) ORDER BY c0.subject_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.cleanup_approval c0 WHERE c0.subject_id<>p_id)='9e0fc911db4dc0a229923ec18e0e714352f09791f7eb53671dd1d9dac5507145'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(u0) ORDER BY u0.subject_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.unused_cleanup_history u0 WHERE u0.subject_id<>p_id)='733a68855f673368a08c4fd60394ed6b5da396f812d25cabf65b3e49689b0d21'
+   AND (SELECT count(*) FROM hoopcheck_v9_provision_private.startup_abort_receipt ab WHERE ab.permit_id<>p_id)=1
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(ab) ORDER BY ab.permit_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.startup_abort_receipt ab WHERE ab.permit_id<>p_id)='fb66ad19760511b9da831c4c0aa21094123029f4998c54f732fabb03f8e14d8a'
+   AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.permit oldp JOIN hoopcheck_v9_provision_private.startup_abort_receipt oldab ON oldab.permit_id=oldp.id JOIN hoopcheck_v9_provision_private.closed_fence_history oldhist ON oldhist.old_permit=oldp.id
+      WHERE oldp.id='7875c032-1791-4825-b626-8791a021b624' AND oldp.run_id='52352107190' AND oldp.revision='5d841c800fd30478b6be6df966e58cc1e5b24094' AND oldp.state='prepared'
+      AND encode(sha256(convert_to(to_jsonb(oldp)::text,'UTF8')),'hex')='cc2c78c2f0f8c0a52d555b4cce8bdfa853c619755bf90d3730cb16083a8e75e0'
+      AND oldab.run_conclusion='cancelled' AND oldab.prior_state='prepared' AND oldab.prior_sha=encode(sha256(convert_to(to_jsonb(oldp)::text,'UTF8')),'hex')
+      AND oldab.run_receipt_sha='12f9d4e06f83cfad941cc37e566c5a7969ddeffa085ff1fb793075c00a7f3667' AND oldab.abort_approval_sha='3545d011c8035400ad9af02e981ca6bd14e4dbdd05760fefec2cbbc71e61a2d5'
+      AND oldab.arm_approval_sha='2fbca94176560038a24291aa935555317cb9d04cb827ca1d860f4565176fd85b' AND oldab.arm_time=(oldhist.fence_snapshot->>'armed_at')::timestamptz
+      AND oldhist.fence_snapshot->>'state'='released' AND oldhist.fence_snapshot->>'terminal_sha'=oldab.terminal_sha
+      AND oldab.terminal_sha='bf9d800a57fb5e6041f040554d8c2edb28953a5bec017aa029ff7602baa63c11'
+      AND encode(sha256(convert_to(jsonb_build_array('v9-startup-failed-no-effect-v1',oldp.id,oldp.run_id,oldp.revision,jsonb_build_object('priorState',oldab.prior_state,'priorSha',oldab.prior_sha,'armApprovalSha',oldab.arm_approval_sha,'armTime',oldab.arm_time),oldab.run_conclusion,oldab.run_completed_at,oldab.run_receipt_sha,oldab.abort_approval_sha,oldab.recorded_at)::text,'UTF8')),'hex')=oldab.terminal_sha
+      AND NOT EXISTS(SELECT FROM auth.users oldau WHERE oldau.raw_app_meta_data->>'hc_v9_fixture_permit'=oldp.id::text OR oldau.email IN('export-v9-'||oldp.id::text||'@example.invalid','export-v9-observer-'||oldp.id::text||'@example.invalid'))
+      AND NOT EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits oldq WHERE oldq.id=oldp.id OR oldq.run_id=oldp.run_id OR oldq.revision=oldp.revision)
+      AND NOT EXISTS(SELECT FROM hoopcheck_export_private.jobs oldjob WHERE oldjob.id=oldp.job_id)
+      AND NOT EXISTS(SELECT FROM hoopcheck_v9_provision_private.manual_entitlement_approval oldma WHERE oldma.permit_id=oldp.id)
+      AND NOT EXISTS(SELECT FROM hoopcheck_v9_provision_private.source_cleanup_receipt oldsc WHERE oldsc.permit_id=oldp.id)
+      AND NOT EXISTS(SELECT FROM hoopcheck_v9_provision_private.provenance_recovery oldrr WHERE oldrr.permit_id=oldp.id))
+   AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.permit op JOIN hoopcheck_v9_qualification_private.permits ov ON ov.id=op.id JOIN hoopcheck_v9_provision_private.provenance_recovery rr ON rr.permit_id=op.id
+     WHERE op.id='18e8a86f-dcff-405c-be86-b52f5a065310' AND op.state='sealed' AND ov.state='sealed' AND ov.phase='provenance' AND ov.transport_attested_at IS NULL
+      AND rr.seal_run='52344507977' AND rr.terminal_sha='abd3c4dd74339ebfcd78cbc062154da310a9b5f14458514ca71350cfd02bf1aa' AND rr.sealed_at IS NOT NULL
+      AND hoopcheck_v9_provision_private.provenance_terminal_digest(op,ov,rr)=rr.terminal_sha
+      AND hoopcheck_v9_provision_private.provenance_job_terminal(ov,rr) IS TRUE AND (EXISTS(SELECT FROM hoopcheck_v9_provision_private.source_cleanup_receipt oldsrc WHERE oldsrc.permit_id=op.id AND oldsrc.owner_id=op.owner_id AND oldsrc.post_id=op.post_id AND oldsrc.post_sha=op.source_post_sha AND oldsrc.cleanup_run IN(op.run_id,rr.recovery_run) AND oldsrc.cleanup_revision=op.revision AND oldsrc.catalog_sha=rr.catalog_sha AND CASE WHEN ov.phase IN('published','queued','ready') THEN oldsrc.comment_id=ov.comment_id AND oldsrc.comment_sha IS NOT NULL AND oldsrc.attachment_id=ov.object_id AND oldsrc.attachment_sha=ov.canonical_sha AND oldsrc.removed_media_bytes=ov.media_bytes ELSE num_nonnulls(oldsrc.comment_id,oldsrc.comment_sha,oldsrc.attachment_id,oldsrc.attachment_sha)=0 AND oldsrc.removed_media_bytes=0 END)
+      AND NOT EXISTS(SELECT FROM public.feed_posts WHERE id=op.post_id OR author_id IN(op.owner_id,op.observer_id))
+      AND NOT EXISTS(SELECT FROM public.feed_post_comments WHERE id=ov.comment_id OR post_id=op.post_id OR author_id IN(op.owner_id,op.observer_id))
+      AND NOT EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_media oldmedia WHERE oldmedia.owner IN(op.owner_id,op.observer_id) OR oldmedia.comment_id=ov.comment_id OR oldmedia.admission_id=ov.admission_id)
+      AND EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_limits WHERE singleton AND NOT accepted)) AND hoopcheck_v9_provision_private.provenance_actors_terminal(op) IS TRUE AND hoopcheck_v9_provision_private.provenance_manual_revoked(op) IS TRUE)
+   AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.permit op JOIN hoopcheck_v9_qualification_private.permits ov ON ov.id=op.id JOIN hoopcheck_v9_provision_private.provenance_recovery rr ON rr.permit_id=op.id
+     WHERE op.id='29fc0285-5694-4170-bc77-2b92c2461d3a' AND op.state='sealed' AND ov.state='sealed' AND ov.phase='claimed' AND ov.transport_attested_at IS NULL
+     AND rr.seal_run='52398696649' AND rr.terminal_sha='12af7224bd02737f517ed26e0a28eaa453f7fdf12c7ca3d3b64b157e5f174115' AND rr.sealed_at IS NOT NULL
+     AND hoopcheck_v9_provision_private.provenance_terminal_digest(op,ov,rr)=rr.terminal_sha
+     AND hoopcheck_v9_provision_private.provenance_job_terminal(ov,rr) IS TRUE AND (EXISTS(SELECT FROM hoopcheck_v9_provision_private.source_cleanup_receipt oldsrc WHERE oldsrc.permit_id=op.id AND oldsrc.owner_id=op.owner_id AND oldsrc.post_id=op.post_id AND oldsrc.post_sha=op.source_post_sha AND oldsrc.cleanup_run IN(op.run_id,rr.recovery_run) AND oldsrc.cleanup_revision=op.revision AND oldsrc.catalog_sha=rr.catalog_sha AND CASE WHEN ov.phase IN('published','queued','ready') THEN oldsrc.comment_id=ov.comment_id AND oldsrc.comment_sha IS NOT NULL AND oldsrc.attachment_id=ov.object_id AND oldsrc.attachment_sha=ov.canonical_sha AND oldsrc.removed_media_bytes=ov.media_bytes ELSE num_nonnulls(oldsrc.comment_id,oldsrc.comment_sha,oldsrc.attachment_id,oldsrc.attachment_sha)=0 AND oldsrc.removed_media_bytes=0 END)
+      AND NOT EXISTS(SELECT FROM public.feed_posts WHERE id=op.post_id OR author_id IN(op.owner_id,op.observer_id))
+      AND NOT EXISTS(SELECT FROM public.feed_post_comments WHERE id=ov.comment_id OR post_id=op.post_id OR author_id IN(op.owner_id,op.observer_id))
+      AND NOT EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_media oldmedia WHERE oldmedia.owner IN(op.owner_id,op.observer_id) OR oldmedia.comment_id=ov.comment_id OR oldmedia.admission_id=ov.admission_id)
+      AND EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_limits WHERE singleton AND NOT accepted)) AND hoopcheck_v9_provision_private.provenance_actors_terminal(op) IS TRUE AND hoopcheck_v9_provision_private.provenance_manual_revoked(op) IS TRUE)
+   AND (SELECT count(*) FROM old_users)=8
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(u) ORDER BY u.id)::text,'UTF8')),'hex') FROM old_users u)='9b6d00c831cf0ce1ceb47358eae110c9fa7d36cacb579f702b53d9110dbc1a42'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(sub5) ORDER BY sub5.id)::text,'UTF8')),'hex') FROM public.subscriptions sub5 JOIN old_users u ON u.id=sub5.user_id)='9c615cb99165aa6447fd0b47bd7b26c6736ff0bfa73c29fb4bb530625654c435'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(jsonb_build_array(pr.id,pr.profile_visibility,pr.moderation_status,pr.account_type,pr.is_adult) ORDER BY pr.id)::text,'UTF8')),'hex') FROM public.profiles pr JOIN old_users u ON u.id=pr.id)='df24c32e4efbfe0172fc1ea4b8bd97900c6e668d15cc20c380bcb0d68c80450f'
+   AND NOT EXISTS(SELECT FROM auth.users a0 WHERE a0.raw_app_meta_data?'hc_v9_fixture_permit' AND a0.raw_app_meta_data->>'hc_v9_fixture_permit' IS DISTINCT FROM p_id::text AND NOT EXISTS(SELECT FROM old_users u WHERE u.id=a0.id))
+   AND (SELECT count(*) FROM auth.users a0 WHERE a0.raw_app_meta_data->>'hc_v9_fixture_permit'=p_id::text)<=2
+   AND NOT EXISTS(SELECT FROM old_users u WHERE u.banned_until<=clock_timestamp() OR u.banned_until IS NULL OR u.email_confirmed_at IS NULL
+      OR EXISTS(SELECT FROM auth.sessions sub5 WHERE sub5.user_id=u.id) OR EXISTS(SELECT FROM auth.refresh_tokens t WHERE t.user_id::text=u.id::text) OR EXISTS(SELECT FROM auth.mfa_factors feed5 WHERE feed5.user_id=u.id)
+      OR EXISTS(SELECT FROM public.admin_roles adm5 WHERE adm5.user_id=u.id)
+      OR EXISTS(SELECT FROM public.apple_memberships adm5 WHERE adm5.user_id=u.id) OR EXISTS(SELECT FROM public.play_memberships adm5 WHERE adm5.user_id=u.id)
+      OR EXISTS(SELECT FROM public.feed_posts feed5 WHERE feed5.author_id=u.id) OR EXISTS(SELECT FROM public.feed_post_comments comment5 WHERE comment5.author_id=u.id) OR EXISTS(SELECT FROM public.feed_posting_activity adm5 WHERE adm5.user_id=u.id)
+      OR EXISTS(SELECT FROM public.notifications n WHERE n.user_id=u.id) OR EXISTS(SELECT FROM public.user_blocks b WHERE u.id IN(b.blocker_id,b.blocked_id))
+      OR EXISTS(SELECT FROM hoop_dm_private.conversations comment5 WHERE u.id IN(comment5.participant_a_id,comment5.participant_b_id,comment5.started_by)) OR EXISTS(SELECT FROM hoop_dm_private.messages m WHERE m.sender_id=u.id)
+      OR EXISTS(SELECT FROM hoopcheck_export_private.jobs j WHERE j.owner_id=u.id))
+   AND NOT EXISTS(SELECT FROM public.membership_entitlements e JOIN old_users u ON u.id=e.user_id WHERE e.plan IN('pro','premium') AND e.status IN('active','trialing'))
+   AND NOT EXISTS(SELECT FROM public.membership_authorizations e JOIN old_users u ON u.id=e.user_id WHERE e.plan IN('pro','premium') AND e.status IN('active','trialing'))
+  ) IS TRUE;
+ END IF;
+ IF p_id='29fc0285-5694-4170-bc77-2b92c2461d3a'::uuid THEN
+  IF p_run IS DISTINCT FROM '52388750265' OR p_revision IS DISTINCT FROM '7748e104eaf19c748e838946ee29421b740decaa' THEN RETURN false; END IF;
+  LOCK TABLE hoopcheck_v9_provision_private.unused_cleanup_history,hoopcheck_v9_provision_private.provenance_recovery,hoopcheck_v9_provision_private.failed_seal_authority_history,hoopcheck_v9_provision_private.startup_abort_receipt,hoopcheck_export_private.inline_comment_items,hoopcheck_export_private.media_inventory,hoopcheck_export_private.media_items IN SHARE MODE NOWAIT;
+  -- No global active-job-zero test here: this exact sixth job is allowed to
+  -- execute. All predicates below concern only immutable historical subjects
+  -- or the sixth identity/fence linkage.
+  RETURN (WITH old_users AS (
+     SELECT u.id,u.raw_app_meta_data->>'hc_v9_fixture_permit' permit,u.raw_app_meta_data->>'hc_v9_fixture_slot' slot,u.email,u.email_confirmed_at,u.banned_until
+     FROM auth.users u JOIN hoopcheck_v9_provision_private.permit op ON u.raw_app_meta_data->>'hc_v9_fixture_permit'=op.id::text
+     WHERE op.id<>p_id AND op.state='sealed'
+   )
+   SELECT (SELECT count(*) FROM hoopcheck_v9_provision_private.closed_fence_history)=5
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(hist5) ORDER BY hist5.old_permit)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.closed_fence_history hist5 WHERE hist5.old_permit<>'7875c032-1791-4825-b626-8791a021b624')='7c9dbcf27c30e5591530daca1547c545a3880fcf48ac337841d9f61b55846608'
+   AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.closed_fence_history hist5 JOIN hoopcheck_v9_qualification_private.scheduler_fence sf ON sf.singleton AND sf.state IN('held','released') AND sf.permit_id=hist5.next_permit AND sf.run_id=hist5.next_run AND sf.revision=hist5.next_revision AND sf.approval_sha=hist5.next_approval_sha AND sf.armed_at>=hist5.archived_at
+      WHERE hist5.old_permit='7875c032-1791-4825-b626-8791a021b624' AND hist5.next_permit=p_id AND hist5.next_run=p_run AND hist5.next_revision=p_revision AND hist5.next_approval_sha='e16e24c249e633adb5581788ad0af3a36ee080155e34638f205149027de58158'
+      AND encode(sha256(convert_to(hist5.fence_snapshot::text,'UTF8')),'hex')='b9334663a30c4a9ba6014253722034281f8e3a9c00ceb856a8904bc5de865dbf')
+   AND (SELECT count(*) FROM hoopcheck_v9_provision_private.permit op WHERE op.id<>p_id AND op.state='sealed')=4
+   AND (SELECT md5(jsonb_agg(to_jsonb(op) ORDER BY op.id)::text) FROM hoopcheck_v9_provision_private.permit op WHERE op.id<>p_id)='80d2b229258e2e5d55c2bfb796474f4f'
+   AND (SELECT count(*) FROM hoopcheck_v9_qualification_private.permits ov WHERE ov.id<>p_id AND ov.state='sealed' AND ov.transport_attested_at IS NULL)=1
+   AND (SELECT md5(jsonb_agg(to_jsonb(ov) ORDER BY ov.id)::text) FROM hoopcheck_v9_qualification_private.permits ov WHERE ov.id<>p_id)='8780da4ebe39573eada4cbbd04d56280'
+   AND (SELECT md5(jsonb_agg(to_jsonb(rr) ORDER BY rr.original_run)::text) FROM hoopcheck_v9_provision_private.provenance_recovery rr WHERE rr.permit_id<>p_id)='ac8700ee1af987c792a0974dc1a7e8e2'
+   AND (SELECT md5(jsonb_agg(to_jsonb(hist5) ORDER BY hist5.failed_run)::text) FROM hoopcheck_v9_provision_private.failed_seal_authority_history hist5)='b454a600adac05df1915e8696fb95df9'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(a0) ORDER BY a0.permit_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.manual_entitlement_approval a0 WHERE a0.permit_id<>p_id)='60e16e2db86b512d2687fae314b21da247d3cbc2e7a01ff4f25e7ba3b1ebc2cb'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(c0) ORDER BY c0.permit_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.source_cleanup_receipt c0 WHERE c0.permit_id<>p_id)='055cf6988653f68b4311a919330285275e65594c39999e66bb0db2a98eb8717f'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(c0) ORDER BY c0.subject_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.cleanup_approval c0 WHERE c0.subject_id<>p_id)='9e0fc911db4dc0a229923ec18e0e714352f09791f7eb53671dd1d9dac5507145'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(u0) ORDER BY u0.subject_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.unused_cleanup_history u0 WHERE u0.subject_id<>p_id)='733a68855f673368a08c4fd60394ed6b5da396f812d25cabf65b3e49689b0d21'
+   AND (SELECT count(*) FROM hoopcheck_v9_provision_private.startup_abort_receipt ab WHERE ab.permit_id<>p_id)=1
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(ab) ORDER BY ab.permit_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.startup_abort_receipt ab WHERE ab.permit_id<>p_id)='fb66ad19760511b9da831c4c0aa21094123029f4998c54f732fabb03f8e14d8a'
+   AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.permit oldp JOIN hoopcheck_v9_provision_private.startup_abort_receipt oldab ON oldab.permit_id=oldp.id JOIN hoopcheck_v9_provision_private.closed_fence_history oldhist ON oldhist.old_permit=oldp.id
+      WHERE oldp.id='7875c032-1791-4825-b626-8791a021b624' AND oldp.run_id='52352107190' AND oldp.revision='5d841c800fd30478b6be6df966e58cc1e5b24094' AND oldp.state='prepared'
+      AND encode(sha256(convert_to(to_jsonb(oldp)::text,'UTF8')),'hex')='cc2c78c2f0f8c0a52d555b4cce8bdfa853c619755bf90d3730cb16083a8e75e0'
+      AND oldab.run_conclusion='cancelled' AND oldab.prior_state='prepared' AND oldab.prior_sha=encode(sha256(convert_to(to_jsonb(oldp)::text,'UTF8')),'hex')
+      AND oldab.run_receipt_sha='12f9d4e06f83cfad941cc37e566c5a7969ddeffa085ff1fb793075c00a7f3667' AND oldab.abort_approval_sha='3545d011c8035400ad9af02e981ca6bd14e4dbdd05760fefec2cbbc71e61a2d5'
+      AND oldab.arm_approval_sha='2fbca94176560038a24291aa935555317cb9d04cb827ca1d860f4565176fd85b' AND oldab.arm_time=(oldhist.fence_snapshot->>'armed_at')::timestamptz
+      AND oldhist.fence_snapshot->>'state'='released' AND oldhist.fence_snapshot->>'terminal_sha'=oldab.terminal_sha
+      AND oldab.terminal_sha='bf9d800a57fb5e6041f040554d8c2edb28953a5bec017aa029ff7602baa63c11'
+      AND encode(sha256(convert_to(jsonb_build_array('v9-startup-failed-no-effect-v1',oldp.id,oldp.run_id,oldp.revision,jsonb_build_object('priorState',oldab.prior_state,'priorSha',oldab.prior_sha,'armApprovalSha',oldab.arm_approval_sha,'armTime',oldab.arm_time),oldab.run_conclusion,oldab.run_completed_at,oldab.run_receipt_sha,oldab.abort_approval_sha,oldab.recorded_at)::text,'UTF8')),'hex')=oldab.terminal_sha
+      AND NOT EXISTS(SELECT FROM auth.users oldau WHERE oldau.raw_app_meta_data->>'hc_v9_fixture_permit'=oldp.id::text OR oldau.email IN('export-v9-'||oldp.id::text||'@example.invalid','export-v9-observer-'||oldp.id::text||'@example.invalid'))
+      AND NOT EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits oldq WHERE oldq.id=oldp.id OR oldq.run_id=oldp.run_id OR oldq.revision=oldp.revision)
+      AND NOT EXISTS(SELECT FROM hoopcheck_export_private.jobs oldjob WHERE oldjob.id=oldp.job_id)
+      AND NOT EXISTS(SELECT FROM hoopcheck_v9_provision_private.manual_entitlement_approval oldma WHERE oldma.permit_id=oldp.id)
+      AND NOT EXISTS(SELECT FROM hoopcheck_v9_provision_private.source_cleanup_receipt oldsc WHERE oldsc.permit_id=oldp.id)
+      AND NOT EXISTS(SELECT FROM hoopcheck_v9_provision_private.provenance_recovery oldrr WHERE oldrr.permit_id=oldp.id))
+   AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.permit op JOIN hoopcheck_v9_qualification_private.permits ov ON ov.id=op.id JOIN hoopcheck_v9_provision_private.provenance_recovery rr ON rr.permit_id=op.id
+     WHERE op.id='18e8a86f-dcff-405c-be86-b52f5a065310' AND op.state='sealed' AND ov.state='sealed' AND ov.phase='provenance' AND ov.transport_attested_at IS NULL
+      AND rr.seal_run='52344507977' AND rr.terminal_sha='abd3c4dd74339ebfcd78cbc062154da310a9b5f14458514ca71350cfd02bf1aa' AND rr.sealed_at IS NOT NULL
+      AND hoopcheck_v9_provision_private.provenance_terminal_digest(op,ov,rr)=rr.terminal_sha
+      AND hoopcheck_v9_provision_private.provenance_job_terminal(ov,rr) IS TRUE AND hoopcheck_v9_provision_private.provenance_source_terminal(op,ov,rr) IS TRUE AND hoopcheck_v9_provision_private.provenance_actors_terminal(op) IS TRUE AND hoopcheck_v9_provision_private.provenance_manual_revoked(op) IS TRUE)
+   AND (SELECT count(*) FROM old_users)=6
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(u) ORDER BY u.id)::text,'UTF8')),'hex') FROM old_users u)='4bc4879219faee1f6c9da67d7bb4558df1c848d43b2fd88e7fa4e33f43a67474'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(sub5) ORDER BY sub5.id)::text,'UTF8')),'hex') FROM public.subscriptions sub5 JOIN old_users u ON u.id=sub5.user_id)='cbc3b12d1d927d7a84f8a3dea43555784a37727ee027a3035ec9cb8dea60b131'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(jsonb_build_array(pr.id,pr.profile_visibility,pr.moderation_status,pr.account_type,pr.is_adult) ORDER BY pr.id)::text,'UTF8')),'hex') FROM public.profiles pr JOIN old_users u ON u.id=pr.id)='49fc40e05907980936b4381ec2aa62f0b49f7582be9e2cf58a99e0e6a3c3be00'
+   AND NOT EXISTS(SELECT FROM auth.users a0 WHERE a0.raw_app_meta_data?'hc_v9_fixture_permit' AND a0.raw_app_meta_data->>'hc_v9_fixture_permit' IS DISTINCT FROM p_id::text AND NOT EXISTS(SELECT FROM old_users u WHERE u.id=a0.id))
+   AND (SELECT count(*) FROM auth.users a0 WHERE a0.raw_app_meta_data->>'hc_v9_fixture_permit'=p_id::text)<=2
+   AND NOT EXISTS(SELECT FROM old_users u WHERE u.banned_until<=clock_timestamp() OR u.banned_until IS NULL OR u.email_confirmed_at IS NULL
+      OR EXISTS(SELECT FROM auth.sessions sub5 WHERE sub5.user_id=u.id) OR EXISTS(SELECT FROM auth.refresh_tokens t WHERE t.user_id::text=u.id::text) OR EXISTS(SELECT FROM auth.mfa_factors feed5 WHERE feed5.user_id=u.id)
+      OR EXISTS(SELECT FROM public.admin_roles adm5 WHERE adm5.user_id=u.id)
+      OR EXISTS(SELECT FROM public.apple_memberships adm5 WHERE adm5.user_id=u.id) OR EXISTS(SELECT FROM public.play_memberships adm5 WHERE adm5.user_id=u.id)
+      OR EXISTS(SELECT FROM public.feed_posts feed5 WHERE feed5.author_id=u.id) OR EXISTS(SELECT FROM public.feed_post_comments comment5 WHERE comment5.author_id=u.id) OR EXISTS(SELECT FROM public.feed_posting_activity adm5 WHERE adm5.user_id=u.id)
+      OR EXISTS(SELECT FROM public.notifications n WHERE n.user_id=u.id) OR EXISTS(SELECT FROM public.user_blocks b WHERE u.id IN(b.blocker_id,b.blocked_id))
+      OR EXISTS(SELECT FROM hoop_dm_private.conversations comment5 WHERE u.id IN(comment5.participant_a_id,comment5.participant_b_id,comment5.started_by)) OR EXISTS(SELECT FROM hoop_dm_private.messages m WHERE m.sender_id=u.id)
+      OR EXISTS(SELECT FROM hoopcheck_export_private.jobs j WHERE j.owner_id=u.id))
+   AND NOT EXISTS(SELECT FROM public.membership_entitlements e JOIN old_users u ON u.id=e.user_id WHERE e.plan IN('pro','premium') AND e.status IN('active','trialing'))
+   AND NOT EXISTS(SELECT FROM public.membership_authorizations e JOIN old_users u ON u.id=e.user_id WHERE e.plan IN('pro','premium') AND e.status IN('active','trialing'))
+  ) IS TRUE;
+ END IF;
+ IF p_id='7875c032-1791-4825-b626-8791a021b624'::uuid THEN
+  IF p_run IS DISTINCT FROM '52352107190' OR p_revision IS DISTINCT FROM '5d841c800fd30478b6be6df966e58cc1e5b24094' THEN RETURN false; END IF;
+  LOCK TABLE hoopcheck_v9_provision_private.unused_cleanup_history,hoopcheck_v9_provision_private.provenance_recovery,hoopcheck_v9_provision_private.failed_seal_authority_history,hoopcheck_export_private.inline_comment_items,hoopcheck_export_private.media_inventory,hoopcheck_export_private.media_items IN SHARE MODE NOWAIT;
+  -- No global active-job-zero test here: this exact fifth job is allowed to
+  -- execute. All predicates below concern only immutable historical subjects
+  -- or the fifth identity/fence linkage.
+  RETURN (WITH old_users AS (
+     SELECT u.id,u.raw_app_meta_data->>'hc_v9_fixture_permit' permit,u.raw_app_meta_data->>'hc_v9_fixture_slot' slot,u.email,u.email_confirmed_at,u.banned_until
+     FROM auth.users u JOIN hoopcheck_v9_provision_private.permit op ON u.raw_app_meta_data->>'hc_v9_fixture_permit'=op.id::text
+     WHERE op.id<>p_id AND op.state='sealed'
+   )
+   SELECT (SELECT count(*) FROM hoopcheck_v9_provision_private.closed_fence_history)=4
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(hist5) ORDER BY hist5.old_permit)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.closed_fence_history hist5 WHERE hist5.old_permit<>'18e8a86f-dcff-405c-be86-b52f5a065310')='45c128f251e7594ab2c5b4e96e342060db452c8fd51b1e1ce9c3ece9113b69c2'
+   AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.closed_fence_history hist5 JOIN hoopcheck_v9_qualification_private.scheduler_fence sf ON sf.singleton AND sf.state IN('held','released') AND sf.permit_id=hist5.next_permit AND sf.run_id=hist5.next_run AND sf.revision=hist5.next_revision AND sf.approval_sha=hist5.next_approval_sha AND sf.armed_at>=hist5.archived_at
+      WHERE hist5.old_permit='18e8a86f-dcff-405c-be86-b52f5a065310' AND hist5.next_permit=p_id AND hist5.next_run=p_run AND hist5.next_revision=p_revision AND hist5.next_approval_sha='2fbca94176560038a24291aa935555317cb9d04cb827ca1d860f4565176fd85b'
+      AND encode(sha256(convert_to(hist5.fence_snapshot::text,'UTF8')),'hex')='d94a97466aab2ad31c67886ab4e16d6718a795fbd467b3f75aff18e140e0aaf6')
+   AND (SELECT count(*) FROM hoopcheck_v9_provision_private.permit op WHERE op.id<>p_id AND op.state='sealed')=4
+   AND (SELECT md5(jsonb_agg(to_jsonb(op) ORDER BY op.id)::text) FROM hoopcheck_v9_provision_private.permit op WHERE op.id<>p_id)='c72fc0274d8e0a80e8eb9d252ee6dac2'
+   AND (SELECT count(*) FROM hoopcheck_v9_qualification_private.permits ov WHERE ov.id<>p_id AND ov.state='sealed' AND ov.transport_attested_at IS NULL)=1
+   AND (SELECT md5(jsonb_agg(to_jsonb(ov) ORDER BY ov.id)::text) FROM hoopcheck_v9_qualification_private.permits ov WHERE ov.id<>p_id)='8780da4ebe39573eada4cbbd04d56280'
+   AND (SELECT md5(jsonb_agg(to_jsonb(rr) ORDER BY rr.original_run)::text) FROM hoopcheck_v9_provision_private.provenance_recovery rr WHERE rr.permit_id<>p_id)='ac8700ee1af987c792a0974dc1a7e8e2'
+   AND (SELECT md5(jsonb_agg(to_jsonb(hist5) ORDER BY hist5.failed_run)::text) FROM hoopcheck_v9_provision_private.failed_seal_authority_history hist5)='b454a600adac05df1915e8696fb95df9'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(a0) ORDER BY a0.permit_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.manual_entitlement_approval a0 WHERE a0.permit_id<>p_id)='60e16e2db86b512d2687fae314b21da247d3cbc2e7a01ff4f25e7ba3b1ebc2cb'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(c0) ORDER BY c0.permit_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.source_cleanup_receipt c0 WHERE c0.permit_id<>p_id)='055cf6988653f68b4311a919330285275e65594c39999e66bb0db2a98eb8717f'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(c0) ORDER BY c0.subject_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.cleanup_approval c0 WHERE c0.subject_id<>p_id)='9e0fc911db4dc0a229923ec18e0e714352f09791f7eb53671dd1d9dac5507145'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(u0) ORDER BY u0.subject_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.unused_cleanup_history u0 WHERE u0.subject_id<>p_id)='733a68855f673368a08c4fd60394ed6b5da396f812d25cabf65b3e49689b0d21'
+   AND NOT EXISTS(SELECT FROM hoopcheck_v9_provision_private.startup_abort_receipt ab WHERE ab.permit_id<>p_id)
+   AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.permit op JOIN hoopcheck_v9_qualification_private.permits ov ON ov.id=op.id JOIN hoopcheck_v9_provision_private.provenance_recovery rr ON rr.permit_id=op.id
+     WHERE op.id='18e8a86f-dcff-405c-be86-b52f5a065310' AND op.state='sealed' AND ov.state='sealed' AND ov.phase='provenance' AND ov.transport_attested_at IS NULL
+      AND rr.seal_run='52344507977' AND rr.terminal_sha='abd3c4dd74339ebfcd78cbc062154da310a9b5f14458514ca71350cfd02bf1aa' AND rr.sealed_at IS NOT NULL
+      AND hoopcheck_v9_provision_private.provenance_terminal_digest(op,ov,rr)=rr.terminal_sha
+      AND hoopcheck_v9_provision_private.provenance_job_terminal(ov,rr) IS TRUE AND hoopcheck_v9_provision_private.provenance_source_terminal(op,ov,rr) IS TRUE AND hoopcheck_v9_provision_private.provenance_actors_terminal(op) IS TRUE AND hoopcheck_v9_provision_private.provenance_manual_revoked(op) IS TRUE)
+   AND (SELECT count(*) FROM old_users)=6
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(u) ORDER BY u.id)::text,'UTF8')),'hex') FROM old_users u)='4bc4879219faee1f6c9da67d7bb4558df1c848d43b2fd88e7fa4e33f43a67474'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(sub5) ORDER BY sub5.id)::text,'UTF8')),'hex') FROM public.subscriptions sub5 JOIN old_users u ON u.id=sub5.user_id)='cbc3b12d1d927d7a84f8a3dea43555784a37727ee027a3035ec9cb8dea60b131'
+   AND (SELECT encode(sha256(convert_to(jsonb_agg(jsonb_build_array(pr.id,pr.profile_visibility,pr.moderation_status,pr.account_type,pr.is_adult) ORDER BY pr.id)::text,'UTF8')),'hex') FROM public.profiles pr JOIN old_users u ON u.id=pr.id)='49fc40e05907980936b4381ec2aa62f0b49f7582be9e2cf58a99e0e6a3c3be00'
+   AND NOT EXISTS(SELECT FROM auth.users a0 WHERE a0.raw_app_meta_data?'hc_v9_fixture_permit' AND a0.raw_app_meta_data->>'hc_v9_fixture_permit' IS DISTINCT FROM p_id::text AND NOT EXISTS(SELECT FROM old_users u WHERE u.id=a0.id))
+   AND (SELECT count(*) FROM auth.users a0 WHERE a0.raw_app_meta_data->>'hc_v9_fixture_permit'=p_id::text)<=2
+   AND NOT EXISTS(SELECT FROM old_users u WHERE u.banned_until<=clock_timestamp() OR u.banned_until IS NULL OR u.email_confirmed_at IS NULL
+      OR EXISTS(SELECT FROM auth.sessions sub5 WHERE sub5.user_id=u.id) OR EXISTS(SELECT FROM auth.refresh_tokens t WHERE t.user_id::text=u.id::text) OR EXISTS(SELECT FROM auth.mfa_factors feed5 WHERE feed5.user_id=u.id)
+      OR EXISTS(SELECT FROM public.admin_roles adm5 WHERE adm5.user_id=u.id)
+      OR EXISTS(SELECT FROM public.apple_memberships adm5 WHERE adm5.user_id=u.id) OR EXISTS(SELECT FROM public.play_memberships adm5 WHERE adm5.user_id=u.id)
+      OR EXISTS(SELECT FROM public.feed_posts feed5 WHERE feed5.author_id=u.id) OR EXISTS(SELECT FROM public.feed_post_comments comment5 WHERE comment5.author_id=u.id) OR EXISTS(SELECT FROM public.feed_posting_activity adm5 WHERE adm5.user_id=u.id)
+      OR EXISTS(SELECT FROM public.notifications n WHERE n.user_id=u.id) OR EXISTS(SELECT FROM public.user_blocks b WHERE u.id IN(b.blocker_id,b.blocked_id))
+      OR EXISTS(SELECT FROM hoop_dm_private.conversations comment5 WHERE u.id IN(comment5.participant_a_id,comment5.participant_b_id,comment5.started_by)) OR EXISTS(SELECT FROM hoop_dm_private.messages m WHERE m.sender_id=u.id)
+      OR EXISTS(SELECT FROM hoopcheck_export_private.jobs j WHERE j.owner_id=u.id))
+   AND NOT EXISTS(SELECT FROM public.membership_entitlements e JOIN old_users u ON u.id=e.user_id WHERE e.plan IN('pro','premium') AND e.status IN('active','trialing'))
+   AND NOT EXISTS(SELECT FROM public.membership_authorizations e JOIN old_users u ON u.id=e.user_id WHERE e.plan IN('pro','premium') AND e.status IN('active','trialing'))
+  ) IS TRUE;
+ END IF;
+ -- Fourth qualification: exact successor, archive and live fence must agree. Prior receipts remain immutable.
+ IF (SELECT count(*) FROM hoopcheck_v9_provision_private.closed_fence_history)>2 AND ((SELECT count(*) FROM hoopcheck_v9_provision_private.closed_fence_history)<>3 OR NOT EXISTS(SELECT FROM hoopcheck_v9_provision_private.closed_fence_history h4 JOIN hoopcheck_v9_qualification_private.scheduler_fence x ON x.singleton AND x.state IN('held','released') AND x.permit_id=h4.next_permit AND x.run_id=h4.next_run AND x.revision=h4.next_revision AND x.approval_sha=h4.next_approval_sha AND x.armed_at>=h4.archived_at WHERE h4.old_permit='bdace7a5-cc46-42ba-9b38-3471dcc2b3af'::uuid AND h4.next_permit='18e8a86f-dcff-405c-be86-b52f5a065310'::uuid AND h4.next_revision='fb886332ecaf5dbb3229bde7e973b80f8843d668' AND encode(sha256(convert_to(h4.fence_snapshot::text,'UTF8')),'hex')='d2c3aa0f423827b3b691c0e89f043ef67366835306c42581ed3fbb6549afc362')) THEN RETURN false; END IF;
+ IF p_id='18e8a86f-dcff-405c-be86-b52f5a065310'::uuid THEN
+  IF p_revision IS DISTINCT FROM 'fb886332ecaf5dbb3229bde7e973b80f8843d668' OR (SELECT count(*) FROM hoopcheck_v9_provision_private.closed_fence_history)<>3 OR NOT EXISTS(SELECT FROM hoopcheck_v9_provision_private.closed_fence_history h4 JOIN hoopcheck_v9_qualification_private.scheduler_fence x ON x.singleton AND x.state IN('held','released') AND x.permit_id=h4.next_permit AND x.run_id=h4.next_run AND x.revision=h4.next_revision AND x.approval_sha=h4.next_approval_sha AND x.armed_at>=h4.archived_at WHERE h4.old_permit='bdace7a5-cc46-42ba-9b38-3471dcc2b3af'::uuid AND h4.next_permit='18e8a86f-dcff-405c-be86-b52f5a065310'::uuid AND h4.next_revision='fb886332ecaf5dbb3229bde7e973b80f8843d668' AND encode(sha256(convert_to(h4.fence_snapshot::text,'UTF8')),'hex')='d2c3aa0f423827b3b691c0e89f043ef67366835306c42581ed3fbb6549afc362') THEN RETURN false; END IF;
+  LOCK TABLE hoopcheck_v9_provision_private.unused_cleanup_history,public.membership_sources,hoopcheck_export_private.inline_comment_items,hoopcheck_export_private.media_inventory,hoopcheck_export_private.media_items IN SHARE MODE NOWAIT;
+  IF (SELECT encode(sha256(convert_to(to_jsonb(h0)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.closed_fence_history h0 WHERE h0.old_permit='30752b95-0461-4d4b-a6e2-dd3025e5734d'::uuid) IS DISTINCT FROM 'ebae12587bd600082d16f0c5b3714fff1f0b319d359a9fb953a9faed226558e2'
+  OR hoopcheck_v9_provision_private.closed_fence_history_matches('bdace7a5-cc46-42ba-9b38-3471dcc2b3af'::uuid,'52323189828','894a2b52da1b9ed4e9865af84e44a5438bf8db08') IS DISTINCT FROM true THEN RETURN false; END IF;
+  SELECT * INTO h FROM hoopcheck_v9_provision_private.closed_fence_history WHERE old_permit='bdace7a5-cc46-42ba-9b38-3471dcc2b3af'::uuid AND next_permit=p_id AND next_run=p_run AND next_revision=p_revision;
+  IF NOT FOUND OR encode(sha256(convert_to(h.fence_snapshot::text,'UTF8')),'hex') IS DISTINCT FROM 'd2c3aa0f423827b3b691c0e89f043ef67366835306c42581ed3fbb6549afc362' THEN RETURN false; END IF;
+  SELECT * INTO f FROM jsonb_populate_record(NULL::hoopcheck_v9_qualification_private.scheduler_fence,h.fence_snapshot);
+  IF f.state IS DISTINCT FROM 'released' OR f.permit_id IS DISTINCT FROM h.old_permit OR f.run_id IS DISTINCT FROM '52323189828' OR f.revision IS DISTINCT FROM '894a2b52da1b9ed4e9865af84e44a5438bf8db08' OR f.terminal_sha IS DISTINCT FROM '9ba5c49cd576d9102b4baa07f28d6687ef2c4bf673cfe628f3b4a3d099aaf504'
+  OR f.released_at IS NULL OR h.archived_at<f.released_at OR h.next_approval_sha IN(f.approval_sha,f.terminal_sha) THEN RETURN false; END IF;
+  SELECT * INTO p FROM hoopcheck_v9_provision_private.permit WHERE id=h.old_permit AND run_id=f.run_id AND revision=f.revision AND state='sealed';
+  IF NOT FOUND OR encode(sha256(convert_to(to_jsonb(p)::text,'UTF8')),'hex') IS DISTINCT FROM '727dc163e54df125ca0deb3d4453094015f38a9a384fa9126daa8f77270cf39e'
+  OR EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits WHERE id=p.id OR run_id=p.run_id OR revision=p.revision OR job_id=p.job_id OR request_id=p.request_id) THEN RETURN false; END IF;
+  SELECT * INTO r FROM hoopcheck_v9_provision_private.cleanup_approval WHERE subject_id=p.id;
+  IF NOT FOUND OR encode(sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') IS DISTINCT FROM '9ded3483552f000d1bdf0d1f342d11eb57b94ce34a27115938581127e81fec29' THEN RETURN false; END IF;
+  SELECT * INTO a FROM hoopcheck_v9_provision_private.manual_entitlement_approval WHERE permit_id=p.id AND state='revoked';
+  IF NOT FOUND OR encode(sha256(convert_to(to_jsonb(a)::text,'UTF8')),'hex') IS DISTINCT FROM '0d94212b21811453bb0e9af183530418998ac3d1a6ec915e0fcb9ffff89c0c16' THEN RETURN false; END IF;
+  SELECT * INTO s FROM public.subscriptions WHERE id=a.subscription_id AND user_id=p.owner_id;
+  IF NOT FOUND OR encode(sha256(convert_to(to_jsonb(s)::text,'UTF8')),'hex') IS DISTINCT FROM 'cbe9e1432ff860f1664b9ed3c39f8e098c93a3af889d52b7ce5686189b58ea20' THEN RETURN false; END IF;
+  actual_hash:=encode(sha256(convert_to(to_jsonb(s)::text,'UTF8')),'hex');
+  actors:=hoopcheck_v9_provision_private.recovery_actors(p);
+  SELECT (q->>'owner')::uuid INTO own FROM jsonb_array_elements(actors) q WHERE q->>'slot'='owner';
+  SELECT (q->>'owner')::uuid INTO obs FROM jsonb_array_elements(actors) q WHERE q->>'slot'='observer';
+  IF own IS DISTINCT FROM p.owner_id OR obs IS DISTINCT FROM p.observer_id OR own=obs OR jsonb_array_length(actors)<>2
+  OR (SELECT count(*) FROM auth.users u WHERE u.id IN(own,obs) AND u.banned_until>clock_timestamp() AND u.raw_app_meta_data->>'hc_v9_fixture_permit'=p.id::text AND ((u.id=own AND u.email='export-v9-'||p.id::text||'@example.invalid' AND u.raw_app_meta_data->>'hc_v9_fixture_slot'='owner') OR (u.id=obs AND u.email='export-v9-observer-'||p.id::text||'@example.invalid' AND u.raw_app_meta_data->>'hc_v9_fixture_slot'='observer')))<>2
+  OR EXISTS(SELECT FROM auth.sessions WHERE user_id IN(own,obs)) OR EXISTS(SELECT FROM auth.refresh_tokens WHERE user_id::text IN(own::text,obs::text)) OR EXISTS(SELECT FROM auth.mfa_factors WHERE user_id IN(own,obs))
+  OR EXISTS(SELECT FROM public.profiles WHERE id IN(own,obs) AND profile_visibility IS DISTINCT FROM 'private') OR EXISTS(SELECT FROM public.admin_roles WHERE user_id IN(own,obs))
+  OR (SELECT count(*) FROM public.subscriptions WHERE user_id IN(own,obs))<>1 OR EXISTS(SELECT FROM public.membership_sources WHERE user_id=obs) OR EXISTS(SELECT FROM public.apple_memberships WHERE user_id IN(own,obs)) OR EXISTS(SELECT FROM public.play_memberships WHERE user_id IN(own,obs))
+  OR EXISTS(SELECT FROM public.membership_entitlements WHERE user_id IN(own,obs) AND plan IN('pro','premium') AND status IN('active','trialing'))
+  OR EXISTS(SELECT FROM public.membership_authorizations WHERE user_id IN(own,obs) AND plan IN('pro','premium') AND status IN('active','trialing'))
+  OR EXISTS(SELECT FROM public.feed_posts WHERE author_id IN(own,obs)) OR EXISTS(SELECT FROM public.feed_post_comments WHERE author_id IN(own,obs)) OR EXISTS(SELECT FROM public.feed_posting_activity WHERE user_id IN(own,obs)) OR EXISTS(SELECT FROM public.notifications WHERE user_id IN(own,obs)) OR EXISTS(SELECT FROM public.user_blocks WHERE blocker_id IN(own,obs) OR blocked_id IN(own,obs))
+  OR EXISTS(SELECT FROM hoop_dm_private.conversations WHERE own IN(participant_a_id,participant_b_id,started_by) OR obs IN(participant_a_id,participant_b_id,started_by)) OR EXISTS(SELECT FROM hoop_dm_private.messages WHERE sender_id IN(own,obs))
+  OR EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE id=p.job_id OR owner_id IN(own,obs)) OR EXISTS(SELECT FROM hoopcheck_export_private.events WHERE job_id=p.job_id) OR EXISTS(SELECT FROM hoopcheck_export_private.records WHERE job_id=p.job_id) OR EXISTS(SELECT FROM hoopcheck_export_private.inline_comment_items WHERE job_id=p.job_id) OR EXISTS(SELECT FROM hoopcheck_export_private.media_inventory WHERE job_id=p.job_id) OR EXISTS(SELECT FROM hoopcheck_export_private.media_items WHERE job_id=p.job_id) THEN RETURN false; END IF;
+  SELECT * INTO c FROM hoopcheck_v9_provision_private.source_cleanup_receipt WHERE permit_id=p.id;
+  IF FOUND THEN RETURN false; END IF;
+  d:=encode(sha256(convert_to(jsonb_build_array('v9-pre-provenance-sealed-failed-v1',p.id,p.run_id,p.revision,f.approval_sha,f.armed_at,to_jsonb(p),to_jsonb(r),actors,(SELECT jsonb_agg(jsonb_build_array(u.id,u.banned_until) ORDER BY u.id) FROM auth.users u WHERE u.id IN(own,obs)),to_jsonb(a),to_jsonb(c),actual_hash)::text,'UTF8')),'hex');
+  RETURN d IS NOT DISTINCT FROM f.terminal_sha;
+ END IF;
+ -- Only the one owner-authorized third run may traverse both immutable failure receipts.
+ IF p_id='bdace7a5-cc46-42ba-9b38-3471dcc2b3af'::uuid THEN
+  IF p_run IS DISTINCT FROM '52323189828' OR p_revision IS DISTINCT FROM '894a2b52da1b9ed4e9865af84e44a5438bf8db08' OR (SELECT count(*) FROM hoopcheck_v9_provision_private.closed_fence_history) NOT IN (2,3) THEN RETURN false; END IF;
+  LOCK TABLE hoopcheck_v9_provision_private.unused_cleanup_history,public.membership_sources,hoopcheck_export_private.inline_comment_items,hoopcheck_export_private.media_inventory,hoopcheck_export_private.media_items IN SHARE MODE NOWAIT;
+  IF (SELECT encode(sha256(convert_to(to_jsonb(h0)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.closed_fence_history h0 WHERE h0.old_permit='e5c72cbe-8417-4750-92d1-d41579854827'::uuid) IS DISTINCT FROM '2920eb1e8dc7555c2c7d33548c4345b8b7c25244b1ac19a78392e3ac93bb9aed'
+  OR hoopcheck_v9_provision_private.closed_fence_history_matches('30752b95-0461-4d4b-a6e2-dd3025e5734d'::uuid,'52293158668','d118c1efe8e949b436ca9ed5ee35c1ff9170f15c') IS DISTINCT FROM true
+  THEN RETURN false; END IF;
+  SELECT * INTO h FROM hoopcheck_v9_provision_private.closed_fence_history WHERE old_permit='30752b95-0461-4d4b-a6e2-dd3025e5734d'::uuid AND next_permit=p_id AND next_run=p_run AND next_revision=p_revision;
+  IF NOT FOUND OR encode(sha256(convert_to(h.fence_snapshot::text,'UTF8')),'hex') IS DISTINCT FROM '3c6ec8fa40785beecdcfd787ae8508e6c7024faa2de2f1b875f2f926bff80866' THEN RETURN false; END IF;
+  SELECT * INTO f FROM jsonb_populate_record(NULL::hoopcheck_v9_qualification_private.scheduler_fence,h.fence_snapshot);
+  IF f.state IS DISTINCT FROM 'released' OR f.permit_id IS DISTINCT FROM h.old_permit OR f.run_id IS DISTINCT FROM '52293158668' OR f.revision IS DISTINCT FROM 'd118c1efe8e949b436ca9ed5ee35c1ff9170f15c'
+  OR f.terminal_sha IS DISTINCT FROM '43dddcaca6b73f0fed70bed15710fe3a29d9996df086ce01e117334ac8b9b5ae' OR f.released_at IS NULL OR h.archived_at<f.released_at OR h.next_approval_sha IN(f.approval_sha,f.terminal_sha)
+  OR NOT (EXISTS(SELECT FROM hoopcheck_v9_qualification_private.scheduler_fence x WHERE x.singleton AND x.state IN('held','released') AND x.permit_id=p_id AND x.run_id=p_run AND x.revision=p_revision AND x.approval_sha=h.next_approval_sha AND x.armed_at>=h.archived_at) OR ( EXISTS(SELECT FROM hoopcheck_v9_provision_private.closed_fence_history h4 JOIN hoopcheck_v9_qualification_private.scheduler_fence x ON x.singleton AND x.state IN('held','released') AND x.permit_id=h4.next_permit AND x.run_id=h4.next_run AND x.revision=h4.next_revision AND x.approval_sha=h4.next_approval_sha AND x.armed_at>=h4.archived_at WHERE h4.old_permit='bdace7a5-cc46-42ba-9b38-3471dcc2b3af'::uuid AND h4.next_permit='18e8a86f-dcff-405c-be86-b52f5a065310'::uuid AND h4.next_revision='fb886332ecaf5dbb3229bde7e973b80f8843d668' AND encode(sha256(convert_to(h4.fence_snapshot::text,'UTF8')),'hex')='d2c3aa0f423827b3b691c0e89f043ef67366835306c42581ed3fbb6549afc362') AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.closed_fence_history h4 CROSS JOIN LATERAL jsonb_populate_record(NULL::hoopcheck_v9_qualification_private.scheduler_fence,h4.fence_snapshot) x WHERE h4.old_permit=p_id AND h4.next_permit='18e8a86f-dcff-405c-be86-b52f5a065310'::uuid AND h4.next_revision='fb886332ecaf5dbb3229bde7e973b80f8843d668' AND x.singleton AND x.state='released' AND x.permit_id=p_id AND x.run_id=p_run AND x.revision=p_revision AND x.approval_sha=h.next_approval_sha AND x.armed_at>=h.archived_at)))
+  THEN RETURN false; END IF;
+  SELECT * INTO p FROM hoopcheck_v9_provision_private.permit WHERE id=h.old_permit AND run_id=f.run_id AND revision=f.revision AND state='sealed';
+  IF NOT FOUND OR encode(sha256(convert_to(to_jsonb(p)::text,'UTF8')),'hex') IS DISTINCT FROM 'ffdae65fe58eec5564df3715abf436fdcba41f4eec5a08dbd9bbc174e94653e1'
+  OR EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits WHERE id=p.id OR run_id=p.run_id OR revision=p.revision OR job_id=p.job_id OR request_id=p.request_id)
+  THEN RETURN false; END IF;
+  SELECT * INTO r FROM hoopcheck_v9_provision_private.cleanup_approval WHERE subject_id=p.id AND cleanup_run='52317763612' AND cleanup_revision='894a2b52da1b9ed4e9865af84e44a5438bf8db08' AND prior_state='reserved';
+  IF NOT FOUND OR encode(sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') IS DISTINCT FROM 'd142d000880a89ebb24a7db56bfdd6242772e42b1aafa029008a79b89b5bfd6f'
+  OR (SELECT encode(sha256(convert_to(to_jsonb(h0)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.unused_cleanup_history h0 WHERE h0.subject_id=p.id) IS DISTINCT FROM 'af966449f41de073d7eab9146e44b5cd5785e8729cd111f775c6921151932da5'
+  THEN RETURN false; END IF;
+  actors:=hoopcheck_v9_provision_private.recovery_actors(p);
+  SELECT (q->>'owner')::uuid INTO own FROM jsonb_array_elements(actors) q WHERE q->>'slot'='owner';
+  SELECT (q->>'owner')::uuid INTO obs FROM jsonb_array_elements(actors) q WHERE q->>'slot'='observer';
+  IF own IS DISTINCT FROM r.expected_owner OR obs IS NOT NULL OR jsonb_array_length(actors)<>1
+  OR NOT EXISTS(SELECT FROM auth.users u WHERE u.id=own AND u.email='export-v9-'||p.id::text||'@example.invalid' AND u.raw_app_meta_data->>'hc_v9_fixture_permit'=p.id::text AND u.raw_app_meta_data->>'hc_v9_fixture_slot'='owner' AND u.banned_until>clock_timestamp())
+  OR EXISTS(SELECT FROM auth.sessions WHERE user_id=own) OR EXISTS(SELECT FROM auth.refresh_tokens WHERE user_id::text=own::text) OR EXISTS(SELECT FROM auth.mfa_factors WHERE user_id=own)
+  OR EXISTS(SELECT FROM public.profiles WHERE id=own) OR EXISTS(SELECT FROM public.admin_roles WHERE user_id=own) OR EXISTS(SELECT FROM public.subscriptions WHERE user_id=own) OR EXISTS(SELECT FROM public.membership_sources WHERE user_id=own) OR EXISTS(SELECT FROM public.apple_memberships WHERE user_id=own) OR EXISTS(SELECT FROM public.play_memberships WHERE user_id=own)
+  OR EXISTS(SELECT FROM public.feed_posts WHERE author_id=own) OR EXISTS(SELECT FROM public.feed_post_comments WHERE author_id=own) OR EXISTS(SELECT FROM public.feed_posting_activity WHERE user_id=own) OR EXISTS(SELECT FROM public.notifications WHERE user_id=own) OR EXISTS(SELECT FROM public.user_blocks WHERE blocker_id=own OR blocked_id=own)
+  OR EXISTS(SELECT FROM hoop_dm_private.conversations WHERE own IN(participant_a_id,participant_b_id,started_by)) OR EXISTS(SELECT FROM hoop_dm_private.messages WHERE sender_id=own)
+  OR EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE id=p.job_id OR owner_id=own) OR EXISTS(SELECT FROM hoopcheck_export_private.events WHERE job_id=p.job_id) OR EXISTS(SELECT FROM hoopcheck_export_private.records WHERE job_id=p.job_id)
+  OR EXISTS(SELECT FROM hoopcheck_export_private.inline_comment_items WHERE job_id=p.job_id) OR EXISTS(SELECT FROM hoopcheck_export_private.media_inventory WHERE job_id=p.job_id) OR EXISTS(SELECT FROM hoopcheck_export_private.media_items WHERE job_id=p.job_id)
+  THEN RETURN false; END IF;
+  SELECT * INTO a FROM hoopcheck_v9_provision_private.manual_entitlement_approval WHERE permit_id=p.id;
+  IF FOUND THEN RETURN false; END IF;
+  SELECT * INTO c FROM hoopcheck_v9_provision_private.source_cleanup_receipt WHERE permit_id=p.id;
+  IF FOUND THEN RETURN false; END IF;
+  d:=encode(sha256(convert_to(jsonb_build_array('v9-pre-provenance-sealed-failed-v1',p.id,p.run_id,p.revision,f.approval_sha,f.armed_at,to_jsonb(p),to_jsonb(r),actors,(SELECT jsonb_agg(jsonb_build_array(u.id,u.banned_until) ORDER BY u.id) FROM auth.users u WHERE u.id IN(own,obs)),to_jsonb(a),to_jsonb(c),actual_hash)::text,'UTF8')),'hex');
+  RETURN d IS NOT DISTINCT FROM f.terminal_sha;
+ END IF;
+ SELECT * INTO h FROM hoopcheck_v9_provision_private.closed_fence_history WHERE old_permit='e5c72cbe-8417-4750-92d1-d41579854827' AND next_permit=p_id AND next_run=p_run AND next_revision=p_revision;
+ IF NOT FOUND OR ((SELECT count(*) FROM hoopcheck_v9_provision_private.closed_fence_history)<>1 AND NOT ((SELECT count(*) FROM hoopcheck_v9_provision_private.closed_fence_history) IN (2,3) AND p_id='30752b95-0461-4d4b-a6e2-dd3025e5734d'::uuid AND p_run='52293158668' AND p_revision='d118c1efe8e949b436ca9ed5ee35c1ff9170f15c' AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.closed_fence_history h2 WHERE h2.old_permit=p_id AND h2.next_permit='bdace7a5-cc46-42ba-9b38-3471dcc2b3af'::uuid AND h2.next_run='52323189828' AND h2.next_revision='894a2b52da1b9ed4e9865af84e44a5438bf8db08' AND encode(sha256(convert_to(h2.fence_snapshot::text,'UTF8')),'hex')='3c6ec8fa40785beecdcfd787ae8508e6c7024faa2de2f1b875f2f926bff80866'))) THEN RETURN false; END IF;
+ SELECT * INTO f FROM jsonb_populate_record(NULL::hoopcheck_v9_qualification_private.scheduler_fence,h.fence_snapshot);
+ IF f.singleton IS DISTINCT FROM true OR f.state IS DISTINCT FROM 'released' OR f.permit_id IS DISTINCT FROM h.old_permit OR f.run_id IS DISTINCT FROM '52283184173' OR f.revision IS DISTINCT FROM '7436756eca65e06b6a357b1f05f89adcb8d17a0e'
+ OR f.terminal_sha IS DISTINCT FROM 'd3c9931e6ff3b5e7d76dcd666f2358e10e35e67a1fb0db88350b42551cdc3882'
+ OR f.approval_sha IS DISTINCT FROM 'b638ece1725a70374fb10df5c7c5cb53e8a63f35934e92d26db6c5442e9c01dd'
+ OR f.armed_at IS DISTINCT FROM '2026-12-28T11:15:31.253432Z'::timestamptz OR f.released_at IS NULL OR f.released_at<f.armed_at OR h.archived_at<f.released_at
+ OR h.next_approval_sha=f.approval_sha OR h.next_approval_sha=f.terminal_sha
+ OR NOT (EXISTS(SELECT FROM hoopcheck_v9_qualification_private.scheduler_fence x WHERE x.singleton AND x.state IN('held','released') AND x.permit_id=p_id AND x.run_id=p_run AND x.revision=p_revision AND x.approval_sha=h.next_approval_sha AND x.armed_at>=h.archived_at) OR (p_id='30752b95-0461-4d4b-a6e2-dd3025e5734d'::uuid AND p_run='52293158668' AND p_revision='d118c1efe8e949b436ca9ed5ee35c1ff9170f15c' AND EXISTS(SELECT FROM hoopcheck_v9_provision_private.closed_fence_history h2 CROSS JOIN LATERAL jsonb_populate_record(NULL::hoopcheck_v9_qualification_private.scheduler_fence,h2.fence_snapshot) x WHERE h2.old_permit=p_id AND h2.next_permit='bdace7a5-cc46-42ba-9b38-3471dcc2b3af'::uuid AND h2.next_run='52323189828' AND h2.next_revision='894a2b52da1b9ed4e9865af84e44a5438bf8db08' AND encode(sha256(convert_to(h2.fence_snapshot::text,'UTF8')),'hex')='3c6ec8fa40785beecdcfd787ae8508e6c7024faa2de2f1b875f2f926bff80866' AND x.singleton AND x.state='released' AND x.permit_id=p_id AND x.run_id=p_run AND x.revision=p_revision AND x.approval_sha=h.next_approval_sha AND x.armed_at>=h.archived_at)))
+ THEN RETURN false; END IF;
+ SELECT * INTO p FROM hoopcheck_v9_provision_private.permit WHERE id=h.old_permit AND run_id=f.run_id AND revision=f.revision AND state='sealed';
+ IF NOT FOUND OR p.project_ref<>'oibsppyngtbfaitlxlvl' OR p.issued_at IS DISTINCT FROM '2026-12-28T11:15:30.959488Z'::timestamptz OR p.cleanup_approved_at IS DISTINCT FROM '2026-12-28T11:15:31.260903Z'::timestamptz OR p.cleanup_approval_sha IS DISTINCT FROM '68a9d49535712501505c59d767b5a8a1bbe29ced292fc7e6c678524b19e487ed'
+ OR num_nonnulls(p.owner_id,p.owner_session,p.observer_id,p.observer_session,p.post_id,p.approved_entitlement_sha,p.approved_authorization_sha,p.approved_subscription_sha,p.approved_manual_fixture_receipt_sha,p.source_armed_at,p.source_write_authorized_at,p.source_written_at,p.source_post_sha,p.source_provider_request_sha,p.source_route_response_sha,p.source_provider_response_sha)<>0
+ OR EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits WHERE id=p.id OR run_id=p.run_id OR revision=p.revision OR job_id=p.job_id OR request_id=p.request_id)
+ THEN RETURN false; END IF;
+ SELECT * INTO r FROM hoopcheck_v9_provision_private.cleanup_approval WHERE subject_id=p.id AND cleanup_run='52288423513' AND cleanup_revision='6cad520d02c93153d48ac1b03a53aab0ebe22fb0' AND prior_state='reserved';
+ IF NOT FOUND OR r.expected_owner IS NULL OR r.expected_owner IS DISTINCT FROM r.successor_owner_id OR r.expected_observer IS NOT NULL OR r.expected_post IS NOT NULL OR r.claimed_at IS NULL OR r.sealed_at IS NULL OR r.sealed_at>r.expires_at OR r.sealed_at<r.claimed_at
+ OR r.successor_original_run IS DISTINCT FROM p.run_id OR r.successor_original_revision IS DISTINCT FROM p.revision OR r.successor_terminal_receipt_sha IS DISTINCT FROM '6efbaf585163313dd99992a6fc41e2211f80bb4952d0f022072464737e5fd3ee'
+ OR r.successor_owner_approval_sha IS DISTINCT FROM 'e71c261de8512e0f20437a3ea7c1ee59a2246d9a466e7451852b918792da1260'
+ OR encode(sha256(convert_to(jsonb_build_array(r.successor_owner_id,r.successor_original_session)::text,'UTF8')),'hex') IS DISTINCT FROM 'a4d6c1f9025b04fc6ab4c827b15b87996e419d632e2e91036116e07001d99fd8'
+ THEN RETURN false; END IF;
+ actors:=hoopcheck_v9_provision_private.recovery_actors(p);
+ SELECT (q->>'owner')::uuid INTO own FROM jsonb_array_elements(actors) q WHERE q->>'slot'='owner';
+ SELECT (q->>'owner')::uuid INTO obs FROM jsonb_array_elements(actors) q WHERE q->>'slot'='observer';
+ IF own IS DISTINCT FROM r.expected_owner OR obs IS NOT NULL OR jsonb_array_length(actors)<>1
+ OR NOT EXISTS(SELECT FROM auth.users u WHERE u.id=own AND u.email='export-v9-'||p.id::text||'@example.invalid' AND u.raw_app_meta_data->>'hc_v9_fixture_permit'=p.id::text AND u.raw_app_meta_data->>'hc_v9_fixture_slot'='owner' AND u.banned_until>clock_timestamp())
+ OR EXISTS(SELECT FROM auth.sessions WHERE user_id=own) OR EXISTS(SELECT FROM auth.refresh_tokens WHERE user_id::text=own::text) OR EXISTS(SELECT FROM auth.mfa_factors WHERE user_id=own)
+ OR EXISTS(SELECT FROM public.profiles WHERE id=own) OR EXISTS(SELECT FROM public.admin_roles WHERE user_id=own) OR EXISTS(SELECT FROM public.subscriptions WHERE user_id=own) OR EXISTS(SELECT FROM public.membership_sources WHERE user_id=own) OR EXISTS(SELECT FROM public.apple_memberships WHERE user_id=own) OR EXISTS(SELECT FROM public.play_memberships WHERE user_id=own)
+ OR EXISTS(SELECT FROM public.feed_posts WHERE author_id=own) OR EXISTS(SELECT FROM public.feed_post_comments WHERE author_id=own) OR EXISTS(SELECT FROM public.feed_posting_activity WHERE user_id=own) OR EXISTS(SELECT FROM public.notifications WHERE user_id=own) OR EXISTS(SELECT FROM public.user_blocks WHERE blocker_id=own OR blocked_id=own)
+ OR EXISTS(SELECT FROM hoop_dm_private.conversations WHERE own IN(participant_a_id,participant_b_id,started_by)) OR EXISTS(SELECT FROM hoop_dm_private.messages WHERE sender_id=own)
+ OR EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE id=p.job_id OR owner_id=own) OR EXISTS(SELECT FROM hoopcheck_export_private.events WHERE job_id=p.job_id) OR EXISTS(SELECT FROM hoopcheck_export_private.records WHERE job_id=p.job_id)
+ THEN RETURN false; END IF;
+ SELECT * INTO a FROM hoopcheck_v9_provision_private.manual_entitlement_approval WHERE permit_id=p.id;
+ IF FOUND THEN RETURN false; END IF;
+ SELECT * INTO c FROM hoopcheck_v9_provision_private.source_cleanup_receipt WHERE permit_id=p.id;
+ IF FOUND THEN RETURN false; END IF;
+ d:=encode(sha256(convert_to(jsonb_build_array('v9-pre-provenance-sealed-failed-v1',p.id,p.run_id,p.revision,f.approval_sha,f.armed_at,to_jsonb(p),to_jsonb(r),actors,(SELECT jsonb_agg(jsonb_build_array(u.id,u.banned_until) ORDER BY u.id) FROM auth.users u WHERE u.id IN(own,obs)),to_jsonb(a),to_jsonb(c),actual_hash)::text,'UTF8')),'hex');
+ RETURN d IS NOT DISTINCT FROM f.terminal_sha;
+EXCEPTION WHEN lock_not_available OR no_data_found OR raise_exception THEN RETURN false;
+END $function$;
+
+CREATE OR REPLACE FUNCTION hoopcheck_v9_provision_private.pre_provenance_terminal_digest(p_id uuid, p_run text, p_revision text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SET search_path TO ''
+ SET "TimeZone" TO 'UTC'
+AS $function$
+DECLARE p hoopcheck_v9_provision_private.permit; r hoopcheck_v9_provision_private.cleanup_approval;
+ a hoopcheck_v9_provision_private.manual_entitlement_approval; s public.subscriptions%ROWTYPE;
+ c hoopcheck_v9_provision_private.source_cleanup_receipt; actors jsonb; own uuid; obs uuid;
+ actual_hash text; approval_sha text; arm_time timestamptz;
+BEGIN
+ IF current_user<>'postgres' OR p_id IS NULL OR p_run IS NULL OR p_revision IS NULL THEN RETURN NULL; END IF;
+ -- Exact same ordering as release; owner-only receipt reader acquires its own
+ -- proof locks if called separately, never a weaker snapshot.
+ LOCK TABLE hoopcheck_v9_qualification_private.scheduler_fence,hoopcheck_v9_qualification_private.permits IN SHARE MODE NOWAIT;
+ LOCK TABLE hoopcheck_v9_provision_private.permit,hoopcheck_v9_provision_private.cleanup_approval,hoopcheck_v9_provision_private.manual_entitlement_approval,hoopcheck_v9_provision_private.source_cleanup_receipt IN SHARE MODE NOWAIT;
+ LOCK TABLE hoopcheck_export_private.jobs,hoopcheck_export_private.events,hoopcheck_export_private.records,hoopcheck_export_private.inline_comment_items,hoopcheck_export_private.media_inventory,hoopcheck_export_private.media_items,hoopcheck_comment_attachment_private.journal,hoopcheck_comment_attachment_private.inline_media,hoopcheck_comment_attachment_private.privacy_teardown IN SHARE MODE NOWAIT;
+ LOCK TABLE auth.users,auth.sessions,auth.refresh_tokens,auth.mfa_factors,public.feed_posts,public.feed_post_comments,public.feed_posting_activity,public.profiles,public.subscriptions,public.apple_memberships,public.play_memberships,public.admin_roles,public.notifications,public.user_blocks,hoop_dm_private.conversations,hoop_dm_private.messages IN SHARE MODE NOWAIT;
+ SELECT f.approval_sha,f.armed_at INTO approval_sha,arm_time FROM hoopcheck_v9_qualification_private.scheduler_fence f
+ WHERE f.singleton AND f.state='held' AND f.permit_id=p_id AND f.run_id=p_run AND f.revision=p_revision;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ SELECT * INTO p FROM hoopcheck_v9_provision_private.permit WHERE id=p_id AND run_id=p_run AND revision=p_revision AND project_ref='oibsppyngtbfaitlxlvl' AND state='sealed';
+ -- Exact original atomic arm SQL SHA256 262f3e41f847f38a4d6151009a6fb1cacb7195b2e92175dda90c06438dca74b0 used transaction-time issued_at default, then fence clock and post-fence cleanup approval clock; no historical row edit.
+ IF NOT FOUND OR (p.issued_at<arm_time AND (p_id='e5c72cbe-8417-4750-92d1-d41579854827'::uuid AND p_run='52283184173' AND p_revision='7436756eca65e06b6a357b1f05f89adcb8d17a0e'
+ AND p.issued_at IS NOT DISTINCT FROM '2026-12-28T11:15:30.959488Z'::timestamptz
+ AND arm_time IS NOT DISTINCT FROM '2026-12-28T11:15:31.253432Z'::timestamptz
+ AND p.cleanup_approved_at IS NOT DISTINCT FROM '2026-12-28T11:15:31.260903Z'::timestamptz AND p.cleanup_approved_at>=arm_time
+ AND approval_sha IS NOT DISTINCT FROM 'b638ece1725a70374fb10df5c7c5cb53e8a63f35934e92d26db6c5442e9c01dd'
+ AND p.cleanup_approval_sha IS NOT DISTINCT FROM '68a9d49535712501505c59d767b5a8a1bbe29ced292fc7e6c678524b19e487ed') IS DISTINCT FROM true) OR EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits WHERE id=p_id OR run_id=p_run OR revision=p_revision OR owner_id=p.owner_id OR observer_id=p.observer_id OR job_id=p.job_id OR request_id=p.request_id)
+ OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.permit WHERE id<>p_id AND state<>'sealed' AND NOT (((p_id='29fc0285-5694-4170-bc77-2b92c2461d3a'::uuid AND p_run='52388750265' AND p_revision='7748e104eaf19c748e838946ee29421b740decaa') OR (p_id='bbcfefb1-c7b6-4140-8070-a8339cc5646b'::uuid AND p_run='52440121614' AND p_revision='bb46314035895a53bbe39e86585e0a28038ed6af') OR (p_id='__EIGHTH_PERMIT__'::uuid AND p_run='__EIGHTH_RUN__' AND p_revision='__EIGHTH_REVISION__')) AND id='7875c032-1791-4825-b626-8791a021b624'::uuid AND state='prepared' AND hoopcheck_v9_provision_private.closed_fence_history_matches(p_id,p_run,p_revision) IS TRUE))
+ THEN RETURN NULL; END IF;
+ SELECT * INTO r FROM hoopcheck_v9_provision_private.cleanup_approval WHERE subject_id=p_id;
+ IF NOT FOUND OR r.cleanup_run=p_run OR hoopcheck_v9_provision_private.recovery_revision_authorized(p,r) IS DISTINCT FROM true OR r.claimed_at IS NULL OR r.sealed_at IS NULL OR r.claimed_at<p.issued_at OR r.sealed_at<r.claimed_at OR r.sealed_at>r.expires_at OR num_nonnulls(r.revoked_subscription_sha,r.revocation_receipt_sha)<>0 OR r.prior_state NOT IN('reserved','actors','source-armed','source-writing','source-written','held')
+ THEN RETURN NULL; END IF;
+ actors:=hoopcheck_v9_provision_private.recovery_actors(p);
+ SELECT (q->>'owner')::uuid INTO own FROM jsonb_array_elements(actors) q WHERE q->>'slot'='owner';
+ SELECT (q->>'owner')::uuid INTO obs FROM jsonb_array_elements(actors) q WHERE q->>'slot'='observer';
+ IF own IS DISTINCT FROM r.expected_owner OR obs IS DISTINCT FROM r.expected_observer
+ OR (own IS NOT NULL AND own=obs) OR (p.owner_id IS NOT NULL AND p.owner_id IS DISTINCT FROM own) OR (p.observer_id IS NOT NULL AND p.observer_id IS DISTINCT FROM obs)
+ OR EXISTS(SELECT FROM auth.users u WHERE u.email IN('export-v9-'||p_id::text||'@example.invalid','export-v9-observer-'||p_id::text||'@example.invalid')
+ AND ((u.id=own AND u.email='export-v9-'||p_id::text||'@example.invalid' AND u.raw_app_meta_data->>'hc_v9_fixture_permit'=p_id::text AND u.raw_app_meta_data->>'hc_v9_fixture_slot'='owner')
+ OR (u.id=obs AND u.email='export-v9-observer-'||p_id::text||'@example.invalid' AND u.raw_app_meta_data->>'hc_v9_fixture_permit'=p_id::text AND u.raw_app_meta_data->>'hc_v9_fixture_slot'='observer')) IS DISTINCT FROM true)
+ OR EXISTS(SELECT FROM auth.users u WHERE u.id IN(own,obs) AND (u.banned_until IS NULL OR u.banned_until<=clock_timestamp()))
+ OR EXISTS(SELECT FROM auth.sessions WHERE user_id IN(own,obs))
+ OR EXISTS(SELECT FROM auth.refresh_tokens WHERE user_id::text IN(own::text,obs::text))
+ OR EXISTS(SELECT FROM auth.mfa_factors WHERE user_id IN(own,obs))
+ OR EXISTS(SELECT FROM public.profiles WHERE id IN(own,obs) AND profile_visibility IS DISTINCT FROM 'private')
+ OR EXISTS(SELECT FROM public.admin_roles WHERE user_id IN(own,obs))
+ OR EXISTS(SELECT FROM public.apple_memberships WHERE user_id IN(own,obs))
+ OR EXISTS(SELECT FROM public.play_memberships WHERE user_id IN(own,obs))
+ OR EXISTS(SELECT FROM public.membership_sources WHERE user_id=obs)
+ OR EXISTS(SELECT FROM public.feed_posts WHERE id=p.post_id OR author_id IN(own,obs))
+ OR EXISTS(SELECT FROM public.feed_post_comments WHERE post_id=p.post_id OR author_id IN(own,obs))
+ OR EXISTS(SELECT FROM public.feed_posting_activity WHERE user_id IN(own,obs))
+ OR EXISTS(SELECT FROM public.notifications WHERE user_id IN(own,obs))
+ OR EXISTS(SELECT FROM public.user_blocks WHERE blocker_id IN(own,obs) OR blocked_id IN(own,obs))
+ OR EXISTS(SELECT FROM hoop_dm_private.conversations WHERE own IN(participant_a_id,participant_b_id,started_by) OR obs IN(participant_a_id,participant_b_id,started_by))
+ OR EXISTS(SELECT FROM hoop_dm_private.messages WHERE sender_id IN(own,obs))
+ OR EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE id=p.job_id OR owner_id IN(own,obs))
+ OR EXISTS(SELECT FROM hoopcheck_export_private.events WHERE job_id=p.job_id)
+ OR EXISTS(SELECT FROM hoopcheck_export_private.records WHERE job_id=p.job_id)
+ OR EXISTS(SELECT FROM hoopcheck_export_private.inline_comment_items WHERE job_id=p.job_id)
+ OR EXISTS(SELECT FROM hoopcheck_export_private.media_inventory WHERE job_id=p.job_id)
+ OR EXISTS(SELECT FROM hoopcheck_export_private.media_items WHERE job_id=p.job_id)
+ OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.journal)
+ OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_media)
+ OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.privacy_teardown)
+ THEN RETURN NULL; END IF;
+ -- Exact completed cleanup receipt only when an actual canonical source was
+ -- written. A failed/no-source outcome never invents a receipt or a post.
+ SELECT * INTO c FROM hoopcheck_v9_provision_private.source_cleanup_receipt WHERE permit_id=p_id;
+ IF p.post_id IS DISTINCT FROM r.expected_post THEN RETURN NULL; END IF;
+ IF p.post_id IS NULL THEN
+  IF c.permit_id IS NOT NULL OR p.source_post_sha IS NOT NULL OR p.source_written_at IS NOT NULL THEN RETURN NULL; END IF;
+ ELSE
+  IF c.permit_id IS NULL OR own IS NULL OR c.owner_id IS DISTINCT FROM own OR c.post_id IS DISTINCT FROM p.post_id OR c.post_sha IS DISTINCT FROM p.source_post_sha OR c.cleanup_run IS DISTINCT FROM r.cleanup_run OR c.cleanup_revision IS DISTINCT FROM r.cleanup_revision OR c.catalog_sha IS DISTINCT FROM r.catalog_sha
+  OR hoopcheck_v9_provision_private.source_cleanup_graph_ok() IS DISTINCT FROM true
+  OR c.completed_at<r.claimed_at OR c.completed_at>r.sealed_at OR num_nonnulls(c.comment_id,c.comment_sha,c.attachment_id,c.attachment_sha)<>0 OR c.removed_media_bytes<>0 OR r.cleanup_owner_session IS NULL
+  THEN RETURN NULL; END IF;
+ END IF;
+ -- The actual manually approved fixture, if granted, must be the same
+ -- revoked inactive nonpayment subscription, with independently signed-off
+ -- revoke run, approval digest and exact recomputable receipts.
+ SELECT * INTO a FROM hoopcheck_v9_provision_private.manual_entitlement_approval WHERE permit_id=p_id;
+ IF a.permit_id IS NULL OR a.state='prepared' THEN
+  IF num_nonnulls(p.approved_subscription_sha,p.approved_entitlement_sha,p.approved_authorization_sha,p.approved_manual_fixture_receipt_sha)<>0
+  OR EXISTS(SELECT FROM public.subscriptions WHERE user_id IN(own,obs) OR id=a.subscription_id)
+  OR EXISTS(SELECT FROM public.membership_sources WHERE user_id IN(own,obs))
+  OR (a.permit_id IS NOT NULL AND (a.owner_id IS DISTINCT FROM own OR num_nonnulls(a.granted_at,a.subscription_sha,a.entitlement_sha,a.authorization_sha,a.grant_receipt_sha,a.revoke_run,a.revoke_revision,a.revoke_approval_sha,a.revoke_expires_at,a.revoked_at,a.revoked_subscription_sha,a.revocation_receipt_sha)<>0))
+  THEN RETURN NULL; END IF;
+ ELSE
+  IF a.state<>'revoked' OR own IS NULL OR a.owner_id IS DISTINCT FROM own OR a.label<>'isolated-synthetic-manual-nonpayment'
+  OR a.revoke_run IS NULL OR a.revoke_run=p_run OR a.revoke_revision IS DISTINCT FROM p_revision OR a.revoke_approval_sha IS NULL OR a.revoked_at IS NULL OR a.revoked_at<a.granted_at OR a.revoked_at>r.sealed_at OR a.revoked_at>a.revoke_expires_at
+  OR a.subscription_sha IS DISTINCT FROM p.approved_subscription_sha OR a.entitlement_sha IS DISTINCT FROM p.approved_entitlement_sha OR a.authorization_sha IS DISTINCT FROM p.approved_authorization_sha OR a.grant_receipt_sha IS DISTINCT FROM p.approved_manual_fixture_receipt_sha
+  OR hoopcheck_v9_provision_private.manual_catalog_ok() IS DISTINCT FROM true
+  OR (SELECT count(*) FROM public.subscriptions WHERE user_id IN(own,obs))<>1
+  THEN RETURN NULL; END IF;
+  SELECT * INTO s FROM public.subscriptions WHERE id=a.subscription_id AND user_id=own;
+  IF NOT FOUND OR s.plan IS NOT NULL OR s.status IS DISTINCT FROM 'inactive' OR s.access_status IS DISTINCT FROM 'free' OR s.current_period_end IS NOT NULL OR s.cancel_at_period_end IS DISTINCT FROM false OR s.stripe_subscription_id IS NOT NULL OR s.stripe_customer_id IS NOT NULL OR s.stripe_price_id IS NOT NULL OR s.updated_at IS DISTINCT FROM a.revoked_at
+  OR EXISTS(SELECT FROM public.membership_entitlements WHERE user_id IN(own,obs) AND plan IN('pro','premium') AND status IN('active','trialing'))
+  OR EXISTS(SELECT FROM public.membership_authorizations WHERE user_id IN(own,obs) AND plan IN('pro','premium') AND status IN('active','trialing'))
+  THEN RETURN NULL; END IF;
+  actual_hash:=encode(sha256(convert_to(to_jsonb(s)::text,'UTF8')),'hex');
+  IF actual_hash IS DISTINCT FROM a.revoked_subscription_sha
+  OR encode(sha256(convert_to(jsonb_build_array(a.label,a.approval_sha,p.id,p.run_id,p.revision,p.owner_id,a.subscription_id,a.granted_at,p.expires_at,a.subscription_sha,a.entitlement_sha,a.authorization_sha)::text,'UTF8')),'hex') IS DISTINCT FROM a.grant_receipt_sha
+  OR encode(sha256(convert_to(jsonb_build_array(a.label,a.revoke_approval_sha,a.grant_receipt_sha,p.id,a.revoke_run,a.revoke_revision,p.owner_id,a.subscription_id,a.revoked_at,actual_hash)::text,'UTF8')),'hex') IS DISTINCT FROM a.revocation_receipt_sha
+  THEN RETURN NULL; END IF;
+ END IF;
+ -- Stable private receipt of all exact terminal history, not a success claim.
+ RETURN encode(sha256(convert_to(jsonb_build_array('v9-pre-provenance-sealed-failed-v1',p_id,p_run,p_revision,approval_sha,arm_time,to_jsonb(p),CASE WHEN r.cleanup_revision=p.revision THEN to_jsonb(r)-ARRAY['successor_original_run','successor_original_revision','successor_terminal_receipt_sha','successor_owner_approval_sha','successor_owner_id','successor_original_session','successor_binding_sha']::text[] ELSE to_jsonb(r) END,actors,(SELECT jsonb_agg(jsonb_build_array(u.id,u.banned_until) ORDER BY u.id) FROM auth.users u WHERE u.id IN(own,obs)),to_jsonb(a),to_jsonb(c),actual_hash)::text,'UTF8')),'hex');
+EXCEPTION WHEN lock_not_available OR no_data_found OR raise_exception THEN RETURN NULL;
+END $function$;
+
+CREATE OR REPLACE FUNCTION hoopcheck_v9_provision_private.record_startup_abort(p_id uuid, p_run text, p_revision text, p_conclusion text, p_completed_at timestamp with time zone, p_run_receipt_sha text, p_abort_approval_sha text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SET search_path TO ''
+ SET "TimeZone" TO 'UTC'
+AS $function$
+DECLARE proof jsonb; t timestamptz:=clock_timestamp(); d text;
+BEGIN
+ IF current_user<>'postgres' OR p_conclusion IS NULL OR p_conclusion NOT IN('failure','cancelled','timed_out','skipped','action_required','startup_failure') OR p_completed_at IS NULL OR p_completed_at>t OR p_run_receipt_sha IS NULL OR p_run_receipt_sha!~'^[0-9a-f]{64}$' OR p_abort_approval_sha IS NULL OR p_abort_approval_sha!~'^[0-9a-f]{64}$' THEN RETURN NULL; END IF;
+ LOCK TABLE hoopcheck_v9_qualification_private.scheduler_fence,hoopcheck_v9_qualification_private.permits IN SHARE MODE NOWAIT;
+ LOCK TABLE hoopcheck_v9_provision_private.startup_abort_receipt IN SHARE ROW EXCLUSIVE MODE NOWAIT;
+ IF (p_id='29fc0285-5694-4170-bc77-2b92c2461d3a'::uuid AND p_run='52388750265' AND p_revision='7748e104eaf19c748e838946ee29421b740decaa') OR (p_id='bbcfefb1-c7b6-4140-8070-a8339cc5646b'::uuid AND p_run='52440121614' AND p_revision='bb46314035895a53bbe39e86585e0a28038ed6af') OR (p_id='__EIGHTH_PERMIT__'::uuid AND p_run='__EIGHTH_RUN__' AND p_revision='__EIGHTH_REVISION__') THEN
+  IF EXISTS(SELECT FROM hoopcheck_v9_provision_private.startup_abort_receipt WHERE permit_id<>'7875c032-1791-4825-b626-8791a021b624') OR hoopcheck_v9_provision_private.closed_fence_history_matches(p_id,p_run,p_revision) IS DISTINCT FROM true THEN RETURN NULL; END IF;
+ ELSE
+ IF EXISTS(SELECT FROM hoopcheck_v9_provision_private.startup_abort_receipt) THEN RETURN NULL; END IF;
+ END IF;
+ proof:=hoopcheck_v9_provision_private.startup_abort_no_effect(p_id,p_run,p_revision);
+ IF proof IS NULL OR p_completed_at<(proof->>'armTime')::timestamptz OR p_abort_approval_sha=proof->>'armApprovalSha' THEN RETURN NULL; END IF;
+ d:=encode(sha256(convert_to(jsonb_build_array('v9-startup-failed-no-effect-v1',p_id,p_run,p_revision,proof,p_conclusion,p_completed_at,p_run_receipt_sha,p_abort_approval_sha,t)::text,'UTF8')),'hex');
+ INSERT INTO hoopcheck_v9_provision_private.startup_abort_receipt(permit_id,run_id,revision,prior_state,prior_sha,arm_approval_sha,arm_time,run_conclusion,run_completed_at,run_receipt_sha,abort_approval_sha,recorded_at,terminal_sha)
+ VALUES(p_id,p_run,p_revision,proof->>'priorState',proof->>'priorSha',proof->>'armApprovalSha',(proof->>'armTime')::timestamptz,p_conclusion,p_completed_at,p_run_receipt_sha,p_abort_approval_sha,t,d);
+ RETURN d;
+EXCEPTION WHEN lock_not_available OR unique_violation THEN RETURN NULL;
+END $function$;
+
+CREATE OR REPLACE FUNCTION hoopcheck_v9_provision_private.startup_abort_no_effect(p_id uuid, p_run text, p_revision text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+ SET "TimeZone" TO 'UTC'
+AS $function$
+DECLARE p hoopcheck_v9_provision_private.permit; f hoopcheck_v9_qualification_private.scheduler_fence; prior text; prior_sha text; old_ok boolean:=false; old_owner uuid; old_owner2 uuid; old_owner3 uuid; old_observer3 uuid;
+BEGIN
+ IF current_user<>'postgres' OR p_id IS NULL OR p_run IS NULL OR p_revision IS NULL THEN RETURN NULL; END IF;
+ LOCK TABLE hoopcheck_v9_qualification_private.scheduler_fence,hoopcheck_v9_qualification_private.permits IN SHARE MODE NOWAIT;
+ LOCK TABLE hoopcheck_v9_provision_private.closed_fence_history,hoopcheck_v9_provision_private.permit,hoopcheck_v9_provision_private.cleanup_approval,hoopcheck_v9_provision_private.manual_entitlement_approval,hoopcheck_v9_provision_private.source_cleanup_receipt,hoopcheck_v9_provision_private.provenance_recovery,hoopcheck_v9_provision_private.startup_abort_receipt IN SHARE MODE NOWAIT;
+ LOCK TABLE hoopcheck_export_private.jobs,hoopcheck_export_private.events,hoopcheck_export_private.records,hoopcheck_export_private.inline_comment_items,hoopcheck_export_private.media_inventory,hoopcheck_export_private.media_items,hoopcheck_comment_attachment_private.journal,hoopcheck_comment_attachment_private.inline_media,hoopcheck_comment_attachment_private.privacy_teardown IN SHARE MODE NOWAIT;
+ LOCK TABLE auth.users,auth.sessions,auth.refresh_tokens,auth.mfa_factors,public.feed_posts,public.feed_post_comments,public.feed_posting_activity,public.profiles,public.subscriptions,public.apple_memberships,public.play_memberships,public.admin_roles,public.notifications,public.user_blocks,hoop_dm_private.conversations,hoop_dm_private.messages IN SHARE MODE NOWAIT;
+ SELECT * INTO f FROM hoopcheck_v9_qualification_private.scheduler_fence WHERE singleton AND state='held' AND permit_id=p_id AND run_id=p_run AND revision=p_revision;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ IF p_id='__EIGHTH_PERMIT__'::uuid THEN
+  IF p_run IS DISTINCT FROM '__EIGHTH_RUN__' OR p_revision IS DISTINCT FROM '__EIGHTH_REVISION__'
+   OR f.approval_sha IS DISTINCT FROM '__EIGHTH_ARM_APPROVAL_SHA__'
+   OR hoopcheck_v9_provision_private.closed_fence_history_matches(p_id,p_run,p_revision) IS DISTINCT FROM true
+   OR hoopcheck_v9_provision_private.dark_controls() IS DISTINCT FROM true
+   OR hoopcheck_v9_qualification_private.notification_history_held() IS DISTINCT FROM true
+   OR EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits WHERE id=p_id OR run_id=p_run OR revision=p_revision)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.cleanup_approval WHERE subject_id=p_id)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.manual_entitlement_approval WHERE permit_id=p_id)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.source_cleanup_receipt WHERE permit_id=p_id)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.provenance_recovery WHERE permit_id=p_id)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.startup_abort_receipt WHERE permit_id NOT IN(p_id,'7875c032-1791-4825-b626-8791a021b624'))
+   OR EXISTS(SELECT FROM auth.users u WHERE u.raw_app_meta_data->>'hc_v9_fixture_permit'=p_id::text OR u.email IN('export-v9-'||p_id::text||'@example.invalid','export-v9-observer-'||p_id::text||'@example.invalid'))
+   OR EXISTS(SELECT FROM public.feed_posts WHERE body='Synthetic HoopCheck V9 export source.')
+   OR EXISTS(SELECT FROM public.feed_post_comments WHERE body='Synthetic V9 attachment check.')
+   OR (SELECT count(*) FROM hoopcheck_export_private.jobs)<>2
+   OR NOT EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE id='e7779833-cb1a-4605-afac-a1df76991eca' AND state='cancelled' AND row_count=0)
+   OR (SELECT count(*) FROM hoopcheck_export_private.events)<>6
+   OR (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(j) ORDER BY j.id)::text,'UTF8')),'hex') FROM hoopcheck_export_private.jobs j) IS DISTINCT FROM '174bf8b47c50b0e8682e2d7eb7399ad5aa87f94900b23f1cbdc3253223897c10'
+   OR (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(e) ORDER BY e.id)::text,'UTF8')),'hex') FROM hoopcheck_export_private.events e) IS DISTINCT FROM '7f4a6814f021c8108562a95c85b9c320299f48db7b11f412b704a1eec4d6c37b'
+   OR EXISTS(SELECT FROM hoopcheck_export_private.records)
+   OR EXISTS(SELECT FROM hoopcheck_export_private.inline_comment_items)
+   OR EXISTS(SELECT FROM hoopcheck_export_private.media_inventory)
+   OR EXISTS(SELECT FROM hoopcheck_export_private.media_items)
+   OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.journal)
+   OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_media)
+   OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.privacy_teardown)
+   OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state WHERE lease_until>clock_timestamp())
+   OR EXISTS(SELECT FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND datname=current_database() AND state='active' AND (query ILIKE '%run_account_export_worker%' OR query ILIKE '%hoopcheck_export_private.work_one%' OR query ILIKE '%v9_qualification_%' OR query ILIKE '%v9_provision_%' OR query ILIKE '%v9_provenance_%'))
+  THEN RETURN NULL; END IF;
+  SELECT * INTO p FROM hoopcheck_v9_provision_private.permit WHERE id=p_id;
+  IF NOT FOUND OR p.run_id IS DISTINCT FROM p_run OR p.revision IS DISTINCT FROM p_revision OR p.project_ref IS DISTINCT FROM 'oibsppyngtbfaitlxlvl'
+   OR p.state IS DISTINCT FROM 'prepared' OR p.issued_at<f.armed_at
+   OR p.source_intent_id IS DISTINCT FROM '__EIGHTH_SOURCE_INTENT__'::uuid OR p.request_id IS DISTINCT FROM '__EIGHTH_REQUEST__'::uuid OR p.job_id IS DISTINCT FROM '__EIGHTH_JOB__'::uuid
+   OR p.cleanup_catalog_sha IS DISTINCT FROM 'efcdceed57a2f110491bce139dfb83adee3d90b7217d45af852581ce8c76ba13' OR p.cleanup_approval_sha IS DISTINCT FROM '__EIGHTH_CLEANUP_APPROVAL_SHA__'
+   OR num_nonnulls(p.owner_id,p.owner_session,p.observer_id,p.observer_session,p.post_id,p.approved_entitlement_sha,p.approved_authorization_sha,p.approved_subscription_sha,p.approved_manual_fixture_receipt_sha,p.source_armed_at,p.source_write_authorized_at,p.source_written_at,p.source_post_sha,p.source_provider_request_sha,p.source_route_response_sha,p.source_provider_response_sha)<>0
+  THEN RETURN NULL; END IF;
+  -- The same no-temp-permission/private-schema guards as all older startup closures.
+  IF EXISTS(SELECT FROM pg_proc x JOIN pg_namespace n ON n.oid=x.pronamespace
+   WHERE ((n.nspname='public' AND (x.proname LIKE 'v9_qualification_%' OR x.proname LIKE 'v9_provision_%' OR x.proname LIKE 'v9_provenance_%' OR x.oid=to_regprocedure('public.hoopfeed_comment_attachment_target(uuid,uuid)'))) OR n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private'))
+   AND (has_function_privilege('anon',x.oid,'EXECUTE') OR has_function_privilege('authenticated',x.oid,'EXECUTE') OR has_function_privilege('service_role',x.oid,'EXECUTE')))
+  OR EXISTS(SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private') AND c.relkind IN('r','p','v','m','f')
+   AND (c.relowner<>'postgres'::regrole OR NOT c.relrowsecurity OR c.relacl::text IS DISTINCT FROM '{postgres=arwdDxtm/postgres}' OR EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL)))
+  OR EXISTS(SELECT FROM pg_namespace n WHERE n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private') AND (n.nspowner<>'postgres'::regrole OR has_schema_privilege('anon',n.oid,'USAGE') OR has_schema_privilege('authenticated',n.oid,'USAGE') OR has_schema_privilege('service_role',n.oid,'USAGE')))
+  THEN RETURN NULL; END IF;
+  RETURN jsonb_build_object('priorState','prepared','priorSha',encode(sha256(convert_to(to_jsonb(p)::text,'UTF8')),'hex'),'armApprovalSha',f.approval_sha,'armTime',f.armed_at);
+ END IF;
+ IF p_id='bbcfefb1-c7b6-4140-8070-a8339cc5646b'::uuid THEN
+  IF p_run IS DISTINCT FROM '52440121614' OR p_revision IS DISTINCT FROM 'bb46314035895a53bbe39e86585e0a28038ed6af'
+   OR f.approval_sha IS DISTINCT FROM 'baded5caf71bcb82e6d99a6591dcd4e2ea6552e6ca53b26115f0e70a9c2eb02a'
+   OR hoopcheck_v9_provision_private.closed_fence_history_matches(p_id,p_run,p_revision) IS DISTINCT FROM true
+   OR hoopcheck_v9_provision_private.dark_controls() IS DISTINCT FROM true
+   OR hoopcheck_v9_qualification_private.notification_history_held() IS DISTINCT FROM true
+   OR EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits WHERE id=p_id OR run_id=p_run OR revision=p_revision)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.cleanup_approval WHERE subject_id=p_id)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.manual_entitlement_approval WHERE permit_id=p_id)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.source_cleanup_receipt WHERE permit_id=p_id)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.provenance_recovery WHERE permit_id=p_id)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.startup_abort_receipt WHERE permit_id NOT IN(p_id,'7875c032-1791-4825-b626-8791a021b624'))
+   OR EXISTS(SELECT FROM auth.users u WHERE u.raw_app_meta_data->>'hc_v9_fixture_permit'=p_id::text OR u.email IN('export-v9-'||p_id::text||'@example.invalid','export-v9-observer-'||p_id::text||'@example.invalid'))
+   OR EXISTS(SELECT FROM public.feed_posts WHERE body='Synthetic HoopCheck V9 export source.')
+   OR EXISTS(SELECT FROM public.feed_post_comments WHERE body='Synthetic V9 attachment check.')
+   OR (SELECT count(*) FROM hoopcheck_export_private.jobs)<>1
+   OR NOT EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE id='e7779833-cb1a-4605-afac-a1df76991eca' AND state='cancelled' AND row_count=0)
+   OR (SELECT count(*) FROM hoopcheck_export_private.events)<>4
+   OR EXISTS(SELECT FROM hoopcheck_export_private.events WHERE job_id<>'e7779833-cb1a-4605-afac-a1df76991eca')
+   OR EXISTS(SELECT FROM hoopcheck_export_private.records)
+   OR EXISTS(SELECT FROM hoopcheck_export_private.inline_comment_items)
+   OR EXISTS(SELECT FROM hoopcheck_export_private.media_inventory)
+   OR EXISTS(SELECT FROM hoopcheck_export_private.media_items)
+   OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.journal)
+   OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_media)
+   OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.privacy_teardown)
+   OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state WHERE lease_until>clock_timestamp())
+   OR EXISTS(SELECT FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND datname=current_database() AND state='active' AND (query ILIKE '%run_account_export_worker%' OR query ILIKE '%hoopcheck_export_private.work_one%' OR query ILIKE '%v9_qualification_%' OR query ILIKE '%v9_provision_%' OR query ILIKE '%v9_provenance_%'))
+  THEN RETURN NULL; END IF;
+  SELECT * INTO p FROM hoopcheck_v9_provision_private.permit WHERE id=p_id;
+  IF NOT FOUND OR p.run_id IS DISTINCT FROM p_run OR p.revision IS DISTINCT FROM p_revision OR p.project_ref IS DISTINCT FROM 'oibsppyngtbfaitlxlvl'
+   OR p.state IS DISTINCT FROM 'prepared' OR p.issued_at<f.armed_at
+   OR p.source_intent_id IS DISTINCT FROM 'ae83f151-77a1-4093-9d8b-5d704bbaf90a'::uuid OR p.request_id IS DISTINCT FROM 'e4db6749-afc9-4609-b4f7-ffd4bca827ab'::uuid OR p.job_id IS DISTINCT FROM '8483e1e0-0c9c-416b-a819-e6fc7000c777'::uuid
+   OR p.cleanup_catalog_sha IS DISTINCT FROM 'efcdceed57a2f110491bce139dfb83adee3d90b7217d45af852581ce8c76ba13' OR p.cleanup_approval_sha IS DISTINCT FROM '456d6d1e4b2ed527af95daba8aaf098885a09daf577ad0ec7fdb25981e3217b7'
+   OR num_nonnulls(p.owner_id,p.owner_session,p.observer_id,p.observer_session,p.post_id,p.approved_entitlement_sha,p.approved_authorization_sha,p.approved_subscription_sha,p.approved_manual_fixture_receipt_sha,p.source_armed_at,p.source_write_authorized_at,p.source_written_at,p.source_post_sha,p.source_provider_request_sha,p.source_route_response_sha,p.source_provider_response_sha)<>0
+  THEN RETURN NULL; END IF;
+  -- The same no-temp-permission/private-schema guards as all older startup closures.
+  IF EXISTS(SELECT FROM pg_proc x JOIN pg_namespace n ON n.oid=x.pronamespace
+   WHERE ((n.nspname='public' AND (x.proname LIKE 'v9_qualification_%' OR x.proname LIKE 'v9_provision_%' OR x.proname LIKE 'v9_provenance_%' OR x.oid=to_regprocedure('public.hoopfeed_comment_attachment_target(uuid,uuid)'))) OR n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private'))
+   AND (has_function_privilege('anon',x.oid,'EXECUTE') OR has_function_privilege('authenticated',x.oid,'EXECUTE') OR has_function_privilege('service_role',x.oid,'EXECUTE')))
+  OR EXISTS(SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private') AND c.relkind IN('r','p','v','m','f')
+   AND (c.relowner<>'postgres'::regrole OR NOT c.relrowsecurity OR c.relacl::text IS DISTINCT FROM '{postgres=arwdDxtm/postgres}' OR EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL)))
+  OR EXISTS(SELECT FROM pg_namespace n WHERE n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private') AND (n.nspowner<>'postgres'::regrole OR has_schema_privilege('anon',n.oid,'USAGE') OR has_schema_privilege('authenticated',n.oid,'USAGE') OR has_schema_privilege('service_role',n.oid,'USAGE')))
+  THEN RETURN NULL; END IF;
+  RETURN jsonb_build_object('priorState','prepared','priorSha',encode(sha256(convert_to(to_jsonb(p)::text,'UTF8')),'hex'),'armApprovalSha',f.approval_sha,'armTime',f.armed_at);
+ END IF;
+ IF p_id='29fc0285-5694-4170-bc77-2b92c2461d3a'::uuid THEN
+  IF p_run IS DISTINCT FROM '52388750265' OR p_revision IS DISTINCT FROM '7748e104eaf19c748e838946ee29421b740decaa'
+   OR f.approval_sha IS DISTINCT FROM 'e16e24c249e633adb5581788ad0af3a36ee080155e34638f205149027de58158'
+   OR hoopcheck_v9_provision_private.closed_fence_history_matches(p_id,p_run,p_revision) IS DISTINCT FROM true
+   OR hoopcheck_v9_provision_private.dark_controls() IS DISTINCT FROM true
+   OR hoopcheck_v9_qualification_private.notification_history_held() IS DISTINCT FROM true
+   OR EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits WHERE id=p_id OR run_id=p_run OR revision=p_revision)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.cleanup_approval WHERE subject_id=p_id)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.manual_entitlement_approval WHERE permit_id=p_id)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.source_cleanup_receipt WHERE permit_id=p_id)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.provenance_recovery WHERE permit_id=p_id)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.startup_abort_receipt WHERE permit_id NOT IN(p_id,'7875c032-1791-4825-b626-8791a021b624'))
+   OR EXISTS(SELECT FROM auth.users u WHERE u.raw_app_meta_data->>'hc_v9_fixture_permit'=p_id::text OR u.email IN('export-v9-'||p_id::text||'@example.invalid','export-v9-observer-'||p_id::text||'@example.invalid'))
+   OR EXISTS(SELECT FROM public.feed_posts WHERE body='Synthetic HoopCheck V9 export source.')
+   OR EXISTS(SELECT FROM public.feed_post_comments WHERE body='Synthetic V9 attachment check.')
+   OR (SELECT count(*) FROM hoopcheck_export_private.jobs)<>1
+   OR NOT EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE id='e7779833-cb1a-4605-afac-a1df76991eca' AND state='cancelled' AND row_count=0)
+   OR (SELECT count(*) FROM hoopcheck_export_private.events)<>4
+   OR EXISTS(SELECT FROM hoopcheck_export_private.events WHERE job_id<>'e7779833-cb1a-4605-afac-a1df76991eca')
+   OR EXISTS(SELECT FROM hoopcheck_export_private.records)
+   OR EXISTS(SELECT FROM hoopcheck_export_private.inline_comment_items)
+   OR EXISTS(SELECT FROM hoopcheck_export_private.media_inventory)
+   OR EXISTS(SELECT FROM hoopcheck_export_private.media_items)
+   OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.journal)
+   OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_media)
+   OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.privacy_teardown)
+   OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state WHERE lease_until>clock_timestamp())
+   OR EXISTS(SELECT FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND datname=current_database() AND state='active' AND (query ILIKE '%run_account_export_worker%' OR query ILIKE '%hoopcheck_export_private.work_one%' OR query ILIKE '%v9_qualification_%' OR query ILIKE '%v9_provision_%' OR query ILIKE '%v9_provenance_%'))
+  THEN RETURN NULL; END IF;
+  SELECT * INTO p FROM hoopcheck_v9_provision_private.permit WHERE id=p_id;
+  IF NOT FOUND OR p.run_id IS DISTINCT FROM p_run OR p.revision IS DISTINCT FROM p_revision OR p.project_ref IS DISTINCT FROM 'oibsppyngtbfaitlxlvl'
+   OR p.state IS DISTINCT FROM 'prepared' OR p.issued_at<f.armed_at
+   OR p.source_intent_id IS DISTINCT FROM 'dd9b69d8-20bc-4d32-b84f-e58c22bf89dc'::uuid OR p.request_id IS DISTINCT FROM '9c5414eb-7cc3-431d-ab27-d279e36cae5e'::uuid OR p.job_id IS DISTINCT FROM '67d0e225-23bd-4a08-8256-7fad72bba22c'::uuid
+   OR p.cleanup_catalog_sha IS DISTINCT FROM 'efcdceed57a2f110491bce139dfb83adee3d90b7217d45af852581ce8c76ba13' OR p.cleanup_approval_sha IS DISTINCT FROM 'af10a9a6a1c73636cb9f2a9948b22ebbb9712249649acfb73cad0b66a27b28aa'
+   OR num_nonnulls(p.owner_id,p.owner_session,p.observer_id,p.observer_session,p.post_id,p.approved_entitlement_sha,p.approved_authorization_sha,p.approved_subscription_sha,p.approved_manual_fixture_receipt_sha,p.source_armed_at,p.source_write_authorized_at,p.source_written_at,p.source_post_sha,p.source_provider_request_sha,p.source_route_response_sha,p.source_provider_response_sha)<>0
+  THEN RETURN NULL; END IF;
+  -- The same no-temp-permission/private-schema guards as all older startup closures.
+  IF EXISTS(SELECT FROM pg_proc x JOIN pg_namespace n ON n.oid=x.pronamespace
+   WHERE ((n.nspname='public' AND (x.proname LIKE 'v9_qualification_%' OR x.proname LIKE 'v9_provision_%' OR x.proname LIKE 'v9_provenance_%' OR x.oid=to_regprocedure('public.hoopfeed_comment_attachment_target(uuid,uuid)'))) OR n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private'))
+   AND (has_function_privilege('anon',x.oid,'EXECUTE') OR has_function_privilege('authenticated',x.oid,'EXECUTE') OR has_function_privilege('service_role',x.oid,'EXECUTE')))
+  OR EXISTS(SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private') AND c.relkind IN('r','p','v','m','f')
+   AND (c.relowner<>'postgres'::regrole OR NOT c.relrowsecurity OR c.relacl::text IS DISTINCT FROM '{postgres=arwdDxtm/postgres}' OR EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL)))
+  OR EXISTS(SELECT FROM pg_namespace n WHERE n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private') AND (n.nspowner<>'postgres'::regrole OR has_schema_privilege('anon',n.oid,'USAGE') OR has_schema_privilege('authenticated',n.oid,'USAGE') OR has_schema_privilege('service_role',n.oid,'USAGE')))
+  THEN RETURN NULL; END IF;
+  RETURN jsonb_build_object('priorState','prepared','priorSha',encode(sha256(convert_to(to_jsonb(p)::text,'UTF8')),'hex'),'armApprovalSha',f.approval_sha,'armTime',f.armed_at);
+ END IF;
+ IF p_id='7875c032-1791-4825-b626-8791a021b624'::uuid THEN
+  IF p_run IS DISTINCT FROM '52352107190' OR p_revision IS DISTINCT FROM '5d841c800fd30478b6be6df966e58cc1e5b24094'
+   OR f.approval_sha IS DISTINCT FROM '2fbca94176560038a24291aa935555317cb9d04cb827ca1d860f4565176fd85b'
+   OR hoopcheck_v9_provision_private.closed_fence_history_matches(p_id,p_run,p_revision) IS DISTINCT FROM true
+   OR hoopcheck_v9_provision_private.dark_controls() IS DISTINCT FROM true
+   OR hoopcheck_v9_qualification_private.notification_history_held() IS DISTINCT FROM true
+   OR EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits WHERE id=p_id OR run_id=p_run OR revision=p_revision)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.cleanup_approval WHERE subject_id=p_id)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.manual_entitlement_approval WHERE permit_id=p_id)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.source_cleanup_receipt WHERE permit_id=p_id)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.provenance_recovery WHERE permit_id=p_id)
+   OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.startup_abort_receipt WHERE permit_id<>p_id)
+   OR EXISTS(SELECT FROM auth.users u WHERE u.raw_app_meta_data->>'hc_v9_fixture_permit'=p_id::text OR u.email IN('export-v9-'||p_id::text||'@example.invalid','export-v9-observer-'||p_id::text||'@example.invalid'))
+   OR EXISTS(SELECT FROM public.feed_posts WHERE body='Synthetic HoopCheck V9 export source.')
+   OR EXISTS(SELECT FROM public.feed_post_comments WHERE body='Synthetic V9 attachment check.')
+   OR (SELECT count(*) FROM hoopcheck_export_private.jobs)<>1
+   OR NOT EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE id='e7779833-cb1a-4605-afac-a1df76991eca' AND state='cancelled' AND row_count=0)
+   OR (SELECT count(*) FROM hoopcheck_export_private.events)<>4
+   OR EXISTS(SELECT FROM hoopcheck_export_private.events WHERE job_id<>'e7779833-cb1a-4605-afac-a1df76991eca')
+   OR EXISTS(SELECT FROM hoopcheck_export_private.records)
+   OR EXISTS(SELECT FROM hoopcheck_export_private.inline_comment_items)
+   OR EXISTS(SELECT FROM hoopcheck_export_private.media_inventory)
+   OR EXISTS(SELECT FROM hoopcheck_export_private.media_items)
+   OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.journal)
+   OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_media)
+   OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.privacy_teardown)
+   OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state WHERE lease_until>clock_timestamp())
+   OR EXISTS(SELECT FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND datname=current_database() AND state='active' AND (query ILIKE '%run_account_export_worker%' OR query ILIKE '%hoopcheck_export_private.work_one%' OR query ILIKE '%v9_qualification_%' OR query ILIKE '%v9_provision_%' OR query ILIKE '%v9_provenance_%'))
+  THEN RETURN NULL; END IF;
+  SELECT * INTO p FROM hoopcheck_v9_provision_private.permit WHERE id=p_id;
+  IF NOT FOUND OR p.run_id IS DISTINCT FROM p_run OR p.revision IS DISTINCT FROM p_revision OR p.project_ref IS DISTINCT FROM 'oibsppyngtbfaitlxlvl'
+   OR p.state IS DISTINCT FROM 'prepared' OR p.issued_at<f.armed_at
+   OR p.source_intent_id IS DISTINCT FROM '0f0b1ad6-cd7c-4fa3-8ec5-feedd5a61033'::uuid OR p.request_id IS DISTINCT FROM '1db8de98-f210-48da-8f46-4907efee1275'::uuid OR p.job_id IS DISTINCT FROM 'deaeab16-7610-4632-a784-97366fa0435d'::uuid
+   OR p.cleanup_catalog_sha IS DISTINCT FROM 'efcdceed57a2f110491bce139dfb83adee3d90b7217d45af852581ce8c76ba13' OR p.cleanup_approval_sha IS DISTINCT FROM '01b113d791e9c8b45f8546899cd4e0dbb87bc7faa16ed3210d10f691d58f37bf'
+   OR num_nonnulls(p.owner_id,p.owner_session,p.observer_id,p.observer_session,p.post_id,p.approved_entitlement_sha,p.approved_authorization_sha,p.approved_subscription_sha,p.approved_manual_fixture_receipt_sha,p.source_armed_at,p.source_write_authorized_at,p.source_written_at,p.source_post_sha,p.source_provider_request_sha,p.source_route_response_sha,p.source_provider_response_sha)<>0
+  THEN RETURN NULL; END IF;
+  -- The same no-temp-permission/private-schema guards as all older startup closures.
+  IF EXISTS(SELECT FROM pg_proc x JOIN pg_namespace n ON n.oid=x.pronamespace
+   WHERE ((n.nspname='public' AND (x.proname LIKE 'v9_qualification_%' OR x.proname LIKE 'v9_provision_%' OR x.proname LIKE 'v9_provenance_%' OR x.oid=to_regprocedure('public.hoopfeed_comment_attachment_target(uuid,uuid)'))) OR n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private'))
+   AND (has_function_privilege('anon',x.oid,'EXECUTE') OR has_function_privilege('authenticated',x.oid,'EXECUTE') OR has_function_privilege('service_role',x.oid,'EXECUTE')))
+  OR EXISTS(SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private') AND c.relkind IN('r','p','v','m','f')
+   AND (c.relowner<>'postgres'::regrole OR NOT c.relrowsecurity OR c.relacl::text IS DISTINCT FROM '{postgres=arwdDxtm/postgres}' OR EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL)))
+  OR EXISTS(SELECT FROM pg_namespace n WHERE n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private') AND (n.nspowner<>'postgres'::regrole OR has_schema_privilege('anon',n.oid,'USAGE') OR has_schema_privilege('authenticated',n.oid,'USAGE') OR has_schema_privilege('service_role',n.oid,'USAGE')))
+  THEN RETURN NULL; END IF;
+  RETURN jsonb_build_object('priorState','prepared','priorSha',encode(sha256(convert_to(to_jsonb(p)::text,'UTF8')),'hex'),'armApprovalSha',f.approval_sha,'armTime',f.armed_at);
+ END IF;
+ IF EXISTS(SELECT FROM hoopcheck_v9_provision_private.closed_fence_history) THEN
+  old_ok:=hoopcheck_v9_provision_private.closed_fence_history_matches(p_id,p_run,p_revision);
+  IF old_ok IS DISTINCT FROM true THEN RETURN NULL; END IF;
+  SELECT expected_owner INTO STRICT old_owner FROM hoopcheck_v9_provision_private.cleanup_approval WHERE subject_id='e5c72cbe-8417-4750-92d1-d41579854827';
+  IF p_id='bdace7a5-cc46-42ba-9b38-3471dcc2b3af'::uuid AND p_run='52323189828' AND p_revision='894a2b52da1b9ed4e9865af84e44a5438bf8db08' THEN SELECT expected_owner INTO STRICT old_owner2 FROM hoopcheck_v9_provision_private.cleanup_approval WHERE subject_id='30752b95-0461-4d4b-a6e2-dd3025e5734d'::uuid; END IF;
+  IF p_id='18e8a86f-dcff-405c-be86-b52f5a065310'::uuid AND p_revision='fb886332ecaf5dbb3229bde7e973b80f8843d668' THEN
+   SELECT expected_owner INTO STRICT old_owner2 FROM hoopcheck_v9_provision_private.cleanup_approval WHERE subject_id='30752b95-0461-4d4b-a6e2-dd3025e5734d'::uuid;
+   SELECT expected_owner,expected_observer INTO STRICT old_owner3,old_observer3 FROM hoopcheck_v9_provision_private.cleanup_approval WHERE subject_id='bdace7a5-cc46-42ba-9b38-3471dcc2b3af'::uuid;
+   IF old_owner3 IS NULL OR old_observer3 IS NULL OR old_owner3=old_observer3 THEN RETURN NULL; END IF;
+  END IF;
+ END IF;
+ IF hoopcheck_v9_provision_private.dark_controls() IS DISTINCT FROM true OR hoopcheck_v9_qualification_private.notification_history_held() IS DISTINCT FROM true
+ OR EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits)
+ OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.permit WHERE id<>p_id AND NOT (old_ok AND (id='e5c72cbe-8417-4750-92d1-d41579854827' OR (old_owner2 IS NOT NULL AND id='30752b95-0461-4d4b-a6e2-dd3025e5734d') OR (old_owner3 IS NOT NULL AND id='bdace7a5-cc46-42ba-9b38-3471dcc2b3af'))))
+ OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.cleanup_approval WHERE NOT (old_ok AND (subject_id='e5c72cbe-8417-4750-92d1-d41579854827' OR (old_owner2 IS NOT NULL AND subject_id='30752b95-0461-4d4b-a6e2-dd3025e5734d') OR (old_owner3 IS NOT NULL AND subject_id='bdace7a5-cc46-42ba-9b38-3471dcc2b3af'))))
+ OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.manual_entitlement_approval a WHERE NOT (old_owner3 IS NOT NULL AND a.permit_id='bdace7a5-cc46-42ba-9b38-3471dcc2b3af'::uuid AND a.owner_id=old_owner3 AND a.state='revoked' AND encode(sha256(convert_to(to_jsonb(a)::text,'UTF8')),'hex')='0d94212b21811453bb0e9af183530418998ac3d1a6ec915e0fcb9ffff89c0c16'))
+ OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.source_cleanup_receipt)
+ OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.provenance_recovery)
+ OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.startup_abort_receipt WHERE permit_id<>p_id)
+ OR EXISTS(SELECT FROM auth.users u WHERE u.id IS DISTINCT FROM old_owner AND u.id IS DISTINCT FROM old_owner2 AND u.id IS DISTINCT FROM old_owner3 AND u.id IS DISTINCT FROM old_observer3 AND (coalesce(u.raw_app_meta_data,'{}'::jsonb)?'hc_v9_fixture_permit' OR coalesce(u.raw_app_meta_data,'{}'::jsonb)?'hc_v9_fixture_slot'
+   OR u.email IN('export-v9-'||p_id::text||'@example.invalid','export-v9-observer-'||p_id::text||'@example.invalid')
+   OR u.email~'^export-v9-(observer-)?[0-9a-f-]{36}@example\.invalid$'))
+ OR EXISTS(SELECT FROM public.feed_posts WHERE body='Synthetic HoopCheck V9 export source.')
+ OR EXISTS(SELECT FROM public.feed_post_comments WHERE body='Synthetic V9 attachment check.')
+ OR (SELECT count(*) FROM hoopcheck_export_private.jobs)<>1
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE id='e7779833-cb1a-4605-afac-a1df76991eca' AND state='cancelled' AND row_count=0)
+ OR (SELECT count(*) FROM hoopcheck_export_private.events)<>4
+ OR EXISTS(SELECT FROM hoopcheck_export_private.events WHERE job_id<>'e7779833-cb1a-4605-afac-a1df76991eca')
+ OR EXISTS(SELECT FROM hoopcheck_export_private.records)
+ OR EXISTS(SELECT FROM hoopcheck_export_private.inline_comment_items)
+ OR EXISTS(SELECT FROM hoopcheck_export_private.media_inventory)
+ OR EXISTS(SELECT FROM hoopcheck_export_private.media_items)
+ OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.journal)
+ OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_media)
+ OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.privacy_teardown)
+ OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state WHERE lease_until>clock_timestamp())
+ OR EXISTS(SELECT FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND datname=current_database() AND state='active' AND (query ILIKE '%run_account_export_worker%' OR query ILIKE '%hoopcheck_export_private.work_one%' OR query ILIKE '%v9_qualification_%' OR query ILIKE '%v9_provision_%' OR query ILIKE '%v9_provenance_%'))
+ THEN RETURN NULL; END IF;
+ SELECT * INTO p FROM hoopcheck_v9_provision_private.permit WHERE id=p_id;
+ IF FOUND THEN
+  IF p.run_id IS DISTINCT FROM p_run OR p.revision IS DISTINCT FROM p_revision OR p.project_ref IS DISTINCT FROM 'oibsppyngtbfaitlxlvl' OR p.state IS DISTINCT FROM 'prepared' OR p.issued_at<f.armed_at
+  OR num_nonnulls(p.owner_id,p.owner_session,p.observer_id,p.observer_session,p.post_id,p.approved_entitlement_sha,p.approved_authorization_sha,p.approved_subscription_sha,p.approved_manual_fixture_receipt_sha,p.source_armed_at,p.source_write_authorized_at,p.source_written_at,p.source_post_sha,p.source_provider_request_sha,p.source_route_response_sha,p.source_provider_response_sha)<>0
+  THEN RETURN NULL; END IF;
+  prior:='prepared'; prior_sha:=encode(sha256(convert_to(to_jsonb(p)::text,'UTF8')),'hex');
+ ELSE prior:='missing'; prior_sha:=NULL;
+ END IF;
+ -- No temporary caller permission (including a never-used grant) survives.
+ IF EXISTS(SELECT FROM pg_proc x JOIN pg_namespace n ON n.oid=x.pronamespace
+ WHERE ((n.nspname='public' AND (x.proname LIKE 'v9_qualification_%' OR x.proname LIKE 'v9_provision_%' OR x.proname LIKE 'v9_provenance_%')) OR n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private'))
+ AND (has_function_privilege('anon',x.oid,'EXECUTE') OR has_function_privilege('authenticated',x.oid,'EXECUTE') OR has_function_privilege('service_role',x.oid,'EXECUTE')))
+ OR EXISTS(SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private') AND c.relkind IN('r','p','v','m','f')
+ AND (c.relowner<>'postgres'::regrole OR NOT c.relrowsecurity OR c.relacl::text IS DISTINCT FROM '{postgres=arwdDxtm/postgres}' OR EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL)))
+ OR EXISTS(SELECT FROM pg_namespace n WHERE n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private') AND (n.nspowner<>'postgres'::regrole OR has_schema_privilege('anon',n.oid,'USAGE') OR has_schema_privilege('authenticated',n.oid,'USAGE') OR has_schema_privilege('service_role',n.oid,'USAGE')))
+ THEN RETURN NULL; END IF;
+ RETURN jsonb_build_object('priorState',prior,'priorSha',prior_sha,'armApprovalSha',f.approval_sha,'armTime',f.armed_at);
+EXCEPTION WHEN lock_not_available OR insufficient_privilege OR undefined_table OR undefined_function OR undefined_object THEN RETURN NULL;
+END $function$;
+
+CREATE OR REPLACE FUNCTION hoopcheck_v9_qualification_private.release_scheduler_fence(p_id uuid, p_run text, p_revision text, p_terminal_sha text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+DECLARE p hoopcheck_v9_qualification_private.permits; has_v boolean;
+BEGIN
+ IF current_user<>'postgres' OR p_terminal_sha IS NULL OR p_terminal_sha !~ '^[0-9a-f]{64}$' THEN RETURN false; END IF;
+ IF (SELECT count(*)=60 FROM (VALUES
+ ('hoopcheck_v9_provision_private.closed_fence_history_matches(uuid,text,text)','__NEW_HASH_CLOSED_FENCE_HISTORY_MATCHES__',false,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_export_private.work_one()','c696c55083880fb5dd8779140c7ecee8',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres,service_role=X/postgres}'),
+ ('hoopcheck_v9_provision_private.dark_controls()','1ddacbef8da754629e75610983994ce5',false,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.exact_entitlement(hoopcheck_v9_provision_private.permit)','6959f2c9313bfd49c7ccc45f2b9b70cb',false,'s',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.manual_catalog_ok()','8d1ac3761241329af5033f0951c6b350',false,'s',ARRAY['search_path=pg_catalog, public'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.manual_fixture_exact(uuid,text,text,text)','06ae43c090767f096fb36617fba61fc1',false,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.pre_provenance_terminal_digest(uuid,text,text)','__NEW_HASH_PRE_PROVENANCE_TERMINAL_DIGEST__',false,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.preserved_provision_sha(hoopcheck_v9_provision_private.permit)','f69e5880a7b08135670a56bfd6c6022f',false,'s',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.preserved_qualification_sha(hoopcheck_v9_qualification_private.permits)','44e5ad8661ee666bbf0111125782b24e',false,'s',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.provenance_actors_terminal(hoopcheck_v9_provision_private.permit)','a282b141626e8153142016b922a0dba5',false,'s',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.provenance_job_terminal(hoopcheck_v9_qualification_private.permits,hoopcheck_v9_provision_private.provenance_recovery)','bd573486ad748f6d7e66d7a904d79625',false,'s',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.provenance_manual_revoked(hoopcheck_v9_provision_private.permit)','332482c8e5ed546732ecae216f7bd379',false,'s',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.provenance_recovery_controls(hoopcheck_v9_provision_private.permit,hoopcheck_v9_qualification_private.permits,hoopcheck_v9_provision_private.provenance_recovery)','2c14b5722395145de730f07bea720c44',false,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.provenance_source_terminal(hoopcheck_v9_provision_private.permit,hoopcheck_v9_qualification_private.permits,hoopcheck_v9_provision_private.provenance_recovery)','0b1e1d361cef0dbd07dd84bf63c92c31',false,'s',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.provenance_terminal_digest(hoopcheck_v9_provision_private.permit,hoopcheck_v9_qualification_private.permits,hoopcheck_v9_provision_private.provenance_recovery)','d10da53ad465970e15dab5e4d5621524',false,'s',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.provenance_terminal_matches(uuid,text,text,text)','32f7001c899f3598e32a333eeb5dd5c1',false,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.record_startup_abort(uuid,text,text,text,timestamptz,text,text)','__NEW_HASH_RECORD_STARTUP_ABORT__',false,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.recovery_actors(hoopcheck_v9_provision_private.permit)','c05fe7d5bdeff871360cd6dcad88550f',false,'s',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.second_failed_recovery_revision_authorized(hoopcheck_v9_provision_private.permit,hoopcheck_v9_provision_private.cleanup_approval)','f445bc2d7fe8c68289d0c4ee8301cb51',false,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.recovery_revision_authorized(hoopcheck_v9_provision_private.permit,hoopcheck_v9_provision_private.cleanup_approval)','37ab366ea793250b729829336442e8b7',false,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.retirement_catalog_sha()','beba9667c0c68f5244e8b8cc662f9419',false,'s',ARRAY['search_path=pg_catalog, public'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.source_catalog_ok()','bef75c7564d541f5fa116fcea24392dc',false,'s',ARRAY['search_path=pg_catalog, public'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.source_cleanup_graph_ok()','7a7984d1fe28788881a023cf1356784c',false,'s',ARRAY['search_path=pg_catalog, public'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.startup_abort_no_effect(uuid,text,text)','__NEW_HASH_STARTUP_ABORT_NO_EFFECT__',false,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_provision_private.startup_abort_terminal_digest(uuid,text,text)','1af6d33a00223f3eafe0e4b1f5486752',false,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.admit_exact(uuid,uuid,uuid,uuid,text)','8ddee88755439ae9f5caa77cc67baddd',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.app_review_broker_no_effect()','7fb873197ff319540038dade5ae542c9',false,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.arm_scheduler_fence(uuid,text,text,text)','e65aef7dc83a4eb513ebded3dd1d5d30',false,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.bound_phase(hoopcheck_v9_qualification_private.permits,text)','3bcb54f916706dc19d90c30a6b6aeaa2',false,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.claim_exact(uuid,uuid,uuid,text,text,text,uuid)','968ed33d610ad94fd9eae7f5e0ba714c',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.cleanup_controls(hoopcheck_v9_qualification_private.permits)','785c02136a6750b8c83f66267d0f59e8',false,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.exact_live(hoopcheck_v9_qualification_private.permits)','7ee750b79456c9d41216250cec9ac798',false,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.manifest_exact(uuid,uuid,uuid)','f731798313413935b448a9b050b91250',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.notification_history_held()','66ccb58fce0d8745abc40b19a20e0296',false,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.owner_action_exact(uuid,text,uuid,bigint)','54ac5793856bb0b99f9af75935d88df0',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.publish_exact(uuid,uuid,uuid,uuid,text,text,text)','30b4c5d1d2245b36136311029bb49f5e',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.qual_transport_exact()','590b92d6d14fcb18efb4f6d911390cdf',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.record_approval_exact(uuid,uuid,uuid,uuid)','72b1ed914d782efcb4c9f26d38a76bea',false,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.record_text_exact(uuid,uuid,uuid,uuid,text)','a0620cee15cbc71687157379f66d845d',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.resolve_exact(uuid,uuid,uuid,uuid)','d660934b9e14c08a694b2e101203a764',false,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.seal_absent(uuid,text,text)','3a25c97d8ce666bd36f9f6b5bafb41d7',false,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('hoopcheck_v9_qualification_private.work_one_exact(uuid,text,text)','fb8580feee3cac404640f2d5b0cd34e4',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('public.run_account_export_worker()','e1e347c1d8bc73a55fd79475ee2d51a1',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres,service_role=X/postgres}'),
+ ('public.v9_provenance_bind_owner_exact(uuid,text,text,text,text)','1f0fdc017bda0e3af4d8e119d990cace',true,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('public.v9_provenance_cancel_queued_exact(uuid,text,text,text,text)','3560ece4f58c036c29efc57a7948f998',true,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('public.v9_provenance_recovery_exact(uuid,text,text,text,text,text,text)','e1cd98728942cb07743be9bd14cee9cd',true,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('public.v9_provenance_seal_exact(uuid,text,text,text,text,text,text)','013b4d61f4550749eab46dfcb33ecda1',true,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('public.v9_provision_bind_cleanup_owner(uuid,text,text,text)','f8d3b681ba0e92d8660091f9132abd32',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('public.v9_provision_exact(uuid,text,text,text,jsonb)','__NEW_HASH_V9_PROVISION_EXACT__',true,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('public.v9_provision_recovery_exact(uuid,text,text,text,text,text,text)','7af3f1451d0025cc11d40f233c2f6c87',true,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('public.v9_provision_remove_source_exact(uuid,text,text,text)','5f218ae329013b99c2159e952b170ae2',true,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('public.v9_provision_write_source_exact(uuid,text,text)','d2569b781a80f0661f88ed77f65fe451',true,'v',ARRAY['search_path=""','TimeZone=UTC'],'{postgres=X/postgres}'),
+ ('public.v9_qualification_cleanup_exact(uuid,text,text,text,text)','182e694607a381f9edb0cb30bd905ed9',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('public.v9_qualification_cleanup_preflight(uuid,text,text,text)','c2cbd0245f5ea2413e6ef61f885e666c',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('public.v9_qualification_observer_exact(uuid,text,text,uuid,uuid)','f6780a14d49d056025125835c22d23fc',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('public.v9_qualification_owner_exact(uuid,text,text,text,uuid,uuid,text,text)','6ccba6f1152a33b45d1361b466e03a40',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('public.v9_qualification_record_provider_exact(uuid,uuid,uuid,text,text,text,int,text,text,text,text,text,text,text,text)','5f2f1cf3694564815560a30009977058',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('public.v9_qualification_reserve_exact(uuid,uuid,uuid,text,text,uuid,uuid,uuid,text,text,text)','c9568905ebcef1ff5e7a4efa133a19fb',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('public.v9_qualification_reviewing_exact(uuid,uuid,uuid,text,text)','4a623d9cca5b835fd7142cab2dba4d7a',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}'),
+ ('public.v9_qualification_worker_exact(uuid,text,text,text,text,integer,text,text)','6a24bed685d1cbbfcf3d7b9fd7f8f569',true,'v',ARRAY['search_path=""'],'{postgres=X/postgres}')
+ ) AS pin(sig,body,definer,vol,config,acl) JOIN pg_proc f ON f.oid=to_regprocedure(pin.sig)
+ WHERE md5(f.prosrc)=pin.body AND f.proowner='postgres'::regrole AND f.prosecdef=pin.definer AND f.provolatile::text=pin.vol AND f.proconfig=pin.config AND f.proacl::text=pin.acl) IS DISTINCT FROM true OR (SELECT count(*)=95 FROM (VALUES
+ ('auth.mfa_factors','supabase_auth_admin','strong'),
+ ('auth.refresh_tokens','supabase_auth_admin','strong'),
+ ('auth.sessions','supabase_auth_admin','strong'),
+ ('auth.users','supabase_auth_admin','strong'),
+ ('hoop_dm_private.conversations','postgres','strong'),
+ ('hoop_dm_private.message_attachments','postgres','strong'),
+ ('hoop_dm_private.message_checks','postgres','strong'),
+ ('hoop_dm_private.message_hidden','postgres','strong'),
+ ('hoop_dm_private.messages','postgres','strong'),
+ ('hoop_dm_private.notice_config','postgres','strong'),
+ ('hoopcheck_app_review_private.apple_operations','hoopcheck_app_review_broker','access_share'),
+ ('hoopcheck_app_review_private.enrollments','hoopcheck_app_review_broker','access_share'),
+ ('hoopcheck_app_review_private.lease_keys','hoopcheck_app_review_broker','access_share'),
+ ('hoopcheck_app_review_private.resources','hoopcheck_app_review_broker','access_share'),
+ ('hoopcheck_app_review_private.sessions','hoopcheck_app_review_broker','access_share'),
+ ('hoopcheck_app_review_private.settings','hoopcheck_app_review_broker','access_share'),
+ ('hoopcheck_app_review_private.subjects','hoopcheck_app_review_broker','access_share'),
+ ('hoopcheck_comment_attachment_private.inline_limits','postgres','strong'),
+ ('hoopcheck_comment_attachment_private.inline_media','postgres','strong'),
+ ('hoopcheck_comment_attachment_private.journal','postgres','strong'),
+ ('hoopcheck_comment_attachment_private.policy','postgres','strong'),
+ ('hoopcheck_comment_attachment_private.privacy_teardown','postgres','strong'),
+ ('hoopcheck_comment_checks_private.hoopfeed_checks','postgres','strong'),
+ ('hoopcheck_deletion_private.frozen_accounts','postgres','strong'),
+ ('hoopcheck_deletion_private.worker_config','postgres','strong'),
+ ('hoopcheck_deletion_private.worker_state','postgres','strong'),
+ ('hoopcheck_export_private.comment_v9_legacy_media_policy','postgres','strong'),
+ ('hoopcheck_export_private.comment_v9_release_policy','postgres','strong'),
+ ('hoopcheck_export_private.comment_v9_worker_policy','postgres','strong'),
+ ('hoopcheck_export_private.events','postgres','strong'),
+ ('hoopcheck_export_private.inline_comment_items','postgres','strong'),
+ ('hoopcheck_export_private.inline_comment_policy','postgres','strong'),
+ ('hoopcheck_export_private.jobs','postgres','strong'),
+ ('hoopcheck_export_private.media_inventory','postgres','strong'),
+ ('hoopcheck_export_private.media_items','postgres','strong'),
+ ('hoopcheck_export_private.media_policy','postgres','strong'),
+ ('hoopcheck_export_private.policy','postgres','strong'),
+ ('hoopcheck_export_private.records','postgres','strong'),
+ ('hoopcheck_export_private.v5_qualification_permit','postgres','strong'),
+ ('hoopcheck_follow_alert_private.config','postgres','strong'),
+ ('hoopcheck_notification_qualification_private.actor','postgres','strong'),
+ ('hoopcheck_notification_qualification_private.permit','postgres','strong'),
+ ('hoopcheck_notification_qualification_private.physical_proof','postgres','strong'),
+ ('hoopcheck_notification_qualification_private.recovery_approval','postgres','strong'),
+ ('hoopcheck_notification_retry_private.actor','postgres','strong'),
+ ('hoopcheck_notification_retry_private.history_pin','postgres','strong'),
+ ('hoopcheck_notification_retry_private.permit','postgres','strong'),
+ ('hoopcheck_notification_retry_private.physical_proof','postgres','strong'),
+ ('hoopcheck_notification_web_compat_private.actor','postgres','strong'),
+ ('hoopcheck_notification_web_compat_private.history_pin','postgres','strong'),
+ ('hoopcheck_notification_web_compat_private.permit','postgres','strong'),
+ ('hoopcheck_notification_web_compat_private.physical_proof','postgres','strong'),
+ ('hoopcheck_private_group.notification_config','postgres','strong'),
+ ('hoopcheck_push_private.deliveries','postgres','strong'),
+ ('hoopcheck_push_private.dm2_config','postgres','strong'),
+ ('hoopcheck_push_private.group_config','postgres','strong'),
+ ('hoopcheck_reel_submission_private.approved_sources','postgres','strong'),
+ ('hoopcheck_reel_submission_private.requests','postgres','strong'),
+ ('hoopcheck_story_inspection.publications','postgres','strong'),
+ ('hoopcheck_v9_provision_private.cleanup_approval','postgres','strong'),
+ ('hoopcheck_v9_provision_private.manual_entitlement_approval','postgres','strong'),
+ ('hoopcheck_v9_provision_private.permit','postgres','strong'),
+ ('hoopcheck_v9_provision_private.provenance_recovery','postgres','strong'),
+ ('hoopcheck_v9_provision_private.source_cleanup_receipt','postgres','strong'),
+ ('hoopcheck_v9_provision_private.startup_abort_receipt','postgres','strong'),
+ ('hoopcheck_v9_qualification_private.permits','postgres','strong'),
+ ('hoopcheck_v9_provision_private.unused_cleanup_history','postgres','strong'),
+ ('hoopcheck_v9_provision_private.closed_fence_history','postgres','strong'),
+ ('hoopcheck_v9_qualification_private.scheduler_fence','postgres','strong'),
+ ('hoopfeed_check_alert_private.config','postgres','strong'),
+ ('hoopfeed_check_alert_private.source','postgres','strong'),
+ ('hoopfeed_comment_alert_private.config','postgres','strong'),
+ ('hoopfeed_comment_alert_private.source','postgres','strong'),
+ ('hoopfeed_text_receipt_private.claim','postgres','strong'),
+ ('hoopfeed_text_receipt_private.policy','postgres','strong'),
+ ('private.story_checks','postgres','strong'),
+ ('private.story_reactions','postgres','strong'),
+ ('public.account_deletion_requests','postgres','strong'),
+ ('public.admin_roles','postgres','strong'),
+ ('public.apple_memberships','postgres','strong'),
+ ('public.feed_poll_votes','postgres','strong'),
+ ('public.feed_post_archives','postgres','strong'),
+ ('public.feed_post_bookmarks','postgres','strong'),
+ ('public.feed_post_checks','postgres','strong'),
+ ('public.feed_post_comments','postgres','strong'),
+ ('public.feed_posting_activity','postgres','strong'),
+ ('public.feed_posts','postgres','strong'),
+ ('public.hoop_dm_signals','postgres','strong'),
+ ('public.notifications','postgres','strong'),
+ ('public.play_memberships','postgres','strong'),
+ ('public.player_contact_messages','postgres','strong'),
+ ('public.player_contact_requests','postgres','strong'),
+ ('public.profiles','postgres','strong'),
+ ('public.subscriptions','postgres','strong'),
+ ('public.user_blocks','postgres','strong')
+ ) AS v(rel,owner,mode) JOIN pg_class c ON c.oid=to_regclass(v.rel)
+ WHERE pg_get_userbyid(c.relowner)=v.owner AND has_table_privilege('postgres',c.oid,'SELECT')
+ AND (v.mode='access_share' OR (has_table_privilege('postgres',c.oid,'UPDATE') AND has_table_privilege('postgres',c.oid,'DELETE') AND has_table_privilege('postgres',c.oid,'TRUNCATE') AND has_table_privilege('postgres',c.oid,'MAINTAIN')))) IS DISTINCT FROM true OR hoopcheck_v9_provision_private.retirement_catalog_sha() IS DISTINCT FROM 'efcdceed57a2f110491bce139dfb83adee3d90b7217d45af852581ce8c76ba13' THEN RETURN false; END IF;
+ LOCK TABLE hoopcheck_v9_qualification_private.scheduler_fence,hoopcheck_v9_qualification_private.permits IN SHARE ROW EXCLUSIVE MODE NOWAIT;
+ LOCK TABLE hoopcheck_v9_provision_private.unused_cleanup_history,hoopcheck_v9_provision_private.closed_fence_history,hoopcheck_v9_provision_private.permit,hoopcheck_v9_provision_private.cleanup_approval,hoopcheck_v9_provision_private.manual_entitlement_approval,hoopcheck_v9_provision_private.source_cleanup_receipt,hoopcheck_v9_provision_private.provenance_recovery,hoopcheck_v9_provision_private.startup_abort_receipt IN SHARE MODE NOWAIT;
+ LOCK TABLE hoopcheck_export_private.policy,hoopcheck_export_private.jobs,hoopcheck_export_private.comment_v9_worker_policy,hoopcheck_export_private.comment_v9_release_policy,hoopcheck_export_private.inline_comment_policy,hoopcheck_export_private.media_policy,hoopcheck_export_private.comment_v9_legacy_media_policy,hoopcheck_comment_attachment_private.policy,hoopcheck_comment_attachment_private.inline_limits,hoopcheck_comment_attachment_private.journal,hoopcheck_comment_attachment_private.inline_media,hoopcheck_export_private.inline_comment_items,hoopcheck_deletion_private.worker_config,hoopcheck_deletion_private.worker_state,public.account_deletion_requests IN SHARE MODE NOWAIT;
+ IF hoopcheck_v9_qualification_private.notification_history_held() IS DISTINCT FROM true THEN RETURN false; END IF;
+ LOCK TABLE auth.users,auth.sessions,auth.refresh_tokens,public.feed_posts,public.feed_post_comments,public.feed_posting_activity IN SHARE MODE NOWAIT;
+ IF NOT EXISTS(SELECT FROM hoopcheck_v9_qualification_private.scheduler_fence WHERE singleton AND state='held' AND permit_id=p_id AND run_id=p_run AND revision=p_revision) THEN RETURN false; END IF;
+ IF EXISTS(SELECT FROM hoopcheck_v9_provision_private.closed_fence_history) AND hoopcheck_v9_provision_private.closed_fence_history_matches(p_id,p_run,p_revision) IS DISTINCT FROM true THEN RETURN false; END IF;
+ SELECT * INTO p FROM hoopcheck_v9_qualification_private.permits WHERE id=p_id;
+ has_v:=FOUND;
+ IF has_v AND (p.run_id IS DISTINCT FROM p_run OR p.revision IS DISTINCT FROM p_revision OR p.state<>'sealed' OR p.project_ref IS DISTINCT FROM 'oibsppyngtbfaitlxlvl') THEN RETURN false; END IF;
+ IF NOT EXISTS(SELECT FROM hoopcheck_export_private.policy q WHERE q.singleton AND NOT q.enabled AND q.scope_version IS NULL AND q.download_ttl IS NULL AND q.max_attempts IS NULL AND q.retry_delay IS NULL AND q.request_interval IS NULL AND q.max_rows IS NULL)
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.comment_v9_worker_policy q WHERE q.singleton AND NOT q.enabled)
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.comment_v9_release_policy q WHERE q.singleton AND NOT q.enabled AND NOT q.signed_transport_accepted AND NOT q.client_compatibility_accepted)
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.inline_comment_policy q WHERE q.singleton AND NOT q.enabled AND q.accepted_scope IS NULL AND q.max_objects IS NULL)
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.media_policy q WHERE q.singleton AND NOT q.enabled AND q.max_objects IS NULL AND q.max_file_bytes IS NULL)
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.comment_v9_legacy_media_policy q WHERE q.singleton AND NOT q.enabled)
+ OR NOT EXISTS(SELECT FROM hoopcheck_comment_attachment_private.policy q WHERE q.singleton AND NOT q.enabled AND NOT q.lifecycle_accepted)
+ OR NOT EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_limits q WHERE q.singleton AND NOT q.accepted AND q.used_bytes=0)
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.worker_config q WHERE q.singleton AND NOT q.worker_enabled)
+ OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state WHERE lease_until>clock_timestamp())
+ OR NOT coalesce(hoopcheck_deletion_private.apple_step6_fresh_history_matches(),false)
+ OR (SELECT count(*) FROM public.account_deletion_requests WHERE status IN ('pending','processing','failed'))<>2
+ OR EXISTS(SELECT FROM public.account_deletion_requests r WHERE r.status IN ('pending','processing','failed') AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.apple_step6_preparation_permit a WHERE a.request_id=r.id AND a.owner_id=r.user_id) AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.apple_step6_fresh_preparation_permit a WHERE a.request_id=r.id AND a.owner_id=r.user_id))
+ OR EXISTS(SELECT FROM cron.job WHERE active AND (jobname ILIKE '%export%' OR jobname ILIKE '%deletion%' OR command ILIKE '%run_account_export_worker%' OR command ILIKE '%account_deletion%'))
+ THEN RETURN false; END IF;
+ -- Common terminal controls are unchanged; this independent receipt helper
+ -- additionally proves provisioning/late-recovery evidence and exact fixture
+ -- cleanup. A failed/no-provenance seal never becomes a qualification pass.
+ IF EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits WHERE state<>'sealed')
+ OR EXISTS(SELECT FROM hoopcheck_v9_provision_private.permit WHERE id<>p_id AND state<>'sealed' AND NOT (((p_id='29fc0285-5694-4170-bc77-2b92c2461d3a'::uuid AND p_run='52388750265' AND p_revision='7748e104eaf19c748e838946ee29421b740decaa') OR (p_id='bbcfefb1-c7b6-4140-8070-a8339cc5646b'::uuid AND p_run='52440121614' AND p_revision='bb46314035895a53bbe39e86585e0a28038ed6af') OR (p_id='__EIGHTH_PERMIT__'::uuid AND p_run='__EIGHTH_RUN__' AND p_revision='__EIGHTH_REVISION__')) AND id='7875c032-1791-4825-b626-8791a021b624'::uuid AND state='prepared' AND hoopcheck_v9_provision_private.closed_fence_history_matches(p_id,p_run,p_revision) IS TRUE))
+ OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.journal)
+ OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_media)
+ OR EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE state IN ('queued','ready'))
+ THEN RETURN false; END IF;
+ IF EXISTS(SELECT FROM hoopcheck_v9_provision_private.startup_abort_receipt WHERE permit_id<>p_id AND NOT (((p_id='29fc0285-5694-4170-bc77-2b92c2461d3a'::uuid AND p_run='52388750265' AND p_revision='7748e104eaf19c748e838946ee29421b740decaa') OR (p_id='bbcfefb1-c7b6-4140-8070-a8339cc5646b'::uuid AND p_run='52440121614' AND p_revision='bb46314035895a53bbe39e86585e0a28038ed6af') OR (p_id='__EIGHTH_PERMIT__'::uuid AND p_run='__EIGHTH_RUN__' AND p_revision='__EIGHTH_REVISION__')) AND permit_id='7875c032-1791-4825-b626-8791a021b624'::uuid AND hoopcheck_v9_provision_private.closed_fence_history_matches(p_id,p_run,p_revision) IS TRUE)) THEN RETURN false; END IF;
+ IF has_v THEN
+ IF EXISTS(SELECT FROM hoopcheck_v9_provision_private.startup_abort_receipt WHERE permit_id=p_id) THEN RETURN false; END IF;
+ IF hoopcheck_v9_provision_private.provenance_terminal_matches(p_id,p_run,p_revision,p_terminal_sha) IS DISTINCT FROM true THEN RETURN false; END IF;
+ IF p.cleanup_run_id IS NULL OR p.observer_id IS NULL OR p.owner_id=p.observer_id
+ OR NOT EXISTS(SELECT FROM auth.users u WHERE u.id=p.owner_id AND u.email='export-v9-'||p.id::text||'@example.invalid' AND u.banned_until>clock_timestamp())
+ OR NOT EXISTS(SELECT FROM auth.users u WHERE u.id=p.observer_id AND u.email='export-v9-observer-'||p.id::text||'@example.invalid' AND u.banned_until>clock_timestamp())
+ OR EXISTS(SELECT FROM auth.sessions WHERE user_id IN(p.owner_id,p.observer_id))
+ OR EXISTS(SELECT FROM auth.refresh_tokens WHERE user_id::text IN(p.owner_id::text,p.observer_id::text))
+ OR EXISTS(SELECT FROM public.feed_posts WHERE id=p.post_id)
+ OR EXISTS(SELECT FROM public.feed_post_comments WHERE id=p.comment_id OR post_id=p.post_id)
+ OR EXISTS(SELECT FROM public.feed_posting_activity WHERE user_id IN(p.owner_id,p.observer_id))
+ OR EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits WHERE id<>p.id AND state<>'sealed')
+ OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.journal) OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_media)
+ OR EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE state IN ('queued','ready') OR (id=p.job_id AND (owner_id IS DISTINCT FROM p.owner_id OR state NOT IN ('cancelled','expired','failed') OR row_count IS DISTINCT FROM 0::bigint)))
+ OR EXISTS(SELECT FROM hoopcheck_export_private.records WHERE job_id=p.job_id)
+ OR EXISTS(SELECT FROM hoopcheck_export_private.inline_comment_items WHERE job_id=p.job_id)
+ THEN RETURN false; END IF;
+ ELSE
+ IF EXISTS(SELECT FROM hoopcheck_v9_provision_private.startup_abort_receipt WHERE permit_id=p_id) THEN
+  IF hoopcheck_v9_provision_private.startup_abort_terminal_digest(p_id,p_run,p_revision) IS DISTINCT FROM p_terminal_sha THEN RETURN false; END IF;
+ ELSE
+  IF hoopcheck_v9_provision_private.pre_provenance_terminal_digest(p_id,p_run,p_revision) IS DISTINCT FROM p_terminal_sha THEN RETURN false; END IF;
+ END IF;
+ END IF;
+ -- Explicit ACL scan includes every new public and private qualification and provisioning function.
+ IF EXISTS(SELECT FROM pg_proc f JOIN pg_namespace n ON n.oid=f.pronamespace
+ WHERE ((n.nspname='public' AND (f.proname LIKE 'v9_qualification_%' OR f.proname LIKE 'v9_provision_%' OR f.proname LIKE 'v9_provenance_%')) OR n.nspname IN ('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private'))
+ AND (has_function_privilege('anon',f.oid,'EXECUTE') OR has_function_privilege('authenticated',f.oid,'EXECUTE') OR has_function_privilege('service_role',f.oid,'EXECUTE')))
+ THEN RETURN false;END IF;
+ -- Refuse an unrecognized remaining private table grant or namespace
+ -- exposure, including column-specific DML and SELECT grants.
+ IF EXISTS(SELECT FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+ WHERE n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private') AND c.relkind IN ('r','p','v','m','f')
+ AND (c.relowner<>'postgres'::regrole OR NOT c.relrowsecurity OR c.relacl::text IS DISTINCT FROM '{postgres=arwdDxtm/postgres}'
+ OR EXISTS(SELECT FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped AND a.attacl IS NOT NULL)))
+ OR EXISTS(SELECT FROM pg_namespace n WHERE n.nspname IN('hoopcheck_v9_qualification_private','hoopcheck_v9_provision_private')
+ AND (n.nspowner<>'postgres'::regrole OR has_schema_privilege('anon',n.oid,'USAGE') OR has_schema_privilege('authenticated',n.oid,'USAGE') OR has_schema_privilege('service_role',n.oid,'USAGE')))
+ THEN RETURN false; END IF;
+ IF hoopcheck_v9_provision_private.retirement_catalog_sha() IS DISTINCT FROM 'efcdceed57a2f110491bce139dfb83adee3d90b7217d45af852581ce8c76ba13' THEN RETURN false; END IF;
+ UPDATE hoopcheck_v9_qualification_private.scheduler_fence SET state='released',terminal_sha=p_terminal_sha,released_at=clock_timestamp()
+ WHERE singleton AND state='held'; RETURN FOUND;
+EXCEPTION WHEN lock_not_available THEN RETURN false;
+END $function$;
+
+CREATE OR REPLACE FUNCTION public.v9_provision_exact(p_id uuid, p_run text, p_revision text, p_action text, p_args jsonb DEFAULT '{}'::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+ SET "TimeZone" TO 'UTC'
+AS $function$
+DECLARE p hoopcheck_v9_provision_private.permit; u uuid; sid uuid; slot text; v_expected_actor_email text; post uuid; sub text; ans jsonb;
+BEGIN
+ IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' OR p_args IS NULL OR jsonb_typeof(p_args)<>'object' OR p_action IS NULL OR p_action NOT IN('reserve','actor','ready-source','arm-source','authorize-write','bind-source') THEN RAISE EXCEPTION 'Provisioning held' USING ERRCODE='42501'; END IF;
+ SELECT * INTO STRICT p FROM hoopcheck_v9_provision_private.permit WHERE id=p_id AND run_id=p_run AND revision=p_revision FOR UPDATE NOWAIT;
+ IF p.project_ref<>'oibsppyngtbfaitlxlvl' OR p.expires_at<=clock_timestamp() OR p.state IN('held','sealed','provenance-bound') OR hoopcheck_v9_provision_private.dark_controls() IS DISTINCT FROM true
+ OR NOT EXISTS(SELECT FROM hoopcheck_v9_qualification_private.scheduler_fence WHERE singleton AND state='held' AND permit_id=p.id AND run_id=p.run_id AND revision=p.revision)
+ OR (p.id='7875c032-1791-4825-b626-8791a021b624'::uuid AND hoopcheck_v9_provision_private.closed_fence_history_matches(p.id,p.run_id,p.revision) IS DISTINCT FROM true)
+ OR (p.id='29fc0285-5694-4170-bc77-2b92c2461d3a'::uuid AND hoopcheck_v9_provision_private.closed_fence_history_matches(p.id,p.run_id,p.revision) IS DISTINCT FROM true)
+ OR (p.id='bbcfefb1-c7b6-4140-8070-a8339cc5646b'::uuid AND hoopcheck_v9_provision_private.closed_fence_history_matches(p.id,p.run_id,p.revision) IS DISTINCT FROM true)
+ OR (p.id='__EIGHTH_PERMIT__'::uuid AND hoopcheck_v9_provision_private.closed_fence_history_matches(p.id,p.run_id,p.revision) IS DISTINCT FROM true)
+ OR EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits WHERE state IN ('prepared','reviewing','provider-reviewed','held'))
+ THEN RAISE EXCEPTION 'Provisioning held' USING ERRCODE='42501'; END IF;
+ ans:=jsonb_build_object('project',p.project_ref,'permit',p.id,'run',p.run_id,'revision',p.revision);
+ CASE p_action
+ WHEN 'reserve' THEN
+  IF p.state<>'prepared' OR p.cleanup_approved_at>clock_timestamp() OR (SELECT count(*) FROM jsonb_object_keys(p_args))<>1 OR p_args->>'expiresAt' IS DISTINCT FROM to_char(p.expires_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') OR p.expires_at>clock_timestamp()+interval '15 minutes'
+    OR EXISTS(SELECT FROM auth.users WHERE raw_app_meta_data ? 'hc_v9_fixture_permit' AND raw_app_meta_data->>'hc_v9_fixture_permit'=p.id::text)
+    OR EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE id=p.job_id)
+  THEN RAISE EXCEPTION 'Reserve held'; END IF;
+  UPDATE hoopcheck_v9_provision_private.permit SET state='reserved' WHERE id=p.id;
+  RETURN ans||jsonb_build_object('state','reserved','expiresAt',p_args->>'expiresAt','sourceIntentId',p.source_intent_id,'requestId',p.request_id,'jobId',p.job_id,'cleanupCatalogSha',p.cleanup_catalog_sha);
+ WHEN 'actor' THEN
+  IF p.state NOT IN('reserved','actors') OR (SELECT count(*) FROM jsonb_object_keys(p_args))<>3 THEN RAISE EXCEPTION 'Actor held'; END IF;
+  slot:=p_args->>'slot';u:=(p_args->>'owner')::uuid;sid:=(p_args->>'session')::uuid;
+  IF slot IS NULL OR slot NOT IN('owner','observer') OR u IS NULL OR sid IS NULL OR (slot='owner' AND p.owner_id IS NOT NULL) OR (slot='observer' AND p.observer_id IS NOT NULL) THEN RAISE EXCEPTION 'Actor held'; END IF;
+  v_expected_actor_email:='export-v9-'||CASE WHEN slot='observer' THEN 'observer-' ELSE '' END||p.id::text||'@example.invalid';
+  IF NOT EXISTS(SELECT FROM auth.users a JOIN auth.sessions s ON s.user_id=a.id AND s.id=sid WHERE a.id=u AND a.email=v_expected_actor_email AND a.email_confirmed_at IS NOT NULL AND a.role='authenticated' AND NOT a.is_anonymous AND (a.banned_until IS NULL OR a.banned_until<=clock_timestamp()) AND a.raw_app_meta_data->>'hc_v9_fixture_permit'=p.id::text AND a.raw_app_meta_data->>'hc_v9_fixture_slot'=slot AND (s.not_after IS NULL OR s.not_after>clock_timestamp()) AND s.aal::text IN('aal1','aal2'))
+  OR EXISTS(SELECT FROM auth.sessions WHERE user_id=u AND id<>sid) OR EXISTS(SELECT FROM public.profiles WHERE id=u) OR EXISTS(SELECT FROM public.admin_roles WHERE user_id=u) OR EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts WHERE owner_id=u)
+  THEN RAISE EXCEPTION 'Actual actor proof held'; END IF;
+  INSERT INTO public.profiles(id,display_name,account_type,profile_visibility,is_adult,moderation_status) VALUES(u,'V9-SYNTHETIC-'||upper(slot),'fan','private',true,'normal');
+  UPDATE hoopcheck_v9_provision_private.permit SET owner_id=CASE WHEN slot='owner' THEN u ELSE owner_id END,owner_session=CASE WHEN slot='owner' THEN sid ELSE owner_session END,observer_id=CASE WHEN slot='observer' THEN u ELSE observer_id END,observer_session=CASE WHEN slot='observer' THEN sid ELSE observer_session END,state='actors' WHERE id=p.id;
+  RETURN ans||jsonb_build_object('state','actor-bound','slot',slot);
+ WHEN 'ready-source' THEN
+  IF p_args<>'{}'::jsonb OR p.state<>'actors' OR num_nonnulls(p.owner_id,p.owner_session,p.observer_id,p.observer_session)<>4
+   OR hoopcheck_comment_attachment_private.live(p.owner_id,p.owner_session) IS DISTINCT FROM true
+   OR hoopcheck_comment_attachment_private.live(p.observer_id,p.observer_session) IS DISTINCT FROM true
+  THEN RAISE EXCEPTION 'Source readiness held'; END IF;
+  RETURN ans||jsonb_build_object('state',CASE WHEN hoopcheck_v9_provision_private.exact_entitlement(p) IS TRUE THEN 'ready' ELSE 'pending' END);
+ WHEN 'arm-source' THEN
+  IF p_args<>'{}'::jsonb OR p.state<>'actors' OR num_nonnulls(p.owner_id,p.owner_session,p.observer_id,p.observer_session)<>4
+   OR hoopcheck_comment_attachment_private.live(p.owner_id,p.owner_session) IS DISTINCT FROM true
+   OR hoopcheck_comment_attachment_private.live(p.observer_id,p.observer_session) IS DISTINCT FROM true
+   OR hoopcheck_v9_provision_private.exact_entitlement(p) IS DISTINCT FROM true
+   OR EXISTS(SELECT FROM public.feed_posts WHERE author_id IN(p.owner_id,p.observer_id))
+   OR EXISTS(SELECT FROM public.feed_posting_activity WHERE user_id IN(p.owner_id,p.observer_id))
+  THEN RAISE EXCEPTION 'Source arm held'; END IF;
+  UPDATE hoopcheck_v9_provision_private.permit SET state='source-armed',source_armed_at=clock_timestamp() WHERE id=p.id AND source_armed_at IS NULL;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Source arm replay held'; END IF;
+  RETURN ans||jsonb_build_object('state','source-armed','sourceIntentId',p.source_intent_id);
+ WHEN 'authorize-write' THEN
+  IF p.state<>'source-armed' OR p.source_armed_at IS NULL OR p.source_write_authorized_at IS NOT NULL
+  OR (SELECT count(*) FROM jsonb_object_keys(p_args))<>2 OR p_args->>'providerRequestSha' IS DISTINCT FROM '292c2570f780c94d22d805f15d2809622a7ba66cbd9e7b87b7d092722e9c7581' OR coalesce(p_args->>'providerResponseSha','')!~'^[0-9a-f]{64}$'
+  OR hoopcheck_v9_provision_private.exact_entitlement(p) IS DISTINCT FROM true
+  OR hoopcheck_comment_attachment_private.live(p.owner_id,p.owner_session) IS DISTINCT FROM true
+  OR hoopcheck_comment_attachment_private.live(p.observer_id,p.observer_session) IS DISTINCT FROM true
+  OR EXISTS(SELECT FROM public.feed_posts WHERE author_id IN(p.owner_id,p.observer_id))
+  OR EXISTS(SELECT FROM public.feed_posting_activity WHERE user_id IN(p.owner_id,p.observer_id))
+  THEN RAISE EXCEPTION 'Source write held'; END IF;
+  UPDATE hoopcheck_v9_provision_private.permit SET state='source-writing',source_write_authorized_at=clock_timestamp(),source_provider_request_sha=p_args->>'providerRequestSha',source_provider_response_sha=p_args->>'providerResponseSha' WHERE id=p.id AND source_write_authorized_at IS NULL;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Source write replay held'; END IF;
+  RETURN ans||jsonb_build_object('state','source-writing','sourceIntentId',p.source_intent_id);
+ WHEN 'bind-source' THEN
+  SELECT f.id INTO STRICT post FROM public.feed_posts f WHERE f.id=p.post_id AND f.author_id=p.owner_id AND f.body='Synthetic HoopCheck V9 export source.' AND f.created_at>=p.source_write_authorized_at AND f.created_at<=p.expires_at AND encode(sha256(convert_to(to_jsonb(f)::text,'UTF8')),'hex')=p.source_post_sha FOR UPDATE NOWAIT;
+  IF p.state<>'source-written' OR p.source_written_at IS NULL OR (SELECT count(*) FROM jsonb_object_keys(p_args))<>3 OR p.source_armed_at IS NULL OR p.source_write_authorized_at IS NULL OR p.source_provider_request_sha IS DISTINCT FROM p_args->>'providerRequestSha' OR p.source_provider_response_sha IS DISTINCT FROM p_args->>'providerResponseSha' OR post IS NULL OR p_args->>'routeResponseSha' IS DISTINCT FROM 'af0da34c17b64921ff8e70fffbc89b6fa7a9445ef03cf8407b99d913231acb00' OR p_args->>'providerRequestSha' IS DISTINCT FROM '292c2570f780c94d22d805f15d2809622a7ba66cbd9e7b87b7d092722e9c7581' OR coalesce(p_args->>'providerResponseSha','')!~'^[0-9a-f]{64}$'
+  OR hoopcheck_v9_provision_private.exact_entitlement(p) IS DISTINCT FROM true
+  OR hoopcheck_comment_attachment_private.live(p.owner_id,p.owner_session) IS DISTINCT FROM true
+  OR hoopcheck_comment_attachment_private.live(p.observer_id,p.observer_session) IS DISTINCT FROM true
+  OR (SELECT count(*) FROM public.feed_posts WHERE author_id IN(p.owner_id,p.observer_id))<>1
+  OR NOT EXISTS(SELECT FROM public.feed_posts f WHERE f.id=post AND f.author_id=p.owner_id AND f.body='Synthetic HoopCheck V9 export source.' AND f.post_kind='discussion' AND f.status='approved' AND f.expires_at IS NULL AND f.community_visible IS FALSE AND f.image_url IS NULL AND coalesce(f.image_urls,'[]'::jsonb)='[]'::jsonb AND f.video_url IS NULL AND f.shared_post_id IS NULL)
+  OR EXISTS(SELECT FROM public.feed_posting_activity WHERE user_id IN(p.owner_id,p.observer_id))
+  THEN RAISE EXCEPTION 'Canonical source readback held'; END IF;
+  sub:=encode(sha256(convert_to(format('[%s,null,%s,"photo",%s]',to_json(post::text)::text,to_json('Synthetic V9 attachment check.'::text)::text,to_json('163fc6e6cb008e7d5288ee45ccc0066bcdaf9857883100eae692992f42889ff5'::text)::text),'UTF8')),'hex');
+  INSERT INTO hoopcheck_v9_qualification_private.permits(id,project_ref,run_id,revision,owner_id,session_id,post_id,request_id,job_id,source_sha,text_sha,submission_sha,issued_at,expires_at,observer_id,observer_session_id,expected_posting_activity,cleanup_run_id,cleanup_revision,cleanup_catalog_sha,cleanup_authorized_at)
+  VALUES(p.id,p.project_ref,p.run_id,p.revision,p.owner_id,p.owner_session,post,p.request_id,p.job_id,'163fc6e6cb008e7d5288ee45ccc0066bcdaf9857883100eae692992f42889ff5','f2eed2a74e2761e7aec0a3a4996bfa146bfb3150a2d2eae85dd52d13f805745a',sub,p.issued_at,p.expires_at,p.observer_id,p.observer_session,false,p.run_id,p.revision,p.cleanup_catalog_sha,p.cleanup_approved_at);
+  UPDATE hoopcheck_v9_provision_private.permit SET state='provenance-bound',post_id=post,source_provider_request_sha=p_args->>'providerRequestSha',source_provider_response_sha=p_args->>'providerResponseSha',source_route_response_sha=p_args->>'routeResponseSha' WHERE id=p.id;
+  RETURN ans||jsonb_build_object('state','provenance-bound','postId',post,'requestId',p.request_id,'jobId',p.job_id,'submissionSha',sub);
+ END CASE;
+ RAISE EXCEPTION 'Provisioning held';
+END $function$;
+DO $eighth_after$
+DECLARE p hoopcheck_v9_provision_private.permit; v hoopcheck_v9_qualification_private.permits; r hoopcheck_v9_provision_private.provenance_recovery;
+BEGIN
+ SELECT * INTO STRICT p FROM hoopcheck_v9_provision_private.permit WHERE id='bbcfefb1-c7b6-4140-8070-a8339cc5646b' AND run_id='52440121614' AND revision='bb46314035895a53bbe39e86585e0a28038ed6af' AND state='sealed';
+ SELECT * INTO STRICT v FROM hoopcheck_v9_qualification_private.permits WHERE id=p.id AND state='sealed' AND phase='queued' AND transport_attested_at IS NULL;
+ SELECT * INTO STRICT r FROM hoopcheck_v9_provision_private.provenance_recovery WHERE permit_id=p.id AND original_run=p.run_id AND revision=p.revision AND seal_run='52443564802' AND terminal_sha='de4b17b42624b3f48039fae68c662226403c92681bedb62ce9ddd8913daaf3da';
+ IF current_user<>'postgres'
+ OR encode(sha256(convert_to((to_jsonb(p)||jsonb_build_object('state','provenance-bound'))::text,'UTF8')),'hex') IS DISTINCT FROM '4aba04526d938923a96ce723d76769dce7bfad88ac55f6c4a147e4545c0d61e6'
+ OR encode(sha256(convert_to((to_jsonb(v)||jsonb_build_object('state','held'))::text,'UTF8')),'hex') IS DISTINCT FROM '1acdb0b9528cc5a6c82b6905586953fd6a05eb99c9a707aed5cf463344427dac'
+ OR encode(sha256(convert_to(to_jsonb(r)::text,'UTF8')),'hex') IS DISTINCT FROM '998dbff6008f87c98fae7af2f890554b220613bc2795d69b76c577c57b33d7a7'
+ OR NOT EXISTS(SELECT FROM hoopcheck_v9_qualification_private.scheduler_fence f WHERE singleton AND state='released' AND permit_id=p.id AND run_id=p.run_id AND revision=p.revision AND terminal_sha=r.terminal_sha AND released_at='2026-12-29T03:52:41.899217Z'::timestamptz)
+ OR hoopcheck_v9_provision_private.closed_fence_history_matches(p.id,p.run_id,p.revision) IS DISTINCT FROM true
+ OR hoopcheck_v9_provision_private.provenance_terminal_digest(p,v,r) IS DISTINCT FROM r.terminal_sha
+ OR hoopcheck_v9_provision_private.provenance_job_terminal(v,r) IS DISTINCT FROM true
+ OR hoopcheck_v9_provision_private.provenance_source_terminal(p,v,r) IS DISTINCT FROM true
+ OR hoopcheck_v9_provision_private.provenance_actors_terminal(p) IS DISTINCT FROM true
+ OR hoopcheck_v9_provision_private.provenance_manual_revoked(p) IS DISTINCT FROM true
+ OR hoopcheck_v9_provision_private.retirement_catalog_sha() IS DISTINCT FROM 'efcdceed57a2f110491bce139dfb83adee3d90b7217d45af852581ce8c76ba13'
+ OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.journal) OR EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_media) OR EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE state IN('queued','ready')) OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state WHERE lease_until>clock_timestamp())
+ OR v.project_ref IS DISTINCT FROM 'oibsppyngtbfaitlxlvl' OR v.cleanup_catalog_sha IS NULL OR v.cleanup_authorized_at IS NULL OR v.cleanup_run_id IS NULL OR v.cleanup_revision IS NULL
+ OR hoopcheck_v9_qualification_private.notification_history_held() IS DISTINCT FROM true
+ OR hoopcheck_v9_qualification_private.app_review_broker_no_effect() IS DISTINCT FROM true
+ OR NOT EXISTS(SELECT FROM hoopcheck_comment_attachment_private.policy cp WHERE cp.singleton AND NOT cp.enabled AND NOT cp.lifecycle_accepted)
+ OR NOT EXISTS(SELECT FROM hoopcheck_comment_attachment_private.inline_limits il WHERE il.singleton AND NOT il.accepted AND il.used_bytes=0)
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.policy ep WHERE ep.singleton AND NOT ep.enabled AND ep.scope_version IS NULL AND ep.download_ttl IS NULL AND ep.max_attempts IS NULL AND ep.retry_delay IS NULL AND ep.request_interval IS NULL AND ep.max_rows IS NULL)
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.inline_comment_policy ic WHERE ic.singleton AND NOT ic.enabled AND ic.accepted_scope IS NULL AND ic.max_objects IS NULL)
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.media_policy mp WHERE mp.singleton AND NOT mp.enabled AND mp.max_objects IS NULL AND mp.max_file_bytes IS NULL)
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.comment_v9_legacy_media_policy lm WHERE lm.singleton AND NOT lm.enabled)
+ OR hoopcheck_deletion_private.apple_step6_fresh_history_matches() IS DISTINCT FROM true
+ OR (SELECT count(*) FROM public.account_deletion_requests WHERE status IN ('pending','processing','failed'))<>2
+ OR EXISTS(SELECT FROM public.account_deletion_requests prq WHERE prq.status IN ('pending','processing','failed') AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.apple_step6_preparation_permit a WHERE a.request_id=prq.id AND a.owner_id=prq.user_id) AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.apple_step6_fresh_preparation_permit a WHERE a.request_id=prq.id AND a.owner_id=prq.user_id))
+ OR EXISTS(SELECT FROM cron.job WHERE active AND (jobname ILIKE '%export%' OR jobname ILIKE '%deletion%' OR command ILIKE '%run_account_export_worker%' OR command ILIKE '%account_deletion%'))
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.comment_v9_worker_policy WHERE singleton AND NOT enabled)
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.comment_v9_release_policy WHERE singleton AND NOT enabled AND NOT signed_transport_accepted AND NOT client_compatibility_accepted)
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.worker_config WHERE singleton AND NOT worker_enabled)
+ OR NOT EXISTS(SELECT FROM pg_proc f WHERE oid=to_regprocedure('hoopcheck_v9_qualification_private.work_one_exact(uuid,text,text)') AND md5(prosrc)='fb8580feee3cac404640f2d5b0cd34e4' AND proacl::text='{postgres=X/postgres}' AND proowner='postgres'::regrole AND prosecdef AND proconfig=ARRAY['search_path=""'])
+ OR NOT EXISTS(SELECT FROM pg_proc f WHERE oid=to_regprocedure('hoopcheck_v9_qualification_private.release_scheduler_fence(uuid,text,text,text)') AND md5(prosrc)='__NEW_HASH_RELEASE_SCHEDULER_FENCE__' AND proacl::text='{postgres=X/postgres}' AND proowner='postgres'::regrole AND NOT prosecdef AND proconfig=ARRAY['search_path=""'])
+ OR EXISTS(SELECT FROM pg_proc f JOIN pg_namespace n ON n.oid=f.pronamespace WHERE ((n.nspname='public' AND (f.proname LIKE 'v9_qualification_%' OR f.proname LIKE 'v9_provision_%' OR f.proname LIKE 'v9_provenance_%' OR f.oid=to_regprocedure('public.hoopfeed_comment_attachment_target(uuid,uuid)'))) OR n.nspname IN('hoopcheck_v9_provision_private','hoopcheck_v9_qualification_private')) AND (has_function_privilege('anon',f.oid,'EXECUTE') OR has_function_privilege('authenticated',f.oid,'EXECUTE') OR has_function_privilege('service_role',f.oid,'EXECUTE')))
+ OR (SELECT count(*) FROM hoopcheck_v9_provision_private.permit)<>7 OR (SELECT count(*) FROM hoopcheck_v9_qualification_private.permits)<>3 OR (SELECT count(*) FROM hoopcheck_v9_provision_private.closed_fence_history)<>6
+ OR (SELECT md5(jsonb_agg(to_jsonb(hp) ORDER BY hp.id)::text) FROM hoopcheck_v9_provision_private.permit hp) IS DISTINCT FROM '849b36b7af200aba93f802a5c950a8dc'
+ OR (SELECT md5(jsonb_agg(to_jsonb(hv) ORDER BY hv.id)::text) FROM hoopcheck_v9_qualification_private.permits hv) IS DISTINCT FROM 'f39318ad0953cb51bfcd36dcf105c215'
+ OR (SELECT md5(jsonb_agg(to_jsonb(hr) ORDER BY hr.original_run)::text) FROM hoopcheck_v9_provision_private.provenance_recovery hr) IS DISTINCT FROM 'b20745d7d6c69f24f137b4586dcda1bd'
+ OR (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(hf) ORDER BY hf.old_permit)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.closed_fence_history hf) IS DISTINCT FROM 'ae2cb70126fb0c2058254d676ba889df0d07dd20b194969dc9b55b27687aa876'
+ OR (SELECT md5(jsonb_agg(to_jsonb(hf) ORDER BY hf.failed_run)::text) FROM hoopcheck_v9_provision_private.failed_seal_authority_history hf) IS DISTINCT FROM 'b454a600adac05df1915e8696fb95df9'
+ OR (SELECT encode(sha256(convert_to(jsonb_agg(to_jsonb(ha) ORDER BY ha.permit_id)::text,'UTF8')),'hex') FROM hoopcheck_v9_provision_private.startup_abort_receipt ha) IS DISTINCT FROM 'fb66ad19760511b9da831c4c0aa21094123029f4998c54f732fabb03f8e14d8a'
+ OR NOT EXISTS(SELECT FROM hoopcheck_v9_qualification_private.scheduler_fence hf WHERE singleton AND encode(sha256(convert_to(to_jsonb(hf)::text,'UTF8')),'hex')='14c71c8e49d25e8bd13ab65bac8560053f2af1fce48ea26f10c292751b6d86ec')
+ OR NOT EXISTS(SELECT FROM hoopcheck_export_private.jobs j WHERE j.id='8483e1e0-0c9c-416b-a819-e6fc7000c777' AND j.state='cancelled' AND j.attempts=0 AND j.row_count=0 AND encode(sha256(convert_to(to_jsonb(j)::text,'UTF8')),'hex')='0d7b8a7c9cf41cedb924f333566f56fbe90355b89f2831e619f990a41f8008f9')
+ OR EXISTS(SELECT FROM hoopcheck_export_private.records WHERE job_id='8483e1e0-0c9c-416b-a819-e6fc7000c777') OR EXISTS(SELECT FROM hoopcheck_export_private.inline_comment_items WHERE job_id='8483e1e0-0c9c-416b-a819-e6fc7000c777')
+ OR NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_v9_qualification_private.publish_exact(uuid,uuid,uuid,uuid,text,text,text)') AND md5(prosrc)='30b4c5d1d2245b36136311029bb49f5e' AND proowner='postgres'::regrole AND prosecdef AND proconfig=ARRAY['search_path=""'] AND proacl::text='{postgres=X/postgres}')
+ THEN RAISE EXCEPTION 'Exact isolated alias correction readback held'; END IF;
+END $eighth_after$;
+
+DO $new_pins$ BEGIN
+IF NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_v9_provision_private.closed_fence_history_matches(uuid,text,text)') AND md5(prosrc)='__NEW_HASH_CLOSED_FENCE_HISTORY_MATCHES__' AND proacl::text='{postgres=X/postgres}' AND proowner='postgres'::regrole) THEN RAISE EXCEPTION 'Exact closed_fence_history_matches pin held'; END IF;
+IF NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_v9_provision_private.pre_provenance_terminal_digest(uuid,text,text)') AND md5(prosrc)='__NEW_HASH_PRE_PROVENANCE_TERMINAL_DIGEST__' AND proacl::text='{postgres=X/postgres}' AND proowner='postgres'::regrole) THEN RAISE EXCEPTION 'Exact pre_provenance_terminal_digest pin held'; END IF;
+IF NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_v9_provision_private.record_startup_abort(uuid,text,text,text,timestamp with time zone,text,text)') AND md5(prosrc)='__NEW_HASH_RECORD_STARTUP_ABORT__' AND proacl::text='{postgres=X/postgres}' AND proowner='postgres'::regrole) THEN RAISE EXCEPTION 'Exact record_startup_abort pin held'; END IF;
+IF NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_v9_provision_private.startup_abort_no_effect(uuid,text,text)') AND md5(prosrc)='__NEW_HASH_STARTUP_ABORT_NO_EFFECT__' AND proacl::text='{postgres=X/postgres}' AND proowner='postgres'::regrole) THEN RAISE EXCEPTION 'Exact startup_abort_no_effect pin held'; END IF;
+IF NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_v9_qualification_private.release_scheduler_fence(uuid,text,text,text)') AND md5(prosrc)='__NEW_HASH_RELEASE_SCHEDULER_FENCE__' AND proacl::text='{postgres=X/postgres}' AND proowner='postgres'::regrole) THEN RAISE EXCEPTION 'Exact release_scheduler_fence pin held'; END IF;
+IF NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('public.v9_provision_exact(uuid,text,text,text,jsonb)') AND md5(prosrc)='__NEW_HASH_V9_PROVISION_EXACT__' AND proacl::text='{postgres=X/postgres}' AND proowner='postgres'::regrole) THEN RAISE EXCEPTION 'Exact v9_provision_exact pin held'; END IF;
+END $new_pins$;
+ROLLBACK;
