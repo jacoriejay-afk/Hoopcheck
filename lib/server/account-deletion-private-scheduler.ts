@@ -15,8 +15,27 @@ export function createPrivateDeletionScheduler(
  register:(binding:Binding)=>Tick,
  readEnvironment:()=>NodeJS.ProcessEnv=()=>process.env,
  request:typeof fetch=fetch,
+ options:Readonly<{ordinaryAppleAbsenceOnly?:boolean}>={},
 ):Tick {
  if(typeof policyVersion!=="string"||!/^[A-Za-z0-9_.:-]{1,100}$/.test(policyVersion))throw Error("Invalid deletion policy binding.");
+ const ordinary=options.ordinaryAppleAbsenceOnly===true;
+ const ordinaryBound=(env:NodeJS.ProcessEnv)=>{
+  const ref=env.ACCOUNT_DELETION_EXPECTED_PROJECT_REF;
+  const remote=env.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED;
+  const remoteEffects=env.ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED;
+  return (ref==="ucbdceaieyenljcwlhnj"||ref==="oibsppyngtbfaitlxlvl")&&
+   env.NEXT_PUBLIC_SUPABASE_URL==="https://"+ref+".supabase.co"&&
+   policyVersion==="hoopcheck-deletion-v1-owner-approved"&&
+   env.ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED==="true"&&
+   env.ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED==="true"&&
+   env.ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED==="true"&&
+   env.ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED==="true"&&
+   env.ACCOUNT_DELETION_ARENA_ERASURE_ENABLED!=="true"&&
+   env.ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED!=="true"&&
+   (remote===undefined||remote===""||remote==="false"||remote==="true")&&
+   (remoteEffects===undefined||remoteEffects===""||remoteEffects==="false")&&
+   (remote!=="true"||remoteEffects==="false");
+ };
  let running=false;
  return async(signal?:AbortSignal)=>{
   if(signal?.aborted)return outcome("aborted");
@@ -28,7 +47,14 @@ export function createPrivateDeletionScheduler(
    const appleRemoteFlag=env.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED;
    const appleRemoteFields=["ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED","ACCOUNT_DELETION_APPLE_REMOTE_WORKER_SHA","ACCOUNT_DELETION_APPLE_REMOTE_DEPLOYMENT_SHA","ACCOUNT_DELETION_APPLE_REMOTE_DEPLOYMENT_ID","ACCOUNT_DELETION_APPLE_REMOTE_SCHEDULE_POLICY","ACCOUNT_DELETION_APPLE_REMOTE_SCHEDULE_ACTOR_ID"] as const;
    const appleRemoteBinding=appleRemoteFlag==="true"?appleRemoteFields.map(name=>env[name]):null;
-   if(appleRemoteBinding&&env.ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED!=="true")return outcome("error");
+   const catalogFlag=env.ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED;
+   // An explicitly bound ordinary invocation has no Apple transport at all.
+   // A dormant remote configuration cannot turn into legacy or remote work.
+   if(ordinary){if(!ordinaryBound(env))return outcome("error");}
+   else {
+    if(catalogFlag==="true")return outcome("error");
+    if(appleRemoteBinding&&env.ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED!=="true")return outcome("error");
+   }
    const ref=env.ACCOUNT_DELETION_EXPECTED_PROJECT_REF;
    const key=env.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY;
    if(!ref||!/^[a-z0-9]{20}$/.test(ref)||!key||!/^\S{1,16384}$/.test(key)||
@@ -37,7 +63,8 @@ export function createPrivateDeletionScheduler(
    if(env.NEXT_PUBLIC_SUPABASE_URL!==url&&env.NEXT_PUBLIC_SUPABASE_URL!==url+"/")return outcome("error");
    const stillEnabled=()=>{
     const current=readEnvironment();
-    return switches(current)&&current.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED===appleRemoteFlag&&(!appleRemoteBinding||appleRemoteFields.every((name,i)=>current[name]===appleRemoteBinding[i]))&&current.ACCOUNT_DELETION_EXPECTED_PROJECT_REF===ref&&
+    return switches(current)&&current.ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED===catalogFlag&&
+      (!ordinary||ordinaryBound(current))&&current.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED===appleRemoteFlag&&(!appleRemoteBinding||appleRemoteFields.every((name,i)=>current[name]===appleRemoteBinding[i]))&&current.ACCOUNT_DELETION_EXPECTED_PROJECT_REF===ref&&
       current.ACCOUNT_DELETION_APPROVED_POLICY_VERSION===policyVersion&&
       current.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY===key&&
       (current.NEXT_PUBLIC_SUPABASE_URL===url||current.NEXT_PUBLIC_SUPABASE_URL===url+"/");

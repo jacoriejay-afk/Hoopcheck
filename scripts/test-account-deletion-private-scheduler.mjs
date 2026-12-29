@@ -57,3 +57,28 @@ test("remote preflight-only mode cannot register; changing pinned deployment or 
  const tick=createPrivateDeletionScheduler(policy,b=>{registrations++;return async()=>{await b.databaseFetch(url+"/rest/v1/rpc/claim");env={...env,ACCOUNT_DELETION_APPLE_REMOTE_DEPLOYMENT_ID:"dpl_other"};assert.equal(b.stillEnabled(),false);assert.throws(()=>b.databaseFetch(url+"/rest/v1/rpc/checkpoint"));return idle;}},()=>env,async()=>{calls++;return new Response(null)});
  assert.deepEqual(await tick(),{status:"error",completed:0});assert.equal(registrations,0);assert.equal(calls,0);env={...env,ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED:"true"};assert.deepEqual(await tick(),idle);assert.equal(registrations,1);assert.equal(calls,1);
 });
+
+test("ordinary scheduler binding allows only dormant Apple transport and stops on mode drift",async()=>{
+ const ordinaryRef="ucbdceaieyenljcwlhnj",ordinaryUrl="https://"+ordinaryRef+".supabase.co",ordinaryPolicy="hoopcheck-deletion-v1-owner-approved";
+ const exact={...full,ACCOUNT_DELETION_EXPECTED_PROJECT_REF:ordinaryRef,NEXT_PUBLIC_SUPABASE_URL:ordinaryUrl,
+  ACCOUNT_DELETION_APPROVED_POLICY_VERSION:ordinaryPolicy,ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED:"true",
+  ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED:"true",ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED:"true",
+  ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED:"true",ACCOUNT_DELETION_APPLE_REMOTE_ENABLED:"true",
+  ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED:"false"};
+ let env={...exact},registrations=0,calls=0;
+ const tick=createPrivateDeletionScheduler(ordinaryPolicy,b=>{registrations++;return async()=>{
+  await b.databaseFetch(ordinaryUrl+"/rest/v1/rpc/claim");
+  env={...env,ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED:"true"};
+  assert.equal(b.stillEnabled(),false);
+  assert.throws(()=>b.databaseFetch(ordinaryUrl+"/rest/v1/rpc/checkpoint"));
+  return idle;
+ }},()=>env,async()=>{calls++;return new Response(null)},{ordinaryAppleAbsenceOnly:true});
+ for(const drift of [{ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED:"true"},{ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED:"false"},{ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED:"false"}]){
+  env={...exact,...drift};assert.deepEqual(await tick(),{status:"error",completed:0});
+ }
+ assert.equal(registrations,0);assert.equal(calls,0);
+ env={...exact};
+ const unregistered=createPrivateDeletionScheduler(ordinaryPolicy,()=>{throw Error("unexpected registration");},()=>env);
+ assert.deepEqual(await unregistered(),{status:"error",completed:0});
+ assert.deepEqual(await tick(),idle);assert.equal(registrations,1);assert.equal(calls,1);
+});

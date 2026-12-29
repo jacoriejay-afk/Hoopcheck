@@ -23,6 +23,7 @@ const ENV_KEYS = [
   "ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED",
   "ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED",
   "ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED",
+  "ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED",
   "ACCOUNT_DELETION_EXPECTED_PROJECT_REF", "ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY",
   "NEXT_PUBLIC_SUPABASE_URL",
 ];
@@ -102,6 +103,7 @@ function bindEnv(t) {
   process.env.ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED = "false";
   process.env.ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED = "false";
   process.env.ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED = "false";
+  process.env.ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED = "false";
   process.env.ACCOUNT_DELETION_APPROVED_POLICY_VERSION = POLICY;
   process.env.ACCOUNT_DELETION_EXPECTED_PROJECT_REF = REF;
   process.env.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY = "test-service-key";
@@ -308,6 +310,23 @@ test("ordinary zero-review holds before early erasure and never calls separate r
   assert.deepEqual(await productionDeletionScope.preserveBilling(lease(4),keyFor("preserve_lawful_billing_records")),{confirmed:true,receipt:"lawful_billing_retention_proof_verified"});
   assert.ok(state.requests.some(r=>r.url.includes("/rpc/deletion_ordinary_zero_review_guard")));
   assert.ok(!state.requests.some(r=>r.url.includes("/rpc/deletion_ordinary_zero_arena_guard")||r.url.includes("/rpc/deletion_zero_financial_worker_clear")||r.url.includes("/rpc/deletion_billing_retention_preserve")));
+});
+test("ordinary Apple absence proof is mandatory before Step1 or freeze, never legacy fallback", async (t) => {
+  bindEnv(t);
+  const flags=["ACCOUNT_DELETION_ARENA_ERASURE_ENABLED","ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED"];
+  const prior=flags.map(k=>process.env[k]);flags.forEach(k=>delete process.env[k]);
+  t.after(()=>flags.forEach((k,i)=>prior[i]===undefined?delete process.env[k]:process.env[k]=prior[i]));
+  for(const k of ["ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED","ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED","ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED","ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED"])process.env[k]="true";
+  state.rpc.set("deletion_ordinary_apple_absence_guard",false);
+  await assert.rejects(productionDeletionScope.approveScope(lease(0),keyFor("approve_scope")),/deletion_ordinary_apple_absence_guard/);
+  await assert.rejects(productionDeletionScope.freezeAllWrites(lease(2),keyFor("freeze_account_writes")),/deletion_ordinary_apple_absence_guard/);
+  assert.ok(!state.requests.some(r=>r.url.includes("/rpc/freeze_approved_deletion_account")||r.method==="DELETE"));
+  state.rpcError.add("deletion_ordinary_apple_absence_guard");
+  await assert.rejects(productionDeletionScope.approveScope(lease(0),keyFor("approve_scope")),/deletion_ordinary_apple_absence_guard/);
+  state.rpcError.delete("deletion_ordinary_apple_absence_guard");
+  state.rpc.set("deletion_ordinary_apple_absence_guard",true);
+  assert.deepEqual(await productionDeletionScope.approveScope(lease(0),keyFor("approve_scope")),{confirmed:true,receipt:"approved_full_deletion_scope"});
+  assert.ok(!state.requests.some(r=>r.url.includes("list_account_deletion_apple_revocations")||r.url.includes("ack_account_deletion_apple_revocation")||r.url.includes("/rpc/deletion_ordinary_zero_review_guard")));
 });
 test("preserveBilling rejects malformed or unreviewed inventory evidence", async (t) => {
   bindEnv(t);
