@@ -36,7 +36,7 @@ type Scope={
  privatePlan?:(lease:DeletionLease)=>Promise<Parameters<typeof removeApprovedPrivateRows>[2]>;
  guards:Omit<Parameters<typeof removeApprovedAccountMedia>[3],"readObject"|"assertNoRemainingMedia"> & Partial<Pick<Parameters<typeof removeApprovedAccountMedia>[3],"readObject"|"assertNoRemainingMedia">> & Partial<Pick<Parameters<typeof removeApprovedPrivateRows>[3],"assertApprovedCategory">>;
  appleRemote?:RemoteAppleStep6;
- apple:{encryptionKey:Parameters<typeof revokeAppleAuthorization>[3];config:Parameters<typeof revokeAppleAuthorization>[4];fetcher?:typeof fetch};
+ apple?:{encryptionKey:Parameters<typeof revokeAppleAuthorization>[3];config:Parameters<typeof revokeAppleAuthorization>[4];fetcher?:typeof fetch};
  completion:Parameters<typeof createCompletionEffects>[2];
  readUser:Parameters<typeof createCompletionEffects>[1];
  completionFetcher?:typeof fetch;
@@ -57,15 +57,26 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
  const customStorage=[input.storagePlan,input.guards.readObject,input.guards.assertNoRemainingMedia];
  if(input.reelCleanupProvider!==undefined&&typeof input.reelCleanupProvider.remove!=="function")throw Error("Incomplete Reel cleanup provider registration.");
  if(customStorage.some(v=>v!==undefined)&&!customStorage.every(v=>typeof v==="function"))throw Error("Incomplete Storage proof registration.");
+ const catalogAllowed=options.allowReviewedCatalogRevocation===true;
+ if(catalogAllowed&&input.appleRemote)throw Error("Ordinary Apple absence scope cannot use remote transport.");
  const storage=createDeletionStorageCatalog(admin);
  const scope=Object.freeze({...input,storagePlan:input.storagePlan??storage.storagePlan,
   guards:Object.freeze({...input.guards,readObject:input.guards.readObject??storage.readObject,assertNoRemainingMedia:input.guards.assertNoRemainingMedia??storage.assertNoRemainingMedia}),
   reelCleanupProvider:input.reelCleanupProvider?Object.freeze({remove:input.reelCleanupProvider.remove.bind(input.reelCleanupProvider)}):undefined,
-  apple:input.appleRemote?null:Object.freeze({...input.apple,config:Object.freeze({...input.apple.config})})});
+  // Do not dereference either legacy credential getter in ordinary mode.
+  apple:input.appleRemote||catalogAllowed||!input.apple?null:Object.freeze({...input.apple,config:Object.freeze({...input.apple.config})})});
  const runtimeGate=options.runtimeGate??(()=>true);
- const enabled=()=>optionsEnabled&&runtimeGate()&&process.env.ACCOUNT_DELETION_WORKER_ENABLED==="true"&&process.env.ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED==="true";
+ const enabled=()=>optionsEnabled&&runtimeGate()&&process.env.ACCOUNT_DELETION_WORKER_ENABLED==="true"&&process.env.ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED==="true"&&
+  (!catalogAllowed||(
+   process.env.ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED==="true"&&
+   process.env.ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED==="true"&&
+   process.env.ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED==="true"&&
+   process.env.ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED==="true"&&
+   process.env.ACCOUNT_DELETION_ARENA_ERASURE_ENABLED!=="true"&&
+   process.env.ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED!=="true"&&
+   (process.env.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED!=="true"||process.env.ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED==="false")&&
+   process.env.ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED!=="true"));
  const optionsEnabled=options.enabled===true;
- const catalogAllowed=options.allowReviewedCatalogRevocation===true;
  const boundary=async(l:DeletionLease,frozen:boolean)=>{
   if(!enabled()||l.policyVersion!==scope.policyVersion)throw Error("Deletion composition unavailable.");
   await scope.guards.assertLease(l);
@@ -105,6 +116,17 @@ export function composePublicLaunchDeletionWorker(admin:SupabaseClient,input:Sco
   revoke_sessions:async(l)=>{const r=await blockAndRevokeApprovedSessions(admin,l,scope.guards,undefined,{allowReviewedCatalogRevocation:catalogAllowed});valid(r,"auth_sessions_absent_and_login_blocked");return r;},
   preserve_lawful_billing_records:async(l,k)=>{valid(await scope.preserveBilling(l,k),"lawful_billing_retention_proof_verified");return confirmed("lawful_billing_retention_proof_verified");},
   revoke_apple_authorizations:async(l)=>{
+   if(catalogAllowed){
+    await boundary(l,true);
+    // A service-only, exact Step6 proof of genuine absence: no credential
+    // envelopes, remote preflight, legacy revoke, or fabricated ack receipt.
+    const proof=await admin.rpc("deletion_ordinary_apple_absence_guard",{...bindings(l),p_policy:l.policyVersion,p_step6:true});
+    if(proof.error||proof.data!==true)throw Error("Ordinary Apple absence not confirmed.");
+    await boundary(l,true);
+    return confirmed("apple_revocations_verified");
+   }
+   // A runtime mode change cannot accidentally fall through into a provider.
+   if(process.env.ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED==="true")throw Error("Ordinary Apple absence scope changed.");
    if(scope.appleRemote){await boundary(l,true);const result=await scope.appleRemote.execute(admin,l,()=>boundary(l,true));valid(result,"apple_revocations_verified");await boundary(l,true);return confirmed("apple_revocations_verified");}
    if(!scope.apple)throw Error("Apple deletion scope unavailable.");
    const apple=scope.apple;

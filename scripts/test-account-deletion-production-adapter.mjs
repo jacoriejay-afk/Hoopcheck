@@ -103,5 +103,38 @@ test("catalog revocation is default dark and exclusive to exact ordinary scope",
     assert.equal(resolveOrdinaryCatalogRevocation({...exact,[k]:"false"}),null);
   assert.equal(resolveOrdinaryCatalogRevocation({...exact,ACCOUNT_DELETION_ARENA_ERASURE_ENABLED:"true"}),null);
   assert.equal(resolveOrdinaryCatalogRevocation({...exact,ACCOUNT_DELETION_APPLE_REMOTE_ENABLED:"true"}),null);
+  assert.equal(resolveOrdinaryCatalogRevocation({...exact,ACCOUNT_DELETION_APPLE_REMOTE_ENABLED:"true",ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED:"false"}),true);
+  assert.equal(resolveOrdinaryCatalogRevocation({...exact,ACCOUNT_DELETION_APPLE_REMOTE_ENABLED:"true",ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED:"true"}),null);
+  assert.equal(resolveOrdinaryCatalogRevocation({...exact,ACCOUNT_DELETION_APPLE_REMOTE_ENABLED:"false",ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED:"true"}),null);
+  assert.equal(resolveOrdinaryCatalogRevocation({...exact,ACCOUNT_DELETION_APPLE_REMOTE_ENABLED:"yes"}),null);
   assert.equal(resolveOrdinaryCatalogRevocation({...exact,NEXT_PUBLIC_SUPABASE_URL:"https://wrong.example"}),null);
+});
+
+test("dormant Apple remote settings never initialize remote or legacy credentials in ordinary mode", async () => {
+  const exact={
+    ...switchesOn,
+    ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED:"true",
+    ACCOUNT_DELETION_EXPECTED_PROJECT_REF:"ucbdceaieyenljcwlhnj",
+    NEXT_PUBLIC_SUPABASE_URL:"https://ucbdceaieyenljcwlhnj.supabase.co",
+    ACCOUNT_DELETION_APPROVED_POLICY_VERSION:"hoopcheck-deletion-v1-owner-approved",
+    ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED:"true",
+    ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED:"true",
+    ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED:"true",
+    ACCOUNT_DELETION_APPLE_REMOTE_ENABLED:"true",
+    ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED:"false",
+  };
+  let credentialReads=0;
+  const scope={...completeScope(),policyVersion:exact.ACCOUNT_DELETION_APPROVED_POLICY_VERSION,
+    apple:{get encryptionKey(){credentialReads++;throw Error("credential read");},get config(){credentialReads++;throw Error("credential read");}}};
+  // Deliberately leave the actual private scheduler's process binding absent.
+  // The adapter must not throw/read credentials before that legitimate hold.
+  const names=Object.keys(exact), prior=names.map(k=>process.env[k]);
+  try{
+    names.forEach(k=>delete process.env[k]);
+    const tick=createProductionDeletionTick(scope,()=>exact);
+    assert.deepEqual(await tick(),{status:"disabled",completed:0});
+    assert.equal(credentialReads,0);
+    assert.deepEqual(await createProductionDeletionTick({...scope,appleRemote:{}},()=>exact)(),{status:"error",completed:0});
+    assert.equal(credentialReads,0);
+  }finally{names.forEach((k,i)=>prior[i]===undefined?delete process.env[k]:process.env[k]=prior[i]);}
 });
