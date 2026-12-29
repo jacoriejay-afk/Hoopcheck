@@ -15,7 +15,7 @@ export function useReviewHomeTextFeed(refreshVersion=0,onFinished?:()=>void){
  const [revision,setRevision]=useState(0);
  const observed=useRef<string|null>(null);
  const finished=useRef(onFinished);
- finished.current=onFinished;
+ useEffect(()=>{finished.current=onFinished;},[onFinished]);
  useEffect(()=>{
   const {data}=supabase.auth.onAuthStateChange((event,session)=>{
    const next=session?.access_token??null,previous=observed.current;

@@ -8,7 +8,7 @@ const expoRequire = createRequire(require.resolve('expo/package.json'));
 const cliPackage = expoRequire.resolve('@expo/cli/package.json');
 const cliRequire = createRequire(cliPackage);
 assert.equal(cliRequire('./package.json').version, '54.0.28', 'Re-review Expo CLI before changing the pinned version');
-assert.equal(cliRequire('tar/package.json').version, '8.0.4', 'Unexpected tar version');
+assert.equal(cliRequire('tar/package.json').version, '8.1.6', 'Unexpected tar version');
 const path = join(dirname(cliPackage), 'build/src/utils/npm.js');
 const original = readFileSync(path, 'utf8');
 const start = 'async function extractNpmTarballAsync(stream, props) {';
