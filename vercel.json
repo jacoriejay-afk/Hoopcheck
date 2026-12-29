@@ -541,7 +541,8 @@
       "review/deletion-stripe-checkout-fence-20261229": false,
       "review/checkout-website-stage-once-20261229": false,
       "review/apple-review-scalar-data-boundary-20261229": false,
-      "review/apple-review-scalar-preflight-alias-20261229": false
+      "review/apple-review-scalar-preflight-alias-20261229": false,
+      "review/apple-review-materializer-scalar-reconcile-20261229": false
     }
   }
 }
