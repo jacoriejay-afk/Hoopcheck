@@ -67,3 +67,23 @@ and QA31.2 is a separate fixed-owner Sandbox acceptance build. A six-endpoint
 gateway alone does not make either archive safe for App Review submission.
 Keep current Test registry disabled; notification work owns Test. No new test,
 build/OTA, purchase, provider, deployment, or ASC mutation authorized here.
+
+## Dormant owner-profile source slice
+
+The isolated owner-profile scalar candidate is a separate Test-only rollback
+artifact, not an installation. It pins the installed #1957 hook and scalar
+billing read plus the exact existing own-only profile helper. Only a genuine
+review subject with its current exact own-profile registry resource and bound
+lease may call the new no-argument signed scalar. It reprojects ordinary profile
+text/language fields for the approved synthetic Player and excludes avatar URLs,
+moderation notes/staff identities, opaque notification settings, and unrelated records. Interests and favorites are existing own-profile text fields consumed by the editor; only scalar field values are returned. No table grants or
+profile mutations are added. The native transport allows only this exact scalar
+POST, and existing owner-profile/language reads choose it only inside the isolated
+runtime. The existing ordinary paths and their fallback remain unchanged. The
+reviewer's own player card never calls the ordinary public-player query. Other
+player profiles, club/review records, feed, messages, notifications, account
+mutation and privacy actions remain held until their exact synthetic resource
+bindings and feature-specific scalar adapters are reviewed. No registry switch,
+selector, enrollment, host, media, push, provider or credential creation is
+approved by this source candidate. An actual complete reviewer journey and
+matching native archive are still required before App Store submission.

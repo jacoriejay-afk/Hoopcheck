@@ -7,7 +7,8 @@ const mfaRoute=new RegExp("^/auth/v1/factors/"+uuid+"/(?:challenge|verify)$");
 
 // The normal Supabase transport is not changed. If a future complete review
 // bootstrap selects an isolated context, only ordinary login/refresh, existing
-// MFA challenge, user verification, logout and the active-session proof may use
+// MFA challenge, user verification, logout, active-session proof and the exact
+// signed own-profile scalar may use
 // this shared client until feature-specific PostgREST/Storage/RPC acceptance.
 // The separate exact native Bootstrap/Apple API transports handle membership.
 // No direct storage grant, upload, provider call or REST mutation can escape
@@ -30,11 +31,12 @@ export function createReviewSupabaseFetch(runtime:NativeRuntimeEnvironment, requ
   const verifyUser=url.pathname==="/auth/v1/user"&&method==="GET"&&!url.search;
   const verifyMfa=mfaRoute.test(url.pathname)&&method==="POST"&&!url.search;
   const sessionProof=url.pathname==="/rest/v1/rpc/confirm_active_account_session"&&method==="POST"&&!url.search;
+  const ownProfile=url.pathname==="/rest/v1/rpc/app_review_own_profile_read"&&method==="POST"&&!url.search;
   if(authToken) {
     // SDK's password/refresh requests use the exact pinned public key;
     // reject another project's bearer before any network communication.
     if(bearer!==null && bearer!==key)return unavailable();
-  }else if(logout||verifyUser||verifyMfa||sessionProof) {
+  }else if(logout||verifyUser||verifyMfa||sessionProof||ownProfile) {
     if(!bearer)return unavailable();
     readReviewSession(context,bearer);
   }else return unavailable();

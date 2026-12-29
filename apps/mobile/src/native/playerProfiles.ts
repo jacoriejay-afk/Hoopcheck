@@ -1,4 +1,6 @@
 import { getOwnProfile } from "../../../../lib/auth/own-profile.ts";
+import { nativeEnvironment } from "../lib/runtimeEnvironment.ts";
+import { getReviewOwnProfile } from "./reviewOwnProfile.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const canBrowsePlayers = (role: string | undefined) => ["player", "coach", "agent", "scout", "manager", "club_admin"].includes(role ?? "");
@@ -11,6 +13,18 @@ export function safeAvatar(value: unknown): string | null {
 }
 export async function readPlayerProfile(client: SupabaseClient, viewer: PlayerViewer, id: string): Promise<PlayerProfile | null> {
   if (!uuid.test(viewer.id) || !uuid.test(id) || !canBrowsePlayers(viewer.accountType)) throw new Error("Player profiles are unavailable for this account.");
+  if (nativeEnvironment().review) {
+    if (id!==viewer.id || viewer.accountType!=="player") throw Error("Review player profile unavailable.");
+    const own=await getReviewOwnProfile(client,id);
+    if (own.error||!own.data) throw Error("Review player profile unavailable.");
+    const row=own.data;
+    return {id,display_name:text(row.display_name,100),avatar_url:null,country:text(row.country,120),
+      bio:text(row.bio),position:text(row.position,30),
+      years_pro:typeof row.years_pro==="number"&&Number.isSafeInteger(row.years_pro)&&row.years_pro>=0?row.years_pro:null,
+      current_country:text(row.current_country,120),current_team:text(row.current_team,160),
+      player_verified:row.player_verified===true,player_verified_at:text(row.player_verified_at,50),
+      free_agent:typeof row.free_agent==="boolean"?row.free_agent:null,current_team_id:null,current_team_womens:false};
+  }
   const controller = new AbortController(); const deadline = setTimeout(() => controller.abort(), 15000);
   try {
   // Website's canonical RPC handles public/players-only visibility and avatar
