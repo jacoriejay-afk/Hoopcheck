@@ -71,6 +71,9 @@ export function resolveOrdinaryCatalogRevocation(env: NodeJS.ProcessEnv): boolea
   if(flag===undefined||flag===""||flag==="false")return false;
   if(flag!=="true")return null;
   const ref=env.ACCOUNT_DELETION_EXPECTED_PROJECT_REF;
+  const remote=env.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED;
+  if(remote!==undefined&&remote!==""&&remote!=="false"&&remote!=="true")return null;
+  if(remote==="true"&&env.ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED!=="false")return null;
   if((ref!=="ucbdceaieyenljcwlhnj"&&ref!=="oibsppyngtbfaitlxlvl")||
     env.NEXT_PUBLIC_SUPABASE_URL!=="https://"+ref+".supabase.co"||
     env.ACCOUNT_DELETION_APPROVED_POLICY_VERSION!=="hoopcheck-deletion-v1-owner-approved"||
@@ -79,7 +82,9 @@ export function resolveOrdinaryCatalogRevocation(env: NodeJS.ProcessEnv): boolea
     env.ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED!=="true"||
     env.ACCOUNT_DELETION_ARENA_ERASURE_ENABLED==="true"||
     env.ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED==="true"||
-    env.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED==="true")return null;
+    (env.ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED!==undefined&&
+      env.ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED!==""&&
+      env.ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED!=="false"))return null;
   return true;
 }
 
@@ -102,8 +107,12 @@ export function createProductionDeletionTick(
     if(catalogMode===null||(registeredCatalog!==null&&registeredCatalog!==catalogMode))return outcome("error");
     const flag=env.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED;
     if(flag!==undefined&&flag!==""&&flag!=="true"&&flag!=="false")return outcome("error");
-    const remoteMode=flag==="true";
+    // The exact ordinary catalog lane is absence-only. A preconfigured,
+    // dormant remote Apple transport is not permission to initialize it.
+    // The existing remote effects opt-in stays exclusive to nonordinary work.
+    const remoteMode=!catalogMode&&flag==="true";
     if(registeredRemote!==null&&registeredRemote!==remoteMode)return outcome("error");
+    if(catalogMode&&scope.appleRemote)return outcome("error");
     let remote;
     if(remoteMode){if(env.ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED!=="true")return outcome("error");try{remote=createRemoteAppleStep6(env);if(!remote||!await remote.preflight()||signal?.aborted)return outcome("error");}catch{return outcome("error");}}
     if(registeredRemote===null)registeredRemote=remoteMode;

@@ -13,7 +13,8 @@ export function registerReviewedDeletionScheduler(
  const policyVersion=scope.policyVersion;
  const approvedScope=Object.freeze({...scope,policyVersion,
   guards:Object.freeze({...scope.guards}),
-  apple:scope.appleRemote?scope.apple:Object.freeze({...scope.apple,config:Object.freeze({...scope.apple.config})}),
+  // Ordinary mode never snapshots or reads Apple signing/vault credentials.
+  apple:options.allowReviewedCatalogRevocation===true?undefined:scope.appleRemote?scope.apple:scope.apple?Object.freeze({...scope.apple,config:Object.freeze({...scope.apple.config})}):undefined,
   completion:Object.freeze({...scope.completion,key:Buffer.from(scope.completion.key)}),
   reelCleanupProvider:scope.reelCleanupProvider
    ? Object.freeze({remove:scope.reelCleanupProvider.remove.bind(scope.reelCleanupProvider)})
@@ -26,5 +27,5 @@ export function registerReviewedDeletionScheduler(
    global:{fetch:databaseFetch},
   });
   return composePublicLaunchDeletionWorker(client,approvedScope,{...approvedOptions,enabled:true,runtimeGate:stillEnabled,onDiagnostic:approvedOptions.onDiagnostic});
- });
+ },undefined,undefined,{ordinaryAppleAbsenceOnly:approvedOptions.allowReviewedCatalogRevocation===true});
 }

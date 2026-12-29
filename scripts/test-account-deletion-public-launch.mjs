@@ -176,3 +176,43 @@ test("composed Step8 checks both Native2 assets before Arena, Reel or any erasur
   }
  }finally{names.forEach((k,i)=>previous[i]===undefined?delete process.env[k]:process.env[k]=previous[i]);}
 });
+
+test("ordinary Step6 uses only fenced boolean absence, never reads provider keys or acknowledgement envelopes",async()=>{
+ const names=[...keys,"ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED","ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED","ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED","ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED",
+  "ACCOUNT_DELETION_ARENA_ERASURE_ENABLED","ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED","ACCOUNT_DELETION_APPLE_REMOTE_ENABLED","ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED"];
+ const prior=names.map(k=>process.env[k]);
+ const {deletionSteps}=await import("../lib/server/account-deletion-orchestrator.ts");
+ const requestId="11111111-1111-4111-8111-111111111111",ownerId="22222222-2222-4222-8222-222222222222",fence="33333333-3333-4333-8333-333333333333";
+ try{
+  names.forEach(k=>process.env[k]="true");
+  process.env.ACCOUNT_DELETION_ARENA_ERASURE_ENABLED="false";
+  process.env.ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED="false";
+  process.env.ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED="false";
+  for(const absent of [false,true]){
+   const f=fixture(), calls=f.calls, checkpoints=[];
+   let credentialReads=0;
+   const scope={...f.scope,guards:{...f.scope.guards,assertLease:async()=>{},assertFrozen:async()=>{}},
+     apple:{get encryptionKey(){credentialReads++;throw Error("unexpected key");},get config(){credentialReads++;throw Error("unexpected config");}}};
+   const admin={rpc:async(name,args)=>{
+    calls.push(name);
+    if(name==="claim_account_deletion_worker")return {error:null,data:[{request_id:requestId,owner_id:ownerId,fence,policy_version:scope.policyVersion,completed:deletionSteps.slice(0,5)}]};
+    if(name==="deletion_ordinary_apple_absence_guard"){
+     assert.deepEqual(args,{p_request:requestId,p_owner:ownerId,p_fence:fence,p_policy:scope.policyVersion,p_step6:true});
+     return {error:null,data:absent};
+    }
+    if(name==="checkpoint_account_deletion_worker"){
+     checkpoints.push(args);return {error:null,data:true};
+    }
+    if(name==="prepare_approved_deletion_reels")return {error:null,data:{ok:false}}; // stop after Step6
+    return {error:null,data:true};
+   }};
+   const tick=composePublicLaunchDeletionWorker(admin,scope,{enabled:true,allowReviewedCatalogRevocation:true});
+   assert.deepEqual(await tick(),{status:"retry",completed:0});
+   assert.equal(credentialReads,0);
+   assert.ok(calls.includes("deletion_ordinary_apple_absence_guard"));
+   assert.ok(!calls.includes("list_account_deletion_apple_revocations")&&!calls.includes("ack_account_deletion_apple_revocation"));
+   assert.deepEqual(checkpoints,absent?[{p_request:requestId,p_owner:ownerId,p_fence:fence,p_step:"revoke_apple_authorizations",p_receipt:"apple_revocations_verified"}]:[]);
+   assert.throws(()=>composePublicLaunchDeletionWorker(admin,{...scope,appleRemote:{}},{enabled:true,allowReviewedCatalogRevocation:true}),/cannot use remote transport/);
+  }
+ }finally{names.forEach((k,i)=>prior[i]===undefined?delete process.env[k]:process.env[k]=prior[i]);}
+});

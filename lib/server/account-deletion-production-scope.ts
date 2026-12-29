@@ -129,8 +129,15 @@ async function assertZeroFinancial(lease: Lease): Promise<void> {
   const zeroReview = process.env.ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED === "true";
   if (zeroReview && !zeroArena) throw fail("Conflicting ordinary review scope.");
   if (zeroArena && (!ordinaryZeroFinancialOnly() || process.env.ACCOUNT_DELETION_ARENA_ERASURE_ENABLED === "true" || process.env.ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED === "true")) throw fail("Conflicting ordinary Arena scope.");
+  const catalog = process.env.ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED === "true";
+  if (catalog && (!ordinaryZeroFinancialOnly() || !zeroReview || !zeroArena)) throw fail("Ordinary Apple absence scope unavailable.");
   if (!ordinaryZeroFinancialOnly() || lease.completed.length >= 10) return;
-  if (zeroReview) {
+  if (catalog) {
+    // The new database-owned proof wraps the existing combined guard. An
+    // absent RPC, ineligible identity, stale lease or unknown state holds at
+    // Step1, before any freeze; every later pre-Auth boundary rechecks it.
+    await rpcTrue(adminClient(), "deletion_ordinary_apple_absence_guard", {...policyBindings(lease),p_step6:false});
+  } else if (zeroReview) {
     await rpcTrue(adminClient(), "deletion_ordinary_zero_review_guard", {...policyBindings(lease),p_require_receipt:false});
   } else {
     await rpcTrue(adminClient(), zeroArena ? "deletion_ordinary_zero_arena_guard" : "deletion_zero_financial_worker_clear", policyBindings(lease));
