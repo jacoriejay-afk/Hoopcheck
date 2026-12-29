@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { mobileWorkspaceAccess } from "../../../../lib/ambassador/mobile-access";
 import { getHoopCheckEntitlements } from "../../../../lib/membership-tier";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
-import { reviewAdmission, reviewRequestSession, confirmReviewRequest, requireReviewRequestProof, requireReviewDatabaseKey, requireReviewSessionLease } from "../../../../lib/server/apple/review-admission";
+import { reviewAdmission, reviewRequestSession, confirmReviewRequest, requireReviewRequestProof, requireReviewDatabaseKey, requireReviewSessionLease, reviewBillingRead } from "../../../../lib/server/apple/review-admission";
 export const dynamic = "force-dynamic";
 // Leave room for the native client's 15-second deadline and final session read.
 const REQUIRED_READ_LIMIT_MS = 9_000;
@@ -169,7 +169,7 @@ export async function GET(request: Request) {
         const active=await Promise.race([scoped.rpc("confirm_active_account_session"),requiredDeadline]);
         if(active.error || active.data!==true || controller.signal.aborted) throw Error("Review session unavailable");
         await Promise.race([requireReviewSessionLease(scoped,review,request,reviewAnchor),requiredDeadline]);
-        const billing=await Promise.race([scoped.from("apple_billing_config").select("enabled,environment").eq("singleton",true).maybeSingle(),requiredDeadline]);
+        const billing=await Promise.race([reviewBillingRead(scoped,"config"),requiredDeadline]);
         if(billing.error || billing.data?.enabled!==true || billing.data.environment!=="Sandbox")throw Error("Review billing environment unavailable");
         confirmReviewRequest(review,reviewAnchor,auth.user.id,match[1]);
         requireReviewRequestProof(review,request,reviewAnchor);
@@ -178,13 +178,15 @@ export async function GET(request: Request) {
     stage = "entitlement-reads-timeout";
     // Both gates need the same verified owner's profile in this request.
     // Reuse that scoped read; neither account status nor workspace access is cached.
-    const profileRead = Promise.resolve(scoped.from("profiles").select("account_type,display_name,player_verified,moderation_status").eq("id", auth.user.id).maybeSingle());
+    const profileRead = review
+      ? reviewBillingRead(scoped,"profile")
+      : Promise.resolve(scoped.from("profiles").select("account_type,display_name,player_verified,moderation_status").eq("id", auth.user.id).maybeSingle());
     const workspaceRead = review ? Promise.resolve(deniedWorkspaces) : mobileWorkspaceAccess(scoped, match[1], auth.user, profileRead, controller.signal)
       .catch(() => deniedWorkspaces);
-    // Keep the selects separately literal: Supabase's select parser cannot
-    // infer a conditional string union. Review alone needs the provider field.
+    // Review uses the signed owner-only scalar projection, not a generic
+    // relation endpoint. Ordinary scope and its selected columns are unchanged.
     const subscriptionRead = review
-      ? scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end,provider").eq("user_id", auth.user.id).maybeSingle()
+      ? reviewBillingRead(scoped,"membership")
       : scoped.from("membership_entitlements").select("plan,status,access_status,current_period_end").eq("user_id", auth.user.id).maybeSingle();
     const [profile, subscription, role] = await Promise.race([Promise.all([
       profileRead,

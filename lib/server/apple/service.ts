@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { assuranceForVerifiedUser } from "../../auth/mfa-core";
 import { APPLE_PRODUCTS, appleProduct, canPurchaseAppleMembership } from "../../billing/apple-products";
 import { appleServices, AppleBillingError, type AppleServices } from "./proofs";
-import { reviewAdmission, reviewRequestSession, confirmReviewRequest, reviewWriteOwner, requireReviewRequestProof, requireReviewDatabaseKey, requireReviewSessionLease } from "./review-admission";
+import { reviewAdmission, reviewRequestSession, confirmReviewRequest, reviewWriteOwner, requireReviewRequestProof, requireReviewDatabaseKey, requireReviewSessionLease, reviewBillingRead } from "./review-admission";
 import {reviewWrites,requireReviewWriter,type ReviewWrites} from "./review-operation";
 export async function appleRequest(request: Request, requireConfirmedEmail=true) {
   const token=request.headers.get("authorization")?.match(/^Bearer ([^\s]{1,16384})$/i)?.[1];
@@ -77,10 +77,11 @@ export async function playPreventsNewCheckout(db:SupabaseClient,user:string,now=
 export async function appleCatalog(scoped:SupabaseClient,db:SupabaseClient,user:string,services:AppleServices) {
   assertAppleReviewOwner(user,services.environment);
   await configuredApple(db,services);
+  const review=reviewAdmission(process.env);
   const [profile,deletion,stripe,apple,activePlay]=await Promise.all([
-    scoped.from("profiles").select("account_type,moderation_status").eq("id",user).maybeSingle(),
-    scoped.from("account_deletion_requests").select("status").eq("user_id",user).in("status",["pending","processing","failed"]).limit(1).maybeSingle(),
-    scoped.from("subscriptions").select("plan,status,access_status,current_period_end,stripe_subscription_id,stripe_customer_id").eq("user_id",user).maybeSingle(),
+    review ? reviewBillingRead(scoped,"profile") : scoped.from("profiles").select("account_type,moderation_status").eq("id",user).maybeSingle(),
+    review ? reviewBillingRead(scoped,"deletion") : scoped.from("account_deletion_requests").select("status").eq("user_id",user).in("status",["pending","processing","failed"]).limit(1).maybeSingle(),
+    review ? reviewBillingRead(scoped,"stripe") : scoped.from("subscriptions").select("plan,status,access_status,current_period_end,stripe_subscription_id,stripe_customer_id").eq("user_id",user).maybeSingle(),
     db.from("apple_memberships").select("original_transaction_id,status,current_period_end,verified_at").eq("user_id",user).eq("environment",services.environment).order("signed_at",{ascending:false}).limit(20),
     playPreventsNewCheckout(db,user),
   ]);

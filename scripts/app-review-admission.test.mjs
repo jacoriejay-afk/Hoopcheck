@@ -259,3 +259,28 @@ test('actual proxy rejects a Review generic service route before constructing cl
     assert.equal((await proxy.proxy(req('/api/stripe/checkout'))).kind,'next');assert.deepEqual(calls.map(x=>x[0]),['client','mfa']);
   }finally{for(const [k,v] of Object.entries(prior))v===undefined?delete process.env[k]:process.env[k]=v;}
 });
+
+test('review billing reads use only the scalar allowlisted RPC; no caller owner, relation or fallback',async()=>{
+ const calls=[];const scoped={rpc:async(name,args)=>{calls.push([name,args]);return {data:null,error:Error('unavailable')};},
+  from:()=>{throw Error('raw relation forbidden')}};
+ for(const kind of ['profile','membership','config','deletion','stripe']){
+  const response=await admission.reviewBillingRead(scoped,kind);
+  assert.equal(response.error.message,'unavailable');
+ }
+ assert.deepEqual(calls.map(([name,args])=>[name,args.p_kind]),['profile','membership','config','deletion','stripe'].map(k=>['app_review_own_billing_read',k]));
+ await assert.rejects(admission.reviewBillingRead(scoped,'feed_posts'),/isolated review/);
+ assert.equal(calls.length,5);
+});
+
+test('Test-only scalar candidate preserves the existing hook and never permits raw relation paths',()=>{
+ const sql=readFileSync(new URL('../supabase/candidates/appstore_review_scalar_data_boundary_test_rehearsal_only.sql',import.meta.url),'utf8');
+ assert.match(sql,/^ROLLBACK;\s*$/m);
+ assert.doesNotMatch(sql,/^COMMIT;/m);
+ assert.match(sql,/RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY INVOKER/);
+ assert.match(sql,/PERFORM hoopcheck_security\.require_mfa\(\);[\s\S]*?active_caller_session\(\)/);
+ const after=sql.split('CREATE OR REPLACE FUNCTION hoopcheck_security.require_mfa_and_deletion_access()')[1];
+ assert.ok(after);
+ const paths=[...after.matchAll(/'\/rpc\/([a-z_]+)'/g)].map(match=>match[1]);
+ assert.deepEqual(paths,['confirm_active_account_session','get_current_user_admin_role','app_review_bind_session_lease','app_review_has_session_lease','app_review_begin_apple_operation','app_review_commit_apple_operation','app_review_own_billing_read']);
+ assert.match(after,/request\.method',true\) IS DISTINCT FROM 'POST'/);
+});
