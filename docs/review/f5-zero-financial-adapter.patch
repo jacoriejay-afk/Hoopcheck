@@ -34,7 +34,7 @@
    // checkpointed, inserts the exact request/owner freeze row idempotently,
    // and returns whether that exact row exists.
    effectLease(lease, key, "freeze_account_writes", 2);
-+  await assertLease(lease);
++  if (ordinaryZeroFinancialOnly()) await assertLease(lease);
    const admin = adminClient();
    await rpcTrue(admin, "freeze_approved_deletion_account", bindings(lease));
    await assertFrozen(lease);
