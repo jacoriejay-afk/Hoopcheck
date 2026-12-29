@@ -546,7 +546,8 @@
       "review/deletion-ordinary-auth-zero-review-20261229": false,
       "review/apple-review-own-profile-scalar-20261229": false,
       "review/deletion-email-stage-once-20261229": false,
-      "review/deletion-email-raw-protection-20261229": false
+      "review/deletion-email-raw-protection-20261229": false,
+      "review/deletion-email-declaration-stage-20261229": false
     }
   }
 }

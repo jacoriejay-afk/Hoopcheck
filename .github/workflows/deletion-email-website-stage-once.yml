@@ -32,7 +32,7 @@ jobs:
           python3 ops/deletion-email-website-stage-once.py preflight
           npm install --prefix "$RUNNER_TEMP/hc-deletion-email-cli" --ignore-scripts --no-audit --no-fund --no-package-lock vercel@69.10.0 >/dev/null 2>&1
           node -e 'const p=require(process.argv[1]);if(p.version!=="69.10.0")process.exit(1)' "$RUNNER_TEMP/hc-deletion-email-cli/node_modules/vercel/package.json"
-      - name: Recover and verify only exact serving source and two additions
+      - name: Recover and verify only exact serving source and three additions
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
         run: python3 ops/deletion-email-website-stage-once.py recover
