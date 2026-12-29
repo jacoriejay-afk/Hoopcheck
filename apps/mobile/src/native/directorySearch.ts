@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { nativeEnvironment } from "../lib/runtimeEnvironment.ts";
 import { awaitAbortable } from "./awaitAbortable.ts";
 import { rankSearch } from "../../../../lib/directory/search-relevance.ts";
 import { directoryNameFilter } from "../../../../lib/directory/name-search.ts";
@@ -31,6 +32,22 @@ export async function searchDirectory(client: SupabaseClient, input: string, inc
   const country = cleanDirectoryCountry(filters.country);
   const verifiedOnly = filters.verifiedOnly === true;
   if (clean.length < 2 || signal?.aborted || (input.trim().startsWith("@") && !exact)) return [];
+  if (nativeEnvironment().review) {
+    const empty=(kind:SearchKind):SearchGroup=>({kind,rows:[],failed:false,hasMore:false});
+    try {
+      const {readReviewDirectory}=await import("./reviewDirectory.ts");
+      const {club,peer}=await readReviewDirectory(client,signal);
+      if(signal?.aborted)return [];
+      const matches=(values:(string|null)[])=>clean.toLocaleLowerCase().split(" ").every(word=>values.some(value=>value?.toLocaleLowerCase().includes(word)));
+      return SEARCH_KINDS.map(kind=>{
+        if ((selectedKind!=="all"&&selectedKind!==kind)||(offsets[kind]??0)!==0)return empty(kind);
+        if(kind==="teams"&&!exact&&(!country||club.country===country)&&matches([club.name,club.country,club.city,club.league_name]))return {...empty(kind),rows:[club]};
+        if(kind==="players"&&includePlayers&&(!country||peer.country===country)&&(!verifiedOnly||peer.player_verified===true)&&
+          (exact?peer.username?.toLowerCase()===exact:matches([peer.display_name,peer.username,peer.country])))return {...empty(kind),rows:[peer]};
+        return empty(kind);
+      });
+    }catch{return signal?.aborted?[]:SEARCH_KINDS.map(kind=>({...empty(kind),failed:true}));}
+  }
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });
@@ -80,6 +97,13 @@ export async function searchDirectory(client: SupabaseClient, input: string, inc
 // malformed payload yields an empty list and the filter simply stays unset.
 export async function readSearchCountries(client: SupabaseClient, signal?: AbortSignal): Promise<string[]> {
   if (signal?.aborted) return [];
+  if(nativeEnvironment().review){
+    try{
+      const {readReviewDirectory}=await import("./reviewDirectory.ts");
+      const {club,peer}=await readReviewDirectory(client,signal);
+      return [...new Set([cleanDirectoryCountry(club.country),cleanDirectoryCountry(peer.country)].filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+    }catch{return [];}
+  }
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });

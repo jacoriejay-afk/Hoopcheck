@@ -35,11 +35,13 @@ import { AppText as Text } from "../../components/AppText";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../../src/lib/supabase";
+import { nativeEnvironment } from "../../src/lib/runtimeEnvironment";
 
 const reviewOrigin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 type ReviewSummary = { id: string; overall_rating: number | null; title: string | null; body: string | null; created_at: string; player_season: string | null; is_anonymous: boolean };
 
 export default function TeamDetailScreen() {
+  const reviewMode=Boolean(nativeEnvironment().review);
   const headerInset = useDetailHeaderInset();
   const theme = useEntryTheme();
   const {language}=useNativeLanguage();
@@ -52,7 +54,8 @@ export default function TeamDetailScreen() {
   const params = useLocalSearchParams<{ id?: string | string[]; tab?: string }>();
   const id = Array.isArray(params.id) ? params.id[0] : params.id;
   const [panel, setPanel] = useState<{ id: string | undefined; value: TeamReferenceTab }>();
-  const tab = panel && panel.id === id && (panel.value !== "Roster" || nativeVerifiedRosterEnabled) ? panel.value : params.tab === "reviews" ? "Reviews" : "Overview";
+  const activeTab = panel && panel.id === id && (panel.value !== "Roster" || nativeVerifiedRosterEnabled) ? panel.value : params.tab === "reviews" ? "Reviews" : "Overview";
+  const tab=reviewMode&&activeTab!=="Overview"&&activeTab!=="Reviews"?"Overview":activeTab;
 
 
   const { account } = useNativeAccount();
@@ -94,6 +97,14 @@ export default function TeamDetailScreen() {
         const {data:session,error:sessionError}=await readWithDeadline(()=>supabase.auth.getSession());
         if(sessionError||!session.session||session.session.user.id!==owner||!current())throw Error("Account changed");
         const token=session.session.access_token;
+        if(reviewMode){
+          const {readReviewDirectory}=await import("../../src/native/reviewDirectory");
+          const {club,review}=await readReviewDirectory(supabase,controller.signal,owner,true);
+          const after=await readWithDeadline(()=>supabase.auth.getSession());
+          if(club.id!==id||after.error||!after.data.session||after.data.session.user.id!==owner||after.data.session.access_token!==token||!current())throw Error("Review access unavailable");
+          setReceipt({scope:reviewScope,rows:review?[review]:[],failed:false,canWrite:false});
+          return;
+        }
         // RLS remains the source of truth; never cache protected review text.
         const [{data,error:queryError}, writer] = await Promise.all([
           supabase.from("reviews")
@@ -113,7 +124,7 @@ export default function TeamDetailScreen() {
     }
     void loadReviews();
     return () => { alive=false;controller.abort();clearTimeout(deadline); };
-  },[id,owner,offline,focused,reviewScope,account?.user.accountType,account?.tier,tab]);
+  },[id,owner,offline,focused,reviewScope,account?.user.accountType,account?.tier,tab,reviewMode]);
 
   const leagueId=directoryLeagueId(currentTeam?.league_id), website=directoryWebsite(currentTeam?.website);
   return (
@@ -125,18 +136,18 @@ export default function TeamDetailScreen() {
           <View style={styles.empty}><Text accessibilityRole="header" style={styles.title}>Team unavailable</Text><Text style={styles.body}>This team may have been removed or is not currently listed.</Text><Button secondary onPress={()=>setRefreshId(value=>value+1)}>Try again</Button></View>
         ) : (
           <>
-        <ClubBrandStudio directory="men" clubId={currentTeam.id} owner={owner} />
-            <TeamReferenceTabs showRoster={nativeVerifiedRosterEnabled} value={tab} onChange={value => setPanel({ id, value })} />
-            <SwipePanel tabs={teamTabs.filter(value=>nativeVerifiedRosterEnabled||value!=="Roster")} value={tab} onChange={value=>setPanel({id,value})} style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>
+        {!reviewMode?<ClubBrandStudio directory="men" clubId={currentTeam.id} owner={owner} />:null}
+            <TeamReferenceTabs showStats={!reviewMode} showRoster={!reviewMode&&nativeVerifiedRosterEnabled} value={tab} onChange={value => setPanel({ id, value })} />
+            <SwipePanel tabs={teamTabs.filter(value=>reviewMode?(value==="Overview"||value==="Reviews"):(nativeVerifiedRosterEnabled||value!=="Roster"))} value={tab} onChange={value=>setPanel({id,value})} style={{ paddingHorizontal: 13, paddingTop: 10, gap: 10 }}>
             {tab === "Overview" ? <>
-              <TeamReferenceActions id={currentTeam.id} name={currentTeam.name} />
+              {!reviewMode?<TeamReferenceActions id={currentTeam.id} name={currentTeam.name} />:null}
               <ClubPlayerReviews onOpen={()=>setPanel({id,value:"Reviews"})}/>
-              <Button secondary onPress={()=>router.push({pathname:"/pre-sign",params:{directory:"men",teamId:currentTeam.id}})}>Pre-Sign Check for this club</Button>
-              <NativeClubClaim key={"claim:men:"+currentTeam.id} teamId={currentTeam.id} directory="men"/>
+              {!reviewMode?<><Button secondary onPress={()=>router.push({pathname:"/pre-sign",params:{directory:"men",teamId:currentTeam.id}})}>Pre-Sign Check for this club</Button>
+              <NativeClubClaim key={"claim:men:"+currentTeam.id} teamId={currentTeam.id} directory="men"/></>:null}
             <DetailFacts label="Club details" facts={directoryClubFacts(currentTeam)}/>
             {leagueId ? <Button secondary onPress={()=>router.push({pathname:"/leagues/[id]",params:{id:leagueId}})}>Open league profile</Button> : null}
             {website ? <Button secondary onPress={()=>void openDirectoryWebsite(website)}>Open website</Button> : null}
-            {scopedFanMembershipEnabled ? <ScopedFanGroupMembership directory="men" clubId={currentTeam.id} /> : <Button secondary onPress={() => router.push({ pathname: "/team-hub/groups/[teamId]", params: { teamId: currentTeam.id } })}>Club fan group</Button>}
+            {!reviewMode?(scopedFanMembershipEnabled ? <ScopedFanGroupMembership directory="men" clubId={currentTeam.id} /> : <Button secondary onPress={() => router.push({ pathname: "/team-hub/groups/[teamId]", params: { teamId: currentTeam.id } })}>Club fan group</Button>):null}
             <View style={styles.notice}><Text style={styles.noticeTitle}>Before you sign</Text><Text style={styles.body}>Directory details are informational and may change. Confirm the team's identity, contract terms, salary, housing, insurance and payment schedule directly using independently verified contacts.</Text></View>
             </> : null}
             {tab === "Stats" ? <>
@@ -151,9 +162,9 @@ export default function TeamDetailScreen() {
                 {offline ? <Text style={styles.reviewsEmpty}>Reconnect to revalidate review access. Reviews are not saved offline.</Text> :
                  reviewsLoading ? <Skeleton review /> : reviewsError ? <Text accessibilityRole="alert" style={styles.reviewsEmpty}>Review access could not be confirmed. Pull to refresh.</Text> :
                  reviews.length ? reviews.map(review => <ClubPlayerReviewCard key={review.id} review={review} season={review.player_season}>
-                   <OfficialReply clubId={currentTeam.id} directory="men" reviewId={review.id} />
+                   {!reviewMode?<OfficialReply clubId={currentTeam.id} directory="men" reviewId={review.id} />:null}
                  </ClubPlayerReviewCard>) : <Text style={styles.reviewsEmpty}>No approved reviews are available to this account.</Text>}
-                {account?.user.accountType === "player" && !offline && currentReceipt && !reviewsError ?
+                {!reviewMode&&account?.user.accountType === "player" && !offline && currentReceipt && !reviewsError ?
                   <><Text style={styles.body}>{currentReceipt.canWrite ? teamReviewEligibilityMessage("eligible") : teamReviewEligibilityMessage(currentReceipt.eligibility)}</Text>
                   {nativeCareerClaimsEnabled ? <Button secondary onPress={() => router.push("/account/career-history")}>Browse my verified clubs</Button> : null}
                   {teamReviewEligibilityStep(currentReceipt.eligibility) ? <Button secondary onPress={() => router.push(teamReviewEligibilityStep(currentReceipt.eligibility) === "membership" ? "/membership" : "/account/verification")}>{currentReceipt.eligibility === "membership" ? "View membership" : "Open Verification Center"}</Button> : null}</> : null}

@@ -32,11 +32,12 @@ export function createReviewSupabaseFetch(runtime:NativeRuntimeEnvironment, requ
   const verifyMfa=mfaRoute.test(url.pathname)&&method==="POST"&&!url.search;
   const sessionProof=url.pathname==="/rest/v1/rpc/confirm_active_account_session"&&method==="POST"&&!url.search;
   const ownProfile=url.pathname==="/rest/v1/rpc/app_review_own_profile_read"&&method==="POST"&&!url.search;
+  const directory=url.pathname==="/rest/v1/rpc/app_review_directory_read"&&method==="POST"&&!url.search;
   if(authToken) {
     // SDK's password/refresh requests use the exact pinned public key;
     // reject another project's bearer before any network communication.
     if(bearer!==null && bearer!==key)return unavailable();
-  }else if(logout||verifyUser||verifyMfa||sessionProof||ownProfile) {
+  }else if(logout||verifyUser||verifyMfa||sessionProof||ownProfile||directory) {
     if(!bearer)return unavailable();
     readReviewSession(context,bearer);
   }else return unavailable();

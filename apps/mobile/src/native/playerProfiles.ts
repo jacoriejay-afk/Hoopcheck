@@ -14,7 +14,15 @@ export function safeAvatar(value: unknown): string | null {
 export async function readPlayerProfile(client: SupabaseClient, viewer: PlayerViewer, id: string): Promise<PlayerProfile | null> {
   if (!uuid.test(viewer.id) || !uuid.test(id) || !canBrowsePlayers(viewer.accountType)) throw new Error("Player profiles are unavailable for this account.");
   if (nativeEnvironment().review) {
-    if (id!==viewer.id || viewer.accountType!=="player") throw Error("Review player profile unavailable.");
+    if(viewer.accountType!=="player")throw Error("Review player profile unavailable.");
+    if(id!==viewer.id){
+      const {readReviewDirectory}=await import("./reviewDirectory.ts");
+      const {peer}=await readReviewDirectory(client,undefined,viewer.id);
+      if(peer.id!==id)return null;
+      return {id,display_name:text(peer.display_name,100),avatar_url:null,country:text(peer.country,120),bio:null,
+        position:null,years_pro:null,current_country:null,current_team:null,player_verified:peer.player_verified===true,
+        free_agent:peer.free_agent,current_team_id:null,current_team_womens:false};
+    }
     const own=await getReviewOwnProfile(client,id);
     if (own.error||!own.data) throw Error("Review player profile unavailable.");
     const row=own.data;

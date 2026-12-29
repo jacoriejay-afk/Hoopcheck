@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { nativeEnvironment } from "../lib/runtimeEnvironment.ts";
 import { directoryNameFilter } from "../../../../lib/directory/name-search.ts";
 export const TEAM_PAGE_SIZE = 40;
 export function cleanTeamSearch(search: string) {
@@ -25,6 +26,12 @@ export function mergeTeamDirectoryRows<T extends { id: string }>(current: T[], p
 
 /** Load only directory labels on demand. Bounded scan: not a season census. */
 export async function readTeamFacets(client: SupabaseClient, women: boolean, signal: AbortSignal) {
+  if(nativeEnvironment().review){
+    if(women)return {complete:true,countries:[]};
+    const {readReviewDirectory}=await import("./reviewDirectory.ts");
+    const {club}=await readReviewDirectory(client,signal);
+    return {complete:true,countries:club.country?[{country:club.country,leagues:club.league_name?[club.league_name]:[]}]:[]};
+  }
   const size = 500, cap = 5000, options = new Map<string, Set<string>>();
   let complete = false;
   for (let start = 0; start < cap; start += size) {
