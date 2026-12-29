@@ -6,6 +6,18 @@ BEGIN;
 SET LOCAL lock_timeout='4s';
 SET LOCAL statement_timeout='30s';
 SET LOCAL search_path='';
+-- The reviewed prospective Stripe writer gate/ledger is a mandatory
+-- predecessor; never omit it from a local zero census. The predecessor is
+-- independently rollback-only until authorized.
+DO $ledger$
+BEGIN
+ IF to_regclass('hoopcheck_deletion_private.stripe_checkout_attempts') IS NULL
+ OR to_regclass('hoopcheck_deletion_private.stripe_checkout_fence_policy') IS NULL
+ OR to_regprocedure('public.deletion_admit_stripe_checkout_attempt(uuid,uuid,text)') IS NULL
+ OR to_regprocedure('public.deletion_bind_stripe_checkout_attempt(uuid,uuid,text,text)') IS NULL
+ OR (SELECT count(*) FROM pg_class c WHERE c.oid IN(to_regclass('hoopcheck_deletion_private.stripe_checkout_attempts'),to_regclass('hoopcheck_deletion_private.stripe_checkout_fence_policy')) AND c.relrowsecurity AND c.relforcerowsecurity AND c.relowner='postgres'::regrole AND c.relacl::text='{postgres=arwdDxtm/postgres}') IS DISTINCT FROM 2::bigint
+ THEN RAISE EXCEPTION 'Exact prospective Stripe writer prerequisite held'; END IF;
+END $ledger$;
 CREATE TABLE hoopcheck_deletion_private.zero_financial_deletion_policy (
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
  enabled boolean NOT NULL DEFAULT false,
@@ -41,9 +53,22 @@ RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path='' AS
 DECLARE catalog text; column_pin text; edge_pin text; coverage_sha text;
 BEGIN
  IF p_owner IS NULL THEN RETURN false; END IF;
+ -- Same lock as deletion intake/freeze and all tracked Checkout admissions.
+ -- Prevent a stale owner preflight followed by a provider call after erasure;
+ -- a concurrent attempt either wins and creates a durable hold, or parks.
+ IF NOT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(p_owner::text,17001)) THEN RETURN false; END IF;
+ IF NOT EXISTS(SELECT FROM hoopcheck_deletion_private.stripe_checkout_fence_policy WHERE singleton AND enabled FOR SHARE NOWAIT) THEN RETURN false; END IF;
  SELECT producer_coverage_sha256 INTO coverage_sha FROM hoopcheck_deletion_private.zero_financial_deletion_policy WHERE singleton AND enabled FOR SHARE NOWAIT;
  IF NOT FOUND OR coverage_sha IS NULL THEN RETURN false; END IF;
- LOCK TABLE hoopcheck_billing.apple_notifications,hoopcheck_billing.apple_owners,hoopcheck_billing.apple_transactions,hoopcheck_billing.payment_history,hoopcheck_billing.purchase_intents,hoopcheck_billing.trial_claims,public.ambassador_attributions,public.ambassador_campaigns,public.ambassador_clicks,public.ambassador_commission_adjustments,public.ambassador_commissions,public.ambassador_grants,public.ambassador_owner_audit,public.ambassador_payment_fingerprints,public.ambassador_payout_items,public.ambassador_payouts,public.ambassador_referral_tokens,public.ambassador_refund_audit,public.apple_memberships,public.play_account_regions,public.play_fulfillments,public.play_memberships,public.play_production_notification_config,public.play_production_notifications,public.play_purchase_claims,public.play_purchase_intents,public.play_purchase_replacements,public.play_token_supersessions,public.stripe_trial_claims,public.stripe_webhook_event_claims,public.subscription_events,public.subscriptions IN SHARE MODE NOWAIT;
+ LOCK TABLE public.apple_billing_config,public.play_billing_config,hoopcheck_deletion_private.stripe_checkout_attempts,hoopcheck_billing.apple_notifications,hoopcheck_billing.apple_owners,hoopcheck_billing.apple_transactions,hoopcheck_billing.payment_history,hoopcheck_billing.purchase_intents,hoopcheck_billing.trial_claims,public.ambassador_attributions,public.ambassador_campaigns,public.ambassador_clicks,public.ambassador_commission_adjustments,public.ambassador_commissions,public.ambassador_grants,public.ambassador_owner_audit,public.ambassador_payment_fingerprints,public.ambassador_payout_items,public.ambassador_payouts,public.ambassador_referral_tokens,public.ambassador_refund_audit,public.apple_memberships,public.play_account_regions,public.play_fulfillments,public.play_memberships,public.play_production_notification_config,public.play_production_notifications,public.play_purchase_claims,public.play_purchase_intents,public.play_purchase_replacements,public.play_token_supersessions,public.stripe_trial_claims,public.stripe_webhook_event_claims,public.subscription_events,public.subscriptions IN SHARE MODE NOWAIT;
+ -- This initial ordinary-only release is restricted to a Stripe-backed
+ -- production account while native billing producers remain explicitly dark.
+ -- Native purchase-intent writers are not yet covered by the same owner lock
+ -- and historical Apple intents are pruned. Do not infer no historical sales.
+ IF NOT EXISTS(SELECT FROM public.apple_billing_config WHERE singleton AND NOT enabled)
+ OR NOT EXISTS(SELECT FROM public.play_billing_config WHERE singleton AND NOT enabled AND environment='production')
+ OR NOT EXISTS(SELECT FROM public.play_production_notification_config WHERE singleton AND NOT enabled)
+ THEN RETURN false; END IF;
  SELECT string_agg(schemaname||'.'||tablename,',' ORDER BY schemaname,tablename) INTO catalog
  FROM pg_catalog.pg_tables WHERE schemaname='hoopcheck_billing' OR (schemaname='public' AND tablename ~ '^(subscriptions$|subscription_events$|stripe_|apple_memberships$|play_(account|purchase|fulfillment|membership|token|production_notif)|ambassador_)');
  IF catalog IS DISTINCT FROM 'hoopcheck_billing.apple_notifications,hoopcheck_billing.apple_owners,hoopcheck_billing.apple_transactions,hoopcheck_billing.payment_history,hoopcheck_billing.purchase_intents,hoopcheck_billing.trial_claims,public.ambassador_attributions,public.ambassador_campaigns,public.ambassador_clicks,public.ambassador_commission_adjustments,public.ambassador_commissions,public.ambassador_grants,public.ambassador_owner_audit,public.ambassador_payment_fingerprints,public.ambassador_payout_items,public.ambassador_payouts,public.ambassador_referral_tokens,public.ambassador_refund_audit,public.apple_memberships,public.play_account_regions,public.play_fulfillments,public.play_memberships,public.play_production_notification_config,public.play_production_notifications,public.play_purchase_claims,public.play_purchase_intents,public.play_purchase_replacements,public.play_token_supersessions,public.stripe_trial_claims,public.stripe_webhook_event_claims,public.subscription_events,public.subscriptions' THEN RETURN false; END IF;
@@ -104,7 +129,8 @@ BEGIN
    AND (NOT(a.details ? 'user_id') OR a.details->>'user_id' ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')) IS DISTINCT FROM true)
  THEN RETURN false; END IF;
  IF
-  EXISTS(SELECT FROM public.subscriptions WHERE user_id=p_owner)
+  EXISTS(SELECT FROM hoopcheck_deletion_private.stripe_checkout_attempts WHERE owner_id=p_owner)
+ OR  EXISTS(SELECT FROM public.subscriptions WHERE user_id=p_owner)
  OR  EXISTS(SELECT FROM public.stripe_trial_claims WHERE user_id=p_owner)
  OR  EXISTS(SELECT FROM public.apple_memberships WHERE user_id=p_owner)
  OR  EXISTS(SELECT FROM hoopcheck_billing.apple_owners WHERE user_id=p_owner)

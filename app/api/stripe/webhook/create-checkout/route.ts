@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
+import { randomUUID } from "node:crypto";
 import { getStripeKeyMode, stripeMatchesDeployment } from "../../../../../lib/stripe-key-mode";
 import { createClient } from "@supabase/supabase-js";
 import { applePreventsStripeCheckout, playPreventsNewCheckout } from "../../../../../lib/server/apple/service";
@@ -474,6 +475,18 @@ export async function POST(
       }
     }
 
+    // Account deletion future writer fence: record every provider-session
+    // attempt before invoking Stripe, not only one-time trial reservations.
+    // Default dark until the exact DB gate and serving route are accepted.
+    // Provider exceptions and lost responses deliberately leave the attempt held.
+    const checkoutAttemptId = process.env.HOOPCHECK_STRIPE_CHECKOUT_DELETION_FENCE_ENABLED === "true" ? randomUUID() : null;
+    if (checkoutAttemptId) {
+      const admission = await supabase.rpc("deletion_admit_stripe_checkout_attempt", {
+        p_attempt: checkoutAttemptId, p_owner: user.id, p_mode: deploymentMode,
+      });
+      if (admission.error || admission.data !== true) return NextResponse.json({error:"Checkout could not be safely admitted. No checkout was started."},{status:503});
+    }
+
     const session =
       await stripe.checkout.sessions.create(
         {
@@ -516,6 +529,7 @@ export async function POST(
             user_id: user.id,
             plan,
             billing_interval: interval,
+            ...(checkoutAttemptId ? { hoopcheck_checkout_attempt_id: checkoutAttemptId } : {}),
             ...(trialEligible ? { stripe_trial_reserved: "true" } : {}),
           },
 
@@ -526,13 +540,15 @@ export async function POST(
               user_id: user.id,
               plan,
               billing_interval: interval,
+              ...(checkoutAttemptId ? { hoopcheck_checkout_attempt_id: checkoutAttemptId } : {}),
               ...(trialEligible ? { stripe_trial_reserved: "true" } : {}),
             },
           },
 
           integration_identifier:
             "hoopcheck_sub_AzQmLpRt",
-        }
+        },
+        checkoutAttemptId ? { idempotencyKey: "hoopcheck-checkout-" + checkoutAttemptId } : undefined
       );
 
     if (trialEligible) {
@@ -554,6 +570,25 @@ export async function POST(
           { error: "Unable to secure the trial checkout session." },
           { status: 503 }
         );
+      }
+    }
+
+    if (checkoutAttemptId) {
+      // Stripe's response must still identify exactly the admitted attempt,
+      // account and mode. A held or failed binding never returns a checkout URL.
+      const matchesAttempt = session.client_reference_id === user.id &&
+        session.metadata?.user_id === user.id && session.metadata?.hoopcheck_checkout_attempt_id === checkoutAttemptId &&
+        session.livemode === (deploymentMode === "live");
+      const binding = matchesAttempt ? await supabase.rpc("deletion_bind_stripe_checkout_attempt", {
+        p_attempt: checkoutAttemptId, p_owner: user.id, p_mode: deploymentMode, p_session: session.id,
+      }) : null;
+      if (!binding || binding.error || binding.data !== "bound-current") {
+        // Preserve the existing trial-only cleanup behavior; the all-attempt
+        // ledger remains held regardless of provider outcome. Never expose a URL.
+        if (trialEligible) {
+          try { await stripe.checkout.sessions.expire(session.id); } catch { console.error("Unable to expire held trial checkout"); }
+        }
+        return NextResponse.json({error:"Unable to securely bind checkout to your account."},{status:503});
       }
     }
 
