@@ -129,11 +129,15 @@ try{
  await assert.rejects(retryArm(newPrep,failedRev),/held/);
  await assert.rejects(retryArm(newPrep,newRev,owner),/held/);
  await db.exec("BEGIN");await q("UPDATE public.account_deletion_requests SET updated_at=clock_timestamp() WHERE id=$1",[newReq]);await db.exec("SAVEPOINT t");await assert.rejects(retryArm(),/held/);await db.exec("ROLLBACK TO SAVEPOINT t;ROLLBACK");
- // Fixture-only delayed worker mutation crosses expiry, so the entire SQL statement rolls back.
- await db.exec("BEGIN; CREATE FUNCTION public.fixture_pause_fresh_claim() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(0.5); RETURN NEW; END $$; CREATE TRIGGER fixture_pause_fresh_claim BEFORE UPDATE ON hoopcheck_deletion_private.worker_state FOR EACH ROW EXECUTE FUNCTION public.fixture_pause_fresh_claim();");
- await retryArm(newPrep,newRev,newOwner,'300 milliseconds');await db.exec("SAVEPOINT expiry_claim");await role();
+ // Leave enough setup time for a loaded CI runner to enter the claim, then
+ // delay the actual worker mutation until the exact local permit deadline.
+ // Assert an exception (not an early NULL) and an entirely rolled-back claim.
+ await db.exec("BEGIN; CREATE FUNCTION public.fixture_pause_fresh_claim() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep((GREATEST(0,EXTRACT(epoch FROM ((SELECT prep_expires FROM hoopcheck_deletion_private.apple_step6_fresh_prep_recovery_permit WHERE singleton)-clock_timestamp())))+0.1)::double precision); RETURN NEW; END $$; CREATE TRIGGER fixture_pause_fresh_claim BEFORE UPDATE ON hoopcheck_deletion_private.worker_state FOR EACH ROW EXECUTE FUNCTION public.fixture_pause_fresh_claim();");
+ await retryArm(newPrep,newRev,newOwner,'5 seconds');await db.exec("SAVEPOINT expiry_claim");await role();
  await assert.rejects(value("SELECT public.claim_exact_apple_step6_preparation($1,$2,$3,$4,$5)",[newPermit,newPrep,newRev,newReq,newOwner]),/expired|held|immutable/);
- await db.exec("ROLLBACK TO SAVEPOINT expiry_claim;RESET ROLE;");assert.equal(await value("SELECT fence IS NULL AND lease_until IS NULL FROM hoopcheck_deletion_private.worker_state WHERE request_id=$1",[newReq]),true);assert.equal(await value("SELECT prep_claimed_at IS NULL AND prep_fence IS NULL FROM "+retryPrep),true);await db.exec("ROLLBACK");
+ await db.exec("ROLLBACK TO SAVEPOINT expiry_claim;RESET ROLE;");
+ await role();assert.equal(await value("SELECT public.claim_exact_apple_step6_preparation($1,$2,$3,$4,$5)",[newPermit,newPrep,newRev,newReq,newOwner]),null); // Same naturally expired permit now refuses before mutation.
+ await db.exec("RESET ROLE");assert.equal(await value("SELECT fence IS NULL AND lease_until IS NULL FROM hoopcheck_deletion_private.worker_state WHERE request_id=$1",[newReq]),true);assert.equal(await value("SELECT prep_claimed_at IS NULL AND prep_fence IS NULL FROM "+retryPrep),true);await db.exec("ROLLBACK");
  await retryArm();await assert.rejects(retryArm("123604"),/held|unique/);
  await role();assert.equal(await value("SELECT public.claim_exact_apple_step6_preparation($1,$2,$3,$4,$5)",[newPermit,failedRun,failedRev,newReq,newOwner]),null);
  await db.exec("RESET ROLE");assert.equal(await value("SELECT md5(to_jsonb(t)::text) FROM "+freshPrep+" t"),latePrepDigest);

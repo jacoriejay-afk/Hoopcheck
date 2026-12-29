@@ -63,12 +63,33 @@ export function resolveProductionDeletionPolicy(env: NodeJS.ProcessEnv): string 
   return policy;
 }
 
+// This optional catalog path is only the exact ordinary deletion mode.
+// It still requires the independently disabled DB gate, current frozen Step4
+// lease, actual login ban and reviewed provider catalog checks.
+export function resolveOrdinaryCatalogRevocation(env: NodeJS.ProcessEnv): boolean | null {
+  const flag=env.ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED;
+  if(flag===undefined||flag===""||flag==="false")return false;
+  if(flag!=="true")return null;
+  const ref=env.ACCOUNT_DELETION_EXPECTED_PROJECT_REF;
+  if((ref!=="ucbdceaieyenljcwlhnj"&&ref!=="oibsppyngtbfaitlxlvl")||
+    env.NEXT_PUBLIC_SUPABASE_URL!=="https://"+ref+".supabase.co"||
+    env.ACCOUNT_DELETION_APPROVED_POLICY_VERSION!=="hoopcheck-deletion-v1-owner-approved"||
+    env.ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED!=="true"||
+    env.ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED!=="true"||
+    env.ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED!=="true"||
+    env.ACCOUNT_DELETION_ARENA_ERASURE_ENABLED==="true"||
+    env.ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED==="true"||
+    env.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED==="true")return null;
+  return true;
+}
+
 export function createProductionDeletionTick(
   scope: ProductionDeletionScope | null,
   readEnvironment: () => NodeJS.ProcessEnv = () => process.env,
 ): Tick {
   let registered: Tick | null = null;
   let registeredRemote: boolean | null = null;
+  let registeredCatalog: boolean | null = null;
   return async (signal?: AbortSignal) => {
     if (signal?.aborted) return outcome("aborted");
     const env = readEnvironment();
@@ -77,6 +98,8 @@ export function createProductionDeletionTick(
     if (!policy) return outcome("error");
     if (!productionDeletionScopeComplete(scope)) return outcome("error");
     if (scope.policyVersion !== policy) return outcome("error");
+    const catalogMode=resolveOrdinaryCatalogRevocation(env);
+    if(catalogMode===null||(registeredCatalog!==null&&registeredCatalog!==catalogMode))return outcome("error");
     const flag=env.ACCOUNT_DELETION_APPLE_REMOTE_ENABLED;
     if(flag!==undefined&&flag!==""&&flag!=="true"&&flag!=="false")return outcome("error");
     const remoteMode=flag==="true";
@@ -84,10 +107,11 @@ export function createProductionDeletionTick(
     let remote;
     if(remoteMode){if(env.ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED!=="true")return outcome("error");try{remote=createRemoteAppleStep6(env);if(!remote||!await remote.preflight()||signal?.aborted)return outcome("error");}catch{return outcome("error");}}
     if(registeredRemote===null)registeredRemote=remoteMode;
+    if(registeredCatalog===null)registeredCatalog=catalogMode;
     // Registration is a code-level snapshot of the reviewed scope; the
     // private scheduler re-validates the environment binding on every
     // database request, so a later flag or binding change stops the tick.
-    if (!registered) registered = registerReviewedDeletionScheduler(remote?{...scope,appleRemote:remote}:scope, {onDiagnostic: (diagnostic) => {
+    if (!registered) registered = registerReviewedDeletionScheduler(remote?{...scope,appleRemote:remote}:scope, {allowReviewedCatalogRevocation:catalogMode,onDiagnostic: (diagnostic) => {
       // Operator log only: step name plus a sanitized, controlled error
       // label. Never the lease, a credential, or account data.
       console.error("account_deletion_worker_step: " + diagnostic.step + " error=" + diagnostic.error + (diagnostic.where ? " at=" + diagnostic.where : ""));
