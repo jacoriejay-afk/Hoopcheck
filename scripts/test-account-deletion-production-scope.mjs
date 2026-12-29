@@ -3,6 +3,7 @@ import nodeTest from "node:test";
 let chain = Promise.resolve();
 const test = (name, fn) => nodeTest(name, async (t) => { let release; const gate = new Promise(r => release = r); const prev = chain; chain = gate; await prev; try { return await fn(t); } finally { release(); } });
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {productionDeletionScope} from "../lib/server/account-deletion-production-scope.ts";
 import {composePublicLaunchDeletionWorker} from "../lib/server/account-deletion-public-launch.ts";
 import {productionDeletionScopeComplete} from "../lib/server/account-deletion-production-adapter.ts";
@@ -19,6 +20,8 @@ const ORIGIN = "https://" + REF + ".supabase.co";
 const ENV_KEYS = [
   "ACCOUNT_DELETION_PRIVATE_SCHEDULER_ENABLED", "ACCOUNT_DELETION_WORKER_ENABLED",
   "ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED", "ACCOUNT_DELETION_APPROVED_POLICY_VERSION",
+  "ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED",
+  "ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED",
   "ACCOUNT_DELETION_EXPECTED_PROJECT_REF", "ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY",
   "NEXT_PUBLIC_SUPABASE_URL",
 ];
@@ -95,6 +98,8 @@ function bindEnv(t) {
   process.env.ACCOUNT_DELETION_PRIVATE_SCHEDULER_ENABLED = "true";
   process.env.ACCOUNT_DELETION_WORKER_ENABLED = "true";
   process.env.ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED = "true";
+  process.env.ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED = "false";
+  process.env.ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED = "false";
   process.env.ACCOUNT_DELETION_APPROVED_POLICY_VERSION = POLICY;
   process.env.ACCOUNT_DELETION_EXPECTED_PROJECT_REF = REF;
   process.env.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY = "test-service-key";
@@ -227,6 +232,59 @@ test("preserveBilling rejects malformed or unverified proof evidence", async (t)
   assert.ok(!state.requests.some(r => r.method === "DELETE"), "no proof failure may trigger deletion");
 });
 
+test("protected ordinary-only worker opt-in remains absent-by-default and scoped to the existing runtime step", async () => {
+  const workflow = readFileSync(new URL("../.github/workflows/account-deletion-private-worker.yml", import.meta.url), "utf8");
+  const ordinaryFlag = workflow.split("\n").filter(line => line.trimStart().startsWith("ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED:"));
+  assert.deepEqual(ordinaryFlag, ["          ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED: ${{ vars.ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED == 'true' && 'true' || 'false' }}"]);
+  const zeroArenaFlag = workflow.split("\n").filter(line => line.trimStart().startsWith("ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED:"));
+  assert.deepEqual(zeroArenaFlag, ["          ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED: ${{ vars.ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED == 'true' && 'true' || 'false' }}"]);
+  const reviewedRuntime = workflow.slice(workflow.indexOf("      - name: Run the reviewed private deletion worker"), workflow.indexOf("      - name: Exact isolated Apple Step6 transport qualification only"));
+  assert.ok(reviewedRuntime.includes(ordinaryFlag[0]));
+});
+
+test("ordinary zero-financial lane refuses an unresolved subject before freeze or billing confirmation", async (t) => {
+  bindEnv(t);
+  process.env.ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED = "true";
+  state.rpc.set("deletion_zero_financial_worker_clear", false);
+  await assert.rejects(productionDeletionScope.approveScope(lease(0), keyFor("approve_scope")));
+  await assert.rejects(productionDeletionScope.freezeAllWrites(lease(2), keyFor("freeze_account_writes")));
+  await assert.rejects(productionDeletionScope.preserveBilling(lease(4), keyFor("preserve_lawful_billing_records")));
+  const calls = state.requests.map(r => r.url);
+  assert.ok(!calls.some(x => x.includes("/rpc/freeze_approved_deletion_account")));
+  assert.ok(!calls.some(x => x.includes("/rpc/deletion_billing_retention_preserve")));
+  assert.ok(!state.requests.some(r => r.method === "DELETE"));
+});
+test("ordinary zero-financial lane uses only the fresh owner-bound database proof and no F5 retention writer", async (t) => {
+  bindEnv(t);
+  process.env.ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED = "true";
+  state.rpc.set("deletion_zero_financial_worker_clear", true);
+  assert.deepEqual(await productionDeletionScope.preserveBilling(lease(4), keyFor("preserve_lawful_billing_records")),
+    {confirmed: true, receipt: "lawful_billing_retention_proof_verified"});
+  const calls = state.requests.map(r => r.url);
+  assert.ok(calls.some(x => x.includes("/rpc/deletion_zero_financial_worker_clear")));
+  assert.ok(!calls.some(x => x.includes("/rpc/deletion_billing_inventory") || x.includes("/rpc/deletion_billing_retention_preserve") || x.includes("/rpc/deletion_billing_retention_proof")));
+  state.rpcError.add("deletion_zero_financial_worker_clear");
+  await assert.rejects(productionDeletionScope.preserveBilling(lease(4), keyFor("preserve_lawful_billing_records")));
+});
+test("ordinary zero-Arena holds before any early erasure or freeze and uses combined proof", async (t) => {
+  bindEnv(t);
+  const flags=["ACCOUNT_DELETION_ARENA_ERASURE_ENABLED","ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED"];
+  const prior=flags.map(k=>process.env[k]);flags.forEach(k=>delete process.env[k]);
+  t.after(()=>flags.forEach((k,i)=>prior[i]===undefined?delete process.env[k]:process.env[k]=prior[i]));
+  process.env.ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED="true";
+  await assert.rejects(productionDeletionScope.approveScope(lease(0),keyFor("approve_scope")));
+  process.env.ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED="true";
+  state.rpc.set("deletion_ordinary_zero_arena_guard",false);
+  await assert.rejects(productionDeletionScope.approveScope(lease(0),keyFor("approve_scope")));
+  await assert.rejects(productionDeletionScope.freezeAllWrites(lease(2),keyFor("freeze_account_writes")));
+  assert.ok(!state.requests.some(r=>r.url.includes("/rpc/freeze_approved_deletion_account") || r.method==="DELETE"));
+  state.rpc.set("deletion_ordinary_zero_arena_guard",true);
+  assert.deepEqual(await productionDeletionScope.preserveBilling(lease(4),keyFor("preserve_lawful_billing_records")),{confirmed:true,receipt:"lawful_billing_retention_proof_verified"});
+  assert.ok(state.requests.some(r=>r.url.includes("/rpc/deletion_ordinary_zero_arena_guard")));
+  assert.ok(!state.requests.some(r=>r.url.includes("/rpc/deletion_zero_financial_worker_clear")||r.url.includes("/rpc/deletion_billing_retention_preserve")));
+  process.env.ACCOUNT_DELETION_ARENA_ERASURE_ENABLED="true";
+  await assert.rejects(productionDeletionScope.approveScope(lease(0),keyFor("approve_scope")));
+});
 test("preserveBilling rejects malformed or unreviewed inventory evidence", async (t) => {
   bindEnv(t);
   const good = state.rpc.get("deletion_billing_inventory");

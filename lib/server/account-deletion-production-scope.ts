@@ -119,10 +119,23 @@ async function rpcTrue(admin: SupabaseClient, name: string, args: Record<string,
 // and re-checks the durable lease in the database, so a stale in-process
 // snapshot can never substitute for the fenced worker record.
 // ---------------------------------------------------------------------------
+function ordinaryZeroFinancialOnly(): boolean {
+  return process.env.ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED === "true";
+}
+
+async function assertZeroFinancial(lease: Lease): Promise<void> {
+  // A database-owned proof, never a client-supplied zero or a financial waiver.
+  const zeroArena = process.env.ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED === "true";
+  if (zeroArena && (!ordinaryZeroFinancialOnly() || process.env.ACCOUNT_DELETION_ARENA_ERASURE_ENABLED === "true" || process.env.ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED === "true")) throw fail("Conflicting ordinary Arena scope.");
+  if (!ordinaryZeroFinancialOnly() || lease.completed.length >= 10) return;
+  await rpcTrue(adminClient(), zeroArena ? "deletion_ordinary_zero_arena_guard" : "deletion_zero_financial_worker_clear", policyBindings(lease));
+}
+
 async function assertLease(lease: Lease): Promise<void> {
   validLease(lease);
   const admin = adminClient();
   await rpcTrue(admin, "assert_account_deletion_worker", bindings(lease));
+  await assertZeroFinancial(lease);
 }
 
 async function assertFrozen(lease: Lease): Promise<void> {
@@ -133,6 +146,7 @@ async function assertFrozen(lease: Lease): Promise<void> {
   // set for this exact request under the approved policy. Candidate-only
   // RPC (freeze candidate family); absent = fail closed.
   await rpcTrue(admin, "verify_approved_deletion_account_frozen", policyBindings(lease));
+  await assertZeroFinancial(lease);
   await rpcTrue(admin, "assert_account_deletion_worker", bindings(lease));
 }
 
@@ -264,6 +278,7 @@ const freezeAllWrites: Effect = async (lease, key) => {
   // checkpointed, inserts the exact request/owner freeze row idempotently,
   // and returns whether that exact row exists.
   effectLease(lease, key, "freeze_account_writes", 2);
+  if (ordinaryZeroFinancialOnly()) await assertLease(lease);
   const admin = adminClient();
   await rpcTrue(admin, "freeze_approved_deletion_account", bindings(lease));
   await assertFrozen(lease);
@@ -286,6 +301,11 @@ const preserveBilling: Effect = async (lease, key) => {
   effectLease(lease, key, "preserve_lawful_billing_records", 4);
   const admin = adminClient();
   await assertFrozen(lease);
+  if (ordinaryZeroFinancialOnly()) {
+    // The fresh frozen-account zero-financial proof passed within assertFrozen.
+    // No billing rows exist in the approved scope; no retention period is used.
+    return {confirmed: true as const, receipt: "lawful_billing_retention_proof_verified"};
+  }
   const result = await admin.rpc("deletion_billing_inventory", policyBindings(lease));
   if (result.error || !result.data || typeof result.data !== "object" || Array.isArray(result.data))
     throw fail("Billing retention proof unavailable.");

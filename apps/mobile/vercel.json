@@ -480,7 +480,11 @@
       "review/apple-review-api-only-runtime-20261228": false,
       "review/v9-sixth-publish-alias-successor-20261229": false,
       "review/v9-seventh-worker-alias-successor-20261229": false,
-    "review/apple-review-scalar-data-boundary-20261229": false
+      "review/v9-eighth-exact-successor-20261229": false,
+      "review/f5-direct-content-proof-20261229": false,
+      "review/deletion-stripe-checkout-fence-20261229": false,
+      "review/checkout-website-stage-once-20261229": false,
+      "review/apple-review-scalar-data-boundary-20261229": false
     }
   }
 }
