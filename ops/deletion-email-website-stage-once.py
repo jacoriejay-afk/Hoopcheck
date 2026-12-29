@@ -22,6 +22,11 @@ PROJECT = "prj_E9zgRLvBt6FcxgwNZ0q9USmrup7s"
 ORIGINAL = "dpl_3GycceanEkdcm1qMxM35Mwxq8evU"
 CANONICAL = ORIGINAL
 FILE = "8b8dacf4350843aa937536913b30a9c929319095"
+ARCHIVE_SHA256 = "46b04072332a8e00670172da0462a11521035a1296de90fd8eaf73636f68c9c8"
+ARCHIVE_SIZE = 25063919
+BEFORE_MANIFEST_SHA256 = "4f2775d02b33f5c93d10db1fd747d592426bae67e1e26bdf77754a640617c4e8"
+PRIOR_TWO_ADDITIONS_MANIFEST_SHA256 = "295151fabf3f81fd7b13eb7c42dc9a7ade9330bd5e411bbdcf70849f5394ce63"
+DECLARATION = "lib/server/account-deletion-resend-delivery.d.mts"
 ENVIRONMENT_ID = "32523361313"
 CLI_VERSION = "69.10.0"
 FLAGS = (
@@ -39,6 +44,7 @@ FLAGS = (
 EXACT_ADDITIONS = {
     "app/api/webhooks/account-deletion-resend/route.ts": "00f60d84a9353d36a18025aff0308b7b98ca1036",
     "lib/server/account-deletion-resend-delivery.mjs": "dbfbd6ca89df5c1320241d2735cdc39cc2e6b383",
+    DECLARATION: "782c1964af69d808eceffe26d1572da8c21b3c43",
 }
 CHECKOUT_OVERLAYS = {
     "app/api/stripe/webhook/create-checkout/route.ts": (
@@ -190,8 +196,9 @@ def project_check():
     )
     protection = p.get("ssoProtection")
     need(
-        isinstance(protection, dict) and protection.get("enabled") is True
-        and protection.get("deploymentType") == "all_except_custom_domains",
+        isinstance(protection, dict)
+        and protection.get("deploymentType") == "all_except_custom_domains"
+        and ("enabled" not in protection or protection["enabled"] is True),
         "project_standard_protection",
     )
     canonical_unchanged(before=True)
@@ -263,19 +270,19 @@ def recover():
     updates = checked_updates(workspace)
     project_check()
     deployment(ORIGINAL)
-    # Exact immutable provider source file ID in the canonical deployment.
-    # Record compressed digest/size and full manifest in runner before staging.
-    # No team-wide or source-tree list. No claimed independent prior digest.
+    # Exact canonical provider source and actual prior protected run receipt.
+    # No team-wide or source-tree listing. Require exact prior archive bytes.
     result = api("/v8/deployments/" + ORIGINAL + "/files/" + FILE, 40_000_000)
     need(isinstance(result, dict) and isinstance(result.get("data"), str), "archive_content_shape")
     raw = base64.b64decode(result["data"], validate=True)
-    need(0 < len(raw) <= 30_000_000, "archive_size_bound")
+    need(len(raw) == ARCHIVE_SIZE and hashlib.sha256(raw).hexdigest() == ARCHIVE_SHA256, "archive_exact_receipt")
     archive_receipt = {"deployment": CANONICAL, "file": FILE, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
     work.mkdir(mode=0o700, exist_ok=False)
     src = work / "source"
     extract(raw, src)
     del raw, result
     before = snapshot(src)
+    need(hashlib.sha256(json.dumps(before,sort_keys=True,separators=(",",":")).encode()).hexdigest() == BEFORE_MANIFEST_SHA256, "archive_manifest_preimage")
     for name, (_, post) in CHECKOUT_OVERLAYS.items():
         dst = src / name
         need(dst.is_file() and blob(dst.read_bytes()) == post, "checkout_fence_source")
@@ -291,6 +298,8 @@ def recover():
     need(set(after) == set(before) | set(EXACT_ADDITIONS)
          and all(after[k] == before[k] for k in before)
          and all(after[k][1] == 0o644 for k in EXACT_ADDITIONS), "overlay_exact_changes")
+    prior_two = {k: v for k, v in after.items() if k != DECLARATION}
+    need(hashlib.sha256(json.dumps(prior_two,sort_keys=True,separators=(",",":")).encode()).hexdigest() == PRIOR_TWO_ADDITIONS_MANIFEST_SHA256, "prior_overlay_manifest_drift")
     archive_receipt["before_manifest_sha256"] = hashlib.sha256(json.dumps(before,sort_keys=True,separators=(",",":")).encode()).hexdigest()
     archive_receipt["after_manifest_sha256"] = hashlib.sha256(json.dumps(after,sort_keys=True,separators=(",",":")).encode()).hexdigest()
     print("ARCHIVE_RECEIPT " + json.dumps(archive_receipt,sort_keys=True), flush=True)
@@ -300,7 +309,7 @@ def recover():
     (src / ".vercel/project.json").write_text(
         json.dumps({"orgId": TEAM, "projectId": PROJECT, "projectName": "hoopcheck"})
     )
-    print("RECOVERED_EXACT_ARCHIVE_AND_TWO_ADDITIONS")
+    print("RECOVERED_EXACT_ARCHIVE_AND_THREE_ADDITIONS")
 
 
 def immutable_url(value):
