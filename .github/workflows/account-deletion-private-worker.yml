@@ -73,6 +73,8 @@ jobs:
           # Default dark; the protected environment and database must both authorize this ordinary-only lane.
           ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED: ${{ vars.ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED == 'true' && 'true' || 'false' }}
           ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED: ${{ vars.ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED == 'true' && 'true' || 'false' }}
+          ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED: ${{ vars.ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED == 'true' && 'true' || 'false' }}
+          ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED: ${{ vars.ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED == 'true' && 'true' || 'false' }}
           HOOPCHECK_FEED_MEDIA_CLEANUP_CAPTURE_REQUIRED: ${{ vars.HOOPCHECK_FEED_MEDIA_CLEANUP_CAPTURE_REQUIRED }}
           ACCOUNT_DELETION_EXPECTED_PROJECT_REF: ${{ inputs.target == 'isolated' && 'oibsppyngtbfaitlxlvl' || 'ucbdceaieyenljcwlhnj' }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ inputs.target == 'isolated' && 'https://oibsppyngtbfaitlxlvl.supabase.co' || 'https://ucbdceaieyenljcwlhnj.supabase.co' }}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createProductionDeletionTick, productionDeletionScopeComplete, resolveProductionDeletionPolicy} from "../lib/server/account-deletion-production-adapter.ts";
+import {createProductionDeletionTick, productionDeletionScopeComplete, resolveProductionDeletionPolicy, resolveOrdinaryCatalogRevocation} from "../lib/server/account-deletion-production-adapter.ts";
 import {productionDeletionScope} from "../lib/server/account-deletion-production-scope.ts";
 
 const policy = "reviewed-fixture-v1";
@@ -82,4 +82,26 @@ test("complete matching registration still fails closed without a bound project"
   } finally {
     names.forEach((k, i) => prior[i] === undefined ? delete process.env[k] : process.env[k] = prior[i]);
   }
+});
+
+test("catalog revocation is default dark and exclusive to exact ordinary scope", () => {
+  assert.equal(resolveOrdinaryCatalogRevocation({}),false);
+  assert.equal(resolveOrdinaryCatalogRevocation({ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED:"false"}),false);
+  assert.equal(resolveOrdinaryCatalogRevocation({ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED:"yes"}),null);
+  assert.equal(resolveOrdinaryCatalogRevocation({ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED:"true"}),null);
+  const exact={
+    ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED:"true",
+    ACCOUNT_DELETION_EXPECTED_PROJECT_REF:"ucbdceaieyenljcwlhnj",
+    NEXT_PUBLIC_SUPABASE_URL:"https://ucbdceaieyenljcwlhnj.supabase.co",
+    ACCOUNT_DELETION_APPROVED_POLICY_VERSION:"hoopcheck-deletion-v1-owner-approved",
+    ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED:"true",
+    ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED:"true",
+    ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED:"true",
+  };
+  assert.equal(resolveOrdinaryCatalogRevocation(exact),true);
+  for(const k of ["ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED","ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED","ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED"])
+    assert.equal(resolveOrdinaryCatalogRevocation({...exact,[k]:"false"}),null);
+  assert.equal(resolveOrdinaryCatalogRevocation({...exact,ACCOUNT_DELETION_ARENA_ERASURE_ENABLED:"true"}),null);
+  assert.equal(resolveOrdinaryCatalogRevocation({...exact,ACCOUNT_DELETION_APPLE_REMOTE_ENABLED:"true"}),null);
+  assert.equal(resolveOrdinaryCatalogRevocation({...exact,NEXT_PUBLIC_SUPABASE_URL:"https://wrong.example"}),null);
 });
