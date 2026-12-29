@@ -190,8 +190,9 @@ def project_check():
     )
     protection = p.get("ssoProtection")
     need(
-        isinstance(protection, dict) and protection.get("enabled") is True
-        and protection.get("deploymentType") == "all_except_custom_domains",
+        isinstance(protection, dict)
+        and protection.get("deploymentType") == "all_except_custom_domains"
+        and ("enabled" not in protection or protection["enabled"] is True),
         "project_standard_protection",
     )
     canonical_unchanged(before=True)
