@@ -11,6 +11,8 @@ SET LOCAL search_path='';
 -- independently rollback-only until authorized.
 DO $ledger$
 BEGIN
+ IF to_regprocedure('hoopcheck_deletion_private.financial_writer_fence_ready()') IS NULL THEN RAISE EXCEPTION 'Alternate financial writer prerequisite held'; END IF;
+ IF NOT hoopcheck_deletion_private.financial_writer_fence_ready() THEN RAISE EXCEPTION 'Alternate financial writer fingerprint held'; END IF;
  IF to_regclass('hoopcheck_deletion_private.stripe_checkout_attempts') IS NULL
  OR to_regclass('hoopcheck_deletion_private.stripe_checkout_fence_policy') IS NULL
  OR to_regprocedure('public.deletion_admit_stripe_checkout_attempt(uuid,uuid,text)') IS NULL
@@ -58,6 +60,7 @@ BEGIN
  -- a concurrent attempt either wins and creates a durable hold, or parks.
  IF NOT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(p_owner::text,17001)) THEN RETURN false; END IF;
  IF NOT EXISTS(SELECT FROM hoopcheck_deletion_private.stripe_checkout_fence_policy WHERE singleton AND enabled FOR SHARE NOWAIT) THEN RETURN false; END IF;
+ IF NOT hoopcheck_deletion_private.financial_writer_fence_ready() THEN RETURN false; END IF;
  SELECT producer_coverage_sha256 INTO coverage_sha FROM hoopcheck_deletion_private.zero_financial_deletion_policy WHERE singleton AND enabled FOR SHARE NOWAIT;
  IF NOT FOUND OR coverage_sha IS NULL THEN RETURN false; END IF;
  LOCK TABLE public.apple_billing_config,public.play_billing_config,hoopcheck_deletion_private.stripe_checkout_attempts,hoopcheck_billing.apple_notifications,hoopcheck_billing.apple_owners,hoopcheck_billing.apple_transactions,hoopcheck_billing.payment_history,hoopcheck_billing.purchase_intents,hoopcheck_billing.trial_claims,public.ambassador_attributions,public.ambassador_campaigns,public.ambassador_clicks,public.ambassador_commission_adjustments,public.ambassador_commissions,public.ambassador_grants,public.ambassador_owner_audit,public.ambassador_payment_fingerprints,public.ambassador_payout_items,public.ambassador_payouts,public.ambassador_referral_tokens,public.ambassador_refund_audit,public.apple_memberships,public.play_account_regions,public.play_fulfillments,public.play_memberships,public.play_production_notification_config,public.play_production_notifications,public.play_purchase_claims,public.play_purchase_intents,public.play_purchase_replacements,public.play_token_supersessions,public.stripe_trial_claims,public.stripe_webhook_event_claims,public.subscription_events,public.subscriptions IN SHARE MODE NOWAIT;
