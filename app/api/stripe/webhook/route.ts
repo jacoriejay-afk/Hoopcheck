@@ -31,6 +31,23 @@ function getAdminSupabase() {
   );
 }
 
+// This runs only for tagged Checkout events after the existing Stripe signature,
+// live-mode and event-claim checks. It never requires an untagged historical
+// event to pretend it has a prospective admission. A signed late callback can
+// bind an exact lost-response attempt even when the admission gate is now off.
+async function confirmTrackedCheckoutAttempt(session: Stripe.Checkout.Session, event: Stripe.Event): Promise<void> {
+  const attempt = session.metadata?.hoopcheck_checkout_attempt_id;
+  if (attempt === undefined) return;
+  const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  const owner = session.client_reference_id;
+  if (!uuid.test(attempt) || !owner || !uuid.test(owner) || session.metadata?.user_id !== owner ||
+      session.livemode !== event.livemode) throw new Error("Tracked checkout owner or mode mismatch.");
+  const result = await getAdminSupabase().rpc("deletion_bind_stripe_checkout_attempt", {
+    p_attempt: attempt, p_owner: owner, p_mode: event.livemode ? "live" : "test", p_session: session.id,
+  });
+  if (result.error || !["bound-current","bound-held"].includes(result.data)) throw new Error("Tracked checkout binding unavailable.");
+}
+
 function getPlanFromPrice(priceId: string | undefined, metadata?: Record<string,string>): "pro" | "premium" | null {
   for (const tier of ["premium", "pro"] as const) {
     const prefix = `STRIPE_${tier.toUpperCase()}`;
@@ -512,6 +529,7 @@ export async function POST(
     // never trust a checkout owner ID or an expired event snapshot on its own.
     if (event.type === "checkout.session.expired") {
       const expiredSession = event.data.object as Stripe.Checkout.Session;
+      await confirmTrackedCheckoutAttempt(expiredSession, event);
       if (expiredSession.metadata?.stripe_trial_reserved === "true") {
         const userId = expiredSession.client_reference_id;
         if (!userId || expiredSession.metadata?.user_id !== userId) {
@@ -552,6 +570,7 @@ export async function POST(
     ) {
       const session =
         event.data.object as Stripe.Checkout.Session;
+      await confirmTrackedCheckoutAttempt(session, event);
 
       const userId =
         session.client_reference_id ||
@@ -584,7 +603,8 @@ export async function POST(
       // HoopCheck account before granting membership.
       if (
         session.metadata?.user_id !== userId ||
-        subscription.metadata?.user_id !== userId
+        subscription.metadata?.user_id !== userId ||
+        (subscription.metadata?.hoopcheck_checkout_attempt_id ?? null) !== (session.metadata?.hoopcheck_checkout_attempt_id ?? null)
       ) {
         throw new Error(
           "Checkout session and subscription do not match the same HoopCheck user."
