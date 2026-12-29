@@ -1,4 +1,6 @@
 import { guardNativeRawHttp } from "./reviewRawEffects.ts";
+import { nativeEnvironment } from "../lib/runtimeEnvironment.ts";
+import { getReviewOwnProfile } from "./reviewOwnProfile.ts";
 import { getOwnProfile } from "../../../../lib/auth/own-profile.ts";
 import { sameAuthSessionToken } from "../../../../lib/auth/mfa-core.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -63,10 +65,10 @@ async function deadline<T>(work: (signal: AbortSignal) => PromiseLike<T>): Promi
 }
 export async function readOwnProfile(client: SupabaseClient, userId: string): Promise<OwnProfile> {
   if (!uuid.test(userId)) throw new Error("Invalid profile owner");
-  const { data, error } = await guardNativeRawHttp(()=>getOwnProfile(client, userId, { origin: process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online" }));
+  const { data, error } = nativeEnvironment().review ? await getReviewOwnProfile(client,userId) : await guardNativeRawHttp(()=>getOwnProfile(client, userId, { origin: process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online" }));
   if (error || !data || data.id !== userId || !roles.includes(data.account_type)) throw new Error("Your profile could not be verified. Try again.");
   const fields = Object.fromEntries(Object.entries(limits).map(([key, limit]) => [key, text(data[key as keyof typeof limits], limit)]));
-  return { ...fields, id: userId, account_type: data.account_type, first_name: text(data.first_name, 100), last_name: text(data.last_name, 100), username: text(data.username, 100), years_pro: Number.isSafeInteger(data.years_pro) && data.years_pro >= 0 ? String(data.years_pro) : "", free_agent: data.free_agent === true, current_country_public: data.current_country_public === true, profile_visibility: data.profile_visibility === "public" || data.profile_visibility === "players_only" ? data.profile_visibility : "private" } as OwnProfile;
+  return { ...fields, id: userId, account_type: data.account_type, first_name: text(data.first_name, 100), last_name: text(data.last_name, 100), username: text(data.username, 100), years_pro: typeof data.years_pro === "number" && Number.isSafeInteger(data.years_pro) && data.years_pro >= 0 ? String(data.years_pro) : "", free_agent: data.free_agent === true, current_country_public: data.current_country_public === true, profile_visibility: data.profile_visibility === "public" || data.profile_visibility === "players_only" ? data.profile_visibility : "private" } as OwnProfile;
 }
 export async function saveOwnProfile(client: SupabaseClient, userId: string, draft: EditableProfile, visibilityIntent?: ProfileVisibilityIntent | null) {
   const initialSession = visibilityIntent ? await deadline(() => client.auth.getSession()) : null;

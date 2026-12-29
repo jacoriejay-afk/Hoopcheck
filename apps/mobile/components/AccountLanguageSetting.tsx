@@ -1,4 +1,6 @@
 import { guardNativeRawHttp } from "../src/native/reviewRawEffects";
+import { nativeEnvironment } from "../src/lib/runtimeEnvironment";
+import { getReviewOwnProfile } from "../src/native/reviewOwnProfile.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { getOwnProfile } from "../../../lib/auth/own-profile";
@@ -11,7 +13,7 @@ import { nativeText, nativeDirection } from "../src/native/languageCopy";
 import { LanguagePicker, isAppLanguage, type AppLanguage } from "./LanguagePicker";
 
 async function loadLanguage(owner:string):Promise<AppLanguage|null> {
-  const {data,error}=await guardNativeRawHttp(()=>getOwnProfile<{id:string;preferred_language?:unknown}>(supabase,owner,{origin:process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online"}));
+  const {data,error}=nativeEnvironment().review ? await getReviewOwnProfile(supabase,owner) : await guardNativeRawHttp(()=>getOwnProfile<{id:string;preferred_language?:unknown}>(supabase,owner,{origin:process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online"}));
   if(error||!data||data.id!==owner)throw Error("Language preference could not be verified.");
   return readStoredAccountLanguage(data.preferred_language);
 }
