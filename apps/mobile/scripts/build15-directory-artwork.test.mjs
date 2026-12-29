@@ -6,11 +6,15 @@ import {createRequire} from "node:module";
 import ts from "typescript";
 import React from "react";
 import {act,create} from "react-test-renderer";
+import { ordinaryRawEffects, rawEffectsFor } from "./review-raw-effects-fixture.mjs";
+let reviewMode=false;
+const reviewRawEffects=rawEffectsFor(Object.freeze({mode:"apple-review",review:Object.freeze({})}));
 globalThis.IS_REACT_ACT_ENVIRONMENT=true;
 const require=createRequire(import.meta.url), exports={};
 const source=readFileSync(new URL("../components/DirectoryIdentity.tsx",import.meta.url),"utf8");
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText;
 const stubs={
+  "../src/native/reviewRawEffects": {nativeRawCapabilityAllowed: capability => (reviewMode?reviewRawEffects:ordinaryRawEffects).nativeRawCapabilityAllowed(capability)},
   "react-native":{View:"View"},
   "./AppText":{AppText:"MonogramText"},
   "expo-image":{Image:"Image"},
@@ -80,4 +84,16 @@ test("directory listings opt in only with an explicit public image policy and re
     assert.equal(tree.root.findByType("Image").props.cachePolicy,"none");
     assert.equal(tree.root.findByType("Image").props.style.opacity,0);
   } finally { await act(async()=>tree.unmount()); }
+});
+
+test("Review never mounts remote DirectoryCrest artwork, even with isolated or production public/signed URLs", async()=>{
+ reviewMode=true;
+ try{
+  for(const url of ["https://oibsppyngtbfaitlxlvl.supabase.co/storage/v1/object/public/profile-avatars/avatar.jpg","https://ucbdceaieyenljcwlhnj.supabase.co/storage/v1/object/public/club-logos/logo.png","https://fixture.test/image.png?token=fixture"]){
+   let tree;
+   await act(async()=>{tree=create(React.createElement(exports.DirectoryCrest,{name:"League",kind:"leagues",logoUrl:url,publicDirectoryLogo:true}));});
+   try{assert.equal(tree.root.findAllByType("Image").length,0);}
+   finally{await act(async()=>tree.unmount());}
+  }
+ }finally{reviewMode=false;}
 });

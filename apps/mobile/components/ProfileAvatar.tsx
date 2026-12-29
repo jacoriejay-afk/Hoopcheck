@@ -1,3 +1,4 @@
+import { nativeRawCapabilityAllowed } from "../src/native/reviewRawEffects";
 import { memo, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { Image } from "expo-image";
@@ -11,7 +12,8 @@ const AVATAR_LOAD_TIMEOUT_MS = 8000;
 
 export const ProfileAvatar = memo(function ProfileAvatar({ url, name, size = 48, identityPending = false, deferFallback = false }: Props) {
   if (identityPending) return <AvatarPending size={size}/>;
-  const source = safeAvatar(url);
+  // Do not mount/cache an unqualified remote image in Review.
+  const source = nativeRawCapabilityAllowed("private-media") ? safeAvatar(url) : null;
   return source ? <RemoteAvatar key={source} source={source} name={name} size={size} deferFallback={deferFallback} /> : <AvatarFallback name={name} size={size} />;
 });
 

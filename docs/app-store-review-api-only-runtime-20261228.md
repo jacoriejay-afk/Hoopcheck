@@ -1,0 +1,62 @@
+# Dedicated App Review API-only runtime — source-only prerequisite
+
+This is a dormant source artifact tool, not an activation or a reviewer experience.
+The ordinary root proxy, Next config, Vercel config, native app entry, billing and
+Stripe implementation are unchanged. Do not merge the separately operated #1920
+Test installation paths into this candidate.
+
+The shared full-web proxy matches only selected pages and /api; its existing
+review admission cannot be a blanket public-route boundary. This materializer
+creates a separate route-only Next source directory, never an ordinary web
+deployment. It copies the exact six reviewed mobile API handlers and exact native
+CAPTCHA handler, the existing reviewed MFA proxy unchanged as an implementation
+dependency, and a separate all-path, default-deny entry. It excludes pages,
+layout, public assets, original redirects/rewrites, webhooks, account/provider
+routes, Vercel configuration, .env and Git state. Only tracked lib/types source
+and existing package lock are copied; no dependency install, build or network
+operation is performed. The manifest binds the source commit, exact generated
+route set and file hashes; it explicitly does not authorize deployment.
+
+The dedicated proxy never falls back to ordinary handling on absent/partial,
+expired, wrong-origin, invalid cohort or wrong Test key configuration. The six
+admitted methods retain the actual original MFA proxy and route-level signed Auth,
+active-session, cohort, lease, resource and transaction writer guards. The only
+pre-login exception is credential-free GET to the exact pinned HTTPS
+/auth/native-captcha with full ready Test cohort/key pins and a distinct enabled
+widget; the actual handler revalidates separately. No token, user session,
+membership, or credential grant is created by the gateway. Stripe/Mux/original
+Apple authorization vault credentials are not needed and their presence denies
+the dedicated lane. The ordinary Stripe integration and provider prices are
+unchanged.
+
+For a disconnected source preparation, use a clean reviewed checkout at a
+known exact commit and an unused output directory outside that checkout:
+
+```sh
+node ops/apple-review-api-only/materialize.mjs <source> <new-output> <exact-commit-sha>
+node --test scripts/app-review-api-only.test.mjs
+```
+
+The twelve route/helper/proxy/Next pins remain byte-identical to main 6164cfa5b67d6876c92e5347ab2865d7eb91570c. The exact root Vercel config pin is the reviewed latest-main union adding only this branch's false hold, 34812068e1253da803dd865fb575e538a05beaef.
+A deliberate later route/helper/config change requires fresh review and re-pinning.
+Generation is source-only; no Vercel alias, project, deploy, environment variable,
+provider, Test account, secret, key, DB or production change is implied.
+
+Focused tests use the actual Next 16.4.5 matcher, actual gateway and original
+proxy source (disconnected Auth/MFA and synthetic shape-only token fixtures).
+They verify the six exact methods, denial across arbitrary dynamic/static
+paths, wrong issuer/origin/partial/production/provider config, exact credential-free
+CAPTCHA, original MFA refusal, machine header denial, and source materialization
+inventory. The generated route-only artifact passes strict TypeScript using the
+existing installed dependencies. This is not a hosted or signed purchase proof.
+
+Still held: explicit owner-approved isolated deployment and host/project/credential
+provenance, Turnstile Test widget, live no-actor readiness, actual protected
+reviewer enrollment and own-resource proofs, complete Home/profile/feed/chat and
+other publicly described feature APIs, REST/RLS/Storage/Realtime isolation and
+all paid-feature scope, then genuine reviewer access in an actual submitted
+archive. Current Build32 production archive lacks a Review runtime selector,
+and QA31.2 is a separate fixed-owner Sandbox acceptance build. A six-endpoint
+gateway alone does not make either archive safe for App Review submission.
+Keep current Test registry disabled; notification work owns Test. No new test,
+build/OTA, purchase, provider, deployment, or ASC mutation authorized here.

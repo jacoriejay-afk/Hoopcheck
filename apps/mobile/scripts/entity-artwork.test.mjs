@@ -6,6 +6,9 @@ import ts from 'typescript';
 import React from 'react';
 import { act, create } from 'react-test-renderer';
 
+import { ordinaryRawEffects, rawEffectsFor } from "./review-raw-effects-fixture.mjs";
+let reviewMode=false;
+const reviewRawEffects=rawEffectsFor(Object.freeze({mode:"apple-review",review:Object.freeze({})}));
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const require = createRequire(import.meta.url);
 const exports = {};
@@ -13,6 +16,7 @@ const code = ts.transpileModule(readFileSync(new URL('../components/EntityArtwor
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
 const stubs = {
+  "../src/native/reviewRawEffects": {nativeRawCapabilityAllowed: capability => (reviewMode?reviewRawEffects:ordinaryRawEffects).nativeRawCapabilityAllowed(capability)},
   'react-native': { ActivityIndicator: 'Spinner', View: 'View' },
   'expo-image': { Image: 'Image' },
   '../src/directoryArtworkCache': require('../src/directoryArtworkCache.ts'),
@@ -41,4 +45,16 @@ test('stalled artwork falls back, a new URL retries, and loaded artwork keeps it
   assert.equal(tree.root.findAllByType('Crest').length, 0);
   assert.equal(tree.root.findByType('Image').props.style.opacity, 1);
   await act(async () => tree.unmount());
+});
+
+test("Review never mounts remote EntityArtwork artwork, even with isolated or production public/signed URLs", async()=>{
+ reviewMode=true;
+ try{
+  for(const url of ["https://oibsppyngtbfaitlxlvl.supabase.co/storage/v1/object/public/profile-avatars/avatar.jpg","https://ucbdceaieyenljcwlhnj.supabase.co/storage/v1/object/public/club-logos/logo.png","https://fixture.test/image.png?token=fixture"]){
+   let tree;
+   await act(async()=>{tree=create(React.createElement(exports.EntityArtwork,{name:"Club",kind:"teams",logoUrl:url,publicDirectoryLogo:true}));});
+   try{assert.equal(tree.root.findAllByType("Image").length,0);}
+   finally{await act(async()=>tree.unmount());}
+  }
+ }finally{reviewMode=false;}
 });

@@ -1,4 +1,4 @@
-import { guardNativeExternalAction, guardNativeRawHttp } from "../src/native/reviewRawEffects";
+import { guardNativeExternalAction, guardNativeRawHttp, nativeRawCapabilityAllowed } from "../src/native/reviewRawEffects";
 import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
 import {nativeEnvironment} from "../src/lib/runtimeEnvironment";
 import { scopedReadDeadline } from "../src/native/scopedReadDeadline";
@@ -824,12 +824,12 @@ export function FeedScreen({ initialReels = false, requestedReel = null }: { ini
   // query. No lookahead on mount, filters, saved, linked posts, or Reels.
   const lookaheadEligible=canRead&&blocksVerified&&!exploring&&!savedOnly&&!following&&!linkedId&&!reels;
   const warmedAvatarScope=useRef<string|null>(null);
-  const avatarWarmList=lookaheadEligible && !loading
+  const avatarWarmList=nativeRawCapabilityAllowed("private-media") && lookaheadEligible && !loading
     ? JSON.stringify(visibleAvatarPrefetchUrls(displayPosts,process.env.EXPO_PUBLIC_SUPABASE_URL)) : "[]";
   useEffect(()=>{
     // Only after the ordinary Feed is authorized, visible, and filtered for blocks.
     // Never request signed post media or fetch a gated Feed from the Home route.
-    if(avatarWarmList==="[]"||warmedAvatarScope.current===scope||viewer.current.scope!==scope||!viewer.current.focused||!viewer.current.canRead)return;
+    if(!nativeRawCapabilityAllowed("private-media")||avatarWarmList==="[]"||warmedAvatarScope.current===scope||viewer.current.scope!==scope||!viewer.current.focused||!viewer.current.canRead)return;
     warmedAvatarScope.current=scope;
     void ExpoImage.prefetch(JSON.parse(avatarWarmList) as string[],{cachePolicy:"memory-disk"}).catch(()=>{});
   },[avatarWarmList,scope]);

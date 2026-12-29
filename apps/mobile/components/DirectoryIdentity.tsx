@@ -1,3 +1,4 @@
+import { nativeRawCapabilityAllowed } from "../src/native/reviewRawEffects";
 import { View } from "react-native";
 import { Image } from "expo-image";
 import { directoryArtworkCachePolicy } from "../src/directoryArtworkCache";
@@ -12,7 +13,8 @@ type CrestProps = { name: string; kind?: "teams" | "women" | "leagues"; size?: n
 export function DirectoryCrest({ name, kind = "teams", size = 48, logoUrl, publicDirectoryLogo }: CrestProps) {
   let url: string | null = null;
   try {
-    const value = new URL(logoUrl || "");
+    // Native Image bypasses the fetch boundary; no Review URI is approved yet.
+    const value = new URL(nativeRawCapabilityAllowed("private-media") ? logoUrl || "" : "");
     if (value.protocol === "https:" && !value.username && !value.password) url = value.toString();
   } catch { /* Invalid or missing artwork uses the named fallback. */ }
   return <CrestSurface key={JSON.stringify([name, kind, url])} name={name} kind={kind} size={size} url={url} publicDirectoryLogo={publicDirectoryLogo} />;

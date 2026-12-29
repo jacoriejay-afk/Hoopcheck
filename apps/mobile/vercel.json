@@ -476,7 +476,8 @@
       "review/v9-permit-bound-attachment-20261228": false,
       "review/v9-sixth-crossrevision-recovery-20261229": false,
       "review/notification-production-dormant-reconciliation-20261229": false,
-      "review/build32-hoopcam-ota-publisher-20261229": false
+      "review/build32-hoopcam-ota-publisher-20261229": false,
+      "review/apple-review-api-only-runtime-20261228": false
     }
   }
 }
