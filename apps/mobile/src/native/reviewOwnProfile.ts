@@ -21,9 +21,8 @@ export async function getReviewOwnProfile(client:SupabaseClient, owner:string):P
    if(anchor.owner!==owner)return denied();
    // The existing signed cohort issuer must establish a genuine lease, not
    // merely a local token shape. No proof or session is persisted by this read.
-   const {fetch:reviewFetch}=await import("expo/fetch");
    const {reviewCohortHeaders}=await import("./reviewCohortClient.ts");
-   await reviewCohortHeaders(context,token,reviewFetch,controller.signal);
+   await reviewCohortHeaders(context,token,fetch,controller.signal);
    const recheck=async()=>{
     const current=await client.auth.getSession(), live=current.data.session?.access_token;
     if(current.error||!live||current.data.session?.user.id!==owner||controller.signal.aborted||
