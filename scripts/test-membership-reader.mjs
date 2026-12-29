@@ -43,7 +43,7 @@ const serverMembership=compile('../lib/server/apple/membership.ts',name=>{
 function membershipServerFixture(row,options={}){
  const calls=[];
  const db={from(table){if(table==='apple_memberships'&&options.review){return{select(){return this},eq(){return this},order(){return this},async limit(){return{data:[],error:null}}}}assert.equal(table,'apple_billing_config');return {select(){return this;},eq(){return this;},async maybeSingle(){return {data:options.missingConfig?null:options.config??{enabled:false,environment:null},error:null};}};}};
- const scoped={rpc:async(name)=>{assert.equal(name,'app_review_has_session_lease');return {data:options.lease!==false,error:null}},from(table){assert.equal(table,'membership_entitlements');calls.push(table);return {select(){return this;},eq(key,value){assert.equal(key,'user_id');assert.equal(value,owner);return this;},async maybeSingle(){return {data:row,error:options.readError?Error('PRIVATE'):null};}};}};
+ const scoped={rpc:async(name,args)=>{if(name==='app_review_own_billing_read'){assert.equal(options.review,true);assert.deepEqual(args,{p_kind:'membership'});calls.push(name);return{data:row,error:options.readError?Error('PRIVATE'):null}}assert.equal(name,'app_review_has_session_lease');return {data:options.lease!==false,error:null}},from(table){assert.notEqual(options.review,true,'review must not use a raw relation');assert.equal(table,'membership_entitlements');calls.push(table);return {select(){return this;},eq(key,value){assert.equal(key,'user_id');assert.equal(value,owner);return this;},async maybeSingle(){return {data:row,error:options.readError?Error('PRIVATE'):null};}};}};
  const writer=options.makeWriter?.(scoped);return {calls,read:()=>serverMembership.readEffectiveMembership(scoped,db,owner,writer)};
 }
 test('server membership preserves canonical legacy projection and never returns extra fields',async()=>{
@@ -84,7 +84,9 @@ test('isolated reviewer membership read is Apple Sandbox sourced and cannot reve
   const options={config:{enabled:true,environment:'Sandbox'},review:true,makeWriter:scoped=>reviewOperation.reviewWrites(scoped,a,req,anchor)};
   await assert.rejects(membershipServerFixture(subscription,{...options,makeWriter:undefined}).read(),/isolated review/);
   await assert.rejects(membershipServerFixture(subscription,{...options,lease:false}).read());
-  assert.equal((await membershipServerFixture(subscription,options).read()).provider,'apple');
+  const reviewFixture=membershipServerFixture(subscription,options);
+  assert.equal((await reviewFixture.read()).provider,'apple');
+  assert.deepEqual(reviewFixture.calls,['app_review_own_billing_read']);
   assert.equal(await membershipServerFixture(null,options).read(),null);
   for(const provider of ['manual','stripe','google_play'])await assert.rejects(membershipServerFixture({...subscription,provider},options).read());
   await assert.rejects(membershipServerFixture(subscription,{...options,config:{enabled:true,environment:'Production'}}).read());

@@ -168,3 +168,13 @@ export function requireReviewDatabaseKey(admission:ReviewAdmission, key:string, 
        claims.role!==(kind==="publishable"?"anon":"service_role"))throw Error();
   }catch{return deny();}
 }
+
+// Scalar, owner-only projections for the isolated path. Do not fall back to
+// raw PostgREST relations (embedding can traverse unrelated resources).
+// The dormant SQL candidate is separately gated; absence is a hard failure
+// from the RPC, never a substitute for the existing signed identity/lease.
+export type ReviewBillingReadKind = "profile"|"membership"|"config"|"deletion"|"stripe";
+export async function reviewBillingRead(scoped:Pick<SupabaseClient,"rpc">,kind:ReviewBillingReadKind) {
+  if(!["profile","membership","config","deletion","stripe"].includes(kind))return deny();
+  return await scoped.rpc("app_review_own_billing_read",{p_kind:kind});
+}
