@@ -141,7 +141,7 @@ END $expected_terminal$)
  OR (SELECT count(*) FROM pg_policy WHERE polrelid IN ('public.teams'::regclass,'public.profiles'::regclass,'public.reviews'::regclass) AND polname='hoopcheck_deletion_freeze' AND NOT polpermissive AND polcmd='*' AND polroles=ARRAY['authenticated'::regrole::oid])<>3
  OR EXISTS(SELECT 1 FROM pg_policy WHERE polrelid IN ('public.teams'::regclass,'public.profiles'::regclass,'public.reviews'::regclass) AND 0::oid=ANY(polroles))
  OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hoopcheck_app_review_private.resources'::regclass AND conname='resources_kind_check' AND pg_get_constraintdef(oid)='CHECK ((kind = ANY (ARRAY[''own-profile''::text, ''own-membership''::text])))')
- OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hoopcheck_app_review_private.resources'::regclass AND conname='resources_resource_owner_check' AND pg_get_constraintdef(oid)='CHECK (((resource_owner = owner_id) AND (resource_id = owner_id)))')
+ OR NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='hoopcheck_app_review_private.resources'::regclass AND conname='resources_check' AND convalidated AND pg_get_constraintdef(oid)='CHECK (((resource_owner = owner_id) AND (resource_id = owner_id)))')
  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hoopcheck_app_review_private.resources'::regclass AND tgname='resources_terminal' AND tgenabled='O' AND tgfoid=to_regprocedure('hoopcheck_app_review_private.registry_terminal()'))
  OR NOT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='hoopcheck_app_review_private.resources'::regclass AND tgname='resources_terminal_truncate' AND tgenabled='O' AND tgfoid=to_regprocedure('hoopcheck_app_review_private.registry_terminal()'))
  OR NOT EXISTS(SELECT 1 FROM pg_db_role_setting s JOIN pg_roles r ON r.oid=s.setrole WHERE r.rolname='authenticator' AND s.setdatabase=0 AND 'pgrst.db_pre_request=hoopcheck_security.require_mfa_and_deletion_access'=ANY(s.setconfig))
@@ -156,8 +156,11 @@ CREATE TEMP TABLE review_directory_preimage ON COMMIT DROP AS
   (SELECT jsonb_agg(jsonb_build_array(p.polname,p.polcmd,p.polpermissive,p.polroles,pg_get_expr(p.polqual,p.polrelid),pg_get_expr(p.polwithcheck,p.polrelid)) ORDER BY p.polname) FROM pg_policy p WHERE p.polrelid=c.oid) AS policies
  FROM pg_class c WHERE c.oid IN ('public.teams'::regclass,'public.profiles'::regclass,'public.reviews'::regclass);
 
+-- Existing transaction-local CREATE grant must precede the owner-created
+-- unique index; the original later REVOKE and postimage remain unchanged.
+GRANT CREATE ON SCHEMA hoopcheck_app_review_private TO hoopcheck_app_review_broker;
 SET LOCAL ROLE hoopcheck_app_review_broker;
-ALTER TABLE hoopcheck_app_review_private.resources DROP CONSTRAINT resources_kind_check,DROP CONSTRAINT resources_resource_owner_check;
+ALTER TABLE hoopcheck_app_review_private.resources DROP CONSTRAINT resources_kind_check,DROP CONSTRAINT resources_check;
 ALTER TABLE hoopcheck_app_review_private.resources ADD CONSTRAINT resources_kind_check CHECK(kind IN ('own-profile','own-membership','demo-club','demo-peer','demo-review')),
  ADD CONSTRAINT resources_resource_owner_check CHECK(
   (kind IN ('own-profile','own-membership') AND resource_id=owner_id AND resource_owner=owner_id)
@@ -171,7 +174,6 @@ CREATE ROLE hoopcheck_app_review_directory_reader NOLOGIN NOINHERIT NOSUPERUSER 
 GRANT hoopcheck_app_review_directory_reader TO postgres WITH SET TRUE,INHERIT FALSE;
 GRANT USAGE ON SCHEMA public,hoopcheck_app_review_private,hoopcheck_player_market TO hoopcheck_app_review_directory_reader;
 GRANT CREATE ON SCHEMA public TO hoopcheck_app_review_directory_reader;
-GRANT CREATE ON SCHEMA hoopcheck_app_review_private TO hoopcheck_app_review_broker;
 GRANT EXECUTE ON FUNCTION hoopcheck_player_market.deletion_blocked(uuid),hoopcheck_player_market.unblocked(uuid,uuid) TO hoopcheck_app_review_directory_reader;
 
 -- No caller-selected owner, generation, resource or kind. Exact signed lease,
@@ -324,7 +326,7 @@ BEGIN
 END $function$;
 
 DO $postimage$
-DECLARE p record; actual text[]; target regclass; role_oid oid:='hoopcheck_app_review_directory_reader'::regrole;
+DECLARE entry record; actual text[]; target regclass; role_oid oid:='hoopcheck_app_review_directory_reader'::regrole;
 BEGIN
  IF EXISTS(SELECT 1 FROM pg_roles WHERE oid=role_oid AND (rolcanlogin OR rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb OR rolreplication OR rolinherit))
  OR EXISTS(SELECT 1 FROM pg_auth_members WHERE member=role_oid OR (roleid=role_oid AND member<>'postgres'::regrole))
@@ -379,13 +381,13 @@ END $new_hook$ AND proowner='postgres'::regrole AND NOT prosecdef AND proacl::te
  OR EXISTS(SELECT 1 FROM hoopcheck_app_review_private.lease_keys)
  OR EXISTS(SELECT 1 FROM hoopcheck_app_review_private.apple_operations)
  THEN RAISE EXCEPTION 'Review directory postimage held'; END IF;
- FOR p IN SELECT * FROM (VALUES ('public.teams',ARRAY['active','basketball_type','city','country','id','league_name','name']::text[]),('public.profiles',ARRAY['account_type','country','display_name','free_agent','id','is_adult','moderation_status','player_verified','profile_visibility','username']::text[]),('public.reviews',ARRAY['author_id','body','created_at','id','is_anonymous','legal_review_required','overall_rating','player_season','status','team_id','title']::text[])) v(rel,expected)
+ FOR entry IN SELECT * FROM (VALUES ('public.teams',ARRAY['active','basketball_type','city','country','id','league_name','name']::text[]),('public.profiles',ARRAY['account_type','country','display_name','free_agent','id','is_adult','moderation_status','player_verified','profile_visibility','username']::text[]),('public.reviews',ARRAY['author_id','body','created_at','id','is_anonymous','legal_review_required','overall_rating','player_season','status','team_id','title']::text[])) v(rel,expected)
  LOOP
- target:=p.rel::regclass;
+ target:=entry.rel::regclass;
  SELECT array_agg(a.attname::text ORDER BY a.attname) INTO actual FROM pg_attribute a WHERE a.attrelid=target AND a.attnum>0 AND NOT a.attisdropped AND has_column_privilege('hoopcheck_app_review_directory_reader',target,a.attnum,'SELECT');
- IF actual IS DISTINCT FROM p.expected OR has_table_privilege('hoopcheck_app_review_directory_reader',target,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+ IF actual IS DISTINCT FROM entry.expected OR has_table_privilege('hoopcheck_app_review_directory_reader',target,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
  OR has_any_column_privilege('hoopcheck_app_review_directory_reader',target,'INSERT,UPDATE,REFERENCES')
- THEN RAISE EXCEPTION 'Directory reader column privilege drift: %',p.rel; END IF;
+ THEN RAISE EXCEPTION 'Directory reader column privilege drift: %',entry.rel; END IF;
  END LOOP;
  -- Exact existing table ACLs and policy definitions are preserved. Column
  -- ACLs may add only SELECT for the new role (ordinary grantees retained).
