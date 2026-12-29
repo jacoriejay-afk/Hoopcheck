@@ -21,8 +21,8 @@ BEGIN
  OR EXISTS(SELECT 1 FROM hoopcheck_app_review_private.apple_operations)
  OR to_regprocedure('public.app_review_own_billing_read(text)') IS NOT NULL
  THEN RAISE EXCEPTION 'Isolated App Review boundary preimage mismatch'; END IF;
- IF NOT EXISTS(SELECT 1 FROM pg_db_role_setting s JOIN pg_roles r ON r.oid=s.setrole
-  WHERE r.rolname='authenticator' AND s.setdatabase=0
+ IF NOT EXISTS(SELECT 1 FROM pg_db_role_setting s JOIN pg_roles role_row ON role_row.oid=s.setrole
+  WHERE role_row.rolname='authenticator' AND s.setdatabase=0
   AND 'pgrst.db_pre_request=hoopcheck_security.require_mfa_and_deletion_access'=ANY(s.setconfig))
  OR (SELECT count(*) FROM pg_db_role_setting s CROSS JOIN LATERAL unnest(s.setconfig) v
   WHERE split_part(v,'=',1)='pgrst.db_pre_request')<>1

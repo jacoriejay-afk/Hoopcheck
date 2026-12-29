@@ -484,7 +484,8 @@
       "review/f5-direct-content-proof-20261229": false,
       "review/deletion-stripe-checkout-fence-20261229": false,
       "review/checkout-website-stage-once-20261229": false,
-      "review/apple-review-scalar-data-boundary-20261229": false
+      "review/apple-review-scalar-data-boundary-20261229": false,
+      "review/apple-review-scalar-preflight-alias-20261229": false
     }
   }
 }
