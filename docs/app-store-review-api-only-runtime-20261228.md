@@ -37,8 +37,15 @@ node ops/apple-review-api-only/materialize.mjs <source> <new-output> <exact-comm
 node --test scripts/app-review-api-only.test.mjs
 ```
 
-The twelve route/helper/proxy/Next pins remain byte-identical to main 6164cfa5b67d6876c92e5347ab2865d7eb91570c. The exact root Vercel config pin is the reviewed latest-main union adding only this branch's false hold, 34812068e1253da803dd865fb575e538a05beaef.
-A deliberate later route/helper/config change requires fresh review and re-pinning.
+The exact route/helper/proxy/Next pins incorporate the independently merged #1948
+scalar bootstrap and admission correction. Both Vercel deployment maps are not
+copied into the artifact. Materialization binds their exact Git blob and SHA-256
+to the approved clean source revision, requires the exact existing ignoreCommand
+and canonical all-false map schema, and refuses missing required false holds,
+wildcards or any true value. Adding another explicit false deployment hold does
+not require re-pinning otherwise identical runtime source. The manifest records
+both raw map digests. The executing materializer and dedicated proxy source also bind to the exact selected checkout; reviewed scalar membership and Apple service implementations are pinned. A deliberate later functional route/helper/Next change
+requires fresh review and re-pinning.
 Generation is source-only; no Vercel alias, project, deploy, environment variable,
 provider, Test account, secret, key, DB or production change is implied.
 
