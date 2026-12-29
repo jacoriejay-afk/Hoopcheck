@@ -8,12 +8,29 @@ SET LOCAL statement_timeout='30s';
 SET LOCAL search_path='';
 CREATE TABLE hoopcheck_deletion_private.zero_financial_deletion_policy (
  singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
- enabled boolean NOT NULL DEFAULT false
+ enabled boolean NOT NULL DEFAULT false,
+ -- A local zero census is insufficient for historical provider-side pending
+ -- purchases. The digest is operator-reviewed acceptance evidence, not a
+ -- generated proof. Keep NULL until producer coverage is independently proved.
+ producer_coverage_sha256 text CHECK (producer_coverage_sha256 ~ '^[0-9a-f]{64}$'),
+ CHECK(NOT enabled OR producer_coverage_sha256 IS NOT NULL)
 );
 INSERT INTO hoopcheck_deletion_private.zero_financial_deletion_policy DEFAULT VALUES;
 ALTER TABLE hoopcheck_deletion_private.zero_financial_deletion_policy ENABLE ROW LEVEL SECURITY;
 ALTER TABLE hoopcheck_deletion_private.zero_financial_deletion_policy FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON hoopcheck_deletion_private.zero_financial_deletion_policy FROM PUBLIC,anon,authenticated,service_role;
+
+-- Durable request-only marker, not a second owner identifier or billing row.
+-- Admission is created only under a live Step 1 worker lease and zero census.
+-- Its evidence binding survives lease retries; changed evidence fails closed.
+CREATE TABLE hoopcheck_deletion_private.zero_financial_request_admission (
+ request_id uuid PRIMARY KEY REFERENCES public.account_deletion_requests(id) ON DELETE CASCADE,
+ policy_version text NOT NULL CHECK(policy_version='hoopcheck-deletion-v1-owner-approved'),
+ producer_coverage_sha256 text NOT NULL CHECK(producer_coverage_sha256 ~ '^[0-9a-f]{64}$')
+);
+ALTER TABLE hoopcheck_deletion_private.zero_financial_request_admission ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hoopcheck_deletion_private.zero_financial_request_admission FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON hoopcheck_deletion_private.zero_financial_request_admission FROM PUBLIC,anon,authenticated,service_role;
 
 -- In-transaction census plus table locks. No row identities or raw payload
 -- leave PostgreSQL. Distinguish the actual signed-ingress, processed, expired,
@@ -21,9 +38,11 @@ REVOKE ALL ON hoopcheck_deletion_private.zero_financial_deletion_policy FROM PUB
 -- events hold their attributed owner; no assertion they were complimentary.
 CREATE FUNCTION hoopcheck_deletion_private.zero_financial_subject_clear(p_owner uuid)
 RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path='' AS $clear$
-DECLARE catalog text; column_pin text; edge_pin text;
+DECLARE catalog text; column_pin text; edge_pin text; coverage_sha text;
 BEGIN
- IF p_owner IS NULL OR NOT coalesce((SELECT enabled FROM hoopcheck_deletion_private.zero_financial_deletion_policy WHERE singleton),false) THEN RETURN false; END IF;
+ IF p_owner IS NULL THEN RETURN false; END IF;
+ SELECT producer_coverage_sha256 INTO coverage_sha FROM hoopcheck_deletion_private.zero_financial_deletion_policy WHERE singleton AND enabled FOR SHARE NOWAIT;
+ IF NOT FOUND OR coverage_sha IS NULL THEN RETURN false; END IF;
  LOCK TABLE hoopcheck_billing.apple_notifications,hoopcheck_billing.apple_owners,hoopcheck_billing.apple_transactions,hoopcheck_billing.payment_history,hoopcheck_billing.purchase_intents,hoopcheck_billing.trial_claims,public.ambassador_attributions,public.ambassador_campaigns,public.ambassador_clicks,public.ambassador_commission_adjustments,public.ambassador_commissions,public.ambassador_grants,public.ambassador_owner_audit,public.ambassador_payment_fingerprints,public.ambassador_payout_items,public.ambassador_payouts,public.ambassador_referral_tokens,public.ambassador_refund_audit,public.apple_memberships,public.play_account_regions,public.play_fulfillments,public.play_memberships,public.play_production_notification_config,public.play_production_notifications,public.play_purchase_claims,public.play_purchase_intents,public.play_purchase_replacements,public.play_token_supersessions,public.stripe_trial_claims,public.stripe_webhook_event_claims,public.subscription_events,public.subscriptions IN SHARE MODE NOWAIT;
  SELECT string_agg(schemaname||'.'||tablename,',' ORDER BY schemaname,tablename) INTO catalog
  FROM pg_catalog.pg_tables WHERE schemaname='hoopcheck_billing' OR (schemaname='public' AND tablename ~ '^(subscriptions$|subscription_events$|stripe_|apple_memberships$|play_(account|purchase|fulfillment|membership|token|production_notif)|ambassador_)');
@@ -131,7 +150,7 @@ REVOKE ALL ON FUNCTION hoopcheck_deletion_private.zero_financial_subject_clear(u
 -- owner or expired lease. Existing freeze and step progression must pass.
 CREATE FUNCTION hoopcheck_deletion_private.zero_financial_worker_clear(p_request uuid,p_owner uuid,p_fence uuid,p_policy text)
 RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path='' AS $worker$
-DECLARE step_no integer;
+DECLARE step_no integer; coverage_sha text;
 BEGIN
  IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role'
  OR p_policy IS DISTINCT FROM 'hoopcheck-deletion-v1-owner-approved'
@@ -142,7 +161,14 @@ BEGIN
  FOR SHARE OF w,r NOWAIT;
  IF NOT FOUND THEN RETURN false; END IF;
  IF step_no>=4 AND NOT coalesce(hoopcheck_deletion_private.verify_account_frozen(p_request,p_owner,p_fence,p_policy),false) THEN RETURN false; END IF;
- RETURN hoopcheck_deletion_private.zero_financial_subject_clear(p_owner)
+ SELECT producer_coverage_sha256 INTO coverage_sha FROM hoopcheck_deletion_private.zero_financial_deletion_policy WHERE singleton AND enabled FOR SHARE NOWAIT;
+ IF NOT FOUND OR coverage_sha IS NULL OR NOT hoopcheck_deletion_private.zero_financial_subject_clear(p_owner)
+ OR NOT coalesce(hoopcheck_deletion_private.assert_account_deletion_worker(p_request,p_owner,p_fence),false) THEN RETURN false; END IF;
+ IF step_no=1 THEN
+  INSERT INTO hoopcheck_deletion_private.zero_financial_request_admission(request_id,policy_version,producer_coverage_sha256)
+  VALUES(p_request,p_policy,coverage_sha) ON CONFLICT(request_id) DO NOTHING;
+ END IF;
+ RETURN EXISTS(SELECT FROM hoopcheck_deletion_private.zero_financial_request_admission a WHERE a.request_id=p_request AND a.policy_version=p_policy AND a.producer_coverage_sha256=coverage_sha)
     AND coalesce(hoopcheck_deletion_private.assert_account_deletion_worker(p_request,p_owner,p_fence),false);
 END $worker$;
 REVOKE ALL ON FUNCTION hoopcheck_deletion_private.zero_financial_worker_clear(uuid,uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
@@ -157,19 +183,24 @@ GRANT EXECUTE ON FUNCTION public.deletion_zero_financial_worker_clear(uuid,uuid,
 -- Guard the final parent-row DELETE inside the same transaction, not just a
 -- prior HTTP call. GoTrue need not have a PostgREST JWT: use the existing
 -- private durable worker assertion and exact frozen row / step / receipt.
--- Non-deletion-worker parent operations are unchanged; all frozen requests
--- hold if zero-financial policy or current lease fails, including mid-run switch-off.
+-- Dormant policy must not change a pre-existing frozen, unadmitted request.
+-- Active zero-only mode is exclusive: no frozen parent delete without exact
+-- admission. An admitted request remains held if its policy is switched off,
+-- the coverage evidence changes, its lease fails, or a financial row appears.
 CREATE FUNCTION hoopcheck_deletion_private.zero_financial_parent_delete_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $parent$
-DECLARE req uuid; lease_fence uuid; step_no integer; expected_step integer;
+DECLARE req uuid; lease_fence uuid; step_no integer; expected_step integer; coverage_sha text; mode_enabled boolean;
 BEGIN
  IF NOT EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id=OLD.id) THEN RETURN OLD; END IF;
+ SELECT enabled,producer_coverage_sha256 INTO STRICT mode_enabled,coverage_sha FROM hoopcheck_deletion_private.zero_financial_deletion_policy WHERE singleton FOR SHARE NOWAIT;
+ IF NOT mode_enabled AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.zero_financial_request_admission a JOIN hoopcheck_deletion_private.frozen_accounts f ON f.request_id=a.request_id WHERE f.owner_id=OLD.id) THEN RETURN OLD; END IF;
  expected_step := CASE WHEN TG_TABLE_SCHEMA='public' AND TG_TABLE_NAME='profiles' THEN 8 WHEN TG_TABLE_SCHEMA='auth' AND TG_TABLE_NAME='users' THEN 9 ELSE NULL END;
  SELECT r.id,w.fence,w.next_step INTO STRICT req,lease_fence,step_no
  FROM hoopcheck_deletion_private.frozen_accounts f JOIN public.account_deletion_requests r ON r.id=f.request_id AND r.user_id=f.owner_id
  JOIN hoopcheck_deletion_private.worker_state w ON w.request_id=r.id
  WHERE f.owner_id=OLD.id AND w.policy_version='hoopcheck-deletion-v1-owner-approved' FOR SHARE OF w,r,f NOWAIT;
- IF expected_step IS NULL OR step_no IS DISTINCT FROM expected_step
+ IF expected_step IS NULL OR step_no IS DISTINCT FROM expected_step OR NOT mode_enabled OR coverage_sha IS NULL
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.zero_financial_request_admission a WHERE a.request_id=req AND a.policy_version='hoopcheck-deletion-v1-owner-approved' AND a.producer_coverage_sha256=coverage_sha)
  OR NOT coalesce(hoopcheck_deletion_private.assert_account_deletion_worker(req,OLD.id,lease_fence),false)
  OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.worker_receipts WHERE request_id=req AND step_number=5 AND receipt='lawful_billing_retention_proof_verified')
  OR NOT hoopcheck_deletion_private.zero_financial_subject_clear(OLD.id)

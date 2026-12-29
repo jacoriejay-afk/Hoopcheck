@@ -3,6 +3,7 @@ import nodeTest from "node:test";
 let chain = Promise.resolve();
 const test = (name, fn) => nodeTest(name, async (t) => { let release; const gate = new Promise(r => release = r); const prev = chain; chain = gate; await prev; try { return await fn(t); } finally { release(); } });
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {productionDeletionScope} from "../lib/server/account-deletion-production-scope.ts";
 import {composePublicLaunchDeletionWorker} from "../lib/server/account-deletion-public-launch.ts";
 import {productionDeletionScopeComplete} from "../lib/server/account-deletion-production-adapter.ts";
@@ -227,6 +228,14 @@ test("preserveBilling rejects malformed or unverified proof evidence", async (t)
   state.rpcError.add("deletion_billing_retention_proof");
   await assert.rejects(productionDeletionScope.preserveBilling(lease(4), keyFor("preserve_lawful_billing_records")), /unavailable/);
   assert.ok(!state.requests.some(r => r.method === "DELETE"), "no proof failure may trigger deletion");
+});
+
+test("protected ordinary-only worker opt-in remains absent-by-default and scoped to the existing runtime step", async () => {
+  const workflow = readFileSync(new URL("../.github/workflows/account-deletion-private-worker.yml", import.meta.url), "utf8");
+  const ordinaryFlag = workflow.split("\n").filter(line => line.trimStart().startsWith("ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED:"));
+  assert.deepEqual(ordinaryFlag, ["          ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED: ${{ vars.ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED == 'true' && 'true' || 'false' }}"]);
+  const reviewedRuntime = workflow.slice(workflow.indexOf("      - name: Run the reviewed private deletion worker"), workflow.indexOf("      - name: Exact isolated Apple Step6 transport qualification only"));
+  assert.ok(reviewedRuntime.includes(ordinaryFlag[0]));
 });
 
 test("ordinary zero-financial lane refuses an unresolved subject before freeze or billing confirmation", async (t) => {
