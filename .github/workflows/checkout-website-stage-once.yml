@@ -1,0 +1,47 @@
+name: One protected checkout website stage
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hoopcheck-checkout-stage-once
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.repository == 'jacoriejay-afk/Hoopcheck' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 && github.actor == 'jacoriejay-afk'
+    runs-on: ubuntu-latest
+    environment: hoopcheck-checkout-stage-once
+    timeout-minutes: 15
+    env:
+      HC_STAGE_PERMIT: ${{ vars.HC_CHECKOUT_STAGE_PERMIT }}
+      VERCEL_TELEMETRY_DISABLED: '1'
+      NO_COLOR: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify one protected run and install pinned CLI without token
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 ops/checkout-website-stage-once.py preflight
+          npm install --prefix "$RUNNER_TEMP/hc-checkout-cli" --ignore-scripts --no-audit --no-fund --no-package-lock vercel@69.10.0 >/dev/null 2>&1
+          node -e 'const p=require(process.argv[1]);if(p.version!=="69.10.0")process.exit(1)' "$RUNNER_TEMP/hc-checkout-cli/node_modules/vercel/package.json"
+      - name: Recover and verify only exact serving source and three overlays
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: python3 ops/checkout-website-stage-once.py recover
+      - name: Create exactly one unpromoted production-target stage
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: python3 ops/checkout-website-stage-once.py stage
+      - name: Remove only runner-local source and CLI
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/hc-checkout-stage-$GITHUB_RUN_ID" "$RUNNER_TEMP/hc-checkout-cli"
