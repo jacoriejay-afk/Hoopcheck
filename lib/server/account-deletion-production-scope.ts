@@ -125,8 +125,10 @@ function ordinaryZeroFinancialOnly(): boolean {
 
 async function assertZeroFinancial(lease: Lease): Promise<void> {
   // A database-owned proof, never a client-supplied zero or a financial waiver.
+  const zeroArena = process.env.ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED === "true";
+  if (zeroArena && (!ordinaryZeroFinancialOnly() || process.env.ACCOUNT_DELETION_ARENA_ERASURE_ENABLED === "true" || process.env.ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED === "true")) throw fail("Conflicting ordinary Arena scope.");
   if (!ordinaryZeroFinancialOnly() || lease.completed.length >= 10) return;
-  await rpcTrue(adminClient(), "deletion_zero_financial_worker_clear", policyBindings(lease));
+  await rpcTrue(adminClient(), zeroArena ? "deletion_ordinary_zero_arena_guard" : "deletion_zero_financial_worker_clear", policyBindings(lease));
 }
 
 async function assertLease(lease: Lease): Promise<void> {

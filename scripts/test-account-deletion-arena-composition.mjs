@@ -34,3 +34,40 @@ test("Arena composition blocks partial receipts and requires independent erasure
   failVerify=false;assert.equal((await composed[verify](lease,lease.requestId+":"+verify)).receipt,"arena_and_approved_account_absence_verified");
  }finally{keys.forEach((k,i)=>{if(prior[i]===undefined)delete process.env[k];else process.env[k]=prior[i];});}
 });
+
+test("ordinary zero-Arena mode is exclusive, proof-bound and never calls full Arena erasure",async()=>{
+ const names=[...keys,"ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED","ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED"];
+ const prior=names.map(k=>process.env[k]);
+ const calls=[];let allow=true,afterBase=false;
+ const admin={rpc:async(name,args)=>{
+  calls.push(name);assert.equal(args.p_owner,lease.ownerId);assert.equal(args.p_request,lease.requestId);assert.equal(args.p_fence,lease.fence);
+  if(name==="assert_account_deletion_worker")return {data:true};
+  if(name==="deletion_ordinary_zero_arena_guard"){
+   assert.equal(args.p_policy,lease.policyVersion);return {data:allow&&!afterBase};
+  }
+  throw Error("Unexpected full Arena effect");
+ }};
+ const base={
+  [step]:async()=>{calls.push("other_erasure");return {confirmed:true,receipt:"other_approved_erasure"};},
+  [verify]:async()=>{calls.push("other_verification");return {confirmed:true,receipt:"other_approved_absence"};}
+ };
+ const composed=composeArenaDeletionEffects(admin,base,async()=>{},"approved-fixture");
+ try{
+  names.forEach(k=>delete process.env[k]);process.env.ACCOUNT_DELETION_WORKER_ENABLED="true";
+  process.env.ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED="true";
+  await assert.rejects(composed[step](lease,lease.requestId+":"+step));assert.deepEqual(calls,[]);
+  process.env.ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED="true";
+  process.env.ACCOUNT_DELETION_ARENA_ERASURE_ENABLED="true";
+  await assert.rejects(composed[step](lease,lease.requestId+":"+step));assert.deepEqual(calls,[]);
+  delete process.env.ACCOUNT_DELETION_ARENA_ERASURE_ENABLED;
+  allow=false;await assert.rejects(composed[step](lease,lease.requestId+":"+step));assert.ok(!calls.includes("other_erasure"));
+  allow=true;calls.length=0;
+  assert.equal((await composed[step](lease,lease.requestId+":"+step)).receipt,"arena_and_approved_relational_erasure_verified");
+  assert.deepEqual(calls.filter(n=>n!=="assert_account_deletion_worker"),["deletion_ordinary_zero_arena_guard","other_erasure","deletion_ordinary_zero_arena_guard"]);
+  calls.length=0;
+  assert.equal((await composed[verify](lease,lease.requestId+":"+verify)).receipt,"arena_and_approved_account_absence_verified");
+  assert.deepEqual(calls.filter(n=>n!=="assert_account_deletion_worker"),["deletion_ordinary_zero_arena_guard","other_verification","deletion_ordinary_zero_arena_guard"]);
+  const late=composeArenaDeletionEffects(admin,{...base,[step]:async()=>{afterBase=true;return {confirmed:true,receipt:"other_approved_erasure"};}},async()=>{},"approved-fixture");
+  await assert.rejects(late[step](lease,lease.requestId+":"+step));
+ }finally{names.forEach((k,i)=>{if(prior[i]===undefined)delete process.env[k];else process.env[k]=prior[i];});}
+});
