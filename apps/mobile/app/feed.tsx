@@ -1,3 +1,4 @@
+import {useReviewHomeTextFeed} from "../src/native/useReviewHomeTextFeed";
 import { guardNativeExternalAction, guardNativeRawHttp, nativeRawCapabilityAllowed } from "../src/native/reviewRawEffects";
 import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
 import {nativeEnvironment} from "../src/lib/runtimeEnvironment";
@@ -148,7 +149,34 @@ function FeedPostAge({postId,createdAt,language,color}:{postId:string;createdAt:
 type FeedBlockState = {owner:string;ids:string[];ready:boolean;failed:boolean;version:number};
 const unverifiedBlocks:FeedBlockState = {owner:"",ids:[],ready:false,failed:false,version:-1};
 type CommentPage = { rows: FeedComment[]; more: boolean; offset: number; loading: boolean; error: string; retryOffset?:number };
-export function FeedScreen({ initialReels = false, requestedReel = null }: { initialReels?: boolean; requestedReel?: string | null }) {
+type FeedScreenProps={initialReels?:boolean;requestedReel?:string|null};
+export function FeedScreen(props:FeedScreenProps){
+ if(nativeEnvironment().mode==="apple-review")return <ReviewTextFeedScreen unavailable={Boolean(props.initialReels||props.requestedReel)}/>;
+ return <OrdinaryFeedScreen {...props}/>;
+}
+function ReviewTextFeedScreen({unavailable}:{unavailable:boolean}){
+ const t=useEntryTheme();
+ const params=useLocalSearchParams();
+ // No arbitrary route targets, comments or filters are approved for Review.
+ const unsupported=unavailable||Object.values(params).some(value=>Array.isArray(value)?value.length>0:typeof value==="string"&&value.length>0);
+ // A requested Reel is unsupported; do not mount any media or ordinary Feed effects.
+ return unsupported?<SafeAreaView style={{flex:1,backgroundColor:t.background,padding:16}}><BrandHeading size="section">HoopFeed</BrandHeading><Text style={{color:t.muted}}>This media path is unavailable in isolated review.</Text></SafeAreaView>:<ReviewTextFeedContent/>;
+}
+function ReviewTextFeedContent(){
+ const t=useEntryTheme();
+ const {data,loading,error,refresh}=useReviewHomeTextFeed();
+ return <SafeAreaView style={{flex:1,backgroundColor:t.background}}>
+  <ScrollView contentContainerStyle={{padding:16,gap:12,paddingBottom:100}} refreshControl={<RefreshControl refreshing={loading} onRefresh={refresh}/>}>
+   <BrandHeading size="section" accessibilityRole="header">HoopFeed</BrandHeading>
+   {loading?<HoopCheckLoading/>:error||!data?<View style={{gap:8}}><Text accessibilityRole="alert" style={{color:t.muted}}>HoopFeed could not be verified.</Text><Button secondary onPress={refresh}>Retry</Button></View>:data.post?
+    <View style={{gap:8,padding:t.spacing.md,borderRadius:t.radius.card,borderWidth:StyleSheet.hairlineWidth,borderColor:t.border,backgroundColor:t.surface}}>
+     {data.post.display_name?<Text style={{...t.type.caption,color:t.muted}}>{data.post.display_name}</Text>:null}
+     <Text style={{...t.type.body,color:t.foreground}}>{data.post.body}</Text>
+    </View>:<Text style={{color:t.muted}}>No eligible text posts.</Text>}
+  </ScrollView>
+ </SafeAreaView>;
+}
+function OrdinaryFeedScreen({ initialReels = false, requestedReel = null }: FeedScreenProps) {
   const theme = useEntryTheme();
   const haptic = useHaptics();
   const {width,height,fontScale}=useWindowDimensions();
