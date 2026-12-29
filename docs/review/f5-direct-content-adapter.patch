@@ -1,0 +1,78 @@
+--- a/lib/server/account-deletion-production-scope.ts
++++ b/lib/server/account-deletion-production-scope.ts
+@@ -299,7 +299,7 @@
+   const exactKeys = (value: unknown, keys: readonly string[]): value is Record<string, unknown> =>
+     value !== null && typeof value === "object" && !Array.isArray(value) &&
+     Object.keys(value).length === keys.length && keys.every(field => Object.hasOwn(value, field));
+-  if (!exactKeys(inventory, [...Object.keys(fields), "complete_retention_proof", "provider_reconciliation_required"]))
++  if (!exactKeys(inventory, [...Object.keys(fields), "complete_retention_proof", "provider_reconciliation_required", "snapshot_digest", "content_digest"]))
+     throw fail("Billing retention proof incomplete.");
+   for (const group of ["stripe", "apple", "play", "ambassador"] as const) {
+     const counts = inventory[group];
+@@ -310,6 +310,9 @@
+         throw fail("Billing retention proof incomplete.");
+     }
+   }
++  const snapshot = inventory.snapshot_digest;
++  if (typeof snapshot !== "string" || !/^[0-9a-f]{64}$/.test(snapshot) || typeof inventory.content_digest !== "string" || !/^[0-9a-f]{64}$/.test(inventory.content_digest))
++    throw fail("Billing content snapshot unavailable.");
+   // The reviewed inventory contract always marks proof incomplete. Unexpected
+   // flag changes are not accepted as evidence of a newly completed legal review.
+   if (inventory.complete_retention_proof !== false || inventory.provider_reconciliation_required !== true)
+@@ -329,24 +332,29 @@
+   // duplicates retained records.
+   const totals = (group: string, groupFields: readonly string[]) =>
+     groupFields.reduce((sum, field) => sum + (inventory[group] as Record<string, number>)[field], 0);
+-  const reconciliation = await gatherBillingReconciliation(admin, lease.ownerId, {
++  const streamTotals = {
+     stripe: totals("stripe", fields.stripe),
+     apple: totals("apple", fields.apple),
+     play: totals("play", fields.play),
+     ambassador: totals("ambassador", fields.ambassador),
+-  }).catch(() => null);
+-  const preservedResult = await admin.rpc("deletion_billing_retention_preserve", {...policyBindings(lease), p_reconciliation: reconciliation});
++  };
++  if (Object.values(streamTotals).some(count => !Number.isSafeInteger(count) || count < 0 || count > 10000))
++    throw fail("Billing retention proof incomplete.");
++  const reconciliation = await gatherBillingReconciliation(admin, lease.ownerId, streamTotals).catch(() => null);
++  await assertFrozen(lease);
++  const preservedResult = await admin.rpc("deletion_billing_retention_preserve", {...policyBindings(lease), p_reconciliation: {...(reconciliation ?? {}), snapshot_digest: snapshot}});
+   if (preservedResult.error || !preservedResult.data || typeof preservedResult.data !== "object" || Array.isArray(preservedResult.data))
+     throw fail("Billing retention proof unavailable.");
+   const preserved = preservedResult.data as Record<string, unknown>;
+   const streamKeys = ["stripe", "apple", "play", "ambassador"] as const;
+   const preservedStreams = preserved.streams;
+-  if (preserved.recorded !== true || typeof preserved.inventory_digest !== "string" || !/^[0-9a-f]{32}$/.test(preserved.inventory_digest)
++  if (preserved.recorded !== true || preserved.inventory_digest !== snapshot
+     || !exactKeys(preservedStreams, streamKeys)
+     || !streamKeys.every((stream) => {
+       const entry = (preservedStreams as Record<string, unknown>)[stream] as Record<string, unknown>;
+       return exactKeys(entry, ["status", "count"]) && typeof entry.status === "string" &&
+-        Number.isInteger(entry.count) && (entry.count as number) >= 0;
++        Number.isSafeInteger(entry.count) && entry.count === streamTotals[stream] &&
++        (streamTotals[stream] === 0 ? entry.status === "empty_attested" : ["reconciled", "unreconciled"].includes(String(entry.status)));
+     }))
+     throw fail("Billing retention proof unavailable.");
+   const proofResult = await admin.rpc("deletion_billing_retention_proof", policyBindings(lease));
+@@ -361,17 +369,18 @@
+     || proof.policy_version !== POLICY_VERSION
+     || proof.retention_policy_version !== BILLING_RETENTION_POLICY_VERSION
+     || proof.retention_rule !== BILLING_RETENTION_RULE
+-    || typeof proof.inventory_digest !== "string" || !/^[0-9a-f]{32}$/.test(proof.inventory_digest)
++    || proof.inventory_digest !== snapshot
+     || !exactKeys(proofStreams, streamKeys)
+     || !streamKeys.every((stream) => {
+       const entry = (proofStreams as Record<string, unknown>)[stream] as Record<string, unknown>;
+       return exactKeys(entry, ["status", "retained"]) && proofStatuses.includes(String(entry.status)) &&
+-        Number.isInteger(entry.retained) && (entry.retained as number) >= 0;
++        Number.isSafeInteger(entry.retained) && (entry.retained as number) >= 0;
+     }))
+     throw fail("Billing retention proof is incomplete.");
+   if (proof.verified !== true || !streamKeys.every((stream) => {
+     const entry = (proofStreams as Record<string, unknown>)[stream] as Record<string, unknown>;
+-    return ["preserved_reconciled", "empty_attested"].includes(String(entry.status));
++    return entry.retained === streamTotals[stream] &&
++      (streamTotals[stream] === 0 ? entry.status === "empty_attested" : entry.status === "preserved_reconciled");
+   }))
+     throw fail("Billing inventory is not a verified lawful retention and provider reconciliation proof.");
+   await assertFrozen(lease);
