@@ -8,7 +8,7 @@ function compile(path, imports=()=>{throw Error('Unexpected dependency');}) {
 }
 const catalog=compile('../../../lib/billing/apple-products.ts'), membership=compile('../../../lib/billing/membership.ts'), deadlines=compile('../src/native/readDeadline.ts');
 const reviewContext=compile('../../../lib/auth/apple-review-context.ts');
-const cohortClient=compile('../src/native/reviewCohortClient.ts',name=>{assert.equal(name,'../../../../lib/auth/apple-review-context');return reviewContext});
+const cohortClient=compile('../src/native/reviewCohortClient.ts',name=>{assert.equal(name,'../../../../lib/auth/apple-review-context.ts');return reviewContext});
 const {createStoreKitClient,storeProducts,storeRequest,reviewStoreRequest}=compile('../src/native/storekitClient.ts',name=>({'../../../../lib/billing/apple-products':catalog,'../../../../lib/billing/membership':membership,'./readDeadline':deadlines,'./reviewCohortClient':cohortClient,'../../../../lib/auth/apple-review-context':reviewContext}[name]??(()=>{throw Error(name);})()));
 const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222';
 const signed='a'.repeat(40)+'.'+'b'.repeat(40)+'.'+'c'.repeat(80);
@@ -158,7 +158,7 @@ test('isolated StoreKit transport refuses foreign issuer and redirects before ex
   session_id:'33333333-3333-4333-8333-333333333333',iat:now-1,exp:now+600,aal:'aal1'};
  const token=(extra={})=>'head.'+Buffer.from(JSON.stringify({...claims,...extra})).toString('base64url')+'.signature';
  let calls=0,read=0,redirected=false,responseUrl=api+'/api/membership',cohortOwner=owner,cohortRedirected=false;
- const fixtureProof='fixture.'+'a'.repeat(43);
+ let fixtureProof=Buffer.from(JSON.stringify([1,context.issuer,context.api,owner,claims.session_id,'fixture-generation-001',Date.now()+120000])).toString('base64url')+'.'+Buffer.alloc(32,7).toString('base64url');
  const request=reviewStoreRequest(context,async(url,init)=>{
   calls++;assert.equal(init.redirect,'error');assert.equal(init.cache,'no-store');
   if(url===api+'/api/mobile/review/cohort')return{ok:true,status:200,url,redirected:cohortRedirected,json:async()=>({owner:cohortOwner,session:claims.session_id,proof:fixtureProof})};
@@ -173,4 +173,7 @@ test('isolated StoreKit transport refuses foreign issuer and redirects before ex
  redirected=false;responseUrl='https://hoopcheck.online/api/membership';await assert.rejects(request('/api/membership',token()));assert.equal(read,1);
  cohortOwner=other;const before=calls;await assert.rejects(request('/api/membership',token()));assert.equal(calls,before+1);
  cohortOwner=owner;cohortRedirected=true;await assert.rejects(request('/api/membership',token()));assert.equal(calls,before+2);
+ cohortRedirected=false;fixtureProof='fixture.'+Buffer.alloc(32,7).toString('base64url');
+ await assert.rejects(request('/api/membership',token()));assert.equal(calls,before+3);assert.equal(read,1);
+ await assert.rejects(request('/api/membership',token({client_id:null})));assert.equal(calls,before+3);
 });
