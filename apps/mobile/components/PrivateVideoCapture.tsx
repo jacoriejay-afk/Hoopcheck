@@ -512,7 +512,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
      rtl={nativeDirection(language)==="rtl"} blocked={busy} onTool={id=>{setTool(previous=>previous===id?null:id);haptic("tab");}}
      undo={{label:ct("undoDrawing"),enabled:editHistory.past.length>0,run:()=>{editDispatch({type:"undo"});haptic("tab");}}}
      redo={{label:hoopCamStudioText(language,"redo"),enabled:editHistory.future.length>0,run:()=>{editDispatch({type:"redo"});haptic("tab");}}}/>:null}
-    {activeTool&&controls?<ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flexGrow:0,maxHeight:Math.max(90,Math.min(230,height*.27))}} contentContainerStyle={{gap:8,paddingHorizontal:14,paddingVertical:8,direction:nativeDirection(language)}}>{controls}</ScrollView>:null}
+    {activeTool&&controls?<ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flexGrow:0,maxHeight:Math.max(72,Math.min(150,height*.18))}} contentContainerStyle={{gap:8,paddingHorizontal:14,paddingVertical:8,direction:nativeDirection(language)}}>{controls}</ScrollView>:null}
     <GlassSurface navigation branded style={{paddingHorizontal:12,paddingTop:8,paddingBottom:Math.max(insets.bottom,8),gap:8}}>
      {previewFailed?<Text accessibilityRole="alert" style={{color:t.foreground}}>{ft("This video couldn’t open. Try again.")}</Text>:null}
      {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message}</Text>:null}
