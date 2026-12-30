@@ -20,14 +20,14 @@ async function lockExact(tx,i){
  const rows=await tx.unsafe(`SELECT permit::text,project,sql_blob AS "sqlBlob",run_id AS run,revision,environment_id AS "environmentId",
  expires_at AS "expiresAt",manifest_sha256 AS "manifestSha256",manifest,owner_approval_sha256 AS "ownerApprovalSha256",
  owner_approved_dormant AS "ownerApprovedDormant",restoration_reviewed AS "restorationReviewed",restoration_mode AS "restorationMode",
- restoration_sha256 AS "restorationSha256",reviewer_session::text AS "reviewerSession",observer_session::text AS "observerSession",generation,key_isolation_reviewed AS "keyIsolationReviewed",key_isolation_sha256 AS "keyIsolationSha256",generation_key_sha256 AS "generationKeySha256",api_origin AS "apiOrigin",enrollment_expires_at AS "enrollmentExpiresAt",stage,
+ restoration_sha256 AS "restorationSha256",reviewer_session::text AS "reviewerSession",observer_session::text AS "observerSession",generation,key_isolation_reviewed AS "keyIsolationReviewed",key_isolation_sha256 AS "keyIsolationSha256",generation_key_sha256 AS "generationKeySha256",api_origin AS "apiOrigin",origin_reviewed AS "originReviewed",origin_approval_sha256 AS "originApprovalSha256",enrollment_expires_at AS "enrollmentExpiresAt",stage,
  ordinary_before_sha256 AS "ordinaryBeforeSha256",registry_before_sha256 AS "registryBeforeSha256",
  ordinary_armed_sha256 AS "ordinaryArmedSha256",registry_armed_sha256 AS "registryArmedSha256",
  reserved_at IS NOT NULL AS "oneUseBurned",restored_kind AS "restoredKind"
  FROM ${schema} WHERE ${where} FOR UPDATE`,args(i));
  check(rows.length===1);const r=rows[0];r.expiresAt=new Date(r.expiresAt).toISOString();
  for(const k of Object.keys(i))check(r[k]===i[k]);
- check(r.ownerApprovedDormant===true&&r.restorationReviewed===true&&r.keyIsolationReviewed===true&&SHA256.test(r.keyIsolationSha256)&&r.restorationMode==='dormant_exact_cohort'&&manifestHash(r.manifest)===i.manifestSha256&&r.restorationSha256===r.manifest.restorationSha256);
+ check(r.ownerApprovedDormant===true&&r.restorationReviewed===true&&r.keyIsolationReviewed===true&&SHA256.test(r.keyIsolationSha256)&&r.originReviewed===true&&SHA256.test(r.originApprovalSha256)&&r.restorationMode==='dormant_exact_cohort'&&manifestHash(r.manifest)===i.manifestSha256&&r.restorationSha256===r.manifest.restorationSha256);
  return r;
 }
 async function patch(tx,i,from,clauses,params){

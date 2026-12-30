@@ -6,6 +6,7 @@ import {createHash,createHmac} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {exactHomeFeedLedger as ledger} from './ledger.mjs';
 import {readHomeFeedCatalog,createDormantRestoration} from './dormant-restore.mjs';
+import {requireExactApprovedOrigin} from './origin-pin.mjs';
 const PROJECT='oibsppyngtbfaitlxlvl',ORIGIN='https://'+PROJECT+'.supabase.co',ISSUER=ORIGIN+'/auth/v1';
 const BLOB='7759e322cd5664921f5023abc9e3af6aa402cba7',CLUSTER='7720368535670470033';
 const OWNER='336123767',SHA256=/^[a-f0-9]{64}$/;
@@ -118,12 +119,8 @@ async function drain(tx){
  AND NOT EXISTS(SELECT 1 FROM hoopcheck_v9_qualification_private.permits WHERE expires_at>clock_timestamp()) AS ok`);
  check(a.ok===true);
 }
-function validateOrigin(v){
- const u=new URL(v);
- check(u.origin===v&&u.protocol==='https:'&&!u.username&&!u.password&&!/(^|\.)hoopcheck\.online$/i.test(u.hostname)&&!u.hostname.endsWith('.supabase.co')&&u.hostname!=='hoopcheck-nine.vercel.app');
-}
-async function enroll(tx,r,key){
- const m=r.manifest;validateOrigin(r.apiOrigin);
+async function enroll(tx,r,key,originPin){
+ const m=r.manifest;requireExactApprovedOrigin(r,originPin);
  const exp=new Date(r.enrollmentExpiresAt).toISOString();
  await q(tx,'SET LOCAL ROLE hoopcheck_app_review_broker');
  try{
@@ -136,7 +133,8 @@ async function enroll(tx,r,key){
   check(a.length===1);
  }finally{await q(tx,'RESET ROLE');}
 }
-async function lease(i,r,actors,key,anonKey,fetchImpl){
+async function lease(i,r,actors,key,anonKey,fetchImpl,originPin){
+ requireExactApprovedOrigin(r,originPin);
  const a=jwt(actors.reviewer.accessToken);
  const ms=Math.min(Date.parse(i.expiresAt)-1000,Date.parse(r.enrollmentExpiresAt)-1000,a.exp*1000-1000,Date.now()+240000);
  check(ms>Date.now()+1000&&a.sub===r.manifest.owner&&a.session_id===r.reviewerSession);
@@ -152,53 +150,57 @@ export function createProtectedReviewAdapter({db,actors,anonKey,fetchImpl,verify
  const recovery=createDormantRestoration({db,ledger});
  async function verify(i){
   check(i.project===PROJECT&&i.sqlBlob===BLOB&&Date.parse(i.expiresAt)>Date.now());
-  const v=await verifyProtectedReview(i);
-  check(v?.run===i.run&&v.sha===i.revision&&v.environmentId===i.environmentId&&v.actor===OWNER&&v.approved===true&&v.adminBypass===false);
+  const v=await verifyProtectedReview(i,{qualification:true});
+  check(v?.run===i.run&&v.sha===i.revision&&v.environmentId===i.environmentId&&v.actor===OWNER&&v.approved===true&&v.adminBypass===false&&v.originPin);
+  return v.originPin;
  }
- async function ready(tx,i,stage){
+ async function ready(tx,i,stage,originPin){
   await pin(tx);const r=await ledger.lockExact(tx,i);
   check(r.stage===stage&&r.keyIsolationReviewed===true&&r.generationKeySha256===keyDigest&&r.ownerApprovalSha256===ownerApprovalSha256&&r.reviewerSession===actors.reviewer.session&&r.observerSession===actors.observer.session&&Date.parse(i.expiresAt)>Date.now());
-  await drain(tx);await emptyRegistry(tx);await facts(tx,r,actors);validateOrigin(r.apiOrigin);
+  requireExactApprovedOrigin(r,originPin);
+  await drain(tx);await emptyRegistry(tx);await facts(tx,r,actors);
   check(Date.parse(r.enrollmentExpiresAt)>Date.parse(i.expiresAt));
   return r;
  }
  return Object.freeze({
   ...recovery,
   async preflight(i){
-   await verify(i);
+   const originPin=await verify(i);
    return db.begin(async tx=>{
-    const r=await ready(tx,i,'approved');
+    const r=await ready(tx,i,'approved',originPin);
     await q(tx,preimage);
     const s=await readHomeFeedCatalog(tx);check(!s.homeRpc&&!s.homeRole&&s.hookMd5==='8da58c8031c69fbb733eb2d804921bb0');
     return receipt(i,'preflight',{ownerReviewVerified:true,exclusiveWriterWindow:true,registryDarkAndEmpty:true,exactCatalogVerified:true,syntheticProvenanceVerified:true,ownerHasVerifiedSandboxMembership:true,reviewerLiveNonStaffMfa:true,observerLiveNonStaffMfa:true,restorePlanSha256:r.restorationSha256,restorationIndependentlyReviewed:true});
    });
   },
   async reserve(i){
-   await verify(i);
+   const originPin=await verify(i);
    return db.begin(async tx=>{
-    const r=await ready(tx,i,'approved');await q(tx,preimage);const baseline=await readHomeFeedCatalog(tx);
+    const r=await ready(tx,i,'approved',originPin);await q(tx,preimage);const baseline=await readHomeFeedCatalog(tx);
     check(await ledger.reserve(tx,i,{ownerApprovalSha256,baseline,reviewerSession:r.reviewerSession,observerSession:r.observerSession})===true);
     return receipt(i,'reserved',{oneUseBurned:true,durableRecovery:true});
    });
   },
   async arm(i){
-   await verify(i);const key=Buffer.from(generationKey,'base64url');check(key.length===32&&key.toString('base64url')===generationKey);
+   const originPin=await verify(i);const key=Buffer.from(generationKey,'base64url');check(key.length===32&&key.toString('base64url')===generationKey);
    try{
     const {r,armed}=await db.begin(async tx=>{
-     const r=await ready(tx,i,'reserved');
+     const r=await ready(tx,i,'reserved',originPin);
      check((await readHomeFeedCatalog(tx)).ordinarySha256===r.ordinaryBeforeSha256);
      // Pinned #1992 DDL and actual exact signed resource fixture. No new
      // auth account, billing row, provider or content creation.
      await q(tx,body);
      await facts(tx,r,actors);
-     await enroll(tx,r,key);
+     await enroll(tx,r,key,originPin);
      const armed=await readHomeFeedCatalog(tx);
      check(await ledger.markArmed(tx,i,{armed})===true);
      return {r,armed};
     });
     // The database transaction is committed before actual PostgREST lease
     // binding; on ambiguity runner finally uses the durable armed record.
-    await lease(i,r,actors,key,anonKey,fetchImpl);
+    // Reread the environment-scoped pin before signing; drift triggers finally restoration.
+    const currentPin=await verify(i);
+    await lease(i,r,actors,key,anonKey,fetchImpl,currentPin);
     return receipt(i,'armed',{scopeSha256:armed.ordinarySha256,exactReviewedSql:true,exactSignedLeaseBound:true,onlyApprovedResources:true,expiryFenceVerified:true,restorePlanSha256:r.restorationSha256});
    }finally{key.fill(0);}
   }
