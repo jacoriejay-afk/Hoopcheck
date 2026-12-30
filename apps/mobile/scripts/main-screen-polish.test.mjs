@@ -38,6 +38,7 @@ function loadWelcome({width,fontScale,language,OS="ios",state={active:true,reduc
     "../src/editorialType":{useEditorialType:()=>()=>({})},
     "./BrandHeading":{BrandHeading:"BrandHeading"},
     "./TipOffPanel":{TipOffPanel:"TipOffPanel"},
+    "./CourtIdentityMotion":{CourtIdentityMotion:({children})=>React.createElement(React.Fragment,null,children)},
     "../src/native/welcomeGlass":{},
     "../assets/hoopcheck-mark.png":1,
     "../assets/hoopcheck-mark-light.png":2,
