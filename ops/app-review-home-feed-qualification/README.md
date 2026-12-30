@@ -69,17 +69,29 @@ operation, raw key read, DELETE or trigger weakening. The next installation
 must accept only the exact dormant cohort; no loosening of the empty-registry
 #1992 preflight.
 
-This is a concrete recovery adapter, but its database connection and
-transaction-bound durable ledger are intentionally injected and have no
-hosted entry point yet. The remaining protected setup/arm operator must
-capture the ordinary/registry catalog digests before and after the exact
-#1992 install, atomically record each phase, verify genuine same-owner
-Sandbox membership and actual synthetic fixture provenance, independently
-prove GitHub owner approval, and create no unrelated resource.
+The source packet now includes exact protected setup (`arm-review.mjs`),
+transaction-bound one-use ledger (`ledger.mjs`, rollback-only ledger install),
+dormant restoration, and candidate workflow/entrypoint. Setup reuses the exact
+#1992 SQL blob, independently verifies actual same-owner provider membership,
+real signed Test actor sessions and the independently approved provenance
+digest, commits only the exact cohort and records the armed catalog in the
+same transaction. The real signed REST lease binder uses a dedicated protected
+generation key bound to the permit. This key must be independently confirmed
+exclusive to the protected runner (no active external issuer) for the bounded
+qualification window; actual live issuer remains disabled. The key is preserved
+securely for the future approved dormant cohort, never in logs or artifacts.
+The candidate workflow is stored below ops, NOT in .github/workflows.
 
-No claim of ready App Review access or device acceptance follows from this
-source alone. The protected workflow, actual one-use ledger-backed adapter,
-approved exact restoration packet, signed reviewer+peer sessions and verified
-Apple membership for the correct identity must be present before dispatch.
-Keep Test reserved with App Review, production, spending, builds, OTA and App
-Store submission held.
+Before activation: independent source review; exact private ledger installation
+and protected environment with actual owner review, no bypass, main-only;
+separate secure permit issuance with exact actor/session, provenance and
+generation key binding, independently reviewed restoration digest, qualified
+isolated API origin and enrollment expiry; genuine Sandbox receipt on the
+approved Player; and actual signed Player/peer sessions. A missing fact holds
+before any reservation. An interrupted run's durable record is used for the candidate workflow's
+separately owner-reviewed recover operation, which independently checks the
+original exact run is terminal and restores without a new qualification,
+actor session, provider call or permit replay. The active
+review lease expires within the original permit window. No live Test DDL or
+qualification occurred as part of this source preparation.
+
