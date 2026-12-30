@@ -24,7 +24,7 @@ const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
 const anon=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const check=(ok)=>{if(!ok)throw Error("qualification refused");};
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
-let stage="target",userId,login,server,createAttempt=false,followAttempt=false,ownerRenewAttempt=false,ownerRenewExpiry,ok=false,cleanup=true;
+let stage="target",userId,viewerCreatedAt,login,server,createAttempt=false,followAttempt=false,ownerRenewAttempt=false,ownerRenewExpiry,ok=false,cleanup=true;
 const grantId=randomUUID(),followId=randomUUID();
 const email="reel-delivery-"+grantId+"@example.invalid";
 const admin=isolatedWorkerBindingMatches(process.env.NEXT_PUBLIC_SUPABASE_URL,isolatedProjectRef,key)&&anon
@@ -106,7 +106,8 @@ try{
  createAttempt=true;
  const created=await admin.auth.admin.createUser({email,password,email_confirm:true,app_metadata:{hc_reel_delivery_fixture:grantId}});
  check(!created.error&&created.data.user?.email===email&&created.data.user?.app_metadata?.hc_reel_delivery_fixture===grantId);
- userId=created.data.user.id;check(userId&&userId!==owner);
+ userId=created.data.user.id;viewerCreatedAt=created.data.user.created_at;
+ check(userId&&userId!==owner&&exactUtc(viewerCreatedAt));
  stage="synthetic-viewer-entitlement";
  const profile=await admin.from("profiles").upsert({id:userId,display_name:"Synthetic Reel playback viewer",account_type:"player",moderation_status:"normal",is_adult:true},{onConflict:"id"});
  check(!profile.error);
@@ -158,6 +159,8 @@ try{
   check([400,401,403,404].includes(denied.status));await denied.body?.cancel();
  }
  ok=true;
+ // Record the stage before cleanup; never mislabel this as the full run result.
+ console.log("SIGNED_BYTES_AND_UNSIGNED_DENIAL_PASS: exact pinned Test video and poster; cleanup pending.");
 }catch{console.error("Storage Reel qualification stopped: "+stage);}
 finally{
  if(server?.pid){try{process.kill(-server.pid,"SIGTERM");}catch{}}
@@ -165,7 +168,7 @@ finally{
  if(userId){
   try{
    const proof=await admin.auth.admin.getUserById(userId);
-   check(!proof.error&&proof.data.user?.email===email&&proof.data.user?.app_metadata?.hc_reel_delivery_fixture===grantId);
+   check(!proof.error&&proof.data.user?.email===email&&proof.data.user?.app_metadata?.hc_reel_delivery_fixture===grantId&&sameInstant(proof.data.user.created_at,viewerCreatedAt));
    if(followAttempt){
     const edge=await admin.from("follow_relationships").select("id,follower_id,target_id,target_type").eq("id",followId).maybeSingle();
     check(!edge.error);
@@ -177,10 +180,16 @@ finally{
     const absent=await admin.from("follow_relationships").select("id").eq("id",followId).maybeSingle();
     check(!absent.error&&!absent.data);
    }
-   const gone=await admin.from("subscriptions").delete().eq("id",grantId).eq("user_id",userId);check(!gone.error);
-   const removed=await admin.auth.admin.deleteUser(userId);check(!removed.error);
-   const absentViewer=await admin.auth.admin.getUserById(userId);
-   check(!absentViewer.data?.user&&absentViewer.error?.status===404);
+   const gone=await admin.from("subscriptions").delete().eq("id",grantId).eq("user_id",userId)
+    .is("stripe_customer_id",null).is("stripe_subscription_id",null).is("stripe_price_id",null)
+    .eq("plan","pro").eq("status","active").eq("access_status","pro");check(!gone.error);
+   const absentGrant=await admin.from("subscriptions").select("id").eq("user_id",userId).limit(1);
+   check(!absentGrant.error&&absentGrant.data?.length===0);
+   // A profile can have NO ACTION FK to Auth. Service role cannot establish
+   // all private dependency/financial absence. Do not attempt Auth delete
+   // or cascade here. Exact operator-only rollback candidate is required.
+   console.log("SYNTHETIC_VIEWER_OPERATOR_BINDING "+JSON.stringify({id:userId,marker:grantId,createdAt:viewerCreatedAt}));
+   cleanup=false;
   }catch{cleanup=false;}
  }else if(createAttempt)cleanup=false;
  if(ownerRenewAttempt){
