@@ -4,6 +4,7 @@ import { nativeRawCapabilityAllowed } from "../src/native/reviewRawEffects";
 import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import {fixtureScheduleState} from "../../../lib/game-schedule";
 import { CourtCardPress } from "./CourtCardPress";
+import { DirectionalAction } from "./DirectionalAction";
 import { canRenderSavedHomeTeams } from "../src/native/homeTeamSnapshot";
 import { useMfaSession } from "../src/native/mfa";
 import { useNetwork } from "../src/native/network";
@@ -37,13 +38,10 @@ type Games = Awaited<ReturnType<typeof readLiveGames>>;
 export type HomeData = { scope: string; teams: PublicConnection[] | null | undefined; games: Games | null | undefined; posts: HomeFeedPreviewPost[] | null | undefined;
   logos: Record<string, { url: string | null; bg: string | null }>; };
 function ArenaHeading({title,cta,onPress}: {title:string;cta?:string;onPress?:()=>void}) {
-  const theme=useEntryTheme();
+  const {language}=useNativeLanguage();
   return <View style={{ flexDirection:"row",alignItems:"center",gap:8,minHeight:32 }}>
     <BrandHeading size="section" accessibilityRole="header" style={{flex:1,minWidth:0}}>{title}</BrandHeading>
-    {cta&&onPress?<Pressable accessibilityRole="link" onPress={onPress} style={{minHeight:44,
-      justifyContent:"center",paddingHorizontal:5}}>
-      <Text style={{color:theme.accentText,fontSize:13,fontWeight:"700"}}>{cta} →</Text>
-    </Pressable>:null}
+    {cta&&onPress?<DirectionalAction label={cta} onPress={onPress} rtl={nativeDirection(language)==="rtl"}/>:null}
   </View>;
 }
 function HomePanelMessage({icon,title,detail,alert=false}:{
