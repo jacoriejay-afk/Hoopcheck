@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { AppText as Text } from "./AppText";
 import Animated, { cancelAnimation, Easing, FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { useMotionSetting } from "../src/motion/Provider";
@@ -37,7 +37,9 @@ export function HoopCheckLoading({ label = "Loading HoopCheck…", compact = fal
       <BrandMark size={compact ? 17 : 23} />
     </View>
     <View style={{ flexShrink: 1, maxWidth: "100%", alignItems: compact ? "flex-start" : "center", gap: t.spacing.xs }}>
-      {!compact ? <Animated.View entering={reduced||!foreground?undefined:wordmarkReveal} accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"><BrandLogo /></Animated.View> : null}
+      {!compact ? <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none">
+        {Platform.OS==="ios"&&!reduced&&foreground?<Animated.View entering={wordmarkReveal}><BrandLogo /></Animated.View>:<BrandLogo />}
+      </View> : null}
       <Text style={{ ...t.type.metadata, fontWeight: "600", color: t.muted, textAlign: compact ? "left" : "center" }}>{label}</Text>
       {!compact ? <View accessible={false} pointerEvents="none" style={{ width: t.loading.trackWidth, height: t.loading.trackHeight, borderRadius: t.loading.trackHeight, overflow: "hidden", backgroundColor: t.border }}>
         <Animated.View style={[{ width: t.loading.trackThumb, height: t.loading.trackHeight, borderRadius: t.loading.trackHeight, backgroundColor: t.accent }, track]} />

@@ -1,4 +1,4 @@
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -12,8 +12,14 @@ import { useEntryTheme } from "../src/theme";
 const brightMark = require("../assets/hoopcheck-mark.png");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const darkInkMark = require("../assets/hoopcheck-mark-light.png");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 const openingWordmark = require("../assets/launch-wordmark.png");
 const wordmarkReveal = FadeInDown.duration(motion.entryTransition).withInitialValues({opacity:.35,transform:[{translateY:4}]});
+const wordmarkPosition = {position:"absolute",top:"50%",marginTop:68} as const;
+
+function StartupWordmark({ink}:{ink:string}) {
+  return <Image testID="startup-hoopcheck-wordmark" accessible={false} alt="" source={openingWordmark} contentFit="contain" transition={0} tintColor={ink} style={{width:180,height:46}} />;
+}
 
 /** Home geometry only. Never hydrates a name, a private cache, or any gates. */
 export function StartupHomeSkeleton({ decorative = false, branded = false }: { decorative?: boolean; branded?: boolean }) {
@@ -24,11 +30,15 @@ export function StartupHomeSkeleton({ decorative = false, branded = false }: { d
     accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
     style={[StyleSheet.absoluteFillObject, { backgroundColor: theme.background, alignItems: "center", justifyContent: "center" }]}>
     <StatusBar style={theme.dark ? "light" : "dark"} />
-    <Image accessible={false} source={theme.dark ? brightMark : darkInkMark} contentFit="contain" transition={0}
+    <Image accessible={false} alt="" source={theme.dark ? brightMark : darkInkMark} contentFit="contain" transition={0}
       style={{width: 120, height: 120}} />
-    <Animated.View entering={reduced || decorative ? undefined : wordmarkReveal} pointerEvents="none" style={{position:"absolute",top:"50%",marginTop:68}}>
-      <Image testID="startup-hoopcheck-wordmark" accessible={false} source={openingWordmark} contentFit="contain" transition={0} tintColor={theme.foreground} style={{width:180,height:46}} />
-    </Animated.View>
+    {/* The native wordmark can settle without a delay; web and the first frame
+        keep an ordinary view, avoiding browser layout animation in auth covers. */}
+    <View pointerEvents="none" style={wordmarkPosition}>
+      {Platform.OS === "ios" && !reduced && !decorative ? <Animated.View entering={wordmarkReveal}>
+        <StartupWordmark ink={theme.foreground}/>
+      </Animated.View> : <StartupWordmark ink={theme.foreground}/>}
+    </View>
   </View>;
   const surface = theme.surface;
   const line = theme.border;

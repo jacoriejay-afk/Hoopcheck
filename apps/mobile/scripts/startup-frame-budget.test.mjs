@@ -74,8 +74,8 @@ test("first native frame keeps the static mark and a local HoopCheck wordmark", 
   assert.match(skeleton, /source=\{theme\.dark \? brightMark : darkInkMark\}/);
   const curtain = skeleton.slice(skeleton.indexOf('if (branded)'), skeleton.indexOf('const surface'));
   assert.match(curtain, /alignItems: "center", justifyContent: "center"/);
-  assert.match(curtain, /testID="startup-hoopcheck-wordmark"/);
-  assert.match(curtain, /entering=\{reduced \|\| decorative \? undefined : wordmarkReveal\}/);
+  assert.match(skeleton, /testID="startup-hoopcheck-wordmark"/);
+  assert.match(curtain, /Platform\.OS === "ios" && !reduced && !decorative \? <Animated\.View entering=\{wordmarkReveal\}/);
   assert.doesNotMatch(curtain, /ActivityIndicator|Text|accessibilityRole="progressbar"/);
   const config = JSON.parse(read("../app.json"));
   const [, launch] = config.expo.plugins.find(item => Array.isArray(item) && item[0] === "expo-splash-screen");
