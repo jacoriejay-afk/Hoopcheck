@@ -56,7 +56,8 @@ Owner decision at 2026-12-30 20:31 UTC: retain the exact dormant synthetic
 reviewer after qualification. The committed recovery adapter source
 `dormant-restore.mjs` implements this disposition as two protected database
 transactions: first disable the registry and revoke only the temporary signed
-review lease; then check the exact ledger-bound armed catalog and remove the
+review lease, even if an unexpected registry row blocks cleanup; then check the
+exact cohort and ledger-bound armed catalog and remove the
 #1992 role, named column grants, policies, helper/RPC and modified pre-request
 hook. The original hook is pinned at MD5 `8da58c8031c69fbb733eb2d804921bb0`.
 It retains the widened resources constraint and terminal cohort records,

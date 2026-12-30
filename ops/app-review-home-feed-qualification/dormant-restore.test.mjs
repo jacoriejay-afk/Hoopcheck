@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {createDormantRestoration} from './dormant-restore.mjs';
 const sha=s=>createHash('sha256').update(s).digest('hex');
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
-function setup({stage='armed',drift=false,dropFailed=false}={}){
+function setup({stage='armed',drift=false,registryDrift=false,dropFailed=false}={}){
  const manifest={owner:id(1),observer:id(2),peer:id(2),club:id(3),review:id(4),post:id(5)};
  const identity={project:'oibsppyngtbfaitlxlvl',sqlBlob:'7759e322cd5664921f5023abc9e3af6aa402cba7',permit:id(7),run:'123',revision:'a'.repeat(40),environmentId:'32702899597',expiresAt:'2026-12-30T20:40:00.000Z',manifestSha256:sha(JSON.stringify(Object.fromEntries(Object.entries(manifest).sort(([a],[b])=>a.localeCompare(b)))))};
  // Correct private ledger shape. Fake catalog strings are explicitly not proof.
@@ -22,6 +22,7 @@ function setup({stage='armed',drift=false,dropFailed=false}={}){
   const tx={async unsafe(sql){state.calls.push(sql);
    if(sql.includes('pg_control_system()'))return [{ok:true}];
    if(sql.includes('jsonb_build_object(')&&sql.includes('AS registry'))return [{ordinary:state.scope?(drift?'drift':'armed'):'before',registry:state.history?'retained':'empty',hook:state.scope?'new':'8da58c8031c69fbb733eb2d804921bb0',home_rpc:state.scope,home_role:state.scope}];
+   if(sql.includes('WITH expected(kind,resource_id,resource_owner)'))return [{ok:!registryDrift}];
    if(sql.includes('AS ok'))return [{ok:true}];
    if(sql.startsWith('UPDATE hoopcheck_app_review_private.settings'))state.enabled=false;
    if(sql.startsWith('UPDATE hoopcheck_app_review_private.sessions'))state.lease=false;
@@ -41,6 +42,10 @@ test('restore exact armed scope, keep history, and verify independently',async()
 });
 test('catalog drift keeps access dark and performs no DDL cleanup',async()=>{
  const x=setup({drift:true});await assert.rejects(x.adapter.restoreOrReconcile(x.identity,{restorationSha256:x.sha}));assert.equal(x.state.enabled,false);assert.equal(x.state.lease,false);assert.equal(x.row.stage,'darkened');assert.ok(!x.state.calls.some(s=>s.startsWith('DROP ')));
+});
+test('unexpected registry rows cannot roll back the emergency darkening',async()=>{
+ const x=setup({registryDrift:true});await assert.rejects(x.adapter.restoreOrReconcile(x.identity,{restorationSha256:x.sha}));assert.equal(x.state.enabled,false);assert.equal(x.state.lease,false);assert.equal(x.row.stage,'darkened');assert.ok(!x.state.calls.some(s=>s.startsWith('DROP ')));
+ assert.equal(x.state.calls.filter(s=>s.startsWith('UPDATE hoopcheck_app_review_private.sessions')).length,1);
 });
 test('DDL dependency failure cannot undo independently committed darkening',async()=>{
  const x=setup({dropFailed:true});await assert.rejects(x.adapter.restoreOrReconcile(x.identity,{restorationSha256:x.sha}));assert.equal(x.state.enabled,false);assert.equal(x.state.lease,false);assert.equal(x.state.scope,true);assert.equal(x.row.stage,'darkened');

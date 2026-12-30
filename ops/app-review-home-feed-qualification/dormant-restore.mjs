@@ -106,15 +106,22 @@ async function exactRegistry(tx,r,{empty=false,dark=false}={}){
  }finally{await q(tx,'RESET ROLE');}
 }
 async function darken(tx,r){
- // Exact cohort only. In a separate transaction from DDL restoration so a
- // failed DROP/REVOKE cannot resurrect access. No Auth sign-out; no delete.
- await exactRegistry(tx,r);
+ // The exact armed permit owns the singleton switch: its preimage was
+ // dark and empty. Disable it and revoke only its reviewer lease FIRST,
+ // even if unexpected cohort/catalog drift will prevent DDL restoration.
+ // No Auth sign-out, other lease mutation, history deletion or trigger change.
  await q(tx,'SET LOCAL ROLE hoopcheck_app_review_broker');
  try{
+  await q(tx,'LOCK TABLE hoopcheck_app_review_private.settings,hoopcheck_app_review_private.sessions IN SHARE ROW EXCLUSIVE MODE NOWAIT');
+  const before=await one(tx,'SELECT (SELECT count(*) FROM hoopcheck_app_review_private.settings)=1 AND EXISTS(SELECT 1 FROM hoopcheck_app_review_private.settings WHERE singleton) AS ok');
+  check(before.ok===true);
   await q(tx,'UPDATE hoopcheck_app_review_private.settings SET enabled=false WHERE singleton AND enabled');
   await q(tx,'UPDATE hoopcheck_app_review_private.sessions SET revoked_at=clock_timestamp() WHERE owner_id=$1 AND generation=$2 AND session_id=$3 AND revoked_at IS NULL',[r.manifest.owner,r.generation,r.reviewerSession]);
+  const after=await one(tx,'SELECT EXISTS(SELECT 1 FROM hoopcheck_app_review_private.settings WHERE singleton AND NOT enabled) AND NOT EXISTS(SELECT 1 FROM hoopcheck_app_review_private.sessions WHERE owner_id=$1 AND generation=$2 AND session_id=$3 AND revoked_at IS NULL) AS ok',[r.manifest.owner,r.generation,r.reviewerSession]);
+  check(after.ok===true);
  }finally{await q(tx,'RESET ROLE');}
- await exactRegistry(tx,r,{dark:true});
+ // Full exactRegistry verification intentionally occurs in stage two,
+ // AFTER darkening commits; unexpected rows must never undo darkness.
 }
 function baselineOk(s,r,{dormant=false}={}){
  return s.ordinarySha256===r.ordinaryBeforeSha256&&s.registrySha256===(dormant?r.registryArmedSha256:r.registryBeforeSha256)&&s.hookMd5===HOOK_MD5&&!s.homeRpc&&!s.homeRole;
