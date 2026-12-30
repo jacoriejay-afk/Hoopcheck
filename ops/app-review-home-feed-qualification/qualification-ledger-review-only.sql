@@ -57,6 +57,8 @@ CREATE TABLE hoopcheck_app_review_qualification.permit(
  generation_key_sha256 text NOT NULL CHECK(generation_key_sha256~'^[a-f0-9]{64}$'),
  generation text NOT NULL CHECK(generation~'^[A-Za-z0-9_-]{16,128}$'),
  api_origin text NOT NULL CHECK(api_origin~'^https://[a-z0-9.-]+$' AND api_origin NOT IN ('https://hoopcheck.online','https://hoopcheck-nine.vercel.app','https://ucbdceaieyenljcwlhnj.supabase.co')),
+ origin_reviewed boolean NOT NULL CHECK(origin_reviewed),
+ origin_approval_sha256 text NOT NULL CHECK(origin_approval_sha256~'^[a-f0-9]{64}$'),
  enrollment_expires_at timestamptz NOT NULL CHECK(enrollment_expires_at>expires_at AND enrollment_expires_at<=issued_at+interval '14 days'),
  stage text NOT NULL DEFAULT 'approved' CHECK(stage IN ('approved','reserved','armed','darkened','restored')),
  ordinary_before_sha256 text CHECK(ordinary_before_sha256~'^[a-f0-9]{64}$'),

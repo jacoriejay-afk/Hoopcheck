@@ -5,6 +5,7 @@ import {runHomeFeedReviewQualification} from './runner-review.mjs';
 import {createProtectedReviewAdapter} from './arm-review.mjs';
 import {createDormantRestoration} from './dormant-restore.mjs';
 import {exactHomeFeedLedger} from './ledger.mjs';
+import {readProtectedOriginPin} from './origin-pin.mjs';
 const REPO='jacoriejay-afk/Hoopcheck',REPO_ID='1398296057',ACTOR='336123767',PROJECT='oibsppyngtbfaitlxlvl';
 const ENVIRONMENT='hoopcheck-app-review-isolated',ENVIRONMENT_ID='32702899597',WORKFLOW='.github/workflows/app-review-home-feed-once.yml';
 const JOB='qualify',STEP='Execute exact guarded App Review operation';
@@ -22,7 +23,7 @@ function protectedReview(token){
   finally{await reader.cancel().catch(()=>{});}
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
  }
- const verify=async i=>{
+ const verify=async (i,{qualification=false}={})=>{
   check(numeric(i.run)&&sha(i.revision)&&i.environmentId===ENVIRONMENT_ID);
   const p='/actions/runs/'+i.run,e='/environments/'+ENVIRONMENT;
   const [run,job,approvals,env,branches]=await Promise.all([get(p),get(p+'/attempts/1/jobs?per_page=100'),get(p+'/approvals'),get(e),get(e+'/deployment-branch-policies?per_page=100')]);
@@ -33,7 +34,10 @@ function protectedReview(token){
   check(String(env.id)===i.environmentId&&env.name===ENVIRONMENT&&env.can_admins_bypass===false&&env.deployment_branch_policy?.custom_branch_policies===true&&env.deployment_branch_policy?.protected_branches===false&&rules?.length===1&&rules[0].reviewers?.length===1&&rules[0].reviewers[0].type==='User'&&String(rules[0].reviewers[0].reviewer?.id)===ACTOR&&branches.total_count===1&&branches.branch_policies?.length===1&&branches.branch_policies[0].name==='main'&&branches.branch_policies[0].type==='branch');
   const reviews=Array.isArray(approvals)&&approvals.filter(a=>a.environments?.some(v=>String(v.id)===i.environmentId&&v.name===ENVIRONMENT));
   check(reviews.length===1&&reviews[0].state==='approved'&&String(reviews[0].user?.id)===ACTOR);
-  return Object.freeze({run:i.run,sha:i.revision,environmentId:i.environmentId,actor:ACTOR,approved:true,adminBypass:false});
+  // Read the exact environment's variables, never inherited repo/org vars or caller input.
+  // Recovery must remain possible if the origin pin was revoked or removed.
+  const originPin=qualification?await readProtectedOriginPin(get,e,i.environmentId):null;
+  return Object.freeze({run:i.run,sha:i.revision,environmentId:i.environmentId,actor:ACTOR,approved:true,adminBypass:false,originPin});
  };
  const originalCompleted=async i=>{
   check(numeric(i.run)&&sha(i.revision));

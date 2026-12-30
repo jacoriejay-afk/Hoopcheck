@@ -70,6 +70,23 @@ operation, raw key read, DELETE or trigger weakening. The next installation
 must accept only the exact dormant cohort; no loosening of the empty-registry
 #1992 preflight.
 
+## Exact independently approved isolated API origin
+
+Before a qualifier may run, an independent review must identify the exact isolated
+HTTPS API origin, verify its deployment serves only the Test project and no
+production credentials/data, and record an approval receipt bound to that exact
+origin, Test project and protected environment ID `32702899597`. Configure the
+**environment-scoped** variables `HC_APP_REVIEW_API_ORIGIN` and
+`HC_APP_REVIEW_API_ORIGIN_APPROVAL_SHA256` from that approved evidence, and bind the
+same origin and approval receipt digest in the immutable ledger (`api_origin`,
+`origin_reviewed`, `origin_approval_sha256`). No placeholder, wildcard, inherited
+repository/org variable, arbitrary origin or production endpoint is accepted.
+The protected runner reads these variables from the exact GitHub environment API,
+compares both values against the ledger before reserve and arm, and rechecks
+before issuing the signed lease. A missing, changed or mismatched pin fails closed.
+Recovery does not require the pin to remain configured. Qualification stays OFF
+until the independent security review and exact origin evidence exist.
+
 The source packet now includes exact protected setup (`arm-review.mjs`),
 transaction-bound one-use ledger (`ledger.mjs`, rollback-only ledger install),
 dormant restoration, and candidate workflow/entrypoint. Setup reuses the exact
