@@ -52,21 +52,34 @@ not permitted. An exact empty-registry restore after persistent enrollment
 would require a new, independently approved disposition. Preserve the subject
 tombstone and immutable evidence; do not disable the terminal triggers.
 
-A successor restore plan must decide whether to retain one **dormant** approved
-cohort for later review (registry disabled, temporary lease revoked, no Home
-reader permission, unrelated ACLs and policies restored) or establish a
-separately approved exact empty-state retirement. In the former case the
-new demo-feed-post constraint cannot be blindly reverted against retained
-registry records; pin the intentionally retained schema+history and compare
-the resulting dormant state. The next installation must accept only that exact
-dormant cohort, not loosen the original empty-registry #1992 preflight.
-The owner's earlier guarded qualification approval does not silently authorize
-irreversible cohort retirement or permanently broadening any access. Present
-the exact restorative postimage for approval before hosted execution.
+Owner decision at 2026-12-30 20:31 UTC: retain the exact dormant synthetic
+reviewer after qualification. The committed recovery adapter source
+`dormant-restore.mjs` implements this disposition as two protected database
+transactions: first disable the registry and revoke only the temporary signed
+review lease; then check the exact ledger-bound armed catalog and remove the
+#1992 role, named column grants, policies, helper/RPC and modified pre-request
+hook. The original hook is pinned at MD5 `8da58c8031c69fbb733eb2d804921bb0`.
+It retains the widened resources constraint and terminal cohort records,
+checks the ordinary preimage and retained registry schema separately, and
+seals the same exact permit only after restoration verifies. In the ambiguous
+reserve/no-arm case it requires the original empty preimage and seals without
+creating or changing a cohort. Independent readback verifies both scope and
+no live review leases/other open transactions. No real Auth logout, provider
+operation, raw key read, DELETE or trigger weakening. The next installation
+must accept only the exact dormant cohort; no loosening of the empty-registry
+#1992 preflight.
+
+This is a concrete recovery adapter, but its database connection and
+transaction-bound durable ledger are intentionally injected and have no
+hosted entry point yet. The remaining protected setup/arm operator must
+capture the ordinary/registry catalog digests before and after the exact
+#1992 install, atomically record each phase, verify genuine same-owner
+Sandbox membership and actual synthetic fixture provenance, independently
+prove GitHub owner approval, and create no unrelated resource.
 
 No claim of ready App Review access or device acceptance follows from this
 source alone. The protected workflow, actual one-use ledger-backed adapter,
-approved restoration disposition, signed reviewer+peer sessions and verified
+approved exact restoration packet, signed reviewer+peer sessions and verified
 Apple membership for the correct identity must be present before dispatch.
 Keep Test reserved with App Review, production, spending, builds, OTA and App
 Store submission held.
