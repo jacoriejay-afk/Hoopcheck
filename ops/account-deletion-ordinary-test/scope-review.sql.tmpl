@@ -1,0 +1,210 @@
+-- REVIEW ONLY. Compose with the two pinned ordinary candidates. No live use by itself.
+-- Test project oibsppyngtbfaitlxlvl; never apply production or arm from CI.
+DO $pre$
+BEGIN
+ IF current_user IS DISTINCT FROM 'postgres'
+ OR (SELECT system_identifier::text FROM pg_catalog.pg_control_system()) IS DISTINCT FROM '7720368535670470033'
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.config WHERE singleton AND request_enabled)
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.worker_config WHERE singleton AND NOT worker_enabled AND policy_version='hoopcheck-deletion-v1-owner-approved')
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.review_retention_config WHERE singleton AND enabled AND NOT expiry_enabled)
+ OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state WHERE lease_until>clock_timestamp())
+ OR EXISTS(SELECT FROM cron.job WHERE active AND (jobname ILIKE '%deletion%' OR command ILIKE '%account_deletion%'))
+ OR to_regclass('hoopcheck_deletion_private.ordinary_test_qualification_permit') IS NOT NULL
+ OR to_regprocedure('hoopcheck_deletion_private.ordinary_test_history_matches(uuid)') IS NOT NULL
+ OR NOT EXISTS(SELECT FROM pg_proc p WHERE p.oid=to_regprocedure('hoopcheck_deletion_private.apple_step6_fresh_history_matches()')
+  AND md5(p.prosrc)='8bdc669cd938975b26fb0370618d17d2' AND p.proowner='postgres'::regrole AND NOT p.prosecdef AND p.proacl::text='{postgres=X/postgres}')
+ OR hoopcheck_deletion_private.apple_step6_fresh_history_matches() IS DISTINCT FROM true
+ OR NOT EXISTS(SELECT FROM pg_proc p WHERE p.oid=to_regprocedure('hoopcheck_deletion_private.claim_account_deletion_worker()')
+  AND md5(p.prosrc)='3e2790c106144b251e00c30b69087df4' AND p.proowner='postgres'::regrole AND p.prosecdef AND p.proacl::text='{postgres=X/postgres,service_role=X/postgres}' AND p.proconfig=ARRAY['search_path=""'])
+ OR NOT EXISTS(SELECT FROM pg_proc p WHERE p.oid=to_regprocedure('public.claim_account_deletion_worker()')
+  AND md5(p.prosrc)='476f94c81e7bd9670e54b3091afa193d' AND p.proowner='postgres'::regrole AND NOT p.prosecdef AND p.proacl::text='{postgres=X/postgres,service_role=X/postgres}')
+ THEN RAISE EXCEPTION 'Exact Test ordinary preimage held'; END IF;
+END $pre$;
+LOCK TABLE public.account_deletion_requests,
+ hoopcheck_deletion_private.worker_state,hoopcheck_deletion_private.worker_receipts,
+ hoopcheck_deletion_private.frozen_accounts,hoopcheck_deletion_private.config,
+ hoopcheck_deletion_private.worker_config,hoopcheck_deletion_private.review_retention_config
+ IN SHARE ROW EXCLUSIVE MODE NOWAIT;
+
+-- Keep the historical helper unchanged. Its original completion aggregate was
+-- designed for just R2: this separate copy scopes that aggregate to R2 alone.
+DO $scoped$
+DECLARE source text; anchor constant text:='WHERE x.next_step=13)';
+BEGIN
+ SELECT prosrc INTO STRICT source FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_deletion_private.apple_step6_fresh_history_matches()');
+ IF md5(source)<>'8bdc669cd938975b26fb0370618d17d2'
+ OR length(source)-length(replace(source,anchor,''))<>2*length(anchor)
+ THEN RAISE EXCEPTION 'Historical R2 source anchor held'; END IF;
+ source:=replace(source,anchor,'WHERE x.next_step=13 AND x.request_id=''93d94f17-ed13-414b-beef-e893f1af8c37''::uuid)');
+ EXECUTE format('CREATE FUNCTION hoopcheck_deletion_private.ordinary_test_original_history_matches() RETURNS boolean LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path=%L AS %L','',source);
+END $scoped$;
+REVOKE ALL ON FUNCTION hoopcheck_deletion_private.ordinary_test_original_history_matches() FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION hoopcheck_deletion_private.ordinary_test_history_matches(p_scope uuid)
+RETURNS boolean LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path='' AS $history$
+ SELECT coalesce(
+  hoopcheck_deletion_private.ordinary_test_original_history_matches()
+  AND (SELECT count(*) FROM public.account_deletion_requests r WHERE p_scope IS NULL OR r.id<>p_scope)=4
+  AND (SELECT md5(jsonb_agg(to_jsonb(r) ORDER BY r.id)::text) FROM public.account_deletion_requests r WHERE p_scope IS NULL OR r.id<>p_scope)='00cd850bb0c15c0d18a27dfb767d2627'
+  AND (SELECT count(*) FROM hoopcheck_deletion_private.worker_state w WHERE p_scope IS NULL OR w.request_id<>p_scope)=3
+  AND (SELECT count(*) FROM hoopcheck_deletion_private.worker_receipts t WHERE p_scope IS NULL OR t.request_id<>p_scope)=22
+  AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.apple_revocation_receipts)
+  AND (SELECT count(*) FROM hoopcheck_deletion_private.frozen_accounts f WHERE p_scope IS NULL OR f.request_id<>p_scope)=3
+  AND (SELECT md5(jsonb_agg(to_jsonb(f) ORDER BY f.request_id)::text) FROM hoopcheck_deletion_private.frozen_accounts f WHERE p_scope IS NULL OR f.request_id<>p_scope)='c57f56728b9ab2a16468dfcc11bb4551'
+  AND (SELECT count(*) FROM hoopcheck_deletion_private.apple_step6_fresh_preparation_permit)=1
+  AND (SELECT count(*) FROM hoopcheck_deletion_private.apple_step6_fresh_prep_recovery_permit)=1
+  AND (SELECT count(*) FROM hoopcheck_deletion_private.apple_step6_fresh_qualification_permit)=1
+  AND EXISTS(SELECT FROM hoopcheck_deletion_private.apple_step6_fresh_preparation_permit p
+    JOIN hoopcheck_deletion_private.apple_step6_fresh_qualification_permit q USING(request_id)
+    JOIN hoopcheck_deletion_private.worker_state w USING(request_id)
+    JOIN public.account_deletion_requests r ON r.id=p.request_id
+    JOIN hoopcheck_deletion_private.frozen_accounts f USING(request_id)
+    JOIN auth.users u ON u.id=p.owner_id
+    WHERE p.request_id IS DISTINCT FROM p_scope
+      AND p.owner_id=q.owner_id AND r.user_id=p.owner_id AND f.owner_id=p.owner_id
+      AND md5(to_jsonb(p)::text)='afcae5a5d9cee8e11099344307be3a4f'
+      AND md5(to_jsonb(q)::text)='b373c07ab89f5d777b995b3c299f71c5'
+      AND md5(to_jsonb(w)::text)='2f365610d7b5932dd61ba538e7169d0c'
+      AND md5(to_jsonb(r)::text)='b7898cecd7c1cab7252156ea9edd2852'
+      AND md5(to_jsonb(f)::text)='a1023649e06220d6cd8d08ca3257c36a'
+      AND (SELECT md5(string_agg(md5(to_jsonb(t)::text),',' ORDER BY t.step_number)) FROM hoopcheck_deletion_private.worker_receipts t WHERE t.request_id=p.request_id)='b0dba92c791d08e2bbc6cd87026428b1'
+      AND (SELECT md5(to_jsonb(x)::text) FROM hoopcheck_deletion_private.apple_step6_fresh_prep_recovery_permit x)='fbfb99e52ea365ce46005ac39422df22'
+      AND w.next_step=6 AND w.lease_until<=clock_timestamp() AND w.apple_step6_transport_consumed
+      AND q.future_fence=w.fence AND q.transport_hash=w.apple_step6_transport_hash
+      AND q.consumed_at IS NOT NULL AND q.expires_at<=clock_timestamp()
+      AND lower(u.email)='d5-step6-'||p.permit::text||'@example.invalid' AND u.banned_until>clock_timestamp()
+      AND NOT EXISTS(SELECT FROM auth.sessions s WHERE s.user_id=p.owner_id)
+      AND NOT EXISTS(SELECT FROM auth.refresh_tokens t WHERE t.user_id=p.owner_id::text)
+      AND NOT EXISTS(SELECT FROM hoopcheck_apple_private.authorization_vault a WHERE a.owner_id=p.owner_id))
+  AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state w WHERE w.lease_until>clock_timestamp() AND (p_scope IS NULL OR w.request_id<>p_scope)),false)
+$history$;
+REVOKE ALL ON FUNCTION hoopcheck_deletion_private.ordinary_test_history_matches(uuid) FROM PUBLIC,anon,authenticated,service_role;
+DO $initial$ BEGIN
+ IF hoopcheck_deletion_private.ordinary_test_history_matches(NULL) IS DISTINCT FROM true THEN RAISE EXCEPTION 'Exact parked history held'; END IF;
+END $initial$;
+
+-- Temporary catalog-only preparation. Restore these exact preimages before
+-- the terminal rollback; a separately reviewed persistent install must also
+-- restore them in its transaction. Never arm a worker from this packet.
+UPDATE hoopcheck_deletion_private.config SET request_enabled=false WHERE singleton AND request_enabled;
+UPDATE hoopcheck_deletion_private.review_retention_config SET enabled=false WHERE singleton AND enabled AND NOT expiry_enabled;
+-- @ORDINARY_ZERO_REVIEW@
+-- @ORDINARY_APPLE_ABSENCE@
+
+CREATE TABLE hoopcheck_deletion_private.ordinary_test_qualification_permit(
+ singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
+ permit_id uuid NOT NULL UNIQUE,
+ request_id uuid NOT NULL UNIQUE,
+ owner_id uuid NOT NULL,
+ intake_evidence_sha256 text NOT NULL CHECK(intake_evidence_sha256 ~ '^[0-9a-f]{64}$'),
+ owner_approval_sha256 text NOT NULL CHECK(owner_approval_sha256 ~ '^[0-9a-f]{64}$'),
+ issued_at timestamptz NOT NULL,
+ expires_at timestamptz NOT NULL,
+ closed_at timestamptz,
+ CHECK(expires_at>issued_at AND expires_at<=issued_at+interval '4 hours'),
+ CHECK(closed_at IS NULL OR closed_at>=issued_at)
+);
+ALTER TABLE hoopcheck_deletion_private.ordinary_test_qualification_permit ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hoopcheck_deletion_private.ordinary_test_qualification_permit FORCE ROW LEVEL SECURITY;
+REVOKE ALL ON hoopcheck_deletion_private.ordinary_test_qualification_permit FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE FUNCTION hoopcheck_deletion_private.ordinary_test_permit_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $guard$
+BEGIN
+ IF current_user<>'postgres' OR TG_OP='DELETE' THEN RAISE EXCEPTION 'Exact Test permit immutable'; END IF;
+ IF TG_OP='UPDATE' THEN
+  IF OLD.closed_at IS NOT NULL OR NEW.closed_at IS NULL OR NEW.closed_at>clock_timestamp()
+   OR (to_jsonb(OLD)-'closed_at') IS DISTINCT FROM (to_jsonb(NEW)-'closed_at')
+   OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_config WHERE singleton AND worker_enabled)
+   OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state WHERE lease_until>clock_timestamp())
+   OR hoopcheck_deletion_private.ordinary_test_history_matches(OLD.request_id) IS DISTINCT FROM true
+  THEN RAISE EXCEPTION 'Exact Test close held'; END IF;
+  RETURN NEW;
+ END IF;
+ IF NEW.closed_at IS NOT NULL OR NEW.issued_at>clock_timestamp() OR NEW.expires_at<=clock_timestamp()
+ OR EXISTS(SELECT FROM hoopcheck_deletion_private.ordinary_test_qualification_permit)
+ OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_config WHERE singleton AND worker_enabled)
+ OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state WHERE lease_until>clock_timestamp())
+ OR hoopcheck_deletion_private.ordinary_test_history_matches(NEW.request_id) IS DISTINCT FROM true
+ OR NOT EXISTS(SELECT FROM public.account_deletion_requests r
+   JOIN hoopcheck_deletion_private.worker_state w ON w.request_id=r.id
+   JOIN auth.users u ON u.id=r.user_id
+   WHERE r.id=NEW.request_id AND r.user_id=NEW.owner_id AND r.status='pending'
+   AND w.next_step=1 AND w.approved_at IS NOT NULL AND w.fence IS NULL AND w.lease_until IS NULL
+   AND w.policy_version='hoopcheck-deletion-v1-owner-approved'
+   AND u.raw_app_meta_data->>'d5_ordinary_fixture'=NEW.permit_id::text
+   AND u.email='delivered+'||NEW.permit_id::text||'@resend.dev'
+   AND hoopcheck_deletion_private.ordinary_apple_absence_subject_clear(NEW.owner_id,false)
+   AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.worker_receipts q WHERE q.request_id=r.id)
+   AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id=r.user_id OR f.request_id=r.id))
+ THEN RAISE EXCEPTION 'Exact new signed sterile subject held'; END IF;
+ RETURN NEW;
+END $guard$;
+REVOKE ALL ON FUNCTION hoopcheck_deletion_private.ordinary_test_permit_guard() FROM PUBLIC,anon,authenticated,service_role;
+CREATE TRIGGER ordinary_test_permit_guard BEFORE INSERT OR UPDATE OR DELETE ON hoopcheck_deletion_private.ordinary_test_qualification_permit FOR EACH ROW EXECUTE FUNCTION hoopcheck_deletion_private.ordinary_test_permit_guard();
+
+-- A scoped gate checks the one operator-armed synthetic request and all
+-- existing ordinary eligibility modes. Do not expose a new service RPC.
+CREATE FUNCTION hoopcheck_deletion_private.ordinary_test_claim_scope()
+RETURNS uuid LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path='' AS $scope$
+DECLARE p hoopcheck_deletion_private.ordinary_test_qualification_permit%rowtype;
+BEGIN
+ IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role'
+ OR auth.jwt()->>'ref' IS DISTINCT FROM 'oibsppyngtbfaitlxlvl'
+ OR auth.jwt()->>'iss' IS DISTINCT FROM 'supabase' THEN RETURN NULL; END IF;
+ SELECT * INTO p FROM hoopcheck_deletion_private.ordinary_test_qualification_permit WHERE singleton AND closed_at IS NULL AND expires_at>clock_timestamp() FOR SHARE NOWAIT;
+ IF NOT FOUND OR hoopcheck_deletion_private.ordinary_test_history_matches(p.request_id) IS DISTINCT FROM true
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.zero_financial_deletion_policy WHERE singleton AND enabled AND producer_coverage_sha256 IS NOT NULL)
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.ordinary_zero_arena_policy WHERE singleton AND enabled AND project_ref='oibsppyngtbfaitlxlvl')
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.ordinary_zero_review_policy WHERE singleton AND enabled AND project_ref='oibsppyngtbfaitlxlvl')
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.auth_revocation_config WHERE singleton AND enabled)
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.review_retention_config WHERE singleton AND NOT enabled AND NOT expiry_enabled)
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.completion_signed_delivery_config WHERE singleton AND enabled AND project_ref='oibsppyngtbfaitlxlvl' AND attestation_key IS NOT NULL)
+ OR NOT EXISTS(SELECT FROM public.account_deletion_requests r
+   JOIN hoopcheck_deletion_private.worker_state w ON w.request_id=r.id
+   WHERE r.id=p.request_id AND r.user_id=p.owner_id AND r.status IN ('pending','processing','failed')
+   AND w.policy_version='hoopcheck-deletion-v1-owner-approved' AND w.approved_at IS NOT NULL
+   AND w.next_step BETWEEN 1 AND 12
+   AND (w.next_step>=10 OR EXISTS(SELECT FROM auth.users u WHERE u.id=p.owner_id AND u.raw_app_meta_data->>'d5_ordinary_fixture'=p.permit_id::text AND u.email='delivered+'||p.permit_id::text||'@resend.dev')))
+ THEN RETURN NULL; END IF;
+ RETURN p.request_id;
+END $scope$;
+REVOKE ALL ON FUNCTION hoopcheck_deletion_private.ordinary_test_claim_scope() FROM PUBLIC,anon,authenticated,service_role;
+
+-- Reuse the canonical queue selector/reservation/checkpoint sequence exactly;
+-- Test alone can no longer generically claim either parked historical record.
+DO $selector$
+DECLARE old_body text; new_body text;
+ old_decl constant text:='declare rid uuid; owner uuid; f uuid; version text; pos integer;';
+ old_start constant text:='  select r.id,r.user_id,w.policy_version,w.next_step into rid,owner,version,pos';
+ old_where constant text:='  where r.status in (''pending'',''processing'',''failed'') and r.scheduled_for<=pg_catalog.clock_timestamp()';
+BEGIN
+ SELECT prosrc INTO STRICT old_body FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_deletion_private.claim_account_deletion_worker()');
+ IF md5(old_body)<>'3e2790c106144b251e00c30b69087df4'
+ OR length(old_body)-length(replace(old_body,old_decl,''))<>length(old_decl)
+ OR length(old_body)-length(replace(old_body,old_start,''))<>length(old_start)
+ OR length(old_body)-length(replace(old_body,old_where,''))<>length(old_where)
+ THEN RAISE EXCEPTION 'Exact selector anchor held'; END IF;
+ new_body:=replace(replace(replace(old_body,old_decl,old_decl||' scoped uuid;'),
+ old_start,'  scoped:=hoopcheck_deletion_private.ordinary_test_claim_scope();'||E'\n  if scoped is null then return; end if;\n'||old_start),
+ old_where,replace(old_where,'  where ','  where r.id=scoped and '));
+ EXECUTE format('CREATE OR REPLACE FUNCTION hoopcheck_deletion_private.claim_account_deletion_worker() RETURNS TABLE(request_id uuid, owner_id uuid, fence uuid, policy_version text, completed text[]) LANGUAGE plpgsql SECURITY DEFINER SET search_path=%L AS %L','',new_body);
+ IF (SELECT prosrc FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_deletion_private.claim_account_deletion_worker()')) IS DISTINCT FROM new_body
+ THEN RAISE EXCEPTION 'Exact selector postimage held'; END IF;
+END $selector$;
+
+UPDATE hoopcheck_deletion_private.review_retention_config SET enabled=true WHERE singleton AND NOT enabled AND NOT expiry_enabled;
+UPDATE hoopcheck_deletion_private.config SET request_enabled=true WHERE singleton AND NOT request_enabled;
+DO $last$ BEGIN
+ IF hoopcheck_deletion_private.ordinary_test_history_matches(NULL) IS DISTINCT FROM true
+ OR hoopcheck_deletion_private.apple_step6_fresh_history_matches() IS DISTINCT FROM true
+ OR EXISTS(SELECT FROM hoopcheck_deletion_private.ordinary_test_qualification_permit)
+ OR EXISTS(SELECT FROM hoopcheck_deletion_private.worker_config WHERE singleton AND worker_enabled)
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.config WHERE singleton AND request_enabled)
+ OR NOT EXISTS(SELECT FROM hoopcheck_deletion_private.review_retention_config WHERE singleton AND enabled AND NOT expiry_enabled)
+ OR EXISTS(SELECT FROM hoopcheck_deletion_private.ordinary_zero_review_policy WHERE enabled)
+ OR NOT EXISTS(SELECT FROM pg_proc p WHERE p.oid=to_regprocedure('hoopcheck_deletion_private.apple_step6_fresh_history_matches()') AND md5(p.prosrc)='8bdc669cd938975b26fb0370618d17d2')
+ OR EXISTS(SELECT FROM (VALUES('anon'),('authenticated'),('service_role')) a(role) WHERE has_table_privilege(a.role,'hoopcheck_deletion_private.ordinary_test_qualification_permit','SELECT,INSERT,UPDATE,DELETE') OR has_function_privilege(a.role,'hoopcheck_deletion_private.ordinary_test_claim_scope()','EXECUTE'))
+ THEN RAISE EXCEPTION 'Dormant ordinary qualification postimage held'; END IF;
+END $last$;
+ROLLBACK;
