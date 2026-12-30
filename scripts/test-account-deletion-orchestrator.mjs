@@ -6,7 +6,7 @@ const lease={requestId:"11111111-1111-4111-8111-111111111111",ownerId:"22222222-
 function fixture(completed=[]){
  const events=[];let live=true;
  const current={...lease,completed};
- const adapter={enabled:async()=>true,claim:async()=>current,assertLease:async()=>{if(!live)throw Error("lost");},execute:async(l,s,key)=>{assert.equal(l.ownerId,lease.ownerId);assert.equal(key,lease.requestId+":"+s);events.push("execute:"+s);return{confirmed:true,receipt:"fixture-receipt"};},checkpoint:async(l,s)=>{events.push("checkpoint:"+s);},complete:async()=>{events.push("complete");},fail:async(l,code)=>{events.push("fail:"+code);}};
+ const adapter={enabled:async()=>true,claim:async()=>current,assertLease:async()=>{if(!live)throw Error("lost");},execute:async(l,s,key)=>{assert.equal(l.ownerId,lease.ownerId);assert.equal(l.requestId,lease.requestId);assert.equal(l.fence,lease.fence);assert.equal(l.policyVersion,lease.policyVersion);assert.deepEqual(l.completed,deletionSteps.slice(0,deletionSteps.indexOf(s)));assert.equal(key,lease.requestId+":"+s);events.push("execute:"+s);return{confirmed:true,receipt:"fixture-receipt"};},checkpoint:async(l,s)=>{assert.deepEqual(l.completed,deletionSteps.slice(0,deletionSteps.indexOf(s)));events.push("checkpoint:"+s);},complete:async(l)=>{assert.deepEqual(l.completed,deletionSteps);events.push("complete");},fail:async(l,code)=>{events.push("fail:"+code);}};
  return{adapter,events,lose:()=>{live=false;}};
 }
 test("disabled or empty queue never runs a deletion effect",async()=>{
@@ -22,6 +22,15 @@ test("resume starts at the exact first unacknowledged step",async()=>{
  const f=fixture(deletionSteps.slice(0,5));assert.equal(await runDeletionCandidate(f.adapter),"completed");
  assert.equal(f.events[0],"execute:"+deletionSteps[5]);
  assert.equal(f.events.at(-1),"complete");
+});
+test("checkpoint rejection never advances the immutable in-memory acknowledged prefix",async()=>{
+ const f=fixture(deletionSteps.slice(0,2));let failed;
+ f.adapter.checkpoint=async(l,s)=>{assert.equal(s,"freeze_account_writes");assert.deepEqual(l.completed,deletionSteps.slice(0,2));throw Error("checkpoint rejected");};
+ f.adapter.fail=async(l,code)=>{failed=l;f.events.push("fail:"+code);};
+ assert.equal(await runDeletionCandidate(f.adapter),"retry");
+ assert.deepEqual(failed.completed,deletionSteps.slice(0,2));
+ assert.ok(Object.isFrozen(failed.completed));
+ assert.deepEqual(f.events,["execute:freeze_account_writes","fail:step_not_confirmed"]);
 });
 test("unconfirmed revocation never proceeds to media or identity deletion",async()=>{
  const f=fixture();const execute=f.adapter.execute;

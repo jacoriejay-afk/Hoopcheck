@@ -76,9 +76,9 @@ export async function runDeletionCandidate(adapter: DeletionAdapters, beforeClai
     // Do not attempt to mutate a malformed lease supplied by the scheduler.
     throw new Error("Invalid deletion lease or checkpoint sequence.");
   }
-  // Keep the authenticated request identity and checkpoint prefix immutable,
-  // including when a supplied effect attempts to mutate its input.
-  const lease: DeletionLease = Object.freeze({
+  // Keep each authenticated request snapshot immutable. Advance the prefix only
+  // after its durable checkpoint is acknowledged, never on an effect alone.
+  let lease: DeletionLease = Object.freeze({
     requestId:claimed.requestId, ownerId:claimed.ownerId, fence:claimed.fence,
     policyVersion:claimed.policyVersion, completed:Object.freeze([...claimed.completed]),
   });
@@ -97,6 +97,9 @@ export async function runDeletionCandidate(adapter: DeletionAdapters, beforeClai
         throw new Error("Deletion step not acknowledged.");
       await boundary();
       await adapter.checkpoint(lease,step,result.receipt);
+      // The next effect must see the complete, durably acknowledged prefix.
+      // Preserve request, owner, fence and policy; never mutate an effect's lease.
+      lease = Object.freeze({...lease,completed:Object.freeze([...lease.completed,step])});
     }
     currentStep = "complete";
     await boundary();
