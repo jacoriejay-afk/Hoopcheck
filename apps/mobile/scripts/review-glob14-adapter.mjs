@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 const require = createRequire(import.meta.url);
 const globPackage = require.resolve('glob/package.json');
-assert.equal(require(globPackage).version, '14.0.6', 'Re-review glob compatibility before changing version');
+assert.equal(require(globPackage).version, '15.0.20', 'Re-review glob compatibility before changing version');
 const expected = [['react-native','0.81.5'],['@react-native/codegen','0.81.5'],['rimraf','3.0.2'],['test-exclude','6.0.0']];
 for (const [name, version] of expected) {
   const file = require.resolve(name + '/package.json');
@@ -36,12 +36,12 @@ patch(require.resolve('test-exclude'), "const glob = promisify(require('glob'));
 const { glob, globSync } = require('glob');
 const rimraf = require('rimraf');
 const TestExclude = require('test-exclude');
-const temporary = mkdtempSync(join(tmpdir(), 'hoopcheck-glob14-'));
+const temporary = mkdtempSync(join(tmpdir(), 'hoopcheck-glob15-'));
 try {
   const cwd = join(temporary, 'root{7,8}');
   mkdirSync(cwd);
   for (const name of ['keep.js','skip.js']) writeFileSync(join(cwd,name), '');
-  // In glob 14 an absolute ignore starts at the explicit root. A raw
+  // In glob 15 an absolute ignore starts at the explicit root. A raw
   // caller-supplied pattern containing {7,8} is intentionally expanded;
   // the advisory concerns the library's interpolation of a literal root.
   const opts = { cwd, root:cwd, nodir:true };
@@ -59,4 +59,4 @@ try {
 } finally {
   rmSync(temporary,{ recursive:true, force:true });
 }
-console.log('PASS patched glob 14 security regression and SDK 54 legacy caller compatibility');
+console.log('PASS patched glob 15 security regression and SDK 54 legacy caller compatibility');

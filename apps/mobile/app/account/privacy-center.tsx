@@ -9,7 +9,7 @@ import { Reveal } from "../../components/Motion";
 import {AccountExportJobs} from "../../components/AccountExportJobs";
 import {durableExportEnabled} from "../../src/native/accountExport";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView } from "react-native";
+import { Pressable, ScrollView ,View} from "react-native";
 import { AppText as Text } from "../../components/AppText";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { Button, GlassCard, Input } from "../../src/primitives";
@@ -109,7 +109,13 @@ function Requests({owner,initialType}:{owner:string;initialType:PrivacyRequestTy
       {feedback?<Reveal><Text accessibilityRole="alert" style={{color:t.foreground}}>{copy(feedback)}</Text></Reveal>:null}
       <Button disabled={offline||saving||uncertain} onPress={()=>void submit()}>{saving?copy("loading"):copy("submit")}</Button>
     </GlassCard>
-    {durableExportEnabled?<AccountExportJobs key={owner} owner={owner} offline={offline}/>:null}
+    <View accessibilityLabel="Personal data export">
+      {durableExportEnabled?<AccountExportJobs key={owner} owner={owner} offline={offline}/>:<GlassCard style={{gap:8}}>
+        <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:18}}>Personal data export</Text>
+        <Text style={{color:t.muted}}>Direct export is currently unavailable in this build. You can submit an export request above.</Text>
+        <Button secondary onPress={()=>setType("export")}>Select export request</Button>
+      </GlassCard>}
+    </View>
     <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:19}}>{privacySettingsText(language, "yourRequests")}</Text>
     <Button secondary disabled={saving||offline} onPress={()=>setRefresh(v=>v+1)}>{privacySettingsText(language, "refresh")}</Button>
     {offline?<Text style={{color:t.muted}}>{privacySettingsText(language, "offline")}</Text>:loadError?<Text accessibilityRole="alert" style={{color:t.foreground}}>{copy("loadError")}</Text>:rows===null?<Text accessibilityRole="progressbar" style={{color:t.muted}}>{privacySettingsText(language, "loading")}</Text>:rows.length?rows.map(row=><GlassCard key={row.id} style={{gap:6}}><Text style={{color:t.foreground,fontWeight:"800"}}>{launchAccountText(language,row.request_type)}</Text><Text style={{color:t.muted}}>{privacyRequestStatusText(language,row.status)}</Text><Text style={{color:t.muted}}>{formatNativeDate(language,row.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text><Text style={{color:t.foreground}}>{row.details}</Text></GlassCard>):<Text style={{color:t.muted}}>{privacySettingsText(language, "empty")}</Text>}
