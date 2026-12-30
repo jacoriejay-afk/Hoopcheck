@@ -1,0 +1,38 @@
+name: One protected production deletion fixture setup
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: account-deletion-private-production
+  cancel-in-progress: false
+jobs:
+  synthetic_setup:
+    if: >-
+      github.repository == 'jacoriejay-afk/Hoopcheck' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.run_attempt == 1 &&
+      github.actor == 'jacoriejay-afk' &&
+      vars.HOOPCHECK_ACCOUNT_DELETION_PRODUCTION_RUN_ENABLED != 'true'
+    runs-on: ubuntu-latest
+    environment: hoopcheck-privacy-production
+    timeout-minutes: 3
+    env:
+      HC_ORDINARY_PRODUCTION_RUN_ENABLED: ${{ vars.HOOPCHECK_ACCOUNT_DELETION_PRODUCTION_RUN_ENABLED }}
+      HC_D5_PRODUCTION_FIXTURE_SETUP_RUN_PERMIT: ${{ vars.HC_D5_PRODUCTION_FIXTURE_SETUP_RUN_PERMIT }}
+      NEXT_PUBLIC_SUPABASE_URL: https://ucbdceaieyenljcwlhnj.supabase.co
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify exact first-attempt setup permit without credentials
+        run: node ops/account-deletion-production-fixture/setup.mjs preflight
+      - name: Create only the authorized sterile fixture and seal credential
+        env:
+          ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY }}
+        run: node ops/account-deletion-production-fixture/setup.mjs create
