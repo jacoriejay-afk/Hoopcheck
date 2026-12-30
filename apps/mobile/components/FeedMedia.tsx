@@ -97,14 +97,18 @@ export const FeedMedia=memo(function FeedMedia({ userId, postId, reference, vide
         objectUrl=image?URL.createObjectURL(image):undefined;
         if(story)storyGrant.current={identity:mediaIdentity,token,expiresAt,uri:objectUrl??uri};
         setSource({identity:mediaIdentity,uri:objectUrl??uri});
-        if(!video||inlineTimeline||(story&&video)){
+        if(!video||inlineTimeline){
           // The selected Feed video is short-lived too; reauthorize rather than replay an expired URL.
           const remaining=expiresAt-Date.now();
           expiry=setTimeout(()=>{
             setSource(null);
             if(objectUrl){URL.revokeObjectURL(objectUrl);objectUrl=undefined;}
             setRevision(value=>value+1);
-          },Math.max(1,story&&video ? remaining-1500 : video ? remaining : Math.min(50000,remaining)));
+          },Math.max(1,video ? remaining : Math.min(50000,remaining)));
+          expiryRef.current=expiry;
+        } else if(story&&video){
+          // Story playback can outlive its signed grant. Reauthorize before expiry.
+          expiry=setTimeout(()=>{setSource(null);setRevision(value=>value+1);},Math.max(1,expiresAt-Date.now()-1500));
           expiryRef.current=expiry;
         }
       } catch { if (active) { storyGrant.current=null; setError(true); setSource(null); } }
