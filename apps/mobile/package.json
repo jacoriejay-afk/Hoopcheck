@@ -83,19 +83,13 @@
     "minimatch@^9.0.0": "11.0.25",
     "minimatch@^10.2.2": "11.0.25",
     "tar": "8.2.3",
-    "glob": "14.0.6",
+    "glob": "15.0.5",
     "react-native-svg": {
       "css-select": "7.0.0"
     },
     "css-what": "8.1.0",
     "simple-plist": {
       "plist": "5.0.1"
-    },
-    "expo-router": {
-      "semver": "7.8.6"
-    },
-    "react-native-worklets": {
-      "semver": "7.8.6"
     }
   },
   "devDependencies": {
