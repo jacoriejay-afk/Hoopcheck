@@ -62,7 +62,7 @@ function AccountRow({ icon, title, detail, onPress, last = false }: {
   const { language } = useNativeLanguage();
   return <CourtCardPress accessibilityRole="button" accessibilityLabel={title} onPress={onPress}
     style={({pressed})=>({
-      flexDirection:"row",alignItems:"center",gap:9,minHeight:48,paddingHorizontal:10,
+      flexDirection:"row",alignItems:"center",gap:t.spacing.sm,minHeight:t.touch.prominent,paddingHorizontal:t.spacing.md,
       paddingVertical:6,backgroundColor:pressed?t.accentSurface:"transparent",
       borderBottomWidth:last?0:StyleSheet.hairlineWidth,borderBottomColor:t.border,
     })}>

@@ -153,7 +153,7 @@ export default function Settings() {
       <View style={{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.border}}>{children}</View></View>;
   }
   const tier=account?.tier==="premium"?"Premium":account?.tier==="pro"?"Pro":"Free";
-  return <ScrollView testID="settings-theme-surface" style={{flex:1,backgroundColor:theme.background}} contentContainerStyle={{direction,padding:theme.spacing.md,paddingBottom:theme.spacing.xl,gap:theme.spacing.lg,width:"100%",maxWidth:680,alignSelf:"center"}}>
+  return <ScrollView testID="settings-theme-surface" style={{flex:1,backgroundColor:theme.background}} contentContainerStyle={{direction,padding:theme.spacing.lg,paddingBottom:theme.spacing.xl,gap:theme.spacing.lg,width:"100%",maxWidth:680,alignSelf:"center"}}>
     <AdminDiscoveryEntry />
     {group(settingsSectionTitle(language,"account"),<>
       {row("person-circle-outline",local("profileAccount"),()=>router.push("/account"))}

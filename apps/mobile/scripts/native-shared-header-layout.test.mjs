@@ -22,7 +22,7 @@ function component(name, { source = name, width = 320, fontScale = 1.7, language
     "../src/editorialType":{useEditorialType:()=>()=>({fontSize:15})},
     "../src/native/secondaryChrome": { chromeMaximumWidth,iosChromeGutter },
     "../src/native/courtChrome": { courtChrome: { ink: "#fff" } },
-    "../src/theme": { useEntryTheme: () => ({ dark: false, chrome: {ink: "#171410"}, background: "#fff", accentText:"#9f350f",accentSurface:"#fad7c3",foreground:"#171410",muted:"#615c66",border:"#ddd",radius:{control:22},spacing: { xs: 4, sm: 8 }, touch: { prominent: 50 }, courtside: { navigation: { touchTarget: 44, iconSize: 23 } } }) },
+    "../src/theme": { useEntryTheme: () => ({ dark: false, chrome: {ink: "#171410"}, background: "#fff", accentText:"#9f350f",accentSurface:"#fad7c3",foreground:"#171410",muted:"#615c66",border:"#ddd",radius:{control:22},glass:{navigationRadius:24},spacing: { xs: 4, sm: 8 }, touch: { prominent: 50 }, courtside: { navigation: { touchTarget: 44, iconSize: 23 } } }) },
     "../src/native/NativeLanguageProvider": { useNativeLanguage: () => ({ language }) },
     "../src/native/navigationCopy": { nativeNavigationText: (_, key) => key },
     "../src/native/featureCopy": { nativeFeatureText: (_, key) => key },

@@ -203,7 +203,7 @@ export function HoopStoryViewer({message,uid,current,initialPaused=false,initial
       </View>)}
      </View>
      <View pointerEvents="box-none" style={{flexDirection:"row",alignItems:"center",gap:7}}>
-      <View pointerEvents="none" style={{flex:1,backgroundColor:"rgba(20,20,20,.78)",borderRadius:14,paddingHorizontal:10,paddingVertical:5,flexDirection:"row",alignItems:"center",gap:8}}>
+      <View pointerEvents="none" style={{flex:1,backgroundColor:"rgba(20,20,20,.78)",borderRadius:theme.radius.card,borderCurve:"continuous",paddingHorizontal:theme.spacing.md,paddingVertical:theme.spacing.xs,flexDirection:"row",alignItems:"center",gap:8}}>
        <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden={true}>
         <ProfileAvatar name={current.profiles?.display_name||"HoopCheck member"} size={32} url={current.profiles?.avatar_url}/>
        </View>
@@ -221,7 +221,7 @@ export function HoopStoryViewer({message,uid,current,initialPaused=false,initial
      {message?<Text accessibilityLiveRegion="polite" style={{borderRadius:14,padding:10,backgroundColor:"rgba(20,20,20,.78)",color:"#fff"}}>{message}</Text>:null}
      {current.body?<Text numberOfLines={5} style={{borderRadius:14,padding:10,backgroundColor:"rgba(20,20,20,.78)",color:"#fff"}}>{current.body}</Text>:null}
      {renderPrivateReply?.(tools&&safeToMount&&!busy)}
-     {tools?<ScrollView style={{maxHeight:height*.40,backgroundColor:theme.background,borderRadius:16}} contentContainerStyle={{padding:10,gap:8}}>{children}</ScrollView>:null}
+     {tools?<ScrollView style={{maxHeight:height*.40,backgroundColor:theme.background,borderRadius:theme.radius.card,borderCurve:"continuous"}} contentContainerStyle={{padding:theme.spacing.md,gap:theme.spacing.sm}}>{children}</ScrollView>:null}
      <View pointerEvents="box-none" style={{flexDirection:"row",justifyContent:"space-between",gap:8}}>
       <StoryIcon name="chevron-back" label={canGoBack?"Previous Story":"Replay Story"} action={()=>advance(-1)} disabled={busy||!canGoBack&&(video||!ready)}/>
       <StoryIcon name={tools?"close":"ellipsis-horizontal"} label={tools?"Close Story actions":"Story actions"} action={()=>setTools(value=>!value)}/>

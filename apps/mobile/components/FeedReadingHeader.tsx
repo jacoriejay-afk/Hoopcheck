@@ -22,7 +22,7 @@ export function FeedReadingHeader({ backLabel, expandLabel, cameraAction, onBack
   const haptic=useHaptics();
   return <GlassSurface navigation branded fixedBackdrop clearChrome edgeTracer={active?"header":false}
     solid={Platform.OS==="android"} testID="feed-reading-top-glass"
-    style={{flexDirection:"row",direction,alignItems:"center",gap:4,paddingHorizontal:4,minHeight:52,borderRadius:24,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
+    style={{flexDirection:"row",direction,alignItems:"center",gap:theme.spacing.xs,paddingHorizontal:theme.spacing.xs,minHeight:52,borderRadius:theme.glass.navigationRadius,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
     <Pressable testID="feed-reading-back" accessibilityRole="button" accessibilityLabel={backLabel} onPress={()=>{haptic("tab");onBack();}} style={({pressed})=>({...action,opacity:pressed?.65:1})}>
       <Ionicons accessible={false} name={direction==="rtl"?"arrow-forward":"arrow-back"} size={23} color={ink}/>
     </Pressable>
