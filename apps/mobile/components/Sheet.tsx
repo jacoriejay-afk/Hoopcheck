@@ -72,7 +72,7 @@ export function Sheet({ open, onClose, title, children, dismissible = true, clos
         style={{ paddingHorizontal: theme.spacing.xl, paddingTop: theme.spacing.sm, paddingBottom: Math.max(insets.bottom, theme.spacing.xxl) + theme.spacing.sm, gap: theme.spacing.lg }}>
         <BrandHeading accessibilityRole="header" size="section" tone={theme.foreground}>{title}</BrandHeading>
         {children}
-        <Pressable accessibilityRole="button" disabled={!dismissible} accessibilityState={{ disabled: !dismissible }} onPress={()=>{if(requestClose())haptic("tab");}} style={({pressed})=>({ minHeight: theme.touch.prominent, justifyContent:"center", alignItems:"center", borderRadius:theme.radius.control, borderWidth:1, borderColor:theme.border, opacity: !dismissible ? .5 : pressed ? .75 : 1 })}><Text style={{ color: theme.accentText, fontWeight:"700" }}>{closeLabel}</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={!dismissible} accessibilityState={{ disabled: !dismissible }} onPress={()=>{if(requestClose())haptic("tab");}} style={({pressed})=>({ minHeight: theme.touch.prominent, justifyContent:"center", alignItems:"center", borderRadius:theme.radius.control, borderWidth:theme.rule, borderColor:theme.border, backgroundColor:theme.surface, opacity: !dismissible ? .5 : pressed ? .75 : 1 })}><Text style={{ ...theme.type.button, color: theme.accentText }}>{closeLabel}</Text></Pressable>
       </View>
     </BottomSheetScrollView>
   </BottomSheetModal>;

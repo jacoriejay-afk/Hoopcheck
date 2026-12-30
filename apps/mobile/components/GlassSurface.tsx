@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AccessibilityInfo, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
@@ -11,6 +11,35 @@ import { glassMaterial } from "../src/native/glassPreference";
 import { TipOffChromeTracer } from "./TipOffChromeMotion";
 import type { TipOffEdge } from "../src/motion/tipOffEdge";
 import { observeReducedTransparency } from "../src/native/reducedTransparency";
+
+// The Home header and split dock share one system read and event subscription.
+const transparencyListeners = new Set<() => void>();
+let reduceIOSTransparency = true;
+let stopObservingTransparency: (() => void) | undefined;
+
+function subscribeToIOSTransparency(listener: () => void) {
+  transparencyListeners.add(listener);
+  stopObservingTransparency ??= observeReducedTransparency(
+    () => AccessibilityInfo.isReduceTransparencyEnabled(),
+    onChange => AccessibilityInfo.addEventListener("reduceTransparencyChanged", onChange),
+    value => {
+      if (value === reduceIOSTransparency) return;
+      reduceIOSTransparency = value;
+      transparencyListeners.forEach(notify => notify());
+    },
+  );
+  return () => {
+    transparencyListeners.delete(listener);
+    if (transparencyListeners.size) return;
+    stopObservingTransparency?.();
+    stopObservingTransparency = undefined;
+    reduceIOSTransparency = true;
+  };
+}
+
+const noTransparencySubscription = () => () => {};
+const readIOSTransparency = () => reduceIOSTransparency;
+const opaqueTransparency = () => true;
 
 /**
  * Translucent iOS-style glass surface with an opaque high-contrast fallback.
@@ -48,28 +77,29 @@ export function GlassSurface({
   const contentCanBlend = navigation && translucentContent && !solid && material !== "solid";
   const webChrome = clearChrome && chromeCanSample && Platform.OS === "web";
   // The safe initial state is opaque until the OS accessibility setting loads.
-  const [reduceTransparency, setReduceTransparency] = useState(true);
+  const [reduceOtherTransparency, setReduceOtherTransparency] = useState(true);
+  const observeIOS = Platform.OS === "ios" && (chromeCanSample || contentCanBlend);
+  const iosTransparency = useSyncExternalStore(
+    observeIOS ? subscribeToIOSTransparency : noTransparencySubscription,
+    observeIOS ? readIOSTransparency : opaqueTransparency,
+    opaqueTransparency,
+  );
+  const reduceTransparency = Platform.OS === "ios" ? iosTransparency : reduceOtherTransparency;
   useEffect(() => {
-    setReduceTransparency(true);
+    if (Platform.OS === "ios") return;
+    setReduceOtherTransparency(true);
     if (!chromeCanSample && !contentCanBlend) return;
     if ((contentCanBlend || webChrome) && Platform.OS === "web" && typeof window !== "undefined" && typeof window.matchMedia === "function") {
       const preference = window.matchMedia("(prefers-reduced-transparency: reduce)");
-      const sync = () => setReduceTransparency(preference.matches || (webChrome &&
+      const sync = () => setReduceOtherTransparency(preference.matches || (webChrome &&
         !(window.CSS?.supports("backdrop-filter", "blur(8px)") || window.CSS?.supports("-webkit-backdrop-filter", "blur(8px)"))));
       sync();
       preference.addEventListener?.("change", sync);
       return () => preference.removeEventListener?.("change", sync);
     }
     if (contentCanBlend && Platform.OS === "android") {
-      setReduceTransparency(false); // A tinted scrim, not a live blur, on Android.
-      return;
+      setReduceOtherTransparency(false); // A tinted scrim, not a live blur, on Android.
     }
-    if (Platform.OS !== "ios") return;
-    return observeReducedTransparency(
-      () => AccessibilityInfo.isReduceTransparencyEnabled(),
-      listener => AccessibilityInfo.addEventListener("reduceTransparencyChanged", listener),
-      setReduceTransparency,
-    );
   }, [chromeCanSample, contentCanBlend, webChrome]);
   // Contained heroes reveal only their own designed backdrop; never sample neighboring content.
   const policy = contentCanBlend || webChrome
@@ -127,7 +157,7 @@ export function GlassSurface({
       <LinearGradient colors={["transparent",theme.finish.rim,"transparent"]} locations={[0,.65,1]}
         start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",bottom:0,left:6,right:6,height:StyleSheet.hairlineWidth}}/>
     </View> : null}
-    {liveBackdrop && branded && clearChrome && edgeTracer ? <TipOffChromeTracer edge={edgeTracer} radius={shape} dark={dark} /> : null}
+    {Platform.OS === "ios" && navigation && fixedBackdrop && branded && clearChrome && edgeTracer ? <TipOffChromeTracer edge={edgeTracer} radius={shape} dark={dark} /> : null}
     {liveBackdrop && branded && edgeTracer === undefined && motionKey !== undefined ? <ChromeReflection motionKey={motionKey} edgeOnly={clearChrome} /> : null}
     {children}
   </View>;

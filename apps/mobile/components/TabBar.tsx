@@ -42,14 +42,15 @@ function DockGlyph({ icon, active, current, reduced, quiet, ink }: {
   icon: DockIconName; active: DockIconName; current: boolean; reduced: boolean; quiet: string; ink: string;
 }) {
   // The dock stays still; only the two glyph layers crossfade and settle.
-  const transition=reduced?{}:{
+  if(reduced||icon===active)return <Ionicons accessible={false} name={current?active:icon} size={24} color={current?ink:quiet}/>;
+  const transition={
     transitionProperty:["opacity","transform"] as ("opacity"|"transform")[],transitionDuration:`${motion.tabGlyphSettle}ms` as const,transitionTimingFunction:settleEase,
   };
   return <View pointerEvents="none" accessible={false} style={{width:24,height:24}} importantForAccessibility="no-hide-descendants">
     <Animated.View style={{position:"absolute",opacity:current?0:1,...transition}}>
       <Ionicons accessible={false} name={icon} size={24} color={quiet}/>
     </Animated.View>
-    <Animated.View style={{position:"absolute",opacity:current?1:0,transform:[{scale:current||reduced?1:motion.tabIconPress}],...transition}}>
+    <Animated.View style={{position:"absolute",opacity:current?1:0,transform:[{scale:current?1:motion.tabIconPress}],...transition}}>
       <Ionicons accessible={false} name={active} size={24} color={ink}/>
     </Animated.View>
   </View>;
@@ -160,7 +161,7 @@ export const TabBar=memo(function TabBar(){
             }}
             android_ripple={android?{color:theme.glassBrandTint,borderless:false}:undefined}
             style={({pressed})=>({flex:1,minWidth:0,minHeight:54,paddingVertical:android?3:0,alignItems:"center",justifyContent:"center",borderRadius:24,overflow:android?"hidden":"visible",opacity:pressed&&!android ? (Platform.OS === "ios" ? .85 : .75) : 1})}>
-            <View style={{width:item.id==="camera"?44:android?54:40,height:item.id==="camera"?44:android?30:38,borderRadius:item.id==="camera"&&android?14:22,
+            <View style={{width:item.id==="camera"?44:android?54:Platform.OS==="ios"?44:40,height:item.id==="camera"?44:android?30:38,borderRadius:item.id==="camera"&&android?14:22,
               backgroundColor:cameraAccent?cameraFill:current?theme.chrome.selected:"transparent",
               borderWidth:!android&&(current||cameraAccent)?StyleSheet.hairlineWidth:0,
               borderColor:cameraAccent?"rgba(255,255,255,.42)":theme.glassBorder,alignItems:"center",justifyContent:"center"}}>

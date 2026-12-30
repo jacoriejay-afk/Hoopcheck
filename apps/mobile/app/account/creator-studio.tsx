@@ -97,29 +97,29 @@ export default function CreatorStudioScreen(){
   if(upload)router.push({pathname:"/account/highlight-camera",params:{capture:"1",reelDraft:"1",upload:"1"}});
   else router.push({pathname:"/account/highlight-camera",params:{capture:"1",reelDraft:"1"}});
  };
- const ink=t.dark?"#FFFFFF":"#111111",paper=t.dark?"#111111":"#FFFFFF";
+ const ink=t.foreground,paper=t.surface;
  const createAction=(upload:boolean)=><Pressable key={String(upload)} accessibilityRole="button" accessibilityLabel={copy(upload?"upload":"record")}
    disabled={!canOpenCapture} accessibilityState={{disabled:!canOpenCapture}} onPress={()=>startCapture(upload)}
-   style={({pressed})=>({minHeight:48,flexGrow:1,flexBasis:130,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:6,paddingHorizontal:10,paddingVertical:12,borderRadius:16,backgroundColor:upload?"transparent":"#111111",borderColor:"#111111",borderWidth:1,opacity:!canOpenCapture?.52:pressed?.84:1})}>
+   style={({pressed})=>({minHeight:t.touch.prominent,flexGrow:1,flexBasis:130,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:t.spacing.sm,paddingHorizontal:t.spacing.md,paddingVertical:t.spacing.md,borderRadius:t.radius.control,borderCurve:"continuous",backgroundColor:upload?"transparent":"#111111",borderColor:"#111111",borderWidth:1,opacity:!canOpenCapture?.52:pressed?.84:1})}>
    <Ionicons accessible={false} name={upload?"cloud-upload-outline":"videocam-outline"} color={upload?"#111111":"#FFFFFF"} size={20}/>
-   <Text style={{fontWeight:"800",flexShrink:1,color:upload?"#111111":"#FFFFFF"}}>{copy(upload?"upload":"record")}</Text>
+   <Text style={{...t.type.button,flexShrink:1,color:upload?"#111111":"#FFFFFF"}}>{copy(upload?"upload":"record")}</Text>
   </Pressable>;
  return <View style={{flex:1,backgroundColor:t.background}}>
   <Stack.Screen options={{title:copy("title")}}/>
-  <ScrollView contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingBottom:frontPageBottomPadding(Platform.OS,insets.bottom),gap:16,maxWidth:680,width:"100%",alignSelf:"center"}}>
+  <ScrollView contentContainerStyle={{direction:nativeDirection(language),padding:t.spacing.lg,paddingBottom:frontPageBottomPadding(Platform.OS,insets.bottom),gap:t.spacing.lg,maxWidth:680,width:"100%",alignSelf:"center"}}>
    <BrandHeading size="hero" tone={ink} accessibilityRole="header">{copy("mark")}</BrandHeading>
    <CreatorShowcasePreview owner={localOwner} active={active} offline={offline} showcase={section==="showcase"} checkingOwner={security.phase==="loading"}/>
-   <View accessibilityRole="tablist" style={{flexDirection:"row",backgroundColor:paper,borderRadius:16,borderColor:t.border,borderWidth:1,padding:4,gap:4}}>
+   <View accessibilityRole="tablist" style={{flexDirection:"row",backgroundColor:paper,borderRadius:t.radius.card,borderCurve:"continuous",borderColor:t.border,borderWidth:t.rule,padding:t.spacing.xs,gap:t.spacing.xs}}>
     {(["showcase","reels"] as const).map(value=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:section===value}} onPress={()=>setSection(value)}
-      style={({pressed})=>({flex:1,minWidth:0,minHeight:48,borderRadius:12,alignItems:"center",justifyContent:"center",padding:8,backgroundColor:section===value?studioOrange:paper,opacity:pressed?.84:1})}>
+      style={({pressed})=>({flex:1,minWidth:0,minHeight:t.touch.prominent,borderRadius:t.radius.control,borderCurve:"continuous",alignItems:"center",justifyContent:"center",padding:t.spacing.sm,backgroundColor:section===value?studioOrange:paper,opacity:pressed?.84:1})}>
       <BrandHeading size="label" tone={section===value?"#111111":ink} style={{textAlign:"center"}}>{copy(value)}</BrandHeading>
      </Pressable>)}
    </View>
    {section==="reels"?<>
-   <View style={{borderRadius:16,backgroundColor:studioOrange,padding:16,gap:12}}>
+   <View style={{borderRadius:t.radius.hero,borderCurve:"continuous",backgroundColor:studioOrange,padding:t.spacing.lg,gap:t.spacing.md}}>
     <BrandHeading size="page" tone="#111111" accessibilityRole="header">{copy("create")}</BrandHeading>
     <Text style={{color:"#111111",...t.type.body,fontWeight:"600"}}>{copy("promise")}</Text>
-    <View style={{flexDirection:"row",flexWrap:"wrap",gap:10}}>{createAction(false)}{createAction(true)}</View>
+    <View style={{flexDirection:"row",flexWrap:"wrap",gap:t.spacing.sm}}>{createAction(false)}{createAction(true)}</View>
    </View>
    {offline?<Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{copy("offlineDrafts")}</Text>:null}
    <StudioSectionBoundary key={"drafts:"+localOwner+":"+retry} fallback={<View style={{gap:t.spacing.sm}}><Button secondary onPress={()=>setRetry(v=>v+1)}>{ft("Try again")}</Button></View>}>

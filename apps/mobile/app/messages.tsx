@@ -767,7 +767,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
             const unread=syncedCounts?.get(row.id) ?? 0;
             return <Pressable key={row.id} testID="hoopchat-conversation-row" accessibilityRole="button" accessibilityState={{selected:row.id===selectedId}}
               accessibilityLabel={`Open ${name(row)} conversation${unread ? `, ${unread>99?"99+":unread} unread` : ""}`} disabled={sending} onPress={()=>{haptic("tab");setSelectedId(row.id);setOpenedMode(mode);setOpenedId(row.id);}}
-              style={({pressed})=>({paddingVertical:10,paddingHorizontal:10,minHeight:70,flexDirection:"row",alignItems:"center",borderColor:unread>0?theme.accent:theme.border,borderWidth:StyleSheet.hairlineWidth,borderRadius:18,gap:10,backgroundColor:pressed||unread>0?theme.accentSurface:theme.surface,opacity:sending?.6:1})}>
+              style={({pressed})=>({paddingVertical:10,paddingHorizontal:10,minHeight:70,flexDirection:"row",alignItems:"center",borderColor:unread>0?theme.accent:theme.border,borderWidth:StyleSheet.hairlineWidth,borderRadius:theme.radius.card,borderCurve:"continuous",gap:theme.spacing.md,backgroundColor:pressed||unread>0?theme.accentSurface:theme.surface,opacity:sending?.6:1})}>
               <ProfileAvatar name={name(row)} url={publicAvatar(row)} size={47}/>
               <View style={{flex:1,minWidth:0,gap:3}}>
                 <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
@@ -811,7 +811,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
   return <SafeAreaView edges={embedded ? ["left","right"] : opened?["top","left","right","bottom"]:Platform.OS==="ios"?["left","right","bottom"]:["left","right"]} style={{flex:1,backgroundColor:theme.background}}>
     {!embedded&&!opened?<OrangeIdentityHeader includeTopInset/>:null}
     <KeyboardAvoidingView style={{flex:1,minHeight:0}} behavior={Platform.OS==="ios"?"padding":undefined}>
-      {opened&&selected?<GlassSurface navigation branded style={{borderRadius:25,marginHorizontal:9,marginTop:6,marginBottom:5}} testID="hoopchat-thread-heading"><View style={{flexDirection:"row",direction,alignItems:"center",gap:9,paddingHorizontal:9,paddingVertical:5}}>
+      {opened&&selected?<GlassSurface navigation branded style={{borderRadius:theme.glass.navigationRadius,marginHorizontal:theme.spacing.md,marginTop:theme.spacing.xs,marginBottom:theme.spacing.xs}} testID="hoopchat-thread-heading"><View style={{flexDirection:"row",direction,alignItems:"center",gap:9,paddingHorizontal:9,paddingVertical:5}}>
           <Pressable accessibilityRole="button" accessibilityLabel={words.back} disabled={sending} onPress={()=>{setForwardSelection(null);setOpenedId("");}}
             style={({pressed})=>({width:44,height:44,borderRadius:22,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center",opacity:pressed?.7:1})}><Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"chevron-forward":"chevron-back"} size={21} color={theme.accentText}/></Pressable>
           <ProfileAvatar name={name(selected)} url={publicAvatar(selected)} size={compactThread?30:39}/>

@@ -4,12 +4,12 @@ import Animated, { cancelAnimation, Easing, ReduceMotion, useAnimatedStyle, useS
 import { motion } from "../src/motion/config";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useActiveScreen } from "../src/native/useActiveScreen";
-import { useEntryTheme } from "../src/theme";
+import { tokens, useEntryTheme } from "../src/theme";
 
 type Variant = "teams" | "leagues" | "players" | "profile" | "fixtures" | "feed" | "comments" | "inbox";
 
 function Bone({color,style}:{color:string;style:ViewStyle}){
-  return <View style={[{backgroundColor:color,borderRadius:7},style]}/>;
+  return <View style={[{backgroundColor:color,borderRadius:tokens.loading.skeletonRadius},style]}/>;
 }
 
 // Static footprint immediately; a single UI-thread opacity pulse starts only
@@ -54,7 +54,7 @@ export function ContentLoadingPlaceholder({label,variant}:{label:string;variant:
           <Bone color={color} style={{height:10,width:"36%"}}/>
           <View style={{flexDirection:"row",gap:14,alignItems:"center"}}><Bone color={color} style={{flex:1,height:14}}/><Bone color={color} style={{width:26,height:17}}/><Bone color={color} style={{flex:1,height:14}}/></View>
         </View>:
-        <View key={i} style={{minHeight:variant==="leagues"?86:64,backgroundColor:theme.surface,borderRadius:12,padding:9,gap:10,flexDirection:"row",alignItems:"center",borderWidth:1,borderColor:theme.border}}>
+        <View key={i} style={{minHeight:variant==="leagues"?86:64,backgroundColor:theme.surface,borderRadius:theme.radius.card,padding:theme.spacing.sm,gap:theme.spacing.md,flexDirection:"row",alignItems:"center",borderWidth:theme.rule,borderColor:theme.border}}>
           <Bone color={color} style={{width:44,height:44,borderRadius:variant==="players"?22:9}}/>
           <View style={{flex:1,minWidth:0,gap:7}}><Bone color={color} style={{height:14,width:i%2===0?"62%":"76%"}}/><Bone color={color} style={{height:9,width:"47%"}}/>{variant==="leagues"?<Bone color={color} style={{height:9,width:"31%"}}/>:null}</View>
         </View>)}

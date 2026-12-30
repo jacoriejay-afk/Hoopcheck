@@ -22,7 +22,8 @@ test("the refresh mark reflects real refresh state without intercepting touches"
 });
 test("the dock animates its glyph, preserves immediate peer navigation, and respects reduced motion",()=>{
   const dock=read("../components/TabBar.tsx"),root=read("../app/_layout.tsx");
-  assert.match(dock,/reduced\?\{\}:\{\s*transitionProperty:\["opacity","transform"\]/);
+  assert.match(dock,/if\(reduced\|\|icon===active\)return <Ionicons[^\n]+name=\{current\?active:icon\}/);
+  assert.match(dock,/const transition=\{\s*transitionProperty:\["opacity","transform"\]/);
   assert.match(dock,/router\.navigate\(mainDockRoutes\[item.id\]\)/);
   assert.match(root,/reduced \|\| peerRoutes\.has\(route\.name\) \? "none"/);
   assert.match(root,/gestureEnabled:\s*!entryRoutes\.has\(route\.name\) && route\.name !== "index" &&\s*\(Platform\.OS === "ios" \|\| !peerRoutes\.has\(route\.name\)\)/);

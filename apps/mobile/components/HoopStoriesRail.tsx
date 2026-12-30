@@ -71,9 +71,9 @@ export function HoopStoriesRail({uid,ownerName,canWrite,onOpen,onCreate,refreshV
     {!ownStory&&canWrite?<View accessible={false} pointerEvents="none" style={{position:"absolute",end:6,top:35,width:21,height:21,borderRadius:11,borderWidth:2,borderColor:t.background,backgroundColor:t.button,alignItems:"center",justifyContent:"center"}}><Ionicons name="add" size={13} color={t.onButton}/></View>:null}
     <Text style={{color:t.foreground,fontSize:12,textAlign:"center"}}>Your Story</Text>
    </View>;
- return <View testID="hoopstories-rail" style={{gap:6}}>
+ return <View testID="hoopstories-rail" style={{gap:t.spacing.sm}}>
   <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
-   <Pressable accessibilityRole="button" onPress={()=>open()} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:t.foreground,fontSize:16,fontWeight:"700"}}>HoopStories</Text><Ionicons name="chevron-forward" size={19} color={t.accent}/></Pressable>
+   <Pressable accessibilityRole="button" onPress={()=>open()} style={{flex:1,minHeight:44,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{...t.type.section,color:t.foreground}}>HoopStories</Text><Ionicons name="chevron-forward" size={19} color={t.accent}/></Pressable>
   </View>
   {appActive&&failed?<Pressable testID="hoopstories-rail-retry" accessibilityRole="button" onPress={()=>setRetry(value=>value+1)} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:t.muted}}>Stories couldn’t load. Tap to retry.</Text></Pressable>:null}
   <FlatList horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:12,paddingBottom:4,minHeight:94}} data={railRows} keyExtractor={row=>row.id} onViewableItemsChanged={ringViewport.onViewableItemsChanged} ListHeaderComponent={!own&&canWrite?renderOwner():null} ListEmptyComponent={appActive&&!failed&&storyPage===null&&!canWrite?<View accessible={false} style={{flexDirection:"row",gap:12}}>{[0,1,2].map(index=><View key={index} style={{width:76,alignItems:"center",gap:5}}><View style={{width:56,height:56,borderRadius:28,backgroundColor:t.elevatedSurface}}/><View style={{width:48,height:10,borderRadius:5,backgroundColor:t.elevatedSurface}}/></View>)}</View>:null}

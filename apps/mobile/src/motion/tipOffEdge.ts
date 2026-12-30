@@ -2,7 +2,7 @@ export type TipOffEdge="header"|"dock";
 export const tipOffSweepMs=1400;
 
 export function tipOffTracerWidth(width:number) {
-  return Number.isFinite(width)&&width>=44 ? Math.min(40,Math.round(width*.31)) : 0;
+  return Number.isFinite(width)&&width>=44 ? Math.min(60,Math.round(width*.31)) : 0;
 }
 
 /** Constant-distance closed path. Center the glow inside the hairline. */

@@ -281,7 +281,7 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
         <ReelRailAction icon="ellipsis-horizontal" label={reelViewerText(language,"actions")} onPress={()=>{if(actionAllowed())setMenu(menu===reel.id?null:reel.id);}}/>
       </View>
       <View pointerEvents="box-none" style={{position:"absolute",left:12,right:12,bottom:Math.max(16,insets.bottom+8),flexDirection:"row",alignItems:"flex-end",gap:8}}>
-        <View style={{flex:1,minWidth:0,alignSelf:"flex-end",backgroundColor:"rgba(0,0,0,.76)",padding:12,borderRadius:12,gap:6}}>
+        <View style={{flex:1,minWidth:0,alignSelf:"flex-end",backgroundColor:"rgba(0,0,0,.76)",padding:theme.spacing.md,borderRadius:theme.radius.card,borderCurve:"continuous",gap:theme.spacing.xs}}>
           {reel.creator?<Text style={{color:"#FFFFFF",fontWeight:"800",fontSize:16,writingDirection:nativeDirection(language)}} numberOfLines={1}>{reel.creator.name}</Text>:null}
           {reel.caption?<Text style={{color:"#FFFFFF",fontSize:15,lineHeight:20,writingDirection:nativeDirection(language)}} numberOfLines={3}>{reel.caption}</Text>:null}
           {reel.tag?<Pressable accessibilityRole="link" style={{alignSelf:"flex-start",justifyContent:"center",minHeight:44}} onPress={()=>{
@@ -296,7 +296,7 @@ export function CuratedReels({ owner, origin, canWrite = false, requestedReel = 
           expiresAt={Math.min(deadline,reel.source.expiresAt)} signal={activeSignal} canWrite={canWrite}
           checkSequence={checkIntent?.reel===reel.id&&checkIntent.grant===activeSignal?checkIntent.sequence:0} onShare={()=>void shareReel()}/>
       </View>
-      {menu===reel.id?<View accessibilityViewIsModal style={{position:"absolute",top:Math.max(60,insets.top+52),right:12,left:12,padding:12,gap:8,borderRadius:16,backgroundColor:theme.surface}}>
+      {menu===reel.id?<View accessibilityViewIsModal style={{position:"absolute",top:Math.max(60,insets.top+52),right:12,left:12,padding:theme.spacing.md,gap:theme.spacing.sm,borderRadius:theme.radius.card,borderCurve:"continuous",backgroundColor:theme.surface}}>
         <Button secondary onPress={()=>{if(actionAllowed())setAudible(audible===reel.id?null:reel.id);setMenu(null);}}>{ct(audible===reel.id?"muteReel":"soundOn")}</Button>
         {Platform.OS==="web"?<View style={{flexDirection:"row",gap:8}}><Button secondary disabled={!previous} onPress={()=>{setMenu(null);step(-1,reel,activeSignal,selectionKey);}}>{ct("previousReel")}</Button><Button secondary disabled={!next} onPress={()=>{setMenu(null);step(1,reel,activeSignal,selectionKey);}}>{ct("nextReel")}</Button></View>:null}
         <Button secondary onPress={()=>{if(actionAllowed())onReport(reel.id);setMenu(null);}}>{reportText(language,"post")}</Button>

@@ -38,7 +38,7 @@ export default function HoopGroups() {
       header={!inviteSlug&&!chatDiscussionHint?<View style={{gap:14}}><GroupMasthead eyebrow="HOOPGROUPS" title={ct("groupFind")} description={ct("groupTagline")}/>
         <GroupSwitchLink label="Team Fan Groups" detail="Find the fan group for a club." onPress={()=>router.push("/team-hub/groups")}/></View>:null}/>:
     <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"} contentContainerStyle={{
-      paddingHorizontal:theme.spacing.md,paddingTop:theme.spacing.sm,gap:14,paddingBottom:theme.spacing.xl,maxWidth:700,width:"100%",alignSelf:"center"}}>
+      paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm,gap:theme.spacing.md,paddingBottom:theme.spacing.xl,maxWidth:700,width:"100%",alignSelf:"center"}}>
         <GroupMasthead eyebrow="HOOPGROUPS" title={ct("groupFind")} description="Independent groups are not available yet. Team Fan Groups are listed separately."/>
         <GroupSwitchLink label="Team Fan Groups" detail="Find the fan group for a club." onPress={()=>router.push("/team-hub/groups")}/>
         <View style={{paddingVertical:16,gap:7,borderTopWidth:1,borderTopColor:theme.border}}>
