@@ -1309,7 +1309,7 @@ function OrdinaryFeedScreen({ initialReels = false, requestedReel = null }: Feed
                 <ProfileAvatar size={28} name={comment.profiles?.display_name||"HoopCheck member"} url={comment.profiles?.avatar_moderation_status==="approved"?comment.profiles.avatar_url:null}/>
                 <View style={{flex:1,minWidth:0,gap:2}}><Text style={{color:theme.foreground,...theme.type.caption,fontWeight:"700"}}>{comment.profiles?.display_name||"HoopCheck member"}</Text><Text numberOfLines={3} style={{color:theme.foreground,...theme.type.body}}>{findReplyGif(comment.body)?ft("View attachment"):socialText(comment.body)}</Text></View>
               </View>)}
-              <InstantPressable accessibilityRole="button" onPress={()=>openCommentThread(post.id,cell)} style={touch}><Text style={{color:theme.accentText,...theme.type.button}}>{feedCopy("comments")} →</Text></InstantPressable>
+              <InstantPressable testID="feed-inline-comments-open" accessibilityRole="button" accessibilityLabel={ft("View all comments")} onPress={()=>openCommentThread(post.id,cell)} style={touch}><Text style={{color:theme.accentText,...theme.type.button}}>{feedCopy("comments")} →</Text></InstantPressable>
             </View>:null}
         </View></FeedEntryMotion>;
       }}

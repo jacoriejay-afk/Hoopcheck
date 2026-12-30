@@ -224,7 +224,11 @@ async function fixture(browser,theme,allowed=true,state='normal'){
     await page.getByText('Fixture moderation declined; draft retained.',{exact:true}).waitFor();assert.equal(await composer.inputValue(),'Fixture draft stays');
     await page.getByRole('button',{name:'Post',exact:true}).click();await page.getByText('Published after safety checks.',{exact:true}).waitFor();await composer.waitFor({state:'hidden'});await page.getByRole('button',{name:'Create HoopFeed post',exact:true}).click();await composer.waitFor();assert.equal(await composer.inputValue(),'');await page.getByRole('button',{name:'Close composer',exact:true}).click();await composer.waitFor({state:'hidden'});
     await page.getByRole('button',{name:'Comments',exact:true}).first().click();
-    await page.getByText('Original fixture comment',{exact:true}).waitFor();await page.getByRole('button',{name:'Reply to Fixture Member',exact:true}).first().click();
+    const inlineThread=page.getByTestId('feed-inline-comments');
+    await inlineThread.getByText('Original fixture comment',{exact:true}).waitFor();
+    assert.equal(await page.getByTestId('feed-comment-thread').count(),0,'Inline comments must not mount the protected editor');
+    await inlineThread.getByTestId('feed-inline-comments-open').click();
+    await page.getByTestId('feed-comment-thread').getByRole('button',{name:'Reply to Fixture Member',exact:true}).first().click();
     await page.getByRole('textbox',{name:'Add a comment',exact:true}).fill('Fixture reply');await page.getByRole('button',{name:'Comment',exact:true}).click();
     await page.getByText('Fixture reply',{exact:true}).waitFor();
     assert.equal(comments.length,1,'Only the sender sees an unconfirmed reply');
