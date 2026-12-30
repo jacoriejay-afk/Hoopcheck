@@ -9,7 +9,7 @@ import { Reveal } from "../../components/Motion";
 import {AccountExportJobs} from "../../components/AccountExportJobs";
 import {durableExportEnabled} from "../../src/native/accountExport";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView } from "react-native";
+import { Pressable, ScrollView ,View} from "react-native";
 import { AppText as Text } from "../../components/AppText";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { Button, GlassCard, Input } from "../../src/primitives";
