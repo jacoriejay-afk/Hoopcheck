@@ -1,0 +1,16 @@
+# iPhone compact presentation and runtime reconciliation — 2026-12-30
+
+Source-only follow-up to #1981 and the owner's December 30 directive. No native build, OTA, website deployment, paid provider, Test database or protected-workstream change is authorized by this PR.
+
+## Defects corrected
+- The Feed had nested text/action card chrome, double separators and vertically separated author timestamps. Use flat editorial rows, one hairline separator, quieter controls and compact author/time flow. Keep the previous full-width media slot and signed-media lifecycle. Consolidate secondary header controls without removing their permissions or destinations. Existing double-tap Check, optimistic Check/bookmark/comment and pull refresh continue to use their scoped paths.
+- Regular feed comment taps now expand a short, scoped, blocked-author-filtered preview in the row. The full thread, paging, keyboard, drafts, attachments, and reporting remain in the existing dedicated sheet; never mount a private composer inside a recycled cell. Deep links and immersive modes keep their prior routing.
+- Connections had 64pt boxed rows plus inter-card gaps and redundant network eyebrow. Use a virtualized list, 48pt minimum hairline rows, shared title typography and underline tabs. Authorization, account/session verification and real visibility projection remain unchanged.
+- Directory player/team/league and Search result rows use compact spacing and dividers. Previous cache and prefetch behavior remains intact.
+- Market job board, Recruiter HQ and job alerts use the same compact rail and title/type tokens; remove redundant hero chrome, distinguish the Available Players and availability tabs, remove the artificial 200ms delay on non-region-filter loads. Region text filtering retains debounce. Preserve Premium membership, transport, application consent, verified identities and the bounded market-page contract.
+
+## Existing source evidence reused, not claimed as device measurements
+- Directory and Search already use FlashList, public metadata cache/prefetch; player/team entry prefetch exists. Feed already virtualizes with scoped row/media lookahead, visible-row gating, Check store, and native photo carousel. #1981 supplied unified theme/motion/loading updates and reduced-motion/contrast handling. Chat and Studio retain their prior scoped native/draft behavior.
+- Protected Feed, private connection/profile/DM/Market results cannot be exposed from stale disk or when the account, membership, block or session proof is absent. Existing fail-closed privacy rules intentionally take precedence over an unconditional offline display. No new persistent private data cache, permission changes, transport bypass, or queue of unverified writes.
+- Bounded Market results are still page-based; no claim that every long list is virtualized. Feed inline preview does not replace the complete protected reply workflow.
+- No real-device timing, 100-post frame-rate, 20-tap, screenshot density, offline or safe-area acceptance is claimed. Existing installed builds cannot execute this new source. Before/after device recordings and thresholds must remain pending until the separately authorized consolidated iPhone build is delivered. No new build is started here.

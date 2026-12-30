@@ -225,8 +225,8 @@ export default function SearchScreen() {
     const { row } = item;
     const path = searchResultPath(group.kind, row.id);
     return <CourtCardPress testID="directory-search-result" style={({ pressed }) => ({
-      minHeight:60,opacity:!path ? .6 : 1,paddingVertical:theme.spacing.sm,paddingHorizontal:theme.spacing.md,flexDirection:"row",alignItems:"center",gap:theme.spacing.md,minWidth:0,marginBottom:theme.spacing.xs,
-      borderWidth:StyleSheet.hairlineWidth,borderColor:theme.border,borderRadius:theme.radius.card,borderCurve:"continuous",backgroundColor:pressed?theme.accentSurface:theme.surface,
+      minHeight:52,opacity:!path ? .6 : 1,paddingVertical:theme.spacing.xs,paddingHorizontal:theme.spacing.sm,flexDirection:"row",alignItems:"center",gap:theme.spacing.sm,minWidth:0,
+      borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:theme.border,backgroundColor:pressed?theme.accentSurface:theme.background,
     })} accessibilityRole="link" accessibilityState={{disabled:!path}} disabled={!path} onPressIn={()=>{if(group.kind==="teams"||group.kind==="women")prefetchTeamDetail(group.kind==="women",row.id,offline);else if(group.kind==="players"&&account)prefetchPlayerProfile({id:account.user.id,accountType:account.user.accountType},row.id,offline);}} onPress={() => { if(!people.active)remember(term); if (path) router.push(path as "/teams"); }}>
       <View accessible={false} importantForAccessibility="no-hide-descendants" style={{width:33,height:33,alignItems:"center",justifyContent:"center",}}>
         {group.kind === "players" || group.kind === "coaches" ? <Ionicons accessible={false} name={marks[group.kind]} size={19} color={theme.accentText}/> : <DirectoryCrest name={row.name || ""} kind={group.kind === "women" ? "women" : group.kind === "teams" ? "teams" : "leagues"} logoUrl={row.logo_url} size={33} publicDirectoryLogo/>}

@@ -1,11 +1,13 @@
-import {ScrollView,Text,Switch} from "react-native";
+import {ScrollView,Switch} from "react-native";
+import {AppText as Text} from "./AppText";
+import {BrandHeading} from "./BrandHeading";
 import {Button,GlassCard,Input} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import type {MarketTransport} from "../../../lib/player-market/player-market-client";
 import {useMarketAlerts} from "../src/native/useMarketAlerts";
 export function MarketAlertsPanel({transport,direction="ltr"}:{transport:MarketTransport;direction?:"ltr"|"rtl"}){
- const t=useEntryTheme(),a=useMarketAlerts(transport),p=a.preferences,label={color:t.foreground,fontSize:16};
- return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{direction,padding:16,paddingBottom:32,gap:12,width:"100%",maxWidth:760,alignSelf:"center"}}><Text accessibilityRole="header" style={{...t.type.display,color:t.foreground}}>Job alerts</Text><Text style={{color:t.muted}}>Private matching alerts. Off by default; no push delivery.</Text>
+ const t=useEntryTheme(),a=useMarketAlerts(transport),p=a.preferences,label={color:t.foreground,...t.type.body};
+ return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{direction,padding:t.spacing.md,paddingBottom:t.spacing.xxl,gap:t.spacing.sm,width:"100%",maxWidth:760,alignSelf:"center"}}><BrandHeading accessibilityRole="header" size="navigation">Job alerts</BrandHeading><Text style={{color:t.muted}}>Private matching alerts. Off by default; no push delivery.</Text>
  {a.loading?<Text accessibilityLiveRegion="polite" style={label}>Loading job alerts…</Text>:null}
  {a.error?<><Text accessibilityRole="alert" style={label}>{a.error}</Text><Button secondary disabled={a.busy||a.loading} onPress={a.retry}>Retry</Button></>:null}{a.notice?<Text accessibilityLiveRegion="polite" style={label}>{a.notice}</Text>:null}
  {!a.loading&&!a.error&&<><GlassCard style={{gap:12}}><Text style={{...label,fontWeight:"700"}}>Enable matching alerts</Text><Switch accessibilityLabel="Enable matching alerts" disabled={a.busy} value={p.enabled} onValueChange={enabled=>a.setPreferences(v=>({...v,enabled}))}/><Input accessibilityLabel="Position" placeholder="Position" editable={!a.busy} value={p.position} maxLength={40} onChangeText={position=>a.setPreferences(v=>({...v,position}))}/><Input accessibilityLabel="Country" placeholder="Country" editable={!a.busy} value={p.country} maxLength={80} onChangeText={country=>a.setPreferences(v=>({...v,country}))}/><Button disabled={a.busy} onPress={()=>void a.save()}>Save preferences</Button></GlassCard>

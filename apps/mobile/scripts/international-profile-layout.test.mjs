@@ -31,7 +31,7 @@ test("team filters fit small screens without changing applied directories",()=>{
 test("Market private panels share an RTL body rail while preserving gated transport",()=>{
  for(const path of ["PlayerMarketPanel","RecruiterMarketPanel","MarketAlertsPanel"]){
   const src=read("components/"+path+".tsx");
-  assert.match(src,/contentContainerStyle=\{\{direction,padding:16,paddingBottom:32,gap:12,width:"100%",maxWidth:760,alignSelf:"center"/);
+  assert.match(src,/contentContainerStyle=\{\{direction,padding:t\.spacing\.md,paddingBottom:t\.spacing\.xxl,gap:t\.spacing\.sm,width:"100%",maxWidth:760,alignSelf:"center"/);
  }
  const status=read("app/player-market.tsx");
  assert.match(status,/!PLAYER_MARKET_NAVIGATION_ACCEPTED\|\|availability==="held"/);

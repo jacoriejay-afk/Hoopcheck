@@ -231,7 +231,7 @@ const createStyles = (theme: EntryTheme) => StyleSheet.create({
   searchButtonText: { color: theme.onButton, fontWeight: "900" },
   count: { color: theme.muted, fontSize: 12, marginTop: 6 },
   list: { padding: 14, paddingBottom: 12 },
-  card: { flexDirection: "row", alignItems: "center", minHeight: 64, paddingVertical: 11, paddingHorizontal: 9, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 10 },
+  card: { flexDirection: "row", alignItems: "center", minHeight: 52, paddingVertical: theme.spacing.xs, paddingHorizontal: theme.spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: theme.border, gap: 10 },
   logo: { width: 44, height: 44, borderRadius: 12, backgroundColor: theme.surface, alignItems: "center", justifyContent: "center" },
   logoText: { color: theme.foreground, fontSize: 19, fontWeight: "900" },
   cardBody: { flex: 1, minWidth: 0, gap: 3 },
