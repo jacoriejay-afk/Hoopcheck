@@ -25,10 +25,10 @@ jobs:
         run: |
           set -eu
           cp package-lock.json /tmp/hoopcheck-original-lock.json
-          npm view tar@8.1.6 version dist.integrity dist.tarball engines dependencies --json
-          npm pkg set overrides.tar=8.1.6
+          npm view tar@8.2.3 version dist.integrity dist.tarball engines dependencies --json
+          npm pkg set overrides.tar=8.2.3
           npm install --package-lock-only --ignore-scripts --no-audit --registry=https://registry.npmjs.org
-          node --input-type=commonjs -e 'const a=require("/tmp/hoopcheck-original-lock.json").packages,b=require("./package-lock.json").packages;const d=Object.fromEntries([...new Set([...Object.keys(a),...Object.keys(b)])].filter(k=>JSON.stringify(a[k])!==JSON.stringify(b[k])).map(k=>[k,b[k]??null]));console.log("LOCK_DELTA "+JSON.stringify(d));if(b["node_modules/tar"]?.version!=="8.1.6"||Object.entries(b).some(([k,v])=>k.endsWith("/tar")&&v.version!=="8.1.6"))throw Error("Unpatched tar");'
+          node --input-type=commonjs -e 'const a=require("/tmp/hoopcheck-original-lock.json").packages,b=require("./package-lock.json").packages;const d=Object.fromEntries([...new Set([...Object.keys(a),...Object.keys(b)])].filter(k=>JSON.stringify(a[k])!==JSON.stringify(b[k])).map(k=>[k,b[k]??null]));console.log("LOCK_DELTA "+JSON.stringify(d));if(b["node_modules/tar"]?.version!=="8.2.3"||Object.entries(b).some(([k,v])=>k.endsWith("/tar")&&v.version!=="8.2.3"))throw Error("Unpatched tar");'
       - name: Install and run both mandatory security audits in disposable checkout
         run: |
           npm ci --ignore-scripts --no-audit

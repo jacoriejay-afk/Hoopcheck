@@ -80,9 +80,9 @@
     "query-string": {
       "decode-uri-component": "file:../../vendor/decode-uri-component"
     },
-    "minimatch@^9.0.0": "11.0.10",
-    "minimatch@^10.2.2": "11.0.10",
-    "tar": "8.1.6",
+    "minimatch@^9.0.0": "11.0.25",
+    "minimatch@^10.2.2": "11.0.25",
+    "tar": "8.2.3",
     "glob": "14.0.6",
     "react-native-svg": {
       "css-select": "7.0.0"

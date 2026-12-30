@@ -1,0 +1,80 @@
+name: Story paid audio qualification (isolated only)
+# Source-only, default-dark. Do not create or dispatch the protected environment
+# without the externally reviewed exact synthetic fixture, fresh pricing/$1
+# evidence, Test handoff, broker rollback/rehearsal, role and permit.
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: Exact pre-existing synthetic Story job UUID
+        required: true
+        type: string
+      scan_id:
+        description: Exact current machine scan UUID
+        required: true
+        type: string
+      permit_id:
+        description: Existing single-use independently issued audio permit UUID
+        required: true
+        type: string
+      authorization_sha:
+        description: Exact reviewed authorization SHA-256
+        required: true
+        type: string
+      budget_sha:
+        description: Exact reviewed project/model/tier/price and free-text boundary SHA-256
+        required: true
+        type: string
+      fixture_sha:
+        description: Exact reviewed synthetic-media provenance SHA-256
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: account-deletion-private-isolated
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: >-
+      github.repository == 'jacoriejay-afk/Hoopcheck' &&
+      github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+      github.run_attempt == 1 && github.actor == 'jacoriejay-afk' &&
+      vars.HOOPCHECK_STORY_PAID_AUDIO_ISOLATED_RUN_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: hoopcheck-story-paid-audio-isolated
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked runtime dependencies
+        run: npm ci --ignore-scripts --omit=dev
+      - name: Verify existing media decoder
+        run: |
+          set -eu
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -q
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          command -v ffmpeg >/dev/null
+          command -v ffprobe >/dev/null
+      - name: One exact approved isolated synthetic audio fixture; never publish
+        env:
+          HOOPCHECK_STORY_PAID_AUDIO_QUAL_ENABLED: 'true'
+          NEXT_PUBLIC_SUPABASE_URL: 'https://oibsppyngtbfaitlxlvl.supabase.co'
+          HOOPCHECK_STORY_PAID_AUDIO_QUAL_DB_URL: ${{ secrets.STORY_PAID_AUDIO_QUAL_DB_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STORY_PAID_AUDIO_QUAL_SERVICE_ROLE_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          JOB: ${{ inputs.job_id }}
+          SCAN: ${{ inputs.scan_id }}
+          PERMIT: ${{ inputs.permit_id }}
+          AUTHORIZATION: ${{ inputs.authorization_sha }}
+          BUDGET: ${{ inputs.budget_sha }}
+          FIXTURE: ${{ inputs.fixture_sha }}
+        run: node scripts/run-story-paid-audio-qualification.mjs "$JOB" "$SCAN" "$PERMIT" "$AUTHORIZATION" "$BUDGET" "$FIXTURE"

@@ -11,7 +11,7 @@ const expoRequire = createRequire(require.resolve('expo/package.json'));
 const cliPackage = expoRequire.resolve('@expo/cli/package.json');
 const cliRequire = createRequire(cliPackage);
 test('Expo CLI uses pinned tar 8 and the installed adapter preserves actual template extraction', { timeout: 15000 }, async () => {
-  assert.equal(cliRequire('tar/package.json').version, '8.1.6');
+  assert.equal(cliRequire('tar/package.json').version, '8.2.3');
   assert.equal(cliRequire('./package.json').version, '54.0.28');
   const tar = cliRequire('tar');
   const { extractLocalNpmTarballAsync } = cliRequire(join(dirname(cliPackage), 'build/src/utils/npm.js'));
