@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "review/iphone-compact-runtime-20261230": false,
+      "review/production-d5-ordinary-fixture-20261230": false,
       "review/iphone-home-polish-20261230": false,
       "review/deletion-delivery-fixture-website-stage-20261230": false,
       "review/deletion-shared-webhook-fixture-20261230": false,
