@@ -66,7 +66,7 @@ test("directory cells keep list identity at the recycler, not in the row", () =>
   assert.match(avatar, /recyclingKey=\{source\}/);
 });
 
-test("only the first native frame uses the static themed official mark", () => {
+test("first native frame keeps the static mark and a local HoopCheck wordmark", () => {
   const skeleton = read("../components/StartupHomeSkeleton.tsx"), root = read("../app/_layout.tsx");
   assert.match(skeleton, /require\("\.\.\/assets\/hoopcheck-mark\.png"\)/);
   assert.match(skeleton, /require\("\.\.\/assets\/hoopcheck-mark-light\.png"\)/);
@@ -74,7 +74,9 @@ test("only the first native frame uses the static themed official mark", () => {
   assert.match(skeleton, /source=\{theme\.dark \? brightMark : darkInkMark\}/);
   const curtain = skeleton.slice(skeleton.indexOf('if (branded)'), skeleton.indexOf('const surface'));
   assert.match(curtain, /alignItems: "center", justifyContent: "center"/);
-  assert.doesNotMatch(curtain, /wordmark|ActivityIndicator|Text|accessibilityRole="progressbar"/);
+  assert.match(curtain, /testID="startup-hoopcheck-wordmark"/);
+  assert.match(curtain, /entering=\{reduced \|\| decorative \? undefined : wordmarkReveal\}/);
+  assert.doesNotMatch(curtain, /ActivityIndicator|Text|accessibilityRole="progressbar"/);
   const config = JSON.parse(read("../app.json"));
   const [, launch] = config.expo.plugins.find(item => Array.isArray(item) && item[0] === "expo-splash-screen");
   assert.equal(launch.image, "./assets/hoopcheck-mark.png");
@@ -82,8 +84,8 @@ test("only the first native frame uses the static themed official mark", () => {
   const asphalt = read("../src/native/asphaltPalette.ts").match(/background: "(#[0-9A-F]{6})"/i)[1];
   assert.equal(launch.backgroundColor, asphalt);
   assert.match(skeleton, /import \{ Image \} from "expo-image"/);
-  assert.equal((skeleton.match(/transition=\{0\}/g) ?? []).length, 1);
-  assert.doesNotMatch(skeleton, /https?:|Animated\.|requestAnimationFrame/);
+  assert.equal((skeleton.match(/transition=\{0\}/g) ?? []).length, 2);
+  assert.doesNotMatch(skeleton, /https?:|requestAnimationFrame|withRepeat|setTimeout/);
   assert.doesNotMatch(root, /setReturnCover|resetOnReturn/);
   assert.equal((root.match(/<StartupHomeSkeleton decorative branded=\{!framePassed\} \/>/g) ?? []).length, 1);
 });

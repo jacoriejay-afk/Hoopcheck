@@ -1,22 +1,22 @@
-import { useEffect, useState } from "react";
-import { AppState, Text, View } from "react-native";
-import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
+import { useEffect } from "react";
+import { View } from "react-native";
+import { AppText as Text } from "./AppText";
+import Animated, { cancelAnimation, Easing, FadeInDown, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useEntryTheme } from "../src/theme";
 import { motion } from "../src/motion/config";
+import { useAppForeground } from "../src/native/useActiveScreen";
 import { BrandMark } from "./BrandLockup";
 import { BrandLogo } from "./BrandLogo";
+
+const wordmarkReveal = FadeInDown.duration(motion.entryTransition).withInitialValues({opacity:.35,transform:[{translateY:4}]});
 
 /** Native counterpart of components/HoopLoading.tsx: orbit, official wordmark
  * and indeterminate track. No fake percentage or minimum loading delay. */
 export function HoopCheckLoading({ label = "Loading HoopCheck…", compact = false }: { label?: string; compact?: boolean }) {
   const t = useEntryTheme();
   const reduced = useMotionSetting();
-  const [foreground, setForeground] = useState(() => AppState.currentState !== "background" && AppState.currentState !== "inactive");
-  useEffect(() => {
-    const listener = AppState.addEventListener("change", state => setForeground(state === "active"));
-    return () => listener.remove();
-  }, []);
+  const foreground = useAppForeground();
   const phase = useSharedValue(0);
   useEffect(() => {
     cancelAnimation(phase);
@@ -37,7 +37,7 @@ export function HoopCheckLoading({ label = "Loading HoopCheck…", compact = fal
       <BrandMark size={compact ? 17 : 23} />
     </View>
     <View style={{ flexShrink: 1, maxWidth: "100%", alignItems: compact ? "flex-start" : "center", gap: t.spacing.xs }}>
-      {!compact ? <View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"><BrandLogo /></View> : null}
+      {!compact ? <Animated.View entering={reduced||!foreground?undefined:wordmarkReveal} accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"><BrandLogo /></Animated.View> : null}
       <Text style={{ ...t.type.metadata, fontWeight: "600", color: t.muted, textAlign: compact ? "left" : "center" }}>{label}</Text>
       {!compact ? <View accessible={false} pointerEvents="none" style={{ width: t.loading.trackWidth, height: t.loading.trackHeight, borderRadius: t.loading.trackHeight, overflow: "hidden", backgroundColor: t.border }}>
         <Animated.View style={[{ width: t.loading.trackThumb, height: t.loading.trackHeight, borderRadius: t.loading.trackHeight, backgroundColor: t.accent }, track]} />

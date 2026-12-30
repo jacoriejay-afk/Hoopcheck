@@ -32,8 +32,8 @@ test("one iOS-only clock is active only with eligible frontmost subscribers and 
   assert.doesNotMatch(src,/BlurView|GlassView|scheduleOnRN/);
   assert.match(read("../app/_layout.tsx"),/<TipOffChromeClock><RootLayout \/><\/TipOffChromeClock>/);
 });
-test("only translucent branded top and bottom chrome opts in, including the detached profile capsule, not cards",()=>{
-  assert.match(read("../components/GlassSurface.tsx"),/liveBackdrop && branded && clearChrome && edgeTracer \? <TipOffChromeTracer/);
+test("only branded fixed top and bottom iOS chrome opts in, even in opaque appearance; not cards",()=>{
+  assert.match(read("../components/GlassSurface.tsx"),/Platform\.OS === "ios" && navigation && fixedBackdrop && branded && clearChrome && edgeTracer \? <TipOffChromeTracer/);
   assert.match(read("../components/GlassSurface.tsx"),/const liveBackdrop = chromeCanSample && !opaque && Platform\.OS === "ios"/);
   assert.match(read("../components/OrangeIdentityHeader.tsx"),/edgeTracer=\{active\?"header":false\}/);
   assert.match(read("../app/dashboard.tsx"),/edgeTracer=\{activeChrome\?"header":false\}/);

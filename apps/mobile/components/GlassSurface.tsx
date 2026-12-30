@@ -157,7 +157,7 @@ export function GlassSurface({
       <LinearGradient colors={["transparent",theme.finish.rim,"transparent"]} locations={[0,.65,1]}
         start={{x:0,y:0}} end={{x:1,y:0}} style={{position:"absolute",bottom:0,left:6,right:6,height:StyleSheet.hairlineWidth}}/>
     </View> : null}
-    {liveBackdrop && branded && clearChrome && edgeTracer ? <TipOffChromeTracer edge={edgeTracer} radius={shape} dark={dark} /> : null}
+    {Platform.OS === "ios" && navigation && fixedBackdrop && branded && clearChrome && edgeTracer ? <TipOffChromeTracer edge={edgeTracer} radius={shape} dark={dark} /> : null}
     {liveBackdrop && branded && edgeTracer === undefined && motionKey !== undefined ? <ChromeReflection motionKey={motionKey} edgeOnly={clearChrome} /> : null}
     {children}
   </View>;

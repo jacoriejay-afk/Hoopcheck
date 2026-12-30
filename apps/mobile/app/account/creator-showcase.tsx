@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {Pressable,ScrollView,Switch,View} from "react-native";
 import {useNetwork} from "../../src/native/network";
 import {AppText as Text} from "../../components/AppText";
+import {BrandHeading} from "../../components/BrandHeading";
 import {Button,GlassCard,Input} from "../../src/primitives";
 import {useEntryTheme} from "../../src/theme";
 import {useNativeAccount} from "../../src/native/useNativeAccount";
@@ -124,44 +125,43 @@ function CreatorShowcase({owner,offline}:{owner:string;offline:boolean}){
   }
 
   return <ScrollView style={{flex:1,backgroundColor:t.background}} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:t.spacing.lg,paddingBottom:112,gap:t.spacing.lg}}>
-    <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>Creator showcase</Text>
-    <Text style={{color:t.muted}}>Edit how people see your work. It stays private until you publish.</Text>
+    <Text style={{...t.type.body,color:t.muted}}>Edit how people see your work. It stays private until you publish.</Text>
     {active&&ready&&publiclyVisible?<Text style={{color:t.accentText}}>Published</Text>:null}
     {showcaseOpen&&loading?<HoopCheckLoading compact label="Loading your showcase…"/>:null}
-    {showcaseOpen&&!loading&&error&&!ready?<View style={{gap:t.spacing.sm}}><Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>{error}</Text><Button secondary onPress={()=>setRevision(v=>v+1)}>Retry showcase</Button></View>:null}
+    {showcaseOpen&&!loading&&error&&!ready?<View style={{gap:t.spacing.sm}}><Text accessibilityRole="alert" style={{...t.type.body,color:t.foreground}}>{error}</Text><Button secondary onPress={()=>setRevision(v=>v+1)}>Retry showcase</Button></View>:null}
     {showcaseOpen&&!loading&&ready?<>
     <GlassCard style={{gap:t.spacing.md}}>
-      <Text accessibilityRole="header" style={{...t.type.ui,...t.type.section,color:t.foreground}}>Creator identity</Text>
-      <Text style={{...t.type.ui,color:t.muted}}>Public creator name · {publicName.length}/80</Text>
+      <BrandHeading accessibilityRole="header" size="section">Creator identity</BrandHeading>
+      <Text style={{...t.type.metadata,color:t.muted}}>Public creator name · {publicName.length}/80</Text>
       <Input accessibilityLabel="Public creator name" maxLength={80} value={publicName} onChangeText={setPublicName} placeholder="Your creator or media name"/>
-      <Text style={{...t.type.ui,color:t.muted}}>Public country (optional) · {country.length}/80</Text>
+      <Text style={{...t.type.metadata,color:t.muted}}>Public country (optional) · {country.length}/80</Text>
       <Input accessibilityLabel="Public country" maxLength={80} value={country} onChangeText={setCountry} placeholder="Country you choose to share"/>
-      <Text style={{...t.type.ui,color:t.muted}}>Category</Text>
+      <Text style={{...t.type.metadata,color:t.muted}}>Category</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Choose creator category" accessibilityState={{expanded:categoryExpanded}} onPress={()=>setCategoryExpanded(value=>!value)} style={{minHeight:44,justifyContent:"center",borderWidth:1,borderColor:t.border,borderRadius:t.radius.control,paddingHorizontal:12}}><Text style={{color:t.foreground,fontWeight:"700"}}>{categoryLabels[category]} {categoryExpanded?"▴":"▾"}</Text></Pressable>
       {categoryExpanded?<View accessibilityRole="radiogroup" accessibilityLabel="Creator category" style={{gap:t.spacing.sm}}>
         {creatorCategories.map(value=><Pressable key={value} accessibilityRole="radio" accessibilityLabel={categoryLabels[value]} accessibilityState={{checked:category===value}} aria-checked={category===value} onPress={()=>{setCategory(value);setCategoryExpanded(false);}}
           style={({pressed})=>({minHeight:48,flexDirection:"row",alignItems:"center",paddingHorizontal:t.spacing.md,borderRadius:t.radius.control,borderWidth:1,borderColor:category===value?t.accent:t.border,backgroundColor:category===value?t.accentSurface:t.surface,opacity:pressed?.85:1})}>
-          <Text style={{...t.type.ui,...t.type.body,color:t.foreground}}>{categoryLabels[value]}{category===value?" ✓":""}</Text>
+          <Text style={{...t.type.body,color:t.foreground}}>{categoryLabels[value]}{category===value?" ✓":""}</Text>
         </Pressable>)}
       </View>:null}
-      <Text style={{...t.type.ui,color:t.muted}}>Headline · {headline.length}/140</Text>
+      <Text style={{...t.type.metadata,color:t.muted}}>Headline · {headline.length}/140</Text>
       <Input accessibilityLabel="Headline" maxLength={140} value={headline} onChangeText={setHeadline} placeholder="Basketball stories, film and player development"/>
-      <Text style={{...t.type.ui,color:t.muted}}>About your work · {description.length}/600</Text>
+      <Text style={{...t.type.metadata,color:t.muted}}>About your work · {description.length}/600</Text>
       <Input accessibilityLabel="About your work" maxLength={600} value={description} onChangeText={setDescription} placeholder="Share the type of basketball content you create and who it is for." multiline numberOfLines={5} style={{minHeight:110,textAlignVertical:"top"}}/>
-      <Text style={{...t.type.ui,color:t.muted}}>Website (optional, HTTPS only)</Text>
+      <Text style={{...t.type.metadata,color:t.muted}}>Website (optional, HTTPS only)</Text>
       <Input accessibilityLabel="Website" maxLength={250} value={website} onChangeText={setWebsite} placeholder="https://example.com" autoCapitalize="none" keyboardType="url"/>
     </GlassCard>
     <GlassCard style={{gap:t.spacing.md}}>
-      <Text accessibilityRole="header" style={{...t.type.ui,...t.type.section,color:t.foreground}}>Publication</Text>
+      <BrandHeading accessibilityRole="header" size="section">Publication</BrandHeading>
       <View style={{flexDirection:"row",alignItems:"center",gap:t.spacing.md}}>
         <Switch accessibilityLabel="Publish my creator showcase" value={published} disabled={!accountNormal&&!published} onValueChange={value=>{setPublished(value);if(!value)setPubliclyVisible(false);}}/>
-        <Text style={{...t.type.ui,...t.type.body,color:t.foreground,flex:1}}>Publish the public name, country, category, biography and website I entered here. No private account name, profile picture or location is copied to this showcase.</Text>
+        <Text style={{...t.type.body,color:t.foreground,flex:1}}>Publish the public name, country, category, biography and website I entered here. No private account name, profile picture or location is copied to this showcase.</Text>
       </View>
-      {!accountNormal&&<Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Publishing is unavailable while your account has a moderation restriction. You can keep this as a draft.</Text>}
-      <Text style={{...t.type.ui,...t.type.body,color:t.muted}}>Publishing does not grant verified status, special posting permissions, or access to paid content. All existing membership and community rules still apply.</Text>
+      {!accountNormal&&<Text style={{...t.type.body,color:t.muted}}>Publishing is unavailable while your account has a moderation restriction. You can keep this as a draft.</Text>}
+      <Text style={{...t.type.body,color:t.muted}}>Publishing does not grant verified status, special posting permissions, or access to paid content. All existing membership and community rules still apply.</Text>
       <Button disabled={offline||saving||!ready} onPress={()=>void save()}>{saving?"Saving…":"Save creator profile"}</Button>
-      {error?<Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>{error}</Text>:null}
-      {notice?<Text accessibilityRole="alert" style={{...t.type.ui,...t.type.body,color:t.foreground}}>{notice}</Text>:null}
+      {error?<Text accessibilityRole="alert" style={{...t.type.body,color:t.foreground}}>{error}</Text>:null}
+      {notice?<Text accessibilityRole="alert" style={{...t.type.body,color:t.foreground}}>{notice}</Text>:null}
     </GlassCard>
     </>:null}
   </ScrollView>;

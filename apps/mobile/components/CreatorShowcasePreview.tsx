@@ -54,9 +54,9 @@ export function CreatorShowcasePreview({owner,active,offline,showcase,checkingOw
  const creator=visible?.state?.creator;
  const name=creator?.publicName.trim();
  const open=()=>router.push("/account/creator-showcase");
- const ink=t.dark?"#FFFFFF":"#111111",background=t.dark?"#111111":"#FFFFFF";
- const chip=(value:string)=><View key={value} style={{borderRadius:16,borderWidth:1,borderColor:t.border,paddingHorizontal:9,paddingVertical:4}}><Text style={{color:ink,...t.type.caption,fontWeight:"700"}}>{value}</Text></View>;
- return <View style={{backgroundColor:background,borderRadius:16,borderColor:t.border,borderWidth:1,padding:16,gap:12}}>
+ const ink=t.foreground,background=t.surface;
+ const chip=(value:string)=><View key={value} style={{borderRadius:t.radius.pill,borderWidth:t.rule,borderColor:t.border,paddingHorizontal:t.spacing.sm,paddingVertical:t.spacing.xs}}><Text style={{color:ink,...t.type.caption,fontWeight:"700"}}>{value}</Text></View>;
+ return <View style={{backgroundColor:background,borderRadius:t.radius.card,borderCurve:"continuous",borderColor:t.border,borderWidth:t.rule,padding:t.spacing.lg,gap:t.spacing.md}}>
   <BrandHeading size="section" tone={ink} accessibilityRole="header">{copy("yourCard")}</BrandHeading>
   {pending?<View accessibilityState={{busy:true}} style={{minHeight:84,justifyContent:"center"}}><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{copy("identityPending")}</Text></View>
   :!owner||offline||visible?.failed?<View style={{gap:8}}><Text style={{color:t.muted}} accessibilityLiveRegion="polite">{copy("identityUnavailable")}</Text>{owner&&!offline?<Button secondary onPress={()=>setRevision(v=>v+1)}>{nativeFeatureText(language,"Try again")}</Button>:null}</View>
@@ -64,12 +64,12 @@ export function CreatorShowcasePreview({owner,active,offline,showcase,checkingOw
   :creator&&name?<><View style={{flexDirection:"row",alignItems:"center",gap:12}}>
     {/* Public directory projection intentionally returns avatar_url:null. Never copy a private account picture or name. */}
     <View accessible={false} style={{width:58,height:58,borderRadius:29,backgroundColor:t.chip,alignItems:"center",justifyContent:"center"}}><Text style={{color:t.onChip,fontWeight:"800",fontSize:22}}>{Array.from(name).slice(0,2).join("").toLocaleUpperCase()}</Text></View>
-    <View style={{flex:1,minWidth:0,gap:5}}><Text style={{...t.type.section,fontWeight:"800",color:ink}}>{name}</Text>{creator.headline?<Text style={{color:ink,...t.type.body}}>{creator.headline}</Text>:null}</View>
+    <View style={{flex:1,minWidth:0,gap:5}}><Text style={{...t.type.section,color:ink}}>{name}</Text>{creator.headline?<Text style={{color:ink,...t.type.body}}>{creator.headline}</Text>:null}</View>
    </View>
    <View style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>{chip(copy(creator.category==="media"?"media":creator.category))}{chip(copy("network"))}{chip(copy(!creator.isPublished?"private":visible.state?.moderationStatus==="normal"?"published":"held"))}</View>
    {showcase&&creator.description?<Text style={{...t.type.body,color:ink}}>{creator.description}</Text>:null}
    {showcase&&creator.country?<Text style={{...t.type.caption,color:t.muted}}>{creator.country}</Text>:null}
    <Button secondary onPress={open}>{copy("edit")}</Button></>
-  :<View style={{gap:10}}><BrandHeading size="page" tone={ink}>{copy("mark")}</BrandHeading><Text style={{...t.type.body,color:t.muted}}>{copy("private")}</Text><Button onPress={open}>{copy("setup")}</Button></View>}
+  :<View style={{gap:t.spacing.sm}}><Text style={{...t.type.body,color:t.muted}}>{copy("private")}</Text><Button onPress={open}>{copy("setup")}</Button></View>}
  </View>;
 }

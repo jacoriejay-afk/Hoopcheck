@@ -30,9 +30,13 @@ function subscribeForeground(notify: () => void) {
 const readForeground = () => subscription ? foreground : initialForeground();
 const serverForeground = () => false;
 
+export function useAppForeground() {
+  return useSyncExternalStore(subscribeForeground, readForeground, serverForeground);
+}
+
 export function useActiveScreen() {
   const [focused, setFocused] = useState(false);
-  const foreground = useSyncExternalStore(subscribeForeground, readForeground, serverForeground);
+  const foreground = useAppForeground();
   useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   return focused && foreground;
 }

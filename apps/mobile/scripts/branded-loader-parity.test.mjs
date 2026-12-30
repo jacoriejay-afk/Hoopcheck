@@ -16,5 +16,6 @@ test('native loader retains the website orbit, brand and indeterminate track str
 test('native loader stops animation on background, reduce motion and unmount', () => {
   assert.match(native, /!reduced && foreground/);
   assert.match(native, /return \(\) => cancelAnimation\(phase\)/);
-  assert.match(native, /return \(\) => listener.remove\(\)/);
+  assert.match(native, /const foreground = useAppForeground\(\)/);
+  assert.match(readFileSync(new URL('../src/native/useActiveScreen.ts', import.meta.url), 'utf8'), /subscription\?\.remove\(\)/);
 });

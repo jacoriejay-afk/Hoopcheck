@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { AppState, Platform, StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
+import { Platform, StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { usePathname } from "expo-router";
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { useMotionSetting } from "../src/motion/Provider";
+import { useAppForeground } from "../src/native/useActiveScreen";
 import { tipOffOrange } from "../src/native/tipOffPalette";
 import { tipOffEdgeSample, tipOffTracerWidth, tipOffSweepMs, type TipOffEdge } from "../src/motion/tipOffEdge";
 
@@ -18,7 +19,7 @@ export function TipOffChromeClock({children}: {children: ReactNode}) {
 function IOSChromeClock({children}: {children: ReactNode}) {
   const reduced=useMotionSetting();
   const pathname=usePathname();
-  const [foreground,setForeground]=useState(()=>AppState.currentState!=="background"&&AppState.currentState!=="inactive");
+  const foreground=useAppForeground();
   const [active,setActive]=useState(0);
   const phase=useSharedValue(1);
   const setSubscriber=useCallback(()=>{
@@ -26,10 +27,6 @@ function IOSChromeClock({children}: {children: ReactNode}) {
     return ()=>setActive(count=>Math.max(0,count-1));
   },[]);
   const value=useMemo(()=>({phase,setSubscriber}),[phase,setSubscriber]);
-  useEffect(()=>{
-    const sub=AppState.addEventListener("change",state=>setForeground(state==="active"));
-    return ()=>sub.remove();
-  },[]);
   const running=foreground&&!reduced&&active>0;
   useEffect(()=>{
     if(!running)return;
@@ -64,12 +61,12 @@ function MotionTracer({clock,edge,radius,dark}: {clock:ChromeClock;edge:TipOffEd
     const progress=phase.get();
     const sample=tipOffEdgeSample(progress,width,height,radiusPx,edge);
     const alpha=progress>0&&progress<1?Math.sin(Math.PI*progress):0;
-    return {opacity:alpha*sample.opacity*(dark ? .86 : .72),transform:[{translateX:sample.x-strip/2},{translateY:sample.y-1.25},{rotateZ:sample.angle+"deg"},{scaleX:sample.scale}]};
+    return {opacity:alpha*sample.opacity*(dark ? 1 : .92),transform:[{translateX:sample.x-strip/2},{translateY:sample.y-1.5},{rotateZ:sample.angle+"deg"},{scaleX:sample.scale}]};
   });
   return <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
     testID={`tip-off-${edge}-live-tracer`} onLayout={measure}
     style={[StyleSheet.absoluteFillObject,{borderRadius:radius,borderCurve:"continuous",overflow:"hidden"}]}>
-    {measurable ? <Animated.View style={[{position:"absolute",left:0,top:0,width:strip,height:2.5},motion]}>
+    {measurable ? <Animated.View style={[{position:"absolute",left:0,top:0,width:strip,height:3},motion]}>
       <LinearGradient colors={["transparent",tipOffOrange,"#FFDBCA",tipOffOrange,"transparent"]}
         locations={[0,.34,.5,.67,1]} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
     </Animated.View> : null}
