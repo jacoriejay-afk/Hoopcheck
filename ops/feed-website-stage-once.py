@@ -1,6 +1,8 @@
 """Protected one-shot Feed website stage, from exactly the successful readback.
-No canonical promotion, automatic dispatch, provider send, new native build, or
-activation. The owner must independently confirm the exact pending first run,
+The verified six-file overlay has one exact reviewed successor: the #1934
+ordinary video publication safety hold. Preserve the signed D5 delivery route
+and its deployment-local enable flag. No canonical promotion, automatic dispatch,
+provider send, new native build, or activation. The owner must independently confirm the exact pending first run,
 the D5/V9 retirement and Feed consent/receipt evidence, shared website lane,
 zero additional spend, live environment flags and both current aliases before
 arming the short-lived one-use permit. Never run against a replacement alias
@@ -33,6 +35,7 @@ FLAGS = (
     "NEXT_PUBLIC_SUPABASE_URL=https://ucbdceaieyenljcwlhnj.supabase.co",
     "ACCOUNT_DELETION_EXPECTED_PROJECT_REF=ucbdceaieyenljcwlhnj",
     "ACCOUNT_DELETION_APPROVED_POLICY_VERSION=hoopcheck-deletion-v1-owner-approved",
+    "HOOPCHECK_D5_SIGNED_DELIVERY_WEBHOOK_ENABLED=true",
     "NEXT_PUBLIC_HOOPCHECK_FEED_CHECK_ALERTS_ENABLED=true",
     "NEXT_PUBLIC_HOOPCHECK_FEED_COMMENT_ALERTS_ENABLED=true",
     "HOOPCHECK_TEXT_COMMENT_RECEIPTS_ENABLED=true",
@@ -41,6 +44,26 @@ PATCH = "docs/review-artifacts/feed-notifications-serving-web-only.patch"
 PATCH_BLOB = "8213c42435d162fca596ce95acf4a73d9f66fb37"
 PRECEDENT = "ops/checkout-website-stage-once.py"
 PRECEDENT_BLOB = "a9fd88444ef9a8281b7df3fe2bb8228d88d465f8"
+D5_PRECEDENT = "ops/deletion-email-website-stage-once.py"
+D5_PRECEDENT_BLOB = "b4fc449db703c19cfd149b2b266e40ea87625fd3"
+D5_ADDITIONS = {
+    "app/api/webhooks/account-deletion-resend/route.ts": "00f60d84a9353d36a18025aff0308b7b98ca1036",
+    "lib/server/account-deletion-resend-delivery.mjs": "dbfbd6ca89df5c1320241d2735cdc39cc2e6b383",
+    "lib/server/account-deletion-resend-delivery.d.mts": "782c1964af69d808eceffe26d1572da8c21b3c43",
+}
+VIDEO_ROUTE = "app/api/hoopfeed/moderate/route.ts"
+VIDEO_PREIMAGE = ("db2b376ae115a4bc277c4dd66ddcb322b5abb1a7",
+                  "e5e3247ece854baab30ea71c8bb5b3fbd4a3fa12109e87f4ef7d8a57ad5486e9", 52762)
+VIDEO_POSTIMAGE = ("5b1bb508011df4fff1cc2c37ec3818fe0010a8b3",
+                   "b2aae6de0136511ac091c94df67a8fd08b86f0052371a48ff8aa36cfc38cb396", 53201)
+VIDEO_ANCHOR = b'    if (!isStory && !isReplay) {\n'
+VIDEO_HOLD = (
+    b"    // Caption and container metadata checks are not actual video/audio moderation.\n"
+    b"    // Reject before any publication while preserving already-published receipt replay.\n"
+    b"    if (kind === \"post\" && videoPath && !isStory && !isReplay) {\n"
+    b"      return NextResponse.json({allowed:false,message:\"Video posts are temporarily unavailable until visual and audio safety moderation is verified. Your draft was not published.\"},{status:422});\n"
+    b"    }\n"
+)
 OVERLAY = {
     "app/api/hoopfeed/moderate/route.ts",
     "app/notifications/page.tsx",
@@ -107,10 +130,11 @@ def guard():
     env = {k:e[k] for k in ("PATH","HOME","LANG","LC_ALL") if k in e}
     head = subprocess.check_output(["git","-C",str(workspace),"rev-parse","HEAD"], text=True, env=env).strip()
     need(head == sha, "checkout_revision")
-    for name, expected in ((PATCH,PATCH_BLOB),(PRECEDENT,PRECEDENT_BLOB)):
+    for name, expected in ((PATCH,PATCH_BLOB),(PRECEDENT,PRECEDENT_BLOB),(D5_PRECEDENT,D5_PRECEDENT_BLOB),(VIDEO_ROUTE,VIDEO_POSTIMAGE[0])):
         p = workspace / name
         need(p.is_file() and not p.is_symlink() and p.resolve().is_relative_to(workspace), "checked_source_path")
         need(blob(p.read_bytes()) == expected, "checked_source_digest")
+    need(source_identity((workspace/VIDEO_ROUTE).read_bytes()) == VIDEO_POSTIMAGE, "reviewed_video_hold_postimage")
     return workspace, tmp / f"hc-feed-stage-{rid}", env
 
 def canonical_check(prior):
@@ -124,6 +148,32 @@ def canonical_check(prior):
 
 def manifest_digest(snapshot):
     return hashlib.sha256(json.dumps(snapshot,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+
+def source_identity(data):
+    return (blob(data), hashlib.sha256(data).hexdigest(), len(data))
+
+def check_preserved(prior, src):
+    # Both earlier production successors remain byte-exact.
+    for name, (_, post) in prior.OVERLAYS.items():
+        dst = src / name
+        need(dst.is_file() and not dst.is_symlink() and blob(dst.read_bytes()) == post,
+             "checkout_fence_preserved")
+    for name, post in D5_ADDITIONS.items():
+        dst = src / name
+        need(dst.is_file() and not dst.is_symlink() and blob(dst.read_bytes()) == post,
+             "signed_delivery_source_preserved")
+
+def successor_manifest(reviewed):
+    # The previously signed/read-back six-file manifest is the trust anchor.
+    # prior.snapshot encodes each file as [SHA-256, mode]; sizes are checked
+    # independently against the exact reviewed pre/post route bytes.
+    need(manifest_digest(reviewed) == AFTER_MANIFEST, "reviewed_overlay_manifest")
+    entry = reviewed.get(VIDEO_ROUTE)
+    need(isinstance(entry,list) and len(entry)==2 and entry[0]==VIDEO_PREIMAGE[1]
+         and entry[1]==0o644, "video_hold_manifest_preimage")
+    expected = dict(reviewed)
+    expected[VIDEO_ROUTE] = [VIDEO_POSTIMAGE[1], entry[1]]
+    return expected
 
 def recover():
     workspace, work, child_env = guard()
@@ -150,10 +200,8 @@ def recover():
     before = prior.snapshot(src)
     need(manifest_digest(before) == BEFORE_MANIFEST, "before_manifest")
     need((src/"package.json").is_file() and (src/"vercel.json").is_file(), "source_root")
-    # Preserve every checkout successor path and reject an earlier archive.
-    for name,(_,post) in prior.OVERLAYS.items():
-        dst = src / name
-        need(dst.is_file() and blob(dst.read_bytes()) == post,"checkout_fence_source")
+    # Preserve every checkout and signed delivery successor path; reject an earlier archive.
+    check_preserved(prior, src)
     need(set(OVERLAY)&set(before) == OVERLAY-ADDED, "feed_overlay_preimage_paths")
     patch = workspace / PATCH
     headers = set()
@@ -177,14 +225,30 @@ def recover():
     need({k for k in before if before[k] != after[k]} == OVERLAY-ADDED, "overlay_changed_paths")
     need(all(after[k][1] == before[k][1] for k in OVERLAY-ADDED), "overlay_mode")
     need(all(after[k][1] == 0o644 for k in ADDED), "overlay_added_mode")
-    for name,(_,post) in prior.OVERLAYS.items():
-        need(blob((src/name).read_bytes()) == post, "checkout_fence_preserved")
+    check_preserved(prior, src)
+    # Add only the exact reviewed #1934 five-line hold to the checked overlay.
+    # The original signed overlay is retained for an independent stage recheck.
+    expected = successor_manifest(after)
+    dst = src / VIDEO_ROUTE
+    old = dst.read_bytes()
+    need(source_identity(old)==VIDEO_PREIMAGE and old.count(VIDEO_ANCHOR)==1,
+         "video_hold_route_preimage")
+    new = old.replace(VIDEO_ANCHOR, VIDEO_HOLD+VIDEO_ANCHOR, 1)
+    need(source_identity(new)==VIDEO_POSTIMAGE
+         and new == (workspace/VIDEO_ROUTE).read_bytes(), "video_hold_route_postimage")
+    dst.write_bytes(new)
+    successor = prior.snapshot(src)
+    need(successor == expected and set(successor)==set(after)
+         and {k for k in after if after[k]!=successor[k]}=={VIDEO_ROUTE},
+         "video_hold_exact_successor")
+    check_preserved(prior, src)
     canonical_check(prior)
     guard()
-    (work / "manifest.json").write_text(json.dumps(after,sort_keys=True))
+    (work / "reviewed-manifest.json").write_text(json.dumps(after,sort_keys=True))
+    (work / "manifest.json").write_text(json.dumps(successor,sort_keys=True))
     (src / ".vercel").mkdir(mode=0o700)
     (src / ".vercel/project.json").write_text(json.dumps({"orgId":prior.TEAM,"projectId":prior.PROJECT,"projectName":"hoopcheck"}))
-    print("RECOVERED_EXACT_VERIFIED_FEED_OVERLAY",flush=True)
+    print("RECOVERED_EXACT_VERIFIED_FEED_OVERLAY_WITH_VIDEO_HOLD_AND_SIGNED_DELIVERY",flush=True)
 
 def stage():
     workspace, work, _ = guard()
@@ -197,8 +261,14 @@ def stage():
     protection = p.get("ssoProtection")
     need(isinstance(protection,dict) and protection.get("deploymentType") == "all_except_custom_domains" and ("enabled" not in protection or protection["enabled"] is True),"project_standard_protection")
     src=work/"source"
-    expected=json.loads((work/"manifest.json").read_text())
-    need(manifest_digest(expected) == AFTER_MANIFEST and prior.snapshot(src,linked=True) == expected,"source_manifest_drift")
+    reviewed=json.loads((work/"reviewed-manifest.json").read_text(), object_pairs_hook=unique_object)
+    expected=successor_manifest(reviewed)
+    need(json.loads((work/"manifest.json").read_text(), object_pairs_hook=unique_object)==expected
+         and prior.snapshot(src,linked=True)==expected, "source_manifest_drift")
+    need(source_identity((src/VIDEO_ROUTE).read_bytes())==VIDEO_POSTIMAGE
+         and (src/VIDEO_ROUTE).read_bytes()==(workspace/VIDEO_ROUTE).read_bytes(),
+         "stage_video_hold_drift")
+    check_preserved(prior, src)
     link=src/".vercel"
     need(not link.is_symlink() and not (link/"project.json").is_symlink() and {p.name for p in link.iterdir()} == {"project.json"} and json.loads((link/"project.json").read_text()) == {"orgId":prior.TEAM,"projectId":prior.PROJECT,"projectName":"hoopcheck"},"link_scope")
     root=pathlib.Path(os.environ["RUNNER_TEMP"]).resolve()/"hc-feed-stage-cli/node_modules"
