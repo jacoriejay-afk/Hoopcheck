@@ -574,7 +574,8 @@
       "review/deletion-advance-checkpoint-prefix-20261230": false,
       "review/deletion-stage7-provider-media-proof-20261230": false,
       "review/deletion-exact-continuation-20261230": false,
-      "review/deletion-production-step8-prerequisites-20261230": false
+      "review/deletion-production-step8-prerequisites-20261230": false,
+      "review/deletion-production-retirement-inventory-20261230": false
     }
   }
 }
