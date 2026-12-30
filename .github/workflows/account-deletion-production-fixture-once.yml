@@ -1,0 +1,59 @@
+name: One protected ordinary production deletion fixture
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: account-deletion-private-production
+  cancel-in-progress: false
+jobs:
+  synthetic:
+    if: >-
+      github.repository == 'jacoriejay-afk/Hoopcheck' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.run_attempt == 1 &&
+      github.actor == 'jacoriejay-afk' &&
+      vars.HOOPCHECK_ACCOUNT_DELETION_PRODUCTION_RUN_ENABLED != 'true'
+    runs-on: ubuntu-latest
+    environment: hoopcheck-privacy-production
+    timeout-minutes: 7
+    env:
+      HC_ORDINARY_PRODUCTION_RUN_ENABLED: ${{ vars.HOOPCHECK_ACCOUNT_DELETION_PRODUCTION_RUN_ENABLED }}
+      HC_D5_PRODUCTION_FIXTURE_RUN_PERMIT: ${{ vars.HC_D5_PRODUCTION_FIXTURE_RUN_PERMIT }}
+      ACCOUNT_DELETION_EXPECTED_PROJECT_REF: ucbdceaieyenljcwlhnj
+      NEXT_PUBLIC_SUPABASE_URL: https://ucbdceaieyenljcwlhnj.supabase.co
+      ACCOUNT_DELETION_APPROVED_POLICY_VERSION: hoopcheck-deletion-v1-owner-approved
+      ACCOUNT_DELETION_WORKER_ENABLED: 'true'
+      ACCOUNT_DELETION_PRIVATE_SCHEDULER_ENABLED: 'true'
+      ACCOUNT_DELETION_PUBLIC_LAUNCH_COMPOSITION_ENABLED: 'true'
+      ACCOUNT_DELETION_ZERO_FINANCIAL_ONLY_ENABLED: 'true'
+      ACCOUNT_DELETION_ORDINARY_ZERO_ARENA_ENABLED: 'true'
+      ACCOUNT_DELETION_ORDINARY_ZERO_REVIEW_ENABLED: 'true'
+      ACCOUNT_DELETION_AUTH_CATALOG_REVOCATION_ENABLED: 'true'
+      ACCOUNT_DELETION_ARENA_ERASURE_ENABLED: 'false'
+      ACCOUNT_DELETION_ARENA_VENUE_ERASURE_ENABLED: 'false'
+      ACCOUNT_DELETION_APPLE_REMOTE_ENABLED: 'false'
+      ACCOUNT_DELETION_APPLE_REMOTE_EFFECTS_ENABLED: 'false'
+      HOOPREELS_PROVIDER_CLEANUP_ENABLED: 'false'
+      HOOPREELS_REVIEWED_MEDIA_PROVIDER_APPROVED: 'false'
+      HOOPCHECK_D5_SIGNED_DELIVERY_WORKER_ENABLED: 'true'
+      HOOPCHECK_FEED_MEDIA_CLEANUP_CAPTURE_REQUIRED: ${{ vars.HOOPCHECK_FEED_MEDIA_CLEANUP_CAPTURE_REQUIRED }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify exact first-attempt owner permit without credentials
+        run: node ops/account-deletion-production-fixture/run.mjs preflight
+      - name: Install existing pinned worker dependencies
+        run: npm ci --ignore-scripts --omit=dev
+      - name: Run only the scoped sterile fixture
+        env:
+          ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY }}
+          ACCOUNT_DELETION_COMPLETION_API_KEY: ${{ secrets.ACCOUNT_DELETION_COMPLETION_API_KEY }}
+          ACCOUNT_DELETION_COMPLETION_ENCRYPTION_KEY: ${{ secrets.ACCOUNT_DELETION_COMPLETION_ENCRYPTION_KEY }}
+        run: node ops/account-deletion-production-fixture/run.mjs run
