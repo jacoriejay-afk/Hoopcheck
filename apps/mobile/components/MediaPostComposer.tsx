@@ -218,6 +218,18 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     }catch{if(current===generation.current)setMessage(ct("recoveryFailed"));}
     finally{if(current===generation.current){working.current=false;setBusy(false);}}
   }
+  const storyReturnStarted=useRef<string|null>(null);
+  useEffect(()=>{
+    if(!storyPublished||storyPublished.owner!==userId||!enabled||cameraPhotoSuspended||busy)return;
+    if(storyReturnStarted.current===userId)return;
+    const scope=captureScope.current.revision;
+    if(!captureScope.current.enabled||captureScope.current.userId!==userId||AppState.currentState!=="active")return;
+    storyReturnStarted.current=userId;
+    void Promise.resolve().then(()=>{
+      if(captureScope.current.enabled&&captureScope.current.userId===userId&&captureScope.current.revision===scope)return onPublished();
+      storyReturnStarted.current=null;
+    }).catch(()=>{storyReturnStarted.current=null;});
+  },[storyPublished,userId,enabled,cameraPhotoSuspended,busy,onPublished]);
   const primaryAction=canPublish&&!localReelDraftOnly?<Button disabled={busy || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || segmentsOpen || originReviewRequired || (!photos.length && !video) || (Boolean(video) && !caption.trim())} onPress={() => void publish()}>{cameraPosting==="feed"?nativeFeatureText(language,"Posting…"):busy?ct("checkingPublication"):reelSourceOnly?ct("postSource"):nativeFeatureText(language,"Post to HoopFeed")}</Button>:null;
   const publishFeedback=<>
     {uploading ? <View style={{ gap: 6 }}>
