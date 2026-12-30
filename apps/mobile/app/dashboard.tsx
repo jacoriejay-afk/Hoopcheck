@@ -19,7 +19,7 @@ import { AlertBell } from "../components/AlertBell";
 import { useActiveScreen } from "../src/native/useActiveScreen";
 import { GlassSurface } from "../components/GlassSurface";
 import { Input, Chip } from "../src/primitives";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Platform, Alert, BackHandler, Keyboard, Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { AppText as Text } from "../components/AppText";
 import Animated, { FadeIn, FadeInUp, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -58,7 +58,8 @@ export default function DashboardScreen() {
   const [headerHeight,setHeaderHeight]=useState<number>();
   const scrollTop=headerHeight??(insets.top+homeChromeHeight);
   const floatingHeader=Platform.OS==="ios";
-  const [search, setSearch] = useState("");
+  const searchDraft = useRef("");
+  const [initialSearch, setInitialSearch] = useState("");
   const activeChrome=useActiveScreen();
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -79,7 +80,11 @@ export default function DashboardScreen() {
   }));
   const edgeScrollStyle=useAnimatedStyle(()=>({opacity:useScrollChrome?scrollProgress.get():0}));
 
-  const closeSearch = useCallback(() => { setSearchOpen(false); Keyboard.dismiss(); }, []);
+  const closeSearch = useCallback(() => {
+    setInitialSearch(searchDraft.current);
+    setSearchOpen(false);
+    Keyboard.dismiss();
+  }, []);
   useFocusEffect(useCallback(() => () => { closeSearch(); setMenuOpen(false); }, [closeSearch]));
   useFocusEffect(useCallback(()=>{
     if(!menuOpen&&!searchOpen)return;
@@ -89,7 +94,11 @@ export default function DashboardScreen() {
     });
     return ()=>back.remove();
   },[closeSearch,menuOpen,searchOpen]));
-  const submitSearch = () => { closeSearch(); router.push({ pathname: "/search", params: { q: search } }); };
+  const submitSearch = (search: string) => {
+    searchDraft.current = search;
+    closeSearch();
+    router.push({ pathname: "/search", params: { q: search } });
+  };
   const [busy, setBusy] = useState(false);
   const { account: currentAccount, retry: retryAccount } = useNativeAccount();
   // Display the verified profile role, not editable auth metadata.
@@ -129,7 +138,7 @@ export default function DashboardScreen() {
     }
   }
 
-  const panel = { backgroundColor: "transparent", borderColor: theme.border };
+  const panel = { backgroundColor: theme.surface, borderColor: theme.border };
 
   return (
     <SafeAreaView edges={["left", "right"]} style={[styles.safe, { backgroundColor: theme.background }]}>
@@ -139,9 +148,10 @@ export default function DashboardScreen() {
           <GlassSurface navigation branded fixedBackdrop clearChrome court={false} edgeTracer={activeChrome?"header":false} testID="tip-off-clear-header" solid={Platform.OS==="android"} motionKey={searchOpen ? "search" : "home"} style={{borderRadius:Platform.OS==="android"?0:searchOpen?18:24,borderWidth:Platform.OS==="android"?0:StyleSheet.hairlineWidth,borderColor:theme.glassBorder}}>
             {searchOpen ? <Animated.View entering={reduced ? undefined : FadeIn.duration(150)} style={{ minHeight:52, paddingHorizontal:10, flexDirection:"row", direction, alignItems:"center", gap:4 }}>
               <Ionicons name="search-outline" size={21} color={theme.accent} />
-              <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" value={search} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search" onChangeText={setSearch} onSubmitEditing={submitSearch}
+              <Input autoFocus accessibilityLabel="Search basketball directory" placeholder="Search basketball…" defaultValue={initialSearch} maxLength={100} autoCapitalize="none" autoCorrect={false} returnKeyType="search"
+                onChangeText={value=>{searchDraft.current=value;}} onSubmitEditing={event=>submitSearch(event.nativeEvent.text)}
                 style={{ flex:1, minWidth:0, paddingHorizontal:4, backgroundColor:"transparent", borderWidth:0, fontSize:16 }} />
-              <Pressable accessibilityRole="button" accessibilityLabel="Show search results" onPress={submitSearch} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="arrow-forward" size={20} color={theme.accent}/></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Show search results" onPress={()=>submitSearch(searchDraft.current)} style={{ width:44, height:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="arrow-forward" size={20} color={theme.accent}/></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" onPress={closeSearch} style={{ minHeight:44, minWidth:44, justifyContent:"center", alignItems:"center" }}><Ionicons name="close" size={23} color={theme.foreground}/></Pressable>
             </Animated.View> : <View style={{minHeight:52,paddingHorizontal:8,paddingVertical:3,
               flexDirection:"row",direction,alignItems:"center",justifyContent:"space-between",gap:3}}>
@@ -182,7 +192,15 @@ export default function DashboardScreen() {
             <ReferenceCategories grid />
           </View>
           {currentAccount ? <>
-          <Pressable accessibilityRole="button" accessibilityLabel="Account tools & support" accessibilityState={{expanded:supportExpanded}} onPress={()=>setSupportExpanded(open=>!open)} style={{minHeight:48,flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Text style={{color:theme.foreground,fontWeight:"700"}}>Account tools &amp; support</Text><Ionicons name={supportExpanded?"chevron-up":"chevron-down"} size={18} color={theme.muted}/></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Account tools & support" accessibilityState={{expanded:supportExpanded}}
+            onPress={()=>setSupportExpanded(open=>!open)}
+            style={({pressed})=>[styles.supportRow,panel,{direction},pressed&&{backgroundColor:theme.accentSurface}]}>
+            <View style={[styles.supportIcon,{backgroundColor:theme.accentSurface}]}>
+              <Ionicons accessible={false} name="settings-outline" size={17} color={theme.accentText}/>
+            </View>
+            <Text style={{flex:1,color:theme.foreground,fontWeight:"700"}}>Account tools &amp; support</Text>
+            <Ionicons accessible={false} name={supportExpanded?"chevron-up":"chevron-down"} size={17} color={theme.muted}/>
+          </Pressable>
           {supportExpanded && !showFanWorkspace ? <RoleHub /> : null}
           </> : null}
           {currentAccount && groupsEnabled ? <View>
@@ -238,7 +256,9 @@ export default function DashboardScreen() {
                 accessibilityLabel={ft(item.label)} onPress={()=>{setMenuOpen(false); if(item.label==="Search") { setSearchOpen(true); } else router.push(item.path);}}
                 style={({pressed})=>({flexDirection:"row",alignItems:"center",gap:10,minHeight:48,
                   paddingHorizontal:12,borderRadius:theme.radius.control,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
-                <Ionicons name={item.icon} size={19} color={theme.accent}/>
+                <View style={[styles.supportIcon,{backgroundColor:theme.accentSurface}]}>
+                  <Ionicons accessible={false} name={item.icon} size={17} color={theme.accentText}/>
+                </View>
                 <Text style={{flex:1,minWidth:0,color:theme.foreground,fontWeight:"700",fontSize:15}}>{ft(item.label)}</Text>
               </Pressable>)}
               </ScrollView>
@@ -267,7 +287,10 @@ const styles = StyleSheet.create({
   rowLabel: { fontSize: 16, fontWeight: "800" },
   detail: { fontSize: 14, lineHeight: 19, marginTop: 2 },
   sectionTitle: { fontSize: 18, fontWeight: "700", marginTop: 18, marginBottom: 8 },
-  account: { borderTopWidth: StyleSheet.hairlineWidth },
+  supportRow: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 8,
+    borderRadius: 18, borderCurve: "continuous", borderWidth: StyleSheet.hairlineWidth },
+  supportIcon: { width: 30, height: 30, borderRadius: 9, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
+  account: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 18, borderCurve: "continuous", overflow: "hidden" },
   identity: { padding: 14, gap: 4 },
   role: { fontSize: 14, textTransform: "capitalize" },
   accountLink: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10 },
