@@ -353,11 +353,23 @@ test("preserveBilling rejects malformed or unreviewed inventory evidence", async
   assert.ok(!state.requests.some(r => r.method === "DELETE"), "no malformed inventory may trigger deletion");
 });
 
-test("removeProviderMedia requires provider catalog absence", async (t) => {
+test("Step 7 requires fenced media absence before Step 8 catalog scrub", async (t) => {
   bindEnv(t);
+  state.rpc.set("prepare_approved_deletion_reels", {ok:true,provider_cleanup_required:false,storage_cleanup_required:false});
+  state.rpc.set("verify_approved_deletion_provider_catalog_absent", false); // valid only at Steps 9/10
   assert.deepEqual(await productionDeletionScope.removeProviderMedia(lease(6), keyFor("remove_user_media")),
     {confirmed: true, receipt: "all_approved_external_media_absent"});
-  state.rpc.set("verify_approved_deletion_provider_catalog_absent", false);
+  assert.ok(state.requests.some(r=>r.url.includes("/rpc/prepare_approved_deletion_reels")));
+  assert.ok(!state.requests.some(r=>r.url.includes("/rpc/verify_approved_deletion_provider_catalog_absent")));
+  for (const value of [
+    {ok:true,provider_cleanup_required:true,storage_cleanup_required:false},
+    {ok:true,provider_cleanup_required:false,storage_cleanup_required:true},
+    {ok:true,provider_cleanup_required:false}, {ok:false}, null
+  ]) {
+    state.rpc.set("prepare_approved_deletion_reels", value);
+    await assert.rejects(productionDeletionScope.removeProviderMedia(lease(6), keyFor("remove_user_media")), /proof unavailable/);
+  }
+  state.rpcError.add("prepare_approved_deletion_reels");
   await assert.rejects(productionDeletionScope.removeProviderMedia(lease(6), keyFor("remove_user_media")), /proof unavailable/);
 });
 

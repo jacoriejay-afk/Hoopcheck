@@ -412,16 +412,21 @@ const preserveBilling: Effect = async (lease, key) => {
 };
 
 const removeProviderMedia: Effect = async (lease, key) => {
-  // Step 7 (scope portion). The composer handles Reel provider cleanup and
-  // the 11-bucket Storage allowlist around this effect. This effect covers
-  // the remaining external/provider surface: the provider catalog (Mux and
-  // connected providers) must be proven absent for the exact subject under
-  // the approved policy. If any provider media remains unresolved, the
-  // catalog proof fails and the step is not confirmed; there is no bypass.
+  // Step 7 must prove the actual provider and processed Storage media absent,
+  // before Step 8 scrubs withdrawn Reel catalog records. The final catalog
+  // RPC requires that Step 8 receipt and is therefore valid only at Steps 9
+  // and 10, where both independent checks remain mandatory.
   effectLease(lease, key, "remove_user_media", 6);
   const admin = adminClient();
   await assertFrozen(lease);
-  await rpcTrue(admin, "verify_approved_deletion_provider_catalog_absent", policyBindings(lease));
+  const result = await admin.rpc("prepare_approved_deletion_reels", bindings(lease));
+  // This fenced Step 7 RPC enforces the exact scope approval and derives
+  // both outstanding-media predicates from the database. Missing or unknown
+  // data is not absence. The composer also rechecks before the checkpoint.
+  if (result.error || result.data?.ok !== true ||
+      result.data.provider_cleanup_required !== false ||
+      result.data.storage_cleanup_required !== false)
+    throw fail("Deletion provider media proof unavailable.");
   await assertFrozen(lease);
   return {confirmed: true as const, receipt: "all_approved_external_media_absent"};
 };
