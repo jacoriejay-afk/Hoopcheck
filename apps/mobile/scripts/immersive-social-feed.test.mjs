@@ -28,11 +28,13 @@ test("comments keep their rows during paging and have one request per post",()=>
   assert.doesNotMatch(row,/feed-comment-thread|renderCommentThread/);
   assert.match(row,/openCommentThread\(post.id,cell\)/);
   assert.match(feed,/const post=commentPost;/);
-  assert.match(feed,/const commentThread=<FeedCommentPanel open=\{Boolean\(post\)\}/);
+  assert.match(feed,/const commentThread=<FeedCommentPanel open=\{Boolean\(post\)&&!commentPanel\?\.inline\}/);
+  assert.match(row,/cell&&focused&&canRead&&blocksVerified&&commentPanel\?\.inline&&commentPanel.scope===scope&&commentPanel.postId===post.id/);
+  assert.doesNotMatch(row,/<CommentTextInput|<FeedCommentAttachmentComposer/);
   assert.match(feed,/if\(Platform\.OS!=="web"\)return <Sheet open=\{open\}/);
   assert.match(feed,/return <Modal visible=\{open\} transparent animationType="none" onRequestClose=\{onClose\}/);
   assert.match(feed,/\{commentThread\}/);
-  assert.match(feed,/\{post \? <View testID="feed-comment-thread"/);
+  assert.match(feed,/\{post && !commentPanel\?\.inline \? <View testID="feed-comment-thread"/);
   assert.match(feed,/const CommentTextInput = Platform\.OS === "web" \? TextInput : BottomSheetTextInput/);
   assert.match(feed,/const commentDraftWritable=canWrite&&!draftLimitReached&&\(draftStorageStatus==="ready"\|\|draftStorageStatus==="write-error"\);/);
   assert.match(feed,/<CommentTextInput editable=\{commentDraftWritable\}/);

@@ -8,11 +8,12 @@ import { MarketPlayerTradingCard } from "./MarketPlayerTradingCard";
 import { useRouter } from "expo-router";
 import { countryFlag } from "../src/countryFlag";
 import { CourtPress } from "./CourtPress";
-import { CourtsideHeroLight } from "./CourtsideHeroLight";
+import { BrandHeading } from "./BrandHeading";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {marketDivisionLabel} from "../../../lib/player-market/market-division-copy";
 import {useEffect,useRef,useState} from "react";
-import {ScrollView,Text,View,Switch,useWindowDimensions} from "react-native";
+import {ScrollView,View,Switch,useWindowDimensions} from "react-native";
+import {AppText as Text} from "./AppText";
 import {useEntryTheme} from "../src/theme";
 import {Button,GlassCard,Input} from "../src/primitives";
 import {type MarketDivision,marketDivisions,type MarketTransport,type MarketJob,type MarketPlayer,type MarketApplication,marketStatusLabel,canWithdraw,validMarketId,normalizeRegions,validAvailability,marketPageSize,marketPositions,marketNextPageAllowed} from "../../../lib/player-market/player-market-client";
@@ -36,22 +37,23 @@ export function PlayerMarketPanel({transport,ownerId,canPlay,canRecruit,initialD
    else if(tab==="players"){const r=await transport<MarketPlayer[]>(divisionEnabled?{action:"discover_division",position,region,offset,division}:{action:"discover",position,region,offset},abort.signal);if(!active)return;if(r.ok){setPlayers(r.data);setMore(marketNextPageAllowed(offset,r.data.length));}else setError(r.error);}
    else if(tab==="applications"&&canPlay){const r=await transport<MarketApplication[]>({action:"my_applications"},abort.signal);if(!active)return;if(r.ok)setApplications(r.data);else setError(r.error);}
   }catch{if(active)setError("Player Market could not be loaded. Try again.");}finally{if(active)setLoading(false);}}
-  const timer=setTimeout(()=>void load(),200);
-  return()=>{active=false;clearTimeout(timer);abort.abort();};
+  const timer=tab==="players"&&region?setTimeout(()=>void load(),200):undefined;
+  if(timer===undefined)void load();
+  return()=>{active=false;if(timer!==undefined)clearTimeout(timer);abort.abort();};
  },[transport,tab,position,region,offset,revision,canPlay,division,divisionEnabled]);
  async function mutate(op:Parameters<MarketTransport>[0],message:string){if(lock.current)return;lock.current=true;setBusy(true);setError("");setNotice("");
   try{const r=await transport(op);if(r.ok){setNotice(message);if(op.action==="apply"||op.action==="withdraw"){setTab("applications");setOffset(0);}setRevision(v=>v+1);}else setError(r.error);}catch{setError("Request failed. Refresh before retrying.");}finally{lock.current=false;setBusy(false);}}
  const identities=useMarketPlayerIdentity(supabase,ownerId,players,process.env.EXPO_PUBLIC_HOOPCHECK_MARKET_PLAYER_IDENTITY_ACCEPTED==="true"&&tab==="players"&&!loading&&!error,nativeEnvironment().supabaseUrl);
  const clubs=useMarketClubIdentity(supabase,ownerId,jobs,process.env.EXPO_PUBLIC_HOOPCHECK_MARKET_CLUB_CRESTS_ACCEPTED==="true"&&tab==="jobs"&&!loading&&!error,nativeEnvironment().supabaseUrl);
  const headline=marketHeadline(canPlay,canRecruit);
- const label={color:t.foreground,fontSize:15};const muted={color:t.muted,fontSize:13};
- const card={gap:9,padding:14,borderWidth:1,borderColor:t.border,borderRadius:16,backgroundColor:t.surface,borderStartWidth:3,borderStartColor:t.accent} as const;
+ const label={color:t.foreground,...t.type.body};const muted={color:t.muted,...t.type.metadata};
+ const card={gap:t.spacing.sm,padding:t.spacing.sm,borderWidth:t.rule,borderColor:t.border,borderRadius:t.radius.card,backgroundColor:t.surface} as const;
  const tile={width:48,height:48,borderRadius:14,backgroundColor:t.accentSurface,borderWidth:1,borderColor:t.border,alignItems:"center",justifyContent:"center"} as const;
  const tags={flexDirection:"row",flexWrap:"wrap",gap:6} as const;
  const chip={color:t.accentText,backgroundColor:t.accentSurface,borderRadius:8,paddingVertical:4,paddingHorizontal:8,fontSize:12,fontWeight:"700"} as const;
- return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{direction,padding:16,paddingBottom:32,gap:12,width:"100%",maxWidth:760,alignSelf:"center",backgroundColor:t.background}}>
- <View style={{backgroundColor:t.surface,padding:14,borderBottomWidth:3,borderBottomColor:t.button,borderRadius:t.radius.card,gap:7,overflow:"hidden"}}><CourtsideHeroLight/><View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:"absolute",end:-38,top:-52,width:162,height:162,borderRadius:81,borderWidth:1,borderColor:t.accentText,opacity:.25}}/><Text style={{color:t.accentText,fontSize:11,fontWeight:"800",letterSpacing:2}}>{headline.lane}</Text><Text accessibilityRole="header" style={{...t.type.title,color:t.foreground}}>PLAYER MARKET</Text><Text style={{...muted,color:t.muted}}>{headline.detail}</Text></View>
- <ScrollView horizontal={fontScale<1.4} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" accessibilityRole="tablist" contentContainerStyle={{flexDirection:fontScale>=1.4?"column":"row",gap:6,paddingVertical:2}}>{([["jobs","Job board"],["players","Open to offers"],...(canPlay?[["applications","Applications"],["availability","Open to offers"]]:[])] as [Tab,string][]).map(([key,title])=><CourtPress key={key} accessibilityRole="tab" aria-selected={tab===key} accessibilityState={{selected:tab===key,disabled:busy}} disabled={busy} onPress={()=>{if(tab!==key){setTab(key);setOffset(0);setNotice("");}}} style={{minHeight:44,justifyContent:"center",paddingHorizontal:14,borderRadius:12,borderWidth:1,borderColor:tab===key?t.accent:t.border,backgroundColor:tab===key?t.accentSurface:t.surface}}><Text style={{color:tab===key?t.accentText:t.foreground,fontWeight:"700",fontSize:14}}>{title}</Text></CourtPress>)}</ScrollView>
+ return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{direction,padding:t.spacing.md,paddingBottom:t.spacing.xxl,gap:t.spacing.sm,width:"100%",maxWidth:760,alignSelf:"center",backgroundColor:t.background}}>
+ <View style={{gap:t.spacing.xs}}><BrandHeading accessibilityRole="header" size="navigation">PLAYER MARKET</BrandHeading><Text style={muted}>{headline.detail}</Text></View>
+ <ScrollView horizontal={fontScale<1.4} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" accessibilityRole="tablist" contentContainerStyle={{flexDirection:fontScale>=1.4?"column":"row",gap:6,paddingVertical:2}}>{([["jobs","Job board"],["players","Available players"],...(canPlay?[["applications","Applications"],["availability","Open to offers"]]:[])] as [Tab,string][]).map(([key,title])=><CourtPress key={key} accessibilityRole="tab" aria-selected={tab===key} accessibilityState={{selected:tab===key,disabled:busy}} disabled={busy} onPress={()=>{if(tab!==key){setTab(key);setOffset(0);setNotice("");}}} style={{minHeight:44,justifyContent:"center",paddingHorizontal:14,borderBottomWidth:2,borderBottomColor:tab===key?t.accent:t.border}}><Text style={{color:tab===key?t.accentText:t.foreground,fontWeight:"700",fontSize:14}}>{title}</Text></CourtPress>)}</ScrollView>
  {divisionEnabled&&(tab==="jobs"||tab==="players")&&<View style={tags}>{marketDivisions.map(value=><CourtPress key={value} accessibilityRole="button" accessibilityState={{selected:division===value,disabled:busy}} disabled={busy} onPress={()=>{setOffset(0);setDivision(value);}} style={{minHeight:44,minWidth:44,paddingHorizontal:12,borderRadius:12,borderWidth:1,borderColor:division===value?t.accent:t.border,backgroundColor:division===value?t.accentSurface:t.surface,justifyContent:"center"}}><Text style={{color:division===value?t.accentText:t.foreground,fontWeight:"700"}}>{marketDivisionLabel(language,value)}</Text></CourtPress>)}</View>}
  {(tab==="jobs"||tab==="players")&&<View style={{gap:5}}><Text style={muted}>Position</Text><View style={tags}>{marketPositions.map(p=><CourtPress key={p||"all"} accessibilityRole="button" accessibilityState={{selected:position===p,disabled:busy}} disabled={busy} onPress={()=>{setPosition(p);setOffset(0);}} style={{minHeight:44,minWidth:44,paddingHorizontal:12,borderRadius:12,borderWidth:1,borderColor:position===p?t.accent:t.border,backgroundColor:position===p?t.accentSurface:t.surface,justifyContent:"center"}}><Text style={{color:position===p?t.accentText:t.foreground,fontWeight:"700"}}>{p||"All"}</Text></CourtPress>)}</View></View>}
  {tab==="players"&&<Input value={region} maxLength={80} placeholder="Preferred region" accessibilityLabel="Filter by region" onChangeText={v=>{setRegion(v);setOffset(0);}}/>}

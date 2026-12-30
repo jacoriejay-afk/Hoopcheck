@@ -1,12 +1,14 @@
 import {recruitingBoard,recruitingBoardCopy,formatBoardCounts} from "../../../lib/player-market/recruiting-board";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {useEffect,useRef,useState} from "react";
-import {ScrollView,Text,View} from "react-native";
+import {ScrollView,View} from "react-native";
+import {AppText as Text} from "./AppText";
+import {BrandHeading} from "./BrandHeading";
 import {Button,GlassCard,Input} from "../src/primitives";
 import {useEntryTheme} from "../src/theme";
 import {type MarketTransport,type MarketRecruiterTeam,type MarketRecruiterJob,type MarketRecruiterApplicant,marketStatusLabel,marketPageSize,validRecruiterPage,marketNextPageAllowed,confirmRecruiterMutation} from "../../../lib/player-market/player-market-client";
 export function RecruiterMarketPanel({transport,direction="ltr",showPremiumBoard=false}:{transport:MarketTransport;direction?:"ltr"|"rtl";showPremiumBoard?:boolean}){
- const t=useEntryTheme(),label={color:t.foreground,fontSize:16},muted={color:t.muted,fontSize:14};
+ const t=useEntryTheme(),label={color:t.foreground,...t.type.body},muted={color:t.muted,...t.type.metadata};
  const {language}=useNativeLanguage();
  const boardText=recruitingBoardCopy(language);
  const [teams,setTeams]=useState<MarketRecruiterTeam[]>([]),[jobs,setJobs]=useState<MarketRecruiterJob[]>([]),[applicants,setApplicants]=useState<MarketRecruiterApplicant[]>([]);
@@ -48,8 +50,8 @@ export function RecruiterMarketPanel({transport,direction="ltr",showPremiumBoard
  }
  function saveDraft(){const stamp=Date.parse(deadline+"T23:59:59Z");if(!/^\d{4}-\d{2}-\d{2}$/.test(deadline)||!Number.isFinite(stamp)||new Date(stamp).toISOString().slice(0,10)!==deadline||stamp<=Date.now()||!teams.some(x=>x.team_id===team)||title.trim().length<3||!position.trim()||!description.trim()){setError("Complete the required fields and choose a future UTC deadline.");return;}void mutate({action:"draft_job",teamId:team,title,position,description,deadline:new Date(stamp).toISOString()},"Draft saved for review.");}
  const board=showPremiumBoard&&!loading&&!error?recruitingBoard(teams,jobs,selected,applicants,boardClock):null;
- return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{direction,padding:16,paddingBottom:32,gap:12,width:"100%",maxWidth:760,alignSelf:"center",backgroundColor:t.background}}>
- <View style={{backgroundColor:t.entityHero.background,borderRadius:16,padding:18,gap:8,borderBottomWidth:3,borderBottomColor:t.button,overflow:"hidden"}}><View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{position:"absolute",end:-38,top:-52,width:162,height:162,borderRadius:81,borderWidth:1,borderColor:t.accentSoft,opacity:.25}}/><Text style={{color:t.accentSoft,fontWeight:"800",fontSize:11,letterSpacing:2}}>CLUB RECRUITMENT</Text><Text accessibilityRole="header" style={{...t.type.display,color:t.entityHero.ink}}>Recruiter HQ</Text><Text style={{...muted,color:t.entityHero.muted}}>Authorized teams only. New vacancies remain drafts until verification and moderation.</Text></View>
+ return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{direction,padding:t.spacing.md,paddingBottom:t.spacing.xxl,gap:t.spacing.sm,width:"100%",maxWidth:760,alignSelf:"center",backgroundColor:t.background}}>
+ <View style={{gap:t.spacing.xs}}><BrandHeading accessibilityRole="header" size="navigation">Recruiter HQ</BrandHeading><Text style={muted}>Authorized teams only. New vacancies remain drafts until verification and moderation.</Text></View>
  {error?<><Text accessibilityRole="alert" style={label}>{error}</Text><Button secondary disabled={busy} onPress={()=>setRevision(v=>v+1)}>Refresh and check status</Button></>:null}{notice?<Text accessibilityLiveRegion="polite" style={label}>{notice}</Text>:null}{loading?<Text style={muted}>Loading…</Text>:null}
  {board?<GlassCard style={{gap:8}}>
   <Text accessibilityRole="header" style={{...t.type.section,color:t.foreground}}>{boardText.title}</Text>
