@@ -353,11 +353,23 @@ test("preserveBilling rejects malformed or unreviewed inventory evidence", async
   assert.ok(!state.requests.some(r => r.method === "DELETE"), "no malformed inventory may trigger deletion");
 });
 
-test("removeProviderMedia requires provider catalog absence", async (t) => {
+test("Step 7 requires fenced media absence before Step 8 catalog scrub", async (t) => {
   bindEnv(t);
+  state.rpc.set("prepare_approved_deletion_reels", {ok:true,provider_cleanup_required:false,storage_cleanup_required:false});
+  state.rpc.set("verify_approved_deletion_provider_catalog_absent", false); // valid only at Steps 9/10
   assert.deepEqual(await productionDeletionScope.removeProviderMedia(lease(6), keyFor("remove_user_media")),
     {confirmed: true, receipt: "all_approved_external_media_absent"});
-  state.rpc.set("verify_approved_deletion_provider_catalog_absent", false);
+  assert.ok(state.requests.some(r=>r.url.includes("/rpc/prepare_approved_deletion_reels")));
+  assert.ok(!state.requests.some(r=>r.url.includes("/rpc/verify_approved_deletion_provider_catalog_absent")));
+  for (const value of [
+    {ok:true,provider_cleanup_required:true,storage_cleanup_required:false},
+    {ok:true,provider_cleanup_required:false,storage_cleanup_required:true},
+    {ok:true,provider_cleanup_required:false}, {ok:false}, null
+  ]) {
+    state.rpc.set("prepare_approved_deletion_reels", value);
+    await assert.rejects(productionDeletionScope.removeProviderMedia(lease(6), keyFor("remove_user_media")), /proof unavailable/);
+  }
+  state.rpcError.add("prepare_approved_deletion_reels");
   await assert.rejects(productionDeletionScope.removeProviderMedia(lease(6), keyFor("remove_user_media")), /proof unavailable/);
 });
 
@@ -451,6 +463,7 @@ test("actual composer plus production guards preserve exact lease prefix through
  const obj={id:"44444444-4444-4444-8444-444444444444",bucket:"profile-avatars",path:ownerId+"/fixture.png",ownerId,version:"v1"};
  for(const [step,withObject,stale,badPrefix] of [[3,false,false,false],[6,false,false,false],[6,true,false,false],[8,false,false,false],[6,true,true,false],[6,true,false,true]]){
   resetState();let current=withObject?obj:null,user=true,active=true;const checkpoints=[],effects=[],diagnostics=[];
+  state.rpc.set("prepare_approved_deletion_reels",{ok:true,provider_cleanup_required:false,storage_cleanup_required:false}); // independent production-scope fetch client
   if(stale)state.rpc.set("assert_account_deletion_worker",false);
   const completed=deletionSteps.slice(0,step);if(badPrefix)completed[0]=deletionSteps[1];
   const ok=data=>({data,error:null});
@@ -461,7 +474,7 @@ test("actual composer plus production guards preserve exact lease prefix through
     if(name==="checkpoint_account_deletion_worker"){
      checkpoints.push([args.p_step,args.p_receipt]);active=false;state.rpc.set("assert_account_deletion_worker",false);return Promise.resolve(ok(true));
     }
-    if(name==="prepare_approved_deletion_reels")return Promise.resolve(ok({ok:true,provider_cleanup_required:false}));
+    if(name==="prepare_approved_deletion_reels")return Promise.resolve(ok({ok:true,provider_cleanup_required:false,storage_cleanup_required:false}));
     if(name==="deletion_dm_media_cleanup_bridge")return Promise.resolve(ok(args.p_action==="confirm"?{confirmed:true,paths:[]}:[]));
     if(name==="read_approved_deletion_storage")return {abortSignal:async()=>{
      if(args.p_action==="plan")return ok({requestId,ownerId,policyVersion:POLICY,objects:current?[current]:[]});
