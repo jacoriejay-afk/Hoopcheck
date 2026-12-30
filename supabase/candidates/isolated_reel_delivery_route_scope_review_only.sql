@@ -27,6 +27,25 @@ BEGIN
  THEN RAISE EXCEPTION 'App Review scope not idle'; END IF;
  IF to_regclass('public.hoopfeed_post_shares') IS NOT NULL OR to_regprocedure('public.hoopfeed_send_share_atomic(uuid,uuid,uuid)') IS NOT NULL
  THEN RAISE EXCEPTION 'Share baseline changed; re-review exact original-media route'; END IF;
+ IF (SELECT count(*) FROM pg_trigger WHERE tgrelid='public.subscriptions'::regclass AND NOT tgisinternal)<>1 OR
+ NOT EXISTS(SELECT FROM pg_trigger WHERE tgrelid='public.subscriptions'::regclass AND NOT tgisinternal AND md5(pg_get_triggerdef(oid))='c64f603b9216a7ccf51cb1a1377264aa' AND tgenabled='O') OR
+ EXISTS(SELECT FROM pg_rules WHERE schemaname='public' AND tablename='subscriptions')
+ THEN RAISE EXCEPTION 'Exact isolated manual entitlement writer set changed'; END IF;
+ IF NOT EXISTS(SELECT FROM auth.users u JOIN public.profiles p ON p.id=u.id
+ WHERE u.id='ccab2fb6-534c-443b-b72f-b3316e906cff' AND u.email LIKE '%@example.invalid' AND u.email_confirmed_at IS NOT NULL
+ AND u.role='authenticated' AND NOT u.is_anonymous AND (u.banned_until IS NULL OR u.banned_until<=now())
+ AND p.display_name ~* 'synthetic|fixture|test' AND p.is_adult IS TRUE AND p.account_type='player' AND p.moderation_status='normal' AND p.profile_visibility='public')
+ OR EXISTS(SELECT FROM public.account_deletion_requests WHERE user_id='ccab2fb6-534c-443b-b72f-b3316e906cff' AND status IN ('pending','processing','failed','completed'))
+ OR EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts WHERE owner_id='ccab2fb6-534c-443b-b72f-b3316e906cff')
+ OR (SELECT count(*) FROM public.subscriptions WHERE user_id='ccab2fb6-534c-443b-b72f-b3316e906cff')<>1
+ OR NOT EXISTS(SELECT FROM public.subscriptions s JOIN public.membership_authorizations a ON a.id=s.id AND a.user_id=s.user_id
+ WHERE s.id='d1d35582-f2b2-4ba9-afec-e69e3be02852' AND s.user_id='ccab2fb6-534c-443b-b72f-b3316e906cff'
+ AND s.stripe_customer_id IS NULL AND s.stripe_subscription_id IS NULL AND s.stripe_price_id IS NULL AND s.plan='pro' AND s.status='active' AND s.access_status='pro'
+ AND s.billing_interval='month' AND s.cancel_at_period_end IS TRUE AND s.created_at='2026-12-28T15:32:24.96693+00:00'::timestamptz AND s.updated_at=s.created_at
+ AND s.current_period_end='2026-12-29T15:32:24.96693+00:00'::timestamptz AND s.current_period_end<now()
+ AND a.provider='manual' AND a.current_period_end=s.current_period_end AND a.plan=s.plan AND a.status=s.status AND a.access_status=s.access_status
+ AND a.billing_interval=s.billing_interval AND a.cancel_at_period_end=s.cancel_at_period_end)
+ THEN RAISE EXCEPTION 'Exact prior synthetic manual entitlement not in expired baseline'; END IF;
  IF NOT EXISTS(SELECT FROM public.feed_posts WHERE id='cc0aac88-133f-47ea-b9f1-316e30736161' AND author_id='ccab2fb6-534c-443b-b72f-b3316e906cff' AND status='approved' AND shared_post_id IS NULL AND expires_at IS NULL AND post_kind IS DISTINCT FROM 'story' AND community_visible IS FALSE)
  THEN RAISE EXCEPTION 'Exact original noncommunity synthetic source absent'; END IF;
  IF NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.storage_work WHERE post_id='cc0aac88-133f-47ea-b9f1-316e30736161' AND owner_id='ccab2fb6-534c-443b-b72f-b3316e906cff' AND fence='81f1c335-dc35-469e-9476-2e9f3dd82c4d' AND audio IS FALSE AND state='approved' AND video_sha256='8c90572ccfe20a842ee59b6f57bc8f6339937e908ac09deac6fa15807337ae54' AND thumbnail_sha256='735881a82c5e0a60b13e4757229d37e9a5d8ee0afbfba0ba09244c5668eb3a38' AND hoopcheck_reel_submission_private.storage_outputs_current(post_id))

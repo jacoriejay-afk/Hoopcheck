@@ -34,8 +34,15 @@ const stableOwnerGrant=(r)=>r?.id===ownerGrantId&&r.user_id===owner&&r.stripe_cu
  r.cancel_at_period_end===true&&r.billing_interval==="month"&&sameInstant(r.created_at,ownerGrantCreated)&&
  sameInstant(r.updated_at,ownerGrantCreated);
 const readOwnerGrant=async()=>{
- const rows=await admin.from("subscriptions").select("id,user_id,stripe_customer_id,stripe_subscription_id,stripe_price_id,plan,status,access_status,current_period_end,billing_interval,cancel_at_period_end,created_at,updated_at").eq("user_id",owner).limit(2);
+ const [rows,authority]=await Promise.all([
+  admin.from("subscriptions").select("id,user_id,stripe_customer_id,stripe_subscription_id,stripe_price_id,plan,status,access_status,current_period_end,billing_interval,cancel_at_period_end,created_at,updated_at").eq("user_id",owner).limit(2),
+  admin.from("membership_authorizations").select("id,user_id,provider,plan,status,access_status,current_period_end,billing_interval,cancel_at_period_end").eq("user_id",owner).limit(2)
+ ]);
  check(!rows.error&&rows.data?.length===1&&stableOwnerGrant(rows.data[0]));
+ const a=authority.data?.[0];
+ check(!authority.error&&authority.data.length===1&&a.id===ownerGrantId&&a.user_id===owner&&a.provider==="manual"&&
+  a.plan==="pro"&&a.status==="active"&&a.access_status==="pro"&&a.cancel_at_period_end===true&&a.billing_interval==="month"&&
+  sameInstant(a.current_period_end,rows.data[0].current_period_end));
  return rows.data[0];
 };
 const exactOwnerGrantUpdate=(oldExpiry,newExpiry)=>admin.from("subscriptions").update({current_period_end:newExpiry})
@@ -52,8 +59,9 @@ async function verifyFixtureOwner(){
  profile.data.account_type==="player"&&profile.data.is_adult===true&&profile.data.moderation_status==="normal"&&profile.data.profile_visibility==="public");
 }
 try{
- check(admin&&process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REF==="refs/heads/main"
-  &&process.env.HOOPREELS_STORAGE_DELIVERY_QUALIFICATION==="exact-test-v1");
+ check(admin&&process.env.GITHUB_ACTIONS==="true"&&process.env.GITHUB_REF==="refs/heads/main"&&
+  process.env.GITHUB_REPOSITORY==="jacoriejay-afk/Hoopcheck"&&process.env.GITHUB_EVENT_NAME==="workflow_dispatch"&&
+  process.env.GITHUB_RUN_ATTEMPT==="1"&&process.env.HOOPREELS_STORAGE_DELIVERY_QUALIFICATION==="exact-test-v1");
  // The exact project-bound legacy service JWT has no user subject. An
  // operator-created synthetic edge must not emit a follower notification.
  const claims=JSON.parse(Buffer.from(key.split(".")[1],"base64url").toString("utf8"));
