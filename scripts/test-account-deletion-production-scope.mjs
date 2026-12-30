@@ -473,7 +473,7 @@ test("actual composer plus production guards preserve exact lease prefix through
     if(name==="checkpoint_account_deletion_worker"){
      checkpoints.push([args.p_step,args.p_receipt]);active=false;state.rpc.set("assert_account_deletion_worker",false);return Promise.resolve(ok(true));
     }
-    if(name==="prepare_approved_deletion_reels")return Promise.resolve(ok({ok:true,provider_cleanup_required:false}));
+    if(name==="prepare_approved_deletion_reels")return Promise.resolve(ok({ok:true,provider_cleanup_required:false,storage_cleanup_required:false}));
     if(name==="deletion_dm_media_cleanup_bridge")return Promise.resolve(ok(args.p_action==="confirm"?{confirmed:true,paths:[]}:[]));
     if(name==="read_approved_deletion_storage")return {abortSignal:async()=>{
      if(args.p_action==="plan")return ok({requestId,ownerId,policyVersion:POLICY,objects:current?[current]:[]});
