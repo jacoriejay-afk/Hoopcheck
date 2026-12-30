@@ -38,19 +38,20 @@ const env={
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"sb_publishable_fixture",SUPABASE_SERVICE_ROLE_KEY:"sb_secret_fixture",
   HOOPCHECK_APP_REVIEW_PUBLIC_KEY_SHA256:crypto.createHash("sha256").update("sb_publishable_fixture").digest("hex"),
   HOOPCHECK_APP_REVIEW_SERVICE_KEY_SHA256:crypto.createHash("sha256").update("sb_secret_fixture").digest("hex"),
+  HOOPCHECK_APP_REVIEW_HOME_FEED_ENABLED:"true",HOOPCHECK_APP_REVIEW_API_ORIGIN_APPROVAL_SHA256:"a".repeat(64),
   HOOPCHECK_APP_REVIEW_CAPTCHA_ENABLED:"true",NEXT_PUBLIC_APP_REVIEW_TURNSTILE_SITE_KEY:"review-fixture",
   NEXT_PUBLIC_AUTH_TURNSTILE_SITE_KEY:"ordinary-fixture",
 };
 const cohort=proof.issueVerifiedReviewCohort(admission.reviewCohortFor(admission.reviewAdmission(env,now),env),core.readReviewSession(context,token(),now),now);
 const signed={authorization:"Bearer "+token(),"x-hoopcheck-review-cohort":cohort};
 const allowed=[
- ["/api/mobile/review/cohort","POST"],["/api/mobile/bootstrap","GET"],["/api/membership","GET"],
+ ["/api/mobile/review/cohort","POST"],["/api/mobile/review/home-feed","POST"],["/api/mobile/bootstrap","GET"],["/api/membership","GET"],
  ["/api/mobile/purchases/config","GET"],["/api/mobile/purchases/intent","POST"],["/api/mobile/purchases/sync","POST"],
 ];
 const fixture=()=>{
  let calls=0;return {calls:()=>calls,run:(url,method="GET",headers=signed,config=env)=>gateway.reviewOnlyProxy(new NextRequest(url,{method,headers}),async()=>{calls++;return NextResponse.json({ordinaryGuardReached:true});},config,now)};
 };
-test("actual dedicated gateway is default-deny regardless of caller and admits exactly six signed method/origin paths",async()=>{
+test("actual dedicated gateway is default-deny regardless of caller and admits exactly seven signed method/origin paths",async()=>{
  const f=fixture();
  for(const config of [{},{HOOPCHECK_APP_REVIEW_BILLING_ENABLED:"false"},{...env,HOOPCHECK_APP_REVIEW_COHORT_READY:"false"},{...env,VERCEL_ENV:"production"},{...env,NEXT_PUBLIC_SUPABASE_URL:core.PRODUCTION_SUPABASE_ORIGIN},{...env,STRIPE_SECRET_KEY:"never-read"},{...env,APPLE_AUTHORIZATION_VAULT_KEY:"never-read"},{...env,MUX_TOKEN_ID:"never-read"}])
    for(const [path,method] of allowed)assert.equal((await f.run(api+path,method,signed,config)).status,403);
@@ -63,14 +64,24 @@ test("actual dedicated gateway is default-deny regardless of caller and admits e
     assert.equal((await f.run(url,method)).status,403);
   assert.equal((await f.run(api+path,method,{authorization:"Bearer "+token({iss:"https://foreign.supabase.co/auth/v1"}),"x-hoopcheck-review-cohort":cohort})).status,403);
  }
- assert.equal(f.calls(),6);
+ assert.equal(f.calls(),7);
  for(const p of ["/","/login","/pricing","/alerts","/privacy","/terms","/teams/fixture","/teams/fixture/review",
  "/api/stripe/webhook","/api/stripe/checkout","/api/apple/notifications","/api/mobile/play/purchases/verify",
  "/api/account/deletion","/api/internal/account-deletion-apple-step6","/api/internal/dm-media-machine-backend",
  "/_next/image","/_next/data/fixture/teams.json","/favicon.ico","/robots.txt","/public/file.js","/unknown.with.dot"]){
   const res=await f.run(api+p);assert.equal(res.status,403,p);assert.match(res.headers.get("cache-control"),/no-store/);
  }
- assert.equal(f.calls(),6);
+ assert.equal(f.calls(),7);
+});
+test("Home/Feed gateway requires dedicated Preview, exact origin approval, no body or alternate credentials",async()=>{
+ const f=fixture(),path="/api/mobile/review/home-feed";
+ assert.equal((await f.run(api+path,"POST")).status,200);
+ for(const cfg of [{...env,HOOPCHECK_APP_REVIEW_HOME_FEED_ENABLED:"false"},{...env,HOOPCHECK_APP_REVIEW_API_ORIGIN_APPROVAL_SHA256:undefined},{...env,HOOPCHECK_APP_REVIEW_API_ORIGIN_APPROVAL_SHA256:"0".repeat(64)},{...env,VERCEL_ENV:undefined},{...env,VERCEL_TARGET_ENV:undefined},{...env,HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:api+"/"},{...env,SUPABASE_SERVICE_ROLE_KEY:"sb_secret_foreign"}])
+  assert.equal((await f.run(api+path,"POST",signed,cfg)).status,403);
+ for(const headers of [{...signed,cookie:"fixture=x"},{...signed,"x-hoopcheck-dm-oidc":"fixture"},{...signed,"x-hoopcheck-apple-step6-oidc":"fixture"}])
+  assert.equal((await f.run(api+path,"POST",headers)).status,403);
+ const res=await gateway.reviewOnlyProxy(new NextRequest(api+path,{method:"POST",headers:signed,body:"{}"}),async()=>{throw Error("body must not reach ordinary proxy");},env,now);
+ assert.equal(res.status,403);assert.equal(f.calls(),1);
 });
 test("actual dedicated wrapper delegates admitted calls to unchanged ordinary MFA proxy, never to a substitute grant",async()=>{
  const machine=await import(pathToFileURL(join(sourceRoot,"lib/server/dm-machine-oidc-header.mjs")));

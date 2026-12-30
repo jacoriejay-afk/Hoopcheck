@@ -5,7 +5,8 @@ import { createAppleReviewContext, readReviewSession, type ReviewContext, type R
 
 export type ReviewAdmission = Readonly<{ context: ReviewContext; owner: string; expiresAt: number }>;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const reviewPaths = new Set(["/api/mobile/purchases/config","/api/mobile/purchases/intent","/api/mobile/purchases/sync","/api/membership","/api/mobile/bootstrap"]);
+export const reviewHomeFeedPath = "/api/mobile/review/home-feed";
+const reviewPaths = new Set(["/api/mobile/purchases/config","/api/mobile/purchases/intent","/api/mobile/purchases/sync","/api/membership","/api/mobile/bootstrap",reviewHomeFeedPath]);
 const MAX_REVIEW_DURATION = 14 * 24 * 60 * 60 * 1000;
 
 // Review is an API-only dedicated nonproduction deployment at this stage.
@@ -15,6 +16,7 @@ const MAX_REVIEW_DURATION = 14 * 24 * 60 * 60 * 1000;
 // Auth, MFA, active session, cohort proof/lease and the exact resource owner.
 const reviewGatewayMethods = new Map([
   ["/api/mobile/review/cohort","POST"],
+  [reviewHomeFeedPath,"POST"],
   ["/api/mobile/bootstrap","GET"],
   ["/api/membership","GET"],
   ["/api/mobile/purchases/config","GET"],
@@ -47,6 +49,7 @@ export function reviewDeploymentGateway(request: Request, routedPath: string, en
     if(!token)return "deny";
     const session=readReviewSession(admission.context,token,now);
     if(session.owner!==admission.owner)return "deny";
+    if(routedPath===reviewHomeFeedPath) requireReviewHomeFeedOrigin(admission,request,env,now);
     if(routedPath==="/api/mobile/review/cohort") {
       if(request.body!==null)return "deny";
     } else {
@@ -60,6 +63,33 @@ export function reviewDeploymentGateway(request: Request, routedPath: string, en
 }
 
 const deny = (): never => { throw Error("The isolated review account is unavailable."); };
+
+// Home/Feed is an explicitly forward-gated, read-only isolated API slice,
+// not a generic public REST proxy. These server-owned values are populated
+// only from the independently reviewed #1995 origin approval packet; the
+// signed database lease independently binds that same origin/generation.
+export function requireReviewHomeFeedOrigin(admission: ReviewAdmission, request: Request,
+  env: Record<string,string|undefined> = process.env, now = Date.now()) {
+  const current=reviewAdmission(env,now);
+  const approval=env.HOOPCHECK_APP_REVIEW_API_ORIGIN_APPROVAL_SHA256;
+  if(!current || current.owner!==admission.owner || current.expiresAt!==admission.expiresAt ||
+     current.context.api!==admission.context.api || current.context.issuer!==admission.context.issuer ||
+     env.HOOPCHECK_APP_REVIEW_HOME_FEED_ENABLED!=="true" ||
+     env.VERCEL_ENV!=="preview" || env.VERCEL_TARGET_ENV!=="preview" ||
+     ["STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SECRET","MUX_TOKEN_ID","MUX_TOKEN_SECRET","APPLE_AUTHORIZATION_VAULT_KEY"].some(name=>env[name]!==undefined) ||
+     env.HOOPCHECK_APP_REVIEW_API_ORIGIN!==current.context.api ||
+     env.HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN!==current.context.api ||
+     typeof approval!=="string" || !/^[a-f0-9]{64}$/.test(approval) || approval==="0".repeat(64) ||
+     request.url!==current.context.api+reviewHomeFeedPath || request.method!=="POST" ||
+     request.body!==null || request.signal.aborted ||
+     ["cookie","x-hoopcheck-apple-step6-oidc","x-hoopcheck-dm-oidc"].some(name=>request.headers.has(name)))
+    return deny();
+  // Both required keys must match the independent exact Test project pins;
+  // a service key is never passed to the Home/Feed read handler.
+  requireReviewDatabaseKey(current,env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY??"","publishable",env);
+  requireReviewDatabaseKey(current,env.SUPABASE_SERVICE_ROLE_KEY??"","service",env);
+  return approval;
+}
 
 // Server-owned, default-off enrollment. All four settings must be separately
 // configured in the isolated deployment; no value is accepted from the

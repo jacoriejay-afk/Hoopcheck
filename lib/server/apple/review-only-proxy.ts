@@ -8,7 +8,7 @@ const denied = () => NextResponse.json({ error: "The isolated review account is 
 
 // Only the dedicated deployment wrapper uses this gateway. Missing enrollment,
 // expiry, incomplete cohort or production configuration never becomes ordinary.
-// The actual six API handlers still execute the existing gateway + MFA proxy
+// The exact seven API handlers still execute the existing gateway + MFA proxy
 // and their independent signed Auth, active-session and transaction checks.
 export async function reviewOnlyProxy(
   request: NextRequest,
