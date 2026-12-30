@@ -114,7 +114,7 @@ export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string
       <Image accessible={false} source={mark} resizeMode="contain" fadeDuration={0}
         style={{width:48,height:48,marginStart:14}}/>
     </View>:null}
-    <Animated.View style={[{gap:6,minWidth:0,marginEnd:showCourt?78:0,alignItems:"flex-start"},!reduced&&active&&Platform.OS==="ios"?arrivalStyle:undefined]}>
+    <Animated.View style={[{gap:6,minWidth:0,marginEnd:showCourt?88:0,alignItems:"flex-start"},!reduced&&active&&Platform.OS==="ios"?arrivalStyle:undefined]}>
       <Text accessible={false} importantForAccessibility="no" style={{...theme.type.caption,fontWeight:"600",color:theme.muted,maxWidth:"100%"}}>{date}</Text>
       <BrandHeading size="page" tone={theme.foreground} accessibilityRole="header" accessibilityLabel={label}
         style={{textAlign:rtl?"right":"left",maxWidth:"100%"}}>{identity}</BrandHeading>
