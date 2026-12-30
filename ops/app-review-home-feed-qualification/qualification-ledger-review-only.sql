@@ -38,7 +38,7 @@ CREATE TABLE hoopcheck_app_review_qualification.permit(
  sql_blob text NOT NULL CHECK(sql_blob='7759e322cd5664921f5023abc9e3af6aa402cba7'),
  run_id text NOT NULL CHECK(run_id~'^[1-9][0-9]{0,19}$'),
  revision text NOT NULL CHECK(revision~'^[a-f0-9]{40}$'),
- environment_id text NOT NULL CHECK(environment_id~'^[1-9][0-9]{0,19}$'),
+ environment_id text NOT NULL CHECK(environment_id='32702899597'),
  expires_at timestamptz NOT NULL,
  issued_at timestamptz NOT NULL CHECK(expires_at>issued_at AND expires_at<=issued_at+interval '5 minutes'),
  manifest jsonb NOT NULL CHECK(jsonb_typeof(manifest)='object' AND octet_length(manifest::text)<=4096

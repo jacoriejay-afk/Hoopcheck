@@ -8,7 +8,7 @@ const sha=s=>createHash('sha256').update(s).digest('hex');
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 function setup({stage='armed',drift=false,dropFailed=false}={}){
  const manifest={owner:id(1),observer:id(2),peer:id(2),club:id(3),review:id(4),post:id(5)};
- const identity={project:'oibsppyngtbfaitlxlvl',sqlBlob:'7759e322cd5664921f5023abc9e3af6aa402cba7',permit:id(7),run:'123',revision:'a'.repeat(40),environmentId:'123',expiresAt:'2026-12-30T20:40:00.000Z',manifestSha256:sha(JSON.stringify(Object.fromEntries(Object.entries(manifest).sort(([a],[b])=>a.localeCompare(b)))))};
+ const identity={project:'oibsppyngtbfaitlxlvl',sqlBlob:'7759e322cd5664921f5023abc9e3af6aa402cba7',permit:id(7),run:'123',revision:'a'.repeat(40),environmentId:'32702899597',expiresAt:'2026-12-30T20:40:00.000Z',manifestSha256:sha(JSON.stringify(Object.fromEntries(Object.entries(manifest).sort(([a],[b])=>a.localeCompare(b)))))};
  // Correct private ledger shape. Fake catalog strings are explicitly not proof.
  const row={...identity,stage,oneUseBurned:true,restorationMode:'dormant_exact_cohort',restorationReviewed:true,ownerApprovedDormant:true,restorationSha256:sha('restore'),ordinaryBeforeSha256:sha('before'),registryBeforeSha256:sha('empty'),ordinaryArmedSha256:sha('armed'),registryArmedSha256:sha('retained'),generation:'gen_123456789012345',reviewerSession:id(6),manifest};
  const state={enabled:stage==='armed',lease:stage==='armed',scope:stage==='armed',history:stage==='armed',calls:[]};

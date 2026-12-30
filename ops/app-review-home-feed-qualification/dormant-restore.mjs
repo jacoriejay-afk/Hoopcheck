@@ -61,7 +61,7 @@ export async function readHomeFeedCatalog(tx){
 function lockedRecord(record,identity){
  check(record?.oneUseBurned===true&&record.restorationMode==='dormant_exact_cohort');
  for(const key of ['project','sqlBlob','permit','expiresAt','run','revision','environmentId','manifestSha256'])check(record[key]===identity[key]);
- check(identity.project===PROJECT&&identity.sqlBlob===SQL_BLOB&&UUID.test(identity.permit));
+ check(identity.project===PROJECT&&identity.sqlBlob===SQL_BLOB&&identity.environmentId==='32702899597'&&UUID.test(identity.permit));
  check(SHA256.test(record.ordinaryBeforeSha256)&&SHA256.test(record.registryBeforeSha256)&&SHA256.test(record.restorationSha256));
  check(record.restorationReviewed===true&&record.ownerApprovedDormant===true&&['reserved','armed','darkened','restored'].includes(record.stage));
  if(record.stage!=='reserved'&&record.restoredKind!=='no_arm'){

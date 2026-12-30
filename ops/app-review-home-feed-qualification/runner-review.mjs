@@ -8,6 +8,7 @@ const ORIGIN = 'https://' + PROJECT + '.supabase.co';
 const REPO = 'jacoriejay-afk/Hoopcheck';
 const REPO_ID = '1398296057';
 const OWNER = '336123767';
+const ENVIRONMENT_ID = '32702899597';
 const SQL_BLOB = '7759e322cd5664921f5023abc9e3af6aa402cba7';
 const SHA = /^[a-f0-9]{40}$/;
 const SHA256 = /^[a-f0-9]{64}$/;
@@ -37,7 +38,7 @@ export function admitHomeFeedReview({env, permit, expiresAt, manifest, anonKey, 
     env.GITHUB_REF === 'refs/heads/main' && env.GITHUB_RUN_ATTEMPT === '1' &&
     env.HC_APP_REVIEW_PROJECT_REF === PROJECT && env.HC_APP_REVIEW_QUALIFICATION_ENABLED === 'true' &&
     env.HC_APP_REVIEW_ENVIRONMENT === 'hoopcheck-app-review-isolated' &&
-    /^[1-9][0-9]{0,19}$/.test(env.HC_APP_REVIEW_ENVIRONMENT_ID ?? '') &&
+    env.HC_APP_REVIEW_ENVIRONMENT_ID === ENVIRONMENT_ID &&
     SHA.test(env.GITHUB_SHA ?? '') && /^[1-9][0-9]{0,19}$/.test(env.GITHUB_RUN_ID ?? '') &&
     !env.HC_APP_REVIEW_PRODUCTION_FALLBACK);
   check(UUID.test(permit) && typeof expiresAt === 'string' && new Date(expiresAt).toISOString() === expiresAt &&

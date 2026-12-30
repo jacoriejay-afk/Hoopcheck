@@ -32,7 +32,7 @@ function setup({preHeld=false,negativeLeak=false,armLost=false,restoreLost=false
       return Response.json({club:{id:id(3)},post:{id:id(5),author_id:id(2),body:'approved synthetic body'}});
     return Response.json({code:'42501'},{status:403});
   };
-  const args={env:{GITHUB_REPOSITORY:'jacoriejay-afk/Hoopcheck',GITHUB_REPOSITORY_ID:'1398296057',GITHUB_ACTOR_ID:'336123767',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_REF:'refs/heads/main',GITHUB_RUN_ATTEMPT:'1',HC_APP_REVIEW_PROJECT_REF:'oibsppyngtbfaitlxlvl',HC_APP_REVIEW_QUALIFICATION_ENABLED:'true',HC_APP_REVIEW_ENVIRONMENT:'hoopcheck-app-review-isolated',HC_APP_REVIEW_ENVIRONMENT_ID:'123456',GITHUB_SHA:'a'.repeat(40),GITHUB_RUN_ID:'123'},permit:id(8),expiresAt:new Date(now()+120000).toISOString(),manifest,anonKey,actors,adapter,fetchImpl,now};
+  const args={env:{GITHUB_REPOSITORY:'jacoriejay-afk/Hoopcheck',GITHUB_REPOSITORY_ID:'1398296057',GITHUB_ACTOR_ID:'336123767',GITHUB_EVENT_NAME:'workflow_dispatch',GITHUB_REF:'refs/heads/main',GITHUB_RUN_ATTEMPT:'1',HC_APP_REVIEW_PROJECT_REF:'oibsppyngtbfaitlxlvl',HC_APP_REVIEW_QUALIFICATION_ENABLED:'true',HC_APP_REVIEW_ENVIRONMENT:'hoopcheck-app-review-isolated',HC_APP_REVIEW_ENVIRONMENT_ID:'32702899597',GITHUB_SHA:'a'.repeat(40),GITHUB_RUN_ID:'123'},permit:id(8),expiresAt:new Date(now()+120000).toISOString(),manifest,anonKey,actors,adapter,fetchImpl,now};
   return {args,calls};
 }
 for(const [name,options,want,expected] of [

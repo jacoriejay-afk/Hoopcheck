@@ -6,7 +6,7 @@ import {createProtectedReviewAdapter} from './arm-review.mjs';
 import {createDormantRestoration} from './dormant-restore.mjs';
 import {exactHomeFeedLedger} from './ledger.mjs';
 const REPO='jacoriejay-afk/Hoopcheck',REPO_ID='1398296057',ACTOR='336123767',PROJECT='oibsppyngtbfaitlxlvl';
-const ENVIRONMENT='hoopcheck-app-review-isolated',WORKFLOW='.github/workflows/app-review-home-feed-once.yml';
+const ENVIRONMENT='hoopcheck-app-review-isolated',ENVIRONMENT_ID='32702899597',WORKFLOW='.github/workflows/app-review-home-feed-once.yml';
 const JOB='qualify',STEP='Execute exact guarded App Review operation';
 const check=v=>{if(!v)throw Error('App Review protected runner held');};
 const numeric=x=>/^[1-9][0-9]{0,19}$/.test(x??'');
@@ -23,7 +23,7 @@ function protectedReview(token){
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
  }
  const verify=async i=>{
-  check(numeric(i.run)&&sha(i.revision)&&numeric(i.environmentId));
+  check(numeric(i.run)&&sha(i.revision)&&i.environmentId===ENVIRONMENT_ID);
   const p='/actions/runs/'+i.run,e='/environments/'+ENVIRONMENT;
   const [run,job,approvals,env,branches]=await Promise.all([get(p),get(p+'/attempts/1/jobs?per_page=100'),get(p+'/approvals'),get(e),get(e+'/deployment-branch-policies?per_page=100')]);
   check(String(run.id)===i.run&&run.run_attempt===1&&String(run.repository?.id)===REPO_ID&&String(run.head_repository?.id)===REPO_ID&&String(run.actor?.id)===ACTOR&&String(run.triggering_actor?.id)===ACTOR&&run.head_branch==='main'&&run.head_sha===i.revision&&run.event==='workflow_dispatch'&&run.path===WORKFLOW&&run.status==='in_progress');
@@ -44,8 +44,11 @@ function protectedReview(token){
 }
 async function main(){
  const env=process.env;
- check(env.GITHUB_ACTIONS==='true'&&env.GITHUB_REPOSITORY===REPO&&env.GITHUB_REPOSITORY_ID===REPO_ID&&env.GITHUB_ACTOR_ID===ACTOR&&env.GITHUB_REF==='refs/heads/main'&&env.GITHUB_EVENT_NAME==='workflow_dispatch'&&env.GITHUB_RUN_ATTEMPT==='1'&&env.GITHUB_WORKFLOW_REF===REPO+'/'+WORKFLOW+'@refs/heads/main'&&env.HC_APP_REVIEW_PROJECT_REF===PROJECT&&env.HC_APP_REVIEW_QUALIFICATION_ENABLED==='true');
+ check(env.GITHUB_ACTIONS==='true'&&env.GITHUB_REPOSITORY===REPO&&env.GITHUB_REPOSITORY_ID===REPO_ID&&env.GITHUB_ACTOR_ID===ACTOR&&env.GITHUB_REF==='refs/heads/main'&&env.GITHUB_EVENT_NAME==='workflow_dispatch'&&env.GITHUB_RUN_ATTEMPT==='1'&&env.GITHUB_WORKFLOW_REF===REPO+'/'+WORKFLOW+'@refs/heads/main'&&env.HC_APP_REVIEW_PROJECT_REF===PROJECT&&env.HC_APP_REVIEW_ENVIRONMENT_ID===ENVIRONMENT_ID);
  check(['qualify','recover'].includes(env.HC_APP_REVIEW_OPERATION));
+ // Turning qualification OFF must never prevent restoring an already armed
+ // exact terminal run. Recovery remains independently owner-reviewed.
+ if(env.HC_APP_REVIEW_OPERATION==='qualify')check(env.HC_APP_REVIEW_QUALIFICATION_ENABLED==='true');
  const dbUrl=new URL(env.HC_APP_REVIEW_DB_URL);
  const direct=dbUrl.hostname==='db.'+PROJECT+'.supabase.co'&&decodeURIComponent(dbUrl.username)==='postgres'&&(!dbUrl.port||dbUrl.port==='5432');
  const pooler=dbUrl.hostname.endsWith('.pooler.supabase.com')&&dbUrl.hostname===env.HC_APP_REVIEW_POOLER_HOST&&decodeURIComponent(dbUrl.username)==='postgres.'+PROJECT&&dbUrl.port==='5432';

@@ -82,8 +82,14 @@ qualification window; actual live issuer remains disabled. The key is preserved
 securely for the future approved dormant cohort, never in logs or artifacts.
 The candidate workflow is stored below ops, NOT in .github/workflows.
 
+GitHub environment 32702899597 (hoopcheck-app-review-isolated) was created
+with Jacorie as its sole required reviewer, administrator bypass disabled,
+main-only branch protection, zero secrets, and qualification explicitly OFF.
+The exact environment ID is now pinned in the runner and ledger. The protected
+terminal-run recovery path remains available even if new qualification is
+disabled, but still requires exact owner review and original-run verification.
 Before activation: independent source review; exact private ledger installation
-and protected environment with actual owner review, no bypass, main-only;
+and secure exact environment inputs;
 separate secure permit issuance with exact actor/session, provenance and
 generation key binding, independently reviewed restoration digest, qualified
 isolated API origin and enrollment expiry; genuine Sandbox receipt on the

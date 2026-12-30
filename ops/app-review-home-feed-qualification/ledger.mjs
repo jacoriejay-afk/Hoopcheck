@@ -10,7 +10,7 @@ const UUID=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const check=v=>{if(!v)throw Error('Exact App Review ledger held');};
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const manifestHash=m=>hash(JSON.stringify(Object.fromEntries(Object.entries(m).sort(([a],[b])=>a.localeCompare(b)))));
-const validate=i=>check(i?.project===PROJECT&&i.sqlBlob===SQL_BLOB&&UUID.test(i.permit)&&SHA.test(i.revision)&&SHA256.test(i.manifestSha256)&&/^[1-9][0-9]{0,19}$/.test(i.run)&&/^[1-9][0-9]{0,19}$/.test(i.environmentId)&&new Date(i.expiresAt).toISOString()===i.expiresAt);
+const validate=i=>check(i?.project===PROJECT&&i.sqlBlob===SQL_BLOB&&UUID.test(i.permit)&&SHA.test(i.revision)&&SHA256.test(i.manifestSha256)&&/^[1-9][0-9]{0,19}$/.test(i.run)&&i.environmentId==='32702899597'&&new Date(i.expiresAt).toISOString()===i.expiresAt);
 const where=`permit=$1::uuid AND project=$2 AND sql_blob=$3 AND run_id=$4 AND revision=$5 AND environment_id=$6 AND manifest_sha256=$7 AND expires_at=$8::timestamptz`;
 const args=i=>[i.permit,i.project,i.sqlBlob,i.run,i.revision,i.environmentId,i.manifestSha256,i.expiresAt];
 const snapshotOk=s=>SHA256.test(s?.ordinarySha256)&&SHA256.test(s?.registrySha256);
