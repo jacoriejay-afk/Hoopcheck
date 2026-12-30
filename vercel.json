@@ -572,7 +572,8 @@
       "review/production-d5-fixture-setup-20261230": false,
       "review/production-d5-admin-id-order-20261230": false,
       "review/deletion-advance-checkpoint-prefix-20261230": false,
-      "review/deletion-stage7-provider-media-proof-20261230": false
+      "review/deletion-stage7-provider-media-proof-20261230": false,
+      "review/deletion-exact-continuation-20261230": false
     }
   }
 }
