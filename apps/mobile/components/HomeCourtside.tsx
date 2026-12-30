@@ -1,3 +1,5 @@
+import {nativeEnvironment} from "../src/lib/runtimeEnvironment";
+import {useReviewHomeTextFeed} from "../src/native/useReviewHomeTextFeed";
 import { nativeRawCapabilityAllowed } from "../src/native/reviewRawEffects";
 import { gameSchedulePublished } from "../../../lib/game-schedule/release";
 import {fixtureScheduleState} from "../../../lib/game-schedule";
@@ -62,7 +64,11 @@ function HomePanelMessage({icon,title,detail,alert=false}:{
     </View>
   </View>;
 }
-export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}: {refreshVersion?:number;onRefreshFinished?:()=>void;afterFixtures?:ReactNode}) {
+type HomeCourtsideProps={refreshVersion?:number;onRefreshFinished?:()=>void;afterFixtures?:ReactNode};
+export function HomeCourtside(props:HomeCourtsideProps) {
+ return nativeEnvironment().mode==="apple-review"?<ReviewHomeCourtside {...props}/>:<OrdinaryHomeCourtside {...props}/>;
+}
+function OrdinaryHomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}:HomeCourtsideProps) {
   const t=useEntryTheme();const router=useRouter();
   const {language}=useNativeLanguage();
   const material={panel:t.surface,line:t.border,frame:t.accentSurface};
@@ -299,4 +305,30 @@ export function HomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures}
       <Pressable accessibilityRole="button" accessibilityLabel="Dismiss review prompt" onPress={()=>setReviewPromptVisible(false)} style={{minWidth:44,minHeight:44,alignItems:"center",justifyContent:"center"}}><Ionicons name="close" size={18} color={t.muted}/></Pressable>
     </View>:null}
   </View>;
+}
+
+// Review uses the same Home section headings, genuine signed scalar and existing
+// club destination. Never mount ordinary cache, logos, game or My Court reads.
+function ReviewHomeCourtside({refreshVersion=0,onRefreshFinished}:HomeCourtsideProps){
+ const t=useEntryTheme(),router=useRouter();
+ const {data,loading,error}=useReviewHomeTextFeed(refreshVersion,onRefreshFinished);
+ return <View testID="home-review-court" style={{gap:12,marginBottom:8}}>
+  <View style={{gap:t.spacing.sm}}>
+   <ArenaHeading title="From HoopFeed" cta={data?"Open HoopFeed":undefined} onPress={()=>router.push("/feed")}/>
+   {loading?<Skeleton compact rows={1} label="Loading HoopFeed preview"/>:error||!data?<HomePanelMessage icon="alert-circle-outline" title="HoopFeed preview unavailable" detail="Pull down to refresh." alert/>:data.post?
+    <View style={{gap:4,padding:t.spacing.sm,borderRadius:t.radius.card,borderWidth:StyleSheet.hairlineWidth,borderColor:t.border,backgroundColor:t.surface}}>
+     {data.post.display_name?<Text style={{...t.type.caption,color:t.muted}}>{data.post.display_name}</Text>:null}
+     <Text style={{...t.type.body,color:t.foreground}} numberOfLines={3}>{data.post.body}</Text>
+    </View>:<HomePanelMessage icon="chatbubble-outline" title="No eligible text posts" />}
+  </View>
+  <View style={{gap:8}}>
+   <ArenaHeading title="My Teams"/>
+   {loading?<Skeleton compact rows={1} label="Loading your teams"/>:error||!data?<HomePanelMessage icon="shirt-outline" title="Your teams couldn’t load" alert/>:data.club?
+   <CourtCardPress accessibilityRole="link" accessibilityLabel={data.club.name} onPress={()=>router.push({pathname:"/teams/[id]",params:{id:data.club!.id}})}
+    style={({pressed})=>({minHeight:79,opacity:pressed?.8:1,borderRadius:t.radius.card,borderWidth:StyleSheet.hairlineWidth,borderColor:t.border,backgroundColor:t.surface,flexDirection:"row",alignItems:"center",gap:t.spacing.sm,padding:t.spacing.sm})}>
+    <EntityArtwork name={data.club.name} kind="teams" size={34}/>
+    <Text style={{...t.type.body,flex:1,color:t.foreground}}>{data.club.name}</Text><Ionicons name="chevron-forward" color={t.accentText} size={16}/>
+   </CourtCardPress>:<HomePanelMessage icon="shirt-outline" title="No followed teams"/>}
+  </View>
+ </View>;
 }
