@@ -19,7 +19,7 @@ function load(path,stubs){
 function component(native){
  const hook=load(native?"../src/native/useMarketAlerts.ts":"../../../lib/use-market-alerts.ts",{"./player-market-client":market,"../../../../lib/player-market/player-market-client":market});
  const Button=({onPress,children,...props})=>React.createElement("button",{...props,onClick:onPress},children);
- const stubs={"../lib/use-market-alerts":hook,"../src/native/useMarketAlerts":hook,"react-native":{ScrollView:"div",Text:"span",Switch:"switch"},"../src/primitives":{Button,GlassCard:"article",Input:"input"},"../src/theme":{useEntryTheme:()=>({type:{}})}};
+ const stubs={"../lib/use-market-alerts":hook,"../src/native/useMarketAlerts":hook,"./AppText":{AppText:"span"},"./BrandHeading":{BrandHeading:"h2"},"react-native":{ScrollView:"div",Text:"span",Switch:"switch"},"../src/primitives":{Button,GlassCard:"article",Input:"input"},"../src/theme":{useEntryTheme:()=>({spacing:{md:12,xxl:32,sm:8,xs:4},type:{body:{fontSize:15},metadata:{fontSize:13}}})}};
  const screen=load(native?"../components/MarketAlertsPanel.tsx":"../../../components/MarketAlertsPanel.tsx",stubs);
  return native?screen.MarketAlertsPanel:screen.default;
 }

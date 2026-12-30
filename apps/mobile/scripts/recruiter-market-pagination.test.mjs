@@ -18,7 +18,7 @@ function component(native){
  const Button=({onPress,children,...props})=>React.createElement("button",{...props,onClick:onPress},children);
  const Input=props=>React.createElement("input",props);
  const stubs={"../lib/player-market/recruiting-board":board,"../../../lib/player-market/recruiting-board":board,"./LanguageProvider":{useLanguage:()=>({language:"en"})},"../src/native/NativeLanguageProvider":{useNativeLanguage:()=>({language:"en"})},"../lib/player-market-client":market,"../../../lib/player-market/player-market-client":market,
-  "react-native":{View:"div",Text:"span",ScrollView:"div"},"../src/primitives":{Button,Input,GlassCard:"article"},"../src/theme":{useEntryTheme:()=>({type:{},radius:{},entityHero:{}})}};
+  "./AppText":{AppText:"span"},"./BrandHeading":{BrandHeading:"h2"},"react-native":{View:"div",Text:"span",ScrollView:"div"},"../src/primitives":{Button,Input,GlassCard:"article"},"../src/theme":{useEntryTheme:()=>({spacing:{md:12,xxl:32,sm:8,xs:4},type:{body:{fontSize:15},metadata:{fontSize:13}},radius:{},entityHero:{}})}};
  const path=native?"../components/RecruiterMarketPanel.tsx":"../../../components/RecruiterMarketPanel.tsx";
  const code=ts.transpileModule(readFileSync(new URL(path,import.meta.url),"utf8"),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  const exports={};vm.runInNewContext(code,{exports,require:name=>stubs[name]??require(name),AbortController});
