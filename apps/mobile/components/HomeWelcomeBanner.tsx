@@ -9,6 +9,7 @@ import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection, nativeText } from "../src/native/languageCopy";
 import { BrandHeading } from "./BrandHeading";
 import { TipOffPanel } from "./TipOffPanel";
+import { CourtIdentityMotion } from "./CourtIdentityMotion";
 import Svg, { Circle, Path } from "react-native-svg";
 import { useEditorialType } from "../src/editorialType";
 import { welcomeBasketballLabel, welcomeEditorialLayout, welcomeGlass } from "../src/native/welcomeGlass";
@@ -73,12 +74,14 @@ export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string
         style={{minHeight:layout.roomy?188:152,justifyContent:"center",paddingHorizontal:layout.roomy?theme.spacing.lg:theme.spacing.md,paddingVertical:theme.spacing.md}}>
         {layout.showCourt?<View testID="welcome-court-stencil" accessible={false} aria-hidden={true} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none"
           style={{position:"absolute",top:0,bottom:0,end:0,width:layout.courtSize,alignItems:"center",justifyContent:"center"}}>
+          <CourtIdentityMotion>
           <Svg accessible={false} importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFill,{transform:[{scaleX:rtl?-1:1}]}]} width="100%" height="100%" viewBox="0 0 120 140">
             <Path d="M115 10H55A51 51 0 0 0 55 130H115 M115 34H69V106H115 M115 53H82V87H115"
               fill="none" stroke={palette.court} strokeOpacity={.52} strokeWidth={1.25}/>
             <Circle cx={92} cy={70} r={22} fill="none" stroke={palette.court} strokeOpacity={.60} strokeWidth={1.25}/>
           </Svg>
           <View style={{opacity:.77,marginStart:layout.roomy?20:12}}><Image accessible={false} source={mark} resizeMode="contain" fadeDuration={0} style={{width:layout.roomy?66:48,height:layout.roomy?66:48}} /></View>
+          </CourtIdentityMotion>
         </View>:null}
         <View style={{gap:6,marginEnd:layout.showCourt?Math.round(layout.courtSize*.74):0,minWidth:0,maxWidth:520}}>
           <View style={{flexDirection:"row",alignItems:"center",gap:8}}>
@@ -105,6 +108,7 @@ export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string
     {showCourt?<View testID="member-court-stencil" accessible={false} aria-hidden={true}
       accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none"
       style={{position:"absolute",top:0,bottom:0,end:0,width:96,alignItems:"center",justifyContent:"center"}}>
+      <CourtIdentityMotion>
       <Svg accessible={false} importantForAccessibility="no-hide-descendants"
         width="100%" height="100%" viewBox="0 0 96 108" style={StyleSheet.absoluteFill}>
         <Path d="M95 4H52A50 50 0 0 0 52 104H95 M95 26H56V82H95 M95 40H73V68H95"
@@ -113,6 +117,7 @@ export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string
       </Svg>
       <Image accessible={false} source={mark} resizeMode="contain" fadeDuration={0}
         style={{width:48,height:48,marginStart:14}}/>
+      </CourtIdentityMotion>
     </View>:null}
     <Animated.View style={[{gap:6,minWidth:0,marginEnd:showCourt?88:0,alignItems:"flex-start"},!reduced&&active&&Platform.OS==="ios"?arrivalStyle:undefined]}>
       <Text accessible={false} importantForAccessibility="no" style={{...theme.type.caption,fontWeight:"600",color:theme.muted,maxWidth:"100%"}}>{date}</Text>
