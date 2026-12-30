@@ -29,14 +29,14 @@ try{
  response=await fetch(origin+"/auth/v1/admin/users",{
   method:"POST",redirect:"error",signal:AbortSignal.timeout(20000),
   headers:{"Content-Type":"application/json",apikey:key,Authorization:"Bearer "+key},
-  body:JSON.stringify({email,password,email_confirm:true,app_metadata:{d5_production_fixture:fixture,d5_setup_run:permit.run_id,d5_setup_sha:permit.sha}})
+  body:JSON.stringify({id:fixture,email,password,email_confirm:true,role:"authenticated",app_metadata:{d5_production_fixture:fixture,d5_setup_run:permit.run_id,d5_setup_sha:permit.sha}})
  });
 }catch{fail("admin_transport_indeterminate");}
 if(!response.ok)fail("admin_http_"+response.status);
 let result;
 try{result=await response.json();}catch{fail("admin_response_indeterminate");}
 const u=result.user??result;
-if(u.email!==email||typeof u.id!=="string"||!/^[a-f0-9-]{36}$/.test(u.id)||u.role!=="authenticated"||
+if(u.email!==email||u.id!==fixture||u.role!=="authenticated"||
   u.app_metadata?.provider!=="email"||u.app_metadata?.d5_production_fixture!==fixture||
   u.app_metadata?.d5_setup_run!==permit.run_id||u.app_metadata?.d5_setup_sha!==permit.sha||!u.email_confirmed_at)fail("admin_response_scope");
 const envelope=publicEncrypt({key:publicKey,oaepHash:"sha256",padding:constants.RSA_PKCS1_OAEP_PADDING},
