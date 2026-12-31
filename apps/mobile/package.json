@@ -107,7 +107,11 @@
   },
   "expo": {
     "autolinking": {
-      "nativeModulesDir": "./modules"
+      "nativeModulesDir": "./modules",
+      "exclude": [
+        "expo-apple-authentication",
+        "expo-notifications"
+      ]
     }
   }
 }
