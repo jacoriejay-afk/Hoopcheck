@@ -801,16 +801,16 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     </CommunityCardPress>;
   }
   function renderPost(post:Post) {
-    const nested=repliesEnabled&&post.was_reply===true;
-    const parent=nested&&post.reply_to_id&&post.reply_to_id!==post.id?approvedDiscussionPosts.get(post.reply_to_id):undefined;
-    const own=post.author_id===userId;
-    const approved=post.moderation_status==="approved";
+    const nested = repliesEnabled && post.was_reply === true;
+    const parent = nested && post.reply_to_id && post.reply_to_id!==post.id ? approvedDiscussionPosts.get(post.reply_to_id) : undefined;
+    const own = post.author_id === userId;
+    const approved = post.moderation_status === "approved";
     const canReply=Boolean(approved && repliesEnabled && roleCanPost && channel);
     const quickOpen=quickReplyPost===post.id;
     return <View key={post.id} testID="hoopgroups-discussion-post"
-      style={{marginStart:nested?10:0,marginHorizontal:4,marginVertical:5,borderRadius:19,
+      style={{marginStart:nested?12:0,borderStartWidth:nested?2:0,marginHorizontal:4,marginVertical:5,borderRadius:19,
         borderWidth:1,borderColor:sharedCommentVisible&&commentHint===post.id?theme.accent:theme.border,
-        borderStartWidth:3,borderStartColor:nested?theme.accent:accent(selected?.accent_color||"orange"),
+        borderTopWidth:3,borderTopColor:accent(selected?.accent_color||"orange"),borderStartColor:theme.accent,
         backgroundColor:own?theme.accentSurface:theme.surface, padding:12,gap:9}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
         <View accessible={false} style={{width:40,height:40,borderRadius:14,backgroundColor:discussionMemberColor(post.author_id),
@@ -821,7 +821,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           <Text style={{color:theme.foreground,...theme.type.ui,fontWeight:"800",fontSize:15}}>{own?"You":"Community member"}</Text>
           <Text style={{color:theme.muted,fontSize:12}}>{formatNativeDate(language,post.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text>
         </View>
-        {approved&&!own?<Pressable accessibilityRole="button" accessibilityLabel={ct("safety")} onPress={()=>actions(post)}
+        {approved && !own?<Pressable accessibilityRole="button" accessibilityLabel={ct("safety")} onPress={()=>actions(post)}
           style={({pressed})=>({minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
           <Ionicons accessible={false} name="ellipsis-horizontal" size={22} color={theme.muted}/>
         </Pressable>:null}
@@ -836,6 +836,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       {findReplyGif(post.body)?<ReplyGif body={post.body}/>:<Text style={{...theme.type.body,color:theme.foreground,fontSize:16,lineHeight:24}}>{post.body}</Text>}
       {!approved?<Text style={{color:theme.accentText,fontSize:12,fontWeight:"700"}}>Pending review · visible only to you</Text>:null}
       {approved?<View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:7,borderTopWidth:1,borderColor:theme.border,paddingTop:5}}>
+        {approved && repliesEnabled && roleCanPost?<View style={{flexDirection:"row",alignItems:"center",gap:7}}>
         {canReply?<Pressable accessibilityRole="button" accessibilityState={{disabled:busy}} disabled={busy}
           style={({pressed})=>({minHeight:44,flexDirection:"row",alignItems:"center",gap:6,paddingHorizontal:11,borderRadius:22,
             backgroundColor:pressed?theme.accentSurface:theme.elevatedSurface,transform:[{scale:pressed&&!reduced?0.97:1}]})}
@@ -850,6 +851,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
             backgroundColor:quickOpen||pressed?theme.accentSurface:theme.elevatedSurface})}>
           <Ionicons accessible={false} name="happy-outline" size={21} color={theme.accentText}/>
         </Pressable>:null}
+        </View>:null}
         {ownerWithdrawalEnabled&&own&&channel?<Pressable accessibilityRole="button" disabled={busy||postLoading||Boolean(postError)}
           onPress={()=>setWithdrawTarget({owner:userId,channel:channel.id,id:post.id})}
           style={{minHeight:44,justifyContent:"center",paddingHorizontal:8}}>
