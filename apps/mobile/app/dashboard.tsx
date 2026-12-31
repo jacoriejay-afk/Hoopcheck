@@ -24,6 +24,7 @@ import { Platform, Alert, BackHandler, Keyboard, Pressable, RefreshControl, Scro
 import { AppText as Text } from "../components/AppText";
 import Animated, { FadeIn, FadeInUp, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { motion } from "../src/motion/config";
+import {recordDockScroll} from "../src/native/dockScroll";
 import { IOS_HEADER_COLLAPSED_MARK_SCALE, iosScrollEdgeProgress } from "../src/motion/iosScrollEdge";
 import { useMotionSetting } from "../src/motion/Provider";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -73,7 +74,7 @@ export default function DashboardScreen() {
   const useScrollChrome=Platform.OS==="ios"&&!reduced;
   const scrollProgress=useSharedValue(0);
   const handleHomeScroll=useAnimatedScrollHandler({
-    onScroll:event=>{ scrollProgress.set(iosScrollEdgeProgress(event.contentOffset.y)); },
+    onScroll:event=>{ scrollProgress.set(iosScrollEdgeProgress(event.contentOffset.y)); recordDockScroll(event.contentOffset.y,false); },
   });
   const brandScrollStyle=useAnimatedStyle(()=>({
     transform:[{scale:useScrollChrome?1-(1-IOS_HEADER_COLLAPSED_MARK_SCALE)*scrollProgress.get():1}],

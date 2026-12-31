@@ -779,8 +779,8 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   function renderSpace(space:Space){return         <Pressable key={space.id} accessibilityRole="button"
           accessibilityLabel={`Open ${space.name} group`}
           onPress={()=>router.push({pathname:"/hoopgroups/[slug]",params:{slug:space.slug}})}
-          style={({pressed})=>({minHeight:88,borderBottomWidth: 1,borderColor:theme.border,borderRadius: 0,backgroundColor: "transparent",padding:12,flexDirection:"row",alignItems:"center",gap:10,opacity:pressed?.7:1})}>
-          <View style={{width:42,height:42,borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:theme.input,borderBottomWidth:2,borderColor:accent(space.accent_color)}}><Text accessible={false} style={{fontSize:22}}>{emblem(space.icon_key)}</Text></View>
+          style={({pressed})=>({minHeight:88,borderBottomWidth: 1,borderColor:theme.border,borderRadius: 0,backgroundColor: theme.surface,padding:14,flexDirection:"row",alignItems:"center",gap:12,opacity:pressed?.7:1})}>
+          <View style={{width:52,height:52,borderRadius:17,alignItems:"center",justifyContent:"center",backgroundColor:theme.accentSurface,borderBottomWidth:3,borderColor:accent(space.accent_color)}}><Text accessible={false} style={{fontSize:22}}>{emblem(space.icon_key)}</Text></View>
           <View style={{minWidth:0,flex:1,gap:3}}>
             <Text style={{color:theme.accentText,fontSize:10,fontWeight:"800",letterSpacing:.6}}>{space.category.toUpperCase()} · {space.owner_id===userId?"Your group":joined.includes(space.id)?"Joined":"Discover"}</Text>
             <Text numberOfLines={2} style={{color:theme.foreground,fontWeight:"800",fontSize:17}}>{space.name}</Text>
@@ -794,7 +794,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
           const own = post.author_id === userId;
           const approved = post.moderation_status === "approved";
           return <View key={post.id} testID="hoopgroups-discussion-post"
-            style={{marginStart:nested?12:0,borderStartWidth:nested?2:0,borderStartColor:theme.accent,borderBottomWidth:1,borderBottomColor:theme.border,backgroundColor:sharedCommentVisible&&commentHint===post.id?theme.accentSurface:"transparent",paddingHorizontal:theme.spacing.sm,paddingVertical:theme.spacing.sm,gap:4}}>
+            style={{marginStart:nested?12:0,borderStartWidth:nested?2:0,borderStartColor:theme.accent,borderBottomWidth:1,borderBottomColor:theme.border,backgroundColor:sharedCommentVisible&&commentHint===post.id?theme.accentSurface:theme.surface,borderRadius:14,marginHorizontal:4,marginVertical:4,paddingHorizontal:theme.spacing.sm,paddingVertical:theme.spacing.sm,gap:4}}>
           <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
             <View accessible={false} style={{width:38,height:38,borderRadius:19,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}>
               <Ionicons accessible={false} name={own?"person-outline":"people-outline"} color={theme.accentText} size={19}/>
@@ -899,7 +899,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
 
 
     {selected&&(!offline||(!privateAccessEnabled&&Boolean(outbox)))&&<>
-      <View style={{gap:6,paddingHorizontal:8}}>
+      <View style={{gap:8,paddingHorizontal:12,paddingVertical:12,backgroundColor:theme.accentSurface,borderRadius:20,marginHorizontal:4}}>
         <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:10}}>
           <View style={{width:36,height:36,alignItems:"center",justifyContent:"center",borderRadius:10,backgroundColor:theme.input,borderBottomWidth:2,borderColor:accent(selected.accent_color)}}>
             <Text accessible={false} style={{fontSize:20}}>{emblem(selected.icon_key)}</Text>
@@ -967,7 +967,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
               accessibilityLabel={item.name+(unread&&unread[item.id]>0?"; "+unread[item.id]+" unread":"")}
               accessibilityState={{selected:channel?.id===item.id}}
               disabled={busy} onPress={()=>selectChannel(item.id)}
-              style={{minHeight:44,justifyContent:"center",paddingHorizontal:10,borderRadius:8,borderWidth:1,borderColor:channel?.id===item.id?theme.accent:theme.border,
+              style={{minHeight:44,justifyContent:"center",paddingHorizontal:10,borderRadius:22,borderWidth:1,borderColor:channel?.id===item.id?theme.accent:theme.border,
                 backgroundColor:channel?.id===item.id?theme.accentSurface:"transparent"}}>
               <Text style={{color:channel?.id===item.id?theme.accentText:theme.foreground,fontWeight:"700",fontSize:13}}># {item.name}{unread&&unread[item.id]>0?` · ${unread[item.id]} unread`:""}</Text>
             </Pressable>)}

@@ -4,6 +4,8 @@ import {parseChatThread} from "./hoopChatLink.ts";
 export { matchesAlertFilter as noticeMatches, matchesAlertSearch as noticeSearchMatches } from "../../../../lib/alerts/list.ts";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type Notice = { id: string; target_type: string; target_id: string; notification_type: string; title: string; body: string; read_at: string | null; created_at: string };
+// Chat activity belongs to the HoopChat inbox and its dock badge.
+const chatTargets="(conversation,contact_request,dm2_conversation,private_group_event)";
 export const NOTIFICATION_PAGE_SIZE = 100;
 export type NotificationCursor = Pick<Notice, "created_at" | "id">;
 // Keep the original database timestamp, including microseconds, for stable keyset paging.
@@ -42,7 +44,7 @@ export async function setFeedCheckAlertConsent(client:SupabaseClient,uid:string,
 }
 export async function readNotifications(client: SupabaseClient, userId: string, before?: NotificationCursor, scope?:AlertSession) {
   if (!uuid.test(userId)) throw new Error("Invalid notification request");
-  let query = client.from("notifications").select("id,target_type,target_id,notification_type,title,body,read_at,created_at").eq("user_id", userId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(NOTIFICATION_PAGE_SIZE);
+  let query = client.from("notifications").select("id,target_type,target_id,notification_type,title,body,read_at,created_at").eq("user_id", userId).not("target_type","in",chatTargets).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(NOTIFICATION_PAGE_SIZE);
   if (before) {
     if (!uuid.test(before.id) || !cursorTimestamp.test(before.created_at) || !Number.isFinite(Date.parse(before.created_at))) throw new Error("Invalid notification history cursor");
     query = query.or(`created_at.lt.${before.created_at},and(created_at.eq.${before.created_at},id.lt.${before.id})`);
@@ -60,7 +62,7 @@ export async function readUnreadNotificationCount(client: SupabaseClient, scope:
   requireAlertScope(scope.uid, scope);
   if (!uuid.test(scope.uid)) throw new Error("Invalid notification request");
   const result = await client.from("notifications").select("id", { count: "exact", head: true })
-    .eq("user_id", scope.uid).is("read_at", null)
+    .eq("user_id", scope.uid).not("target_type","in",chatTargets).is("read_at", null)
     .setHeader("Authorization", scope.bearer).abortSignal(scope.signal);
   requireAlertScope(scope.uid, scope);
   if (result.error || result.count === null || !Number.isSafeInteger(result.count) || result.count < 0)
@@ -73,6 +75,7 @@ export async function markNotificationsRead(client: SupabaseClient, userId: stri
   const readAt = now.toISOString();
   let query = client.from("notifications").update({ read_at: readAt }).eq("user_id", userId).is("read_at", null);
   if (notificationId) query = query.eq("id", notificationId);
+  else query = query.not("target_type","in",chatTargets);
   requireAlertScope(userId,scope);
   if(scope)query=query.setHeader("Authorization",scope.bearer).abortSignal(scope.signal);
   const result = await query.select("id");

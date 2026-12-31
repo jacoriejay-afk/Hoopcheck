@@ -27,7 +27,7 @@ const artwork:Record<string,ComponentProps<typeof Ionicons>["name"]>={
 function BadgeMark({item}: {item:ProfileBadge}){
   const theme=useEntryTheme();
   return <View accessible accessibilityLabel={`Premium collectible: ${item.label}`}
-    style={{flexDirection:"row",alignItems:"center",gap:6,flexShrink:1,minWidth:0}}>
+    style={{flexDirection:"row",alignItems:"center",gap:5,flexShrink:1,minWidth:0,alignSelf:"flex-start",backgroundColor:theme.accentSurface,borderColor:theme.accent,borderWidth:StyleSheet.hairlineWidth,borderRadius:20,paddingHorizontal:8,paddingVertical:3}}>
     <Ionicons accessible={false} name={artwork[item.id]??"diamond-outline"} size={16} color={theme.accentText}/>
     <Text style={{color:theme.accentText,fontWeight:"800",flexShrink:1,minWidth:0}}>{item.label}</Text>
   </View>;

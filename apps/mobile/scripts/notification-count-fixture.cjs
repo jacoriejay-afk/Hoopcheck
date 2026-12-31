@@ -8,7 +8,8 @@ function fulfillUnreadCount(route,{uid,token,count}){
  assert.equal(req.headers().authorization,"Bearer "+token);
  assert.match(req.headers().prefer??"",/(?:^|,\s*)count=exact(?:,|$)/);
  assert.deepEqual([...url.searchParams.entries()].sort(),[
-  ["read_at","is.null"],["select","id"],["user_id","eq."+uid],
+  ["read_at","is.null"],["select","id"],
+  ["target_type","not.in.(conversation,contact_request,dm2_conversation,private_group_event)"],["user_id","eq."+uid],
  ]);
  assert.ok(Number.isSafeInteger(count)&&count>=0);
  return route.fulfill({status:200,headers:{

@@ -65,6 +65,8 @@ import { requireOnline, useNetwork } from "../src/native/network";
 import {createChatRefreshCoordinator} from "../src/native/hoopChatRefresh";
 import {bindForegroundResource,createSerialResource} from "../src/native/foregroundResource";
 import { hoopChatAuthAction, withHoopChatDeadline } from "../src/native/hoopChatLoad";
+import {MemberBadge} from "../components/MemberBadge";
+import {PublicPremiumProfileBadge} from "../components/PremiumProfileBadges";
 import { appendConversationPage, CHAT_HISTORY_PAGE_SIZE, hasConversationSearch, matchesConversationSearch, readConversationPage, refreshConversationPage, type ContactMessage } from "../src/native/hoopChatHistory";
 import {nativeChatOutbox} from "../src/native/hoopChatOutbox";
 import {chatDeliveryMessage} from "../src/native/hoopChatOutboxCore";
@@ -772,7 +774,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
               <View style={{flex:1,minWidth:0,gap:3}}>
                 <View style={{flexDirection:"row",alignItems:"center",gap:4}}>
                   <Text numberOfLines={1} style={{flex:1,minWidth:0,color:theme.foreground,...type("name",name(row))}}>{name(row)}</Text>
-                  {contacts[peerId(row)]?.player_verified===true?<Ionicons name="checkmark-circle" size={15} accessibilityLabel={ft("Verified player")} color={theme.accentText}/>:null}
+                  {contacts[peerId(row)]?.player_verified===true?<MemberBadge role="player" verified/>:null}
                   {isPinned(row.id)?<Ionicons name="pin" size={15} accessibilityLabel={words.pinned} color={theme.accentText}/>:null}
                   {latest?.created_at&&Number.isFinite(Date.parse(latest.created_at))?<Text style={{...theme.type.caption,color:theme.muted}}>{new Date(latest.created_at).toLocaleDateString(language,{month:"short",day:"numeric"})}</Text>:null}
                 </View>
@@ -790,7 +792,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
           return <View key={item.id} style={{gap:5}}>
           {dayLabel?<Text style={{alignSelf:"center",color:theme.muted,...type("label",dayLabel),paddingHorizontal:10,paddingVertical:3,borderRadius:12,backgroundColor:theme.surface}}>{dayLabel}</Text>:null}
           {unreadStart?<Text accessibilityRole="header" style={{alignSelf:"center",color:theme.accentText,...type("action",words.unread)}}>{words.unread}</Text>:null}
-          <ChatMessageEnter fresh={!measuring&&freshIds.has(item.id)} incoming={item.sender_id!==userId} active={motionActive}><View style={{paddingHorizontal:12,paddingVertical:threadLook.appearance.compact?6:9,borderRadius:19,...(item.sender_id===userId?{borderEndEndRadius:groupEnd?7:19}:{borderEndStartRadius:groupEnd?7:19}),backgroundColor:item.sender_id===userId?(palette?.out??theme.button):theme.elevatedSurface,borderWidth:StyleSheet.hairlineWidth,borderColor:item.sender_id===userId?"rgba(255,255,255,.22)":theme.border,alignSelf:item.sender_id===userId?"flex-end":"flex-start",maxWidth:"88%",minWidth:0,gap:3}}>
+          <ChatMessageEnter fresh={!measuring&&freshIds.has(item.id)} incoming={item.sender_id!==userId} active={motionActive}><View style={{paddingHorizontal:12,paddingVertical:threadLook.appearance.compact?6:9,borderRadius:21,...(item.sender_id===userId?{borderEndEndRadius:groupEnd?7:19}:{borderEndStartRadius:groupEnd?7:19}),backgroundColor:item.sender_id===userId?(palette?.out??theme.button):theme.elevatedSurface,borderWidth:StyleSheet.hairlineWidth,borderColor:item.sender_id===userId?"rgba(255,255,255,.22)":theme.border,shadowColor:"#000",shadowOpacity:theme.dark?0:.06,shadowRadius:4,shadowOffset:{width:0,height:2},alignSelf:item.sender_id===userId?"flex-end":"flex-start",maxWidth:"88%",minWidth:0,gap:3}}>
             <ReplySwipe enabled={Platform.OS!=="web"&&Boolean(item.body.trim())&&!sending&&!offline} direction={direction} reduced={reduced} onReply={()=>replyTo(item)}><Pressable accessibilityRole="button" accessibilityLabel={item.body?undefined:words.tools} accessibilityHint={words.tools} accessibilityState={{expanded}} aria-expanded={expanded}
               onPress={()=>{setMessageActions(expanded?null:{scope:threadScope,id:item.id});haptic("tab");}}
               onLongPress={()=>{setMessageActions({scope:threadScope,id:item.id});haptic("tab");}} style={{gap:3,minWidth:34}}>
@@ -815,7 +817,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
           <Pressable accessibilityRole="button" accessibilityLabel={words.back} disabled={sending} onPress={()=>{setForwardSelection(null);setOpenedId("");}}
             style={({pressed})=>({width:44,height:44,borderRadius:22,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center",opacity:pressed?.7:1})}><Ionicons accessible={false} name={nativeDirection(language)==="rtl"?"chevron-forward":"chevron-back"} size={21} color={theme.accentText}/></Pressable>
           <ProfileAvatar name={name(selected)} url={publicAvatar(selected)} size={compactThread?30:39}/>
-          <View style={{flex:1,minWidth:0,gap:2}}><View style={{flexDirection:"row",alignItems:"center",gap:4}}><Text accessibilityRole="header" numberOfLines={2} style={{flexShrink:1,minWidth:0,color:theme.foreground,...type("name",name(selected))}}>{name(selected)}</Text>{contacts[peerId(selected)]?.player_verified===true?<Ionicons name="checkmark-circle" size={16} accessibilityLabel={ft("Verified player")} color={theme.accentText}/>:null}</View></View>
+          <View style={{flex:1,minWidth:0,gap:2}}><View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:4}}><Text accessibilityRole="header" numberOfLines={2} style={{flexShrink:1,minWidth:0,color:theme.foreground,...type("name",name(selected))}}>{name(selected)}</Text>{contacts[peerId(selected)]?.player_verified===true?<MemberBadge role="player" verified/>:null}<PublicPremiumProfileBadge viewer={userId} profileId={peerId(selected)} active={motionActive&&!offline}/></View></View>
           {threadScope?<Pressable accessibilityRole="button" accessibilityLabel={copy.customize} accessibilityState={{expanded:lookOpen}}
             onPress={()=>{Keyboard.dismiss();setSettingsScope("");setToolsScope("");setAppearancePanel(lookOpen?null:threadScope);haptic("tab");}} style={({pressed})=>({width:44,height:44,borderRadius:22,alignItems:"center",justifyContent:"center",backgroundColor:lookOpen||pressed?theme.accentSurface:"transparent"})}>
             <Ionicons accessible={false} name="color-palette-outline" size={21} color={theme.accentText}/>

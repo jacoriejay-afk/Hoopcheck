@@ -4,6 +4,9 @@ import { attachmentReceiptOutcome } from "../../../lib/social/comment-attachment
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppState, Platform, Pressable, Text, TextInput, View, type TextStyle } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import * as DocumentPicker from "expo-document-picker";
+import { Image } from "expo-image";
+import { Ionicons } from "@expo/vector-icons";
 import { randomUUID } from "expo-crypto";
 import { File as ExpoFile } from "expo-file-system";
 import { createAttachmentRetryVault, useAttachmentRetry } from "../../../lib/social/comment-attachment-retry";
@@ -50,6 +53,16 @@ function EnabledAttachmentComposer({ origin, owner, postId, parentId, text, onTe
   const awaitingReceipt=!!restartReceipt&&!attempt;
  useForegroundHomeResetProtection(Boolean(picked||busy||attempt||awaitingReceipt));
   const selection=attempt??picked;
+  const [preview,setPreview]=useState<string|null>(null);
+  const selectedFile=selection?.file;
+  useEffect(()=>{
+    if(!selectedFile){setPreview(null);return;}
+    if(selectedFile instanceof ExpoFile){setPreview(selectedFile.uri);return;}
+    if(Platform.OS!=="web")return;
+    const url=URL.createObjectURL(selectedFile);
+    setPreview(url);
+    return()=>URL.revokeObjectURL(url);
+  },[selectedFile]);
   const caption=attempt?.text??text;
   const attachmentText=caption.trim()||(selection?.kind==="gif"?"GIF":selection?.kind==="sticker"?"Sticker":"Photo");
   const request = useRef<AbortController | null>(null);
@@ -67,11 +80,20 @@ function EnabledAttachmentComposer({ origin, owner, postId, parentId, text, onTe
     if (busy || disabled || picking.current || !active()) return;
     picking.current = true;
     try {
-      const chosen = await guardNativeDeviceAction(()=>ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1,
-        preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current }));
-      if (chosen.canceled || !mounted.current || !active()) return;
-      const asset = chosen.assets[0];
-      const file = Platform.OS === "web" ? asset?.file : asset?.uri ? new ExpoFile(asset.uri) : undefined;
+      // The document picker preserves animated GIF bytes on iOS.
+      let file: ExpoFile | File | undefined;
+      if (kind === "gif") {
+        const chosen = await guardNativeDeviceAction(()=>DocumentPicker.getDocumentAsync({ type: "image/gif", copyToCacheDirectory: true }));
+        if (chosen.canceled || !mounted.current || !active()) return;
+        const asset = chosen.assets[0];
+        file = Platform.OS === "web" ? asset?.file : asset?.uri ? new ExpoFile(asset.uri) : undefined;
+      } else {
+        const chosen = await guardNativeDeviceAction(()=>ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1,
+          preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current }));
+        if (chosen.canceled || !mounted.current || !active()) return;
+        const asset = chosen.assets[0];
+        file = Platform.OS === "web" ? asset?.file : asset?.uri ? new ExpoFile(asset.uri) : undefined;
+      }
       if (!file || !commentAttachmentAllowed(kind, file.type, file.size)) {
         setMessage("Choose a supported image under 2 MB."); return;
       }
@@ -159,8 +181,9 @@ function EnabledAttachmentComposer({ origin, owner, postId, parentId, text, onTe
   return <View testID="feed-comment-attachment" style={{gap:8}}>
     {checkingRestore?<Pressable accessibilityRole="button" style={control} onPress={restore}><Text style={label}>Restore pending attachment</Text></Pressable>:awaitingReceipt?<Pressable accessibilityRole="button" style={control} disabled={busy||disabled} onPress={()=>void checkRestartReceipt()}><Text style={label}>{busy?"Checking status…":"Check attachment status"}</Text></Pressable>:!selection ? <View style={{flexDirection:"row",flexWrap:"wrap"}}>
       {([["photo","Photo"],["gif","GIF"],["sticker","Sticker"]] as const).map(([kind,name]) =>
-        <Pressable key={kind} accessibilityRole="button" accessibilityLabel={"Attach "+name} disabled={disabled} style={control} onPress={()=>void pick(kind)}><Text style={label}>{name}</Text></Pressable>)}
+        <Pressable key={kind} accessibilityRole="button" accessibilityLabel={"Attach "+name} disabled={disabled} style={{...control,flexDirection:"row",alignItems:"center",gap:4}} onPress={()=>void pick(kind)}><Ionicons accessible={false} name={kind==="photo"?"image-outline":kind==="gif"?"film-outline":"happy-outline"} size={18} color={accent}/><Text style={label}>{name}</Text></Pressable>)}
     </View> : <View style={{gap:5}}>
+      {preview?<Image source={{uri:preview}} accessibilityLabel="Selected comment attachment" contentFit="contain" cachePolicy="none" style={{width:"100%",height:140,borderRadius:12}}/>:null}
       <Text style={{color:foreground}}>{selection.kind === "gif" ? "GIF" : selection.kind === "sticker" ? "Sticker" : "Photo"} selected</Text>
       <TextInput accessibilityLabel="Write a comment with attachment" editable={!busy&&!attempt} maxLength={1000}
         value={caption} onChangeText={onText} placeholder="Add a caption (optional)" placeholderTextColor={muted} style={{color:foreground,minHeight:48,padding:8}} />
