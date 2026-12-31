@@ -20,3 +20,9 @@ Gates that remain after implementation:
 - F5 stays fail-closed until the proof implementation is merged and rehearsed. The Apple vault key remains held and untouched; its absence blocks only deletion step 6 for accounts carrying Apple authorization envelopes, not this work.
 
 This record is not independent legal signoff and does not itself activate any worker, install any migration, or flip any switch.
+
+## Owner amendment 2026-12-31
+
+The owner removes the separate legal counsel and accounting sign-off requirement for F5 production release. This supersedes the sign-off condition in the 2026-12-25 decision and references to that condition in earlier reviews. The F5 policy remains minimum necessary qualifying billing and tax evidence for seven years after the actual financial period closes, subject to applicable retention obligations and documented legal holds. This is an owner decision and does not represent counsel or accounting certification.
+
+Provider-authenticated reconciliation, accurate per-record classification and period mapping, restricted storage, exact survivor proof, writer fencing, independent technical verification and the authorized isolated qualification remain required. No financial records are erased or detached by this amendment. No release flags or purge are enabled.
