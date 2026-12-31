@@ -1,0 +1,96 @@
+// Source-only overlay for a separately reviewed isolated iPhone build.
+// Never run on the production checkout. This script does not build or dispatch.
+import {createHash} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {readFileSync,writeFileSync,realpathSync,lstatSync,existsSync} from 'node:fs';
+import {dirname,resolve,relative,isAbsolute,sep} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+
+const B={"configurationEvidenceSha256":"6c52e141ccd1ff14bad7f34ee5c050165499b0aa7b97cd1026f1e05ea4290e44","configurationReviewed":true,"deploymentHost":"hoopcheck-app-review-isolated-ozsl7f9hw-hoopcheck.vercel.app","deploymentId":"dpl_CkkskzKABgjUdDpSyerZBtY2ZDZ3","immutableHostReviewed":true,"origin":"https://hoopcheck-app-review-isolated-ozsl7f9hw-hoopcheck.vercel.app","preapprovalSha256":"ca421330237b9a742b13ec1268976cbe52877e2eac96e033b38ce6d7ea1e2f20","publishableKeySha256":"6bddc368ee10eab0e1effc80aeafd4762b1385a9684276a68ef3d90c5da9de2b","readOnlyCredentialReviewed":true,"readOnlyCredentialSha256":"3065dd5d96fedfe8846e7b8ec55f316f07a043584d95dfd1b62ffa3b287b9cff","runtimePreapprovalSha256":"ca421330237b9a742b13ec1268976cbe52877e2eac96e033b38ce6d7ea1e2f20","serviceKeySha256":"873d80223dfc71a5849efbf8d8c0ff8653cc63db52e6d52af55cc9c3c9c3632c","sourceManifestSha256":"9dddf9d310a03dc1e79d5eb9ffd1e3628d33dcf6ab3234e2e5d17e2e89a30dc3","version":2};
+const B_SHA256='64abce8fd0593aa9725f011bdc92afda44f6dfbfabb2cec633dee47ce4476d77';
+const PUBLIC_TEST_KEY="sb_publishable_ePBBG6CRJAQmC0CQkYqUCQ_4KpbXSDz"; // Supabase publishable key, never a service key.
+const BASE_BLOBS={
+  "apps/mobile/package.json": "94f7a0562791c60382189a01c5e6b7dbf72754c1",
+  "apps/mobile/eas.json": "957f3b4c54d9dc5545356430f3006f4a40bc97ab",
+  "apps/mobile/app.json": "705b2005e7583702dd74950f4e59c26615250109",
+  "apps/mobile/src/lib/runtimeEnvironment.ts": "fee39ee1a50e39cf0548cc6fcbacf2b764220898",
+  "apps/mobile/src/lib/runtimeEnvironmentCore.ts": "c92dcfa44239676b327434b5580d42674f6aa705"
+};
+const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
+const check=(v)=>{if(!v)throw Error('Isolated native overlay held');};
+const hash=(alg,s)=>createHash(alg).update(s).digest('hex');
+const blob=s=>{const bytes=Buffer.from(s);return createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');};
+const canonical=v=>JSON.stringify(Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))));
+const json=v=>JSON.stringify(v,null,2)+'\n';
+const marker='return null; // REVIEWED_NATIVE_ORIGIN_PIN_NOT_AUTHORIZED';
+const entryPath='apps/mobile/review-isolated-entry.js';
+export function verifyAttestation(attestation=B,publicKey=PUBLIC_TEST_KEY){
+ check(hash('sha256',canonical(attestation))===B_SHA256&&attestation.version===2&&
+  attestation.configurationReviewed===true&&attestation.immutableHostReviewed===true&&attestation.readOnlyCredentialReviewed===true&&
+  attestation.deploymentId==='dpl_CkkskzKABgjUdDpSyerZBtY2ZDZ3'&&
+  attestation.origin==='https://'+attestation.deploymentHost&&
+  attestation.deploymentHost==='hoopcheck-app-review-isolated-ozsl7f9hw-hoopcheck.vercel.app'&&
+  attestation.preapprovalSha256===attestation.runtimePreapprovalSha256&&
+  typeof publicKey==='string'&&/^sb_publishable_[A-Za-z0-9_-]+$/.test(publicKey)&&
+  hash('sha256',publicKey)===attestation.publishableKeySha256);
+}
+// All inputs must be the reviewed source preimages. Returns text only.
+export function planOverlay(files,revision){
+ check(/^[a-f0-9]{40}$/.test(revision??''));verifyAttestation();
+ for(const [path,sha] of Object.entries(BASE_BLOBS))check(typeof files[path]==='string'&&blob(files[path])===sha);
+ const corePath='apps/mobile/src/lib/runtimeEnvironmentCore.ts';
+ const core=files[corePath];check(core.split(marker).length===2);
+ const pin={version:2,database:'https://oibsppyngtbfaitlxlvl.supabase.co',origin:B.origin,
+  deploymentId:B.deploymentId,finalAttestationSha256:B_SHA256,publishableKey:PUBLIC_TEST_KEY};
+ const config={database:pin.database,api:pin.origin,approvedApi:pin.origin,publishableKey:PUBLIC_TEST_KEY,approvedPublishableKey:PUBLIC_TEST_KEY};
+ const pkg=JSON.parse(files['apps/mobile/package.json']);check(pkg.main==='expo-router/entry');pkg.main='./review-isolated-entry.js';
+ const app=JSON.parse(files['apps/mobile/app.json']);const e=app.expo;
+ check(e.ios.bundleIdentifier==='online.hoopcheck.app'&&e.android.package==='online.hoopcheck.app'&&e.updates);
+ e.name='HoopCheck Review';e.scheme='hoopcheck-review';
+ e.ios.bundleIdentifier='online.hoopcheck.app.reviewisolated';delete e.ios.associatedDomains;
+ delete e.ios.entitlements;delete e.ios.usesAppleSignIn;
+ e.android.package='online.hoopcheck.app.reviewisolated';delete e.android.intentFilters;
+ e.plugins=e.plugins.filter(p=>!['expo-notifications','expo-apple-authentication'].includes(Array.isArray(p)?p[0]:p));
+ e.updates={enabled:false};
+ const eas=JSON.parse(files['apps/mobile/eas.json']);check(!eas.build['app-review-isolated']);
+ eas.build['app-review-isolated']={distribution:'internal',node:'22.23.5',env:{
+  EXPO_PUBLIC_SUPABASE_URL:pin.database,EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY:PUBLIC_TEST_KEY,
+  EXPO_PUBLIC_HOOPCHECK_API_URL:pin.origin}};
+ const runtime='import { createNativeRuntimeLatch } from "./runtimeEnvironmentCore";\n'+
+  'const runtime = createNativeRuntimeLatch({}, '+JSON.stringify(config)+');\n'+
+  'runtime.selectReviewBeforeImport();\nexport const nativeEnvironment = runtime.read;\n';
+ const entry='// Isolated build only. Fail closed before importing the router.\n'+
+  'const { nativeEnvironment } = require("./src/lib/runtimeEnvironment");\n'+
+  'if (nativeEnvironment().mode !== "apple-review") throw Error("Isolated review unavailable");\n'+
+  'require("expo-router/entry");\n';
+ return Object.freeze({
+  'apps/mobile/package.json':json(pkg),'apps/mobile/app.json':json(app),'apps/mobile/eas.json':json(eas),
+  [corePath]:core.replace(marker,'return Object.freeze('+JSON.stringify(pin)+');'),
+  'apps/mobile/src/lib/runtimeEnvironment.ts':runtime,[entryPath]:entry
+ });
+}
+function main(){
+ const [flag,target,revision,...extra]=process.argv.slice(2);
+ check(flag==='--write-isolated-checkout'&&target&&extra.length===0&&/^[a-f0-9]{40}$/.test(revision??''));
+ const dest=realpathSync(resolve(target));
+ const outside=(a,b)=>{const r=relative(a,b);return r!==''&&(r==='..'||r.startsWith('..'+sep)||isAbsolute(r));};
+ check(outside(ROOT,dest)&&outside(dest,ROOT));
+ const git=(...args)=>execFileSync('git',['-C',dest,...args],{encoding:'utf8'}).trim();
+ check(realpathSync(git('rev-parse','--show-toplevel'))===dest&&git('rev-parse','HEAD')===revision&&git('status','--porcelain','--untracked-files=all')==='');
+ const self='ops/app-review-native-isolated/materialize.mjs';
+ check(readFileSync(resolve(dest,self),'utf8')===readFileSync(fileURLToPath(import.meta.url),'utf8'));
+ const files={};
+ for(const p of Object.keys(BASE_BLOBS)){
+  const full=resolve(dest,p);check(realpathSync(full)===full&&lstatSync(full).isFile());files[p]=readFileSync(full,'utf8');
+ }
+ const output=planOverlay(files,revision);
+ check(!existsSync(resolve(dest,entryPath)));
+ for(const [p,s] of Object.entries(output)){
+  const full=resolve(dest,p);if(p===entryPath)writeFileSync(full,s,{flag:'wx'});else writeFileSync(full,s);
+ }
+ console.log(JSON.stringify({sourceRevision:revision,attestationSha256:B_SHA256,
+  files:Object.fromEntries(Object.entries(output).map(([p,s])=>[p,hash('sha256',s)]))},null,2));
+}
+if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
+ try{main();}catch{console.error('Isolated native overlay held; check the clean separate checkout and exact reviewed revision.');process.exitCode=1;}
+}
