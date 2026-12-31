@@ -25,7 +25,8 @@ export function visibleMainDock(layout: "standard" | "chat-first" | "feed" | "ch
 export function mainDockSelection(path:string, hasFeedTab=false):MainDockTab|null{
   if(hasFeedTab&&/^\/(feed|fan-feed|feed-welcome|hoopgroups)(\/|$)/.test(path))return "feed";
   if(hasFeedTab&&/^\/team-hub\/groups(\/|$)/.test(path))return "feed";
-  if(hasFeedTab&&/^\/(search|teams|womens|players|coaches|leagues)(\/|$)/.test(path))return "home";
+  // Explore is absent from the feed layouts. Do not highlight Home for directory links.
+  if(hasFeedTab&&/^\/(search|teams|womens|players|coaches|leagues)(\/|$)/.test(path))return null;
   if(path===mainDockRoutes.camera)return "camera";
   if(/^\/(messages|notifications)(\/|$)/.test(path))return "messages";
   if(/^\/(search|teams|womens|players|coaches|leagues)(\/|$)/.test(path))return "explore";

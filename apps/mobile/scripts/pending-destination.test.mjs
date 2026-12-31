@@ -68,3 +68,21 @@ test("exact Reel, comments, private group notice and deletion-review intent surv
    assert.equal(takeDestination(),null);
  }
 });
+
+test("account and review destinations survive sign-in without unrelated parameters",()=>{
+ for(const path of ["/account/verification","/account/delete","/account/watchlist","/account/creator-showcase","/account/reel-submissions","/account/attendance","/coaches/abc/review","/leagues/abc/review"]){
+  rememberDestination(path+"?token=private");assert.equal(takeDestination(),path);
+ }
+ rememberDestination("/account/privacy-center?request=export&token=private");
+ assert.equal(takeDestination(),"/account/privacy-center?request=export");
+});
+
+test("native route resolver preserves only approved account and review paths",async()=>{
+ const {nativeDestination}=await import("../src/native/deepLinks.ts");
+ for(const path of ["/account/verification","/account/delete","/coaches/abc/review","/leagues/abc/review"]){
+  assert.equal(nativeDestination(path+"?token=private"),path);
+ }
+ assert.equal(nativeDestination("/account/privacy-center?request=export&token=private"),"/account/privacy-center?request=export");
+ assert.equal(nativeDestination("/account/privacy-center?request=export&request=deletion"),"/account/privacy-center");
+ assert.equal(nativeDestination("https://other.test/account/delete"),"/");
+});

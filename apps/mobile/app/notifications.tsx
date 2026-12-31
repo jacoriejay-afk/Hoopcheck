@@ -386,7 +386,7 @@ export default function Notifications() {
   }
   const canMarkAll = !loading && !refreshing && !loadingOlder && !busy && !failed && !offline && (hasMore || unreadCount>0);
   return <SafeAreaView edges={["left","right"]} style={{ flex: 1, backgroundColor: theme.background, direction }}>
-    <OrangeIdentityHeader includeTopInset onBack={router.canGoBack() ? () => router.back() : undefined} />
+    <OrangeIdentityHeader includeTopInset onBack={() => router.canGoBack() ? router.back() : router.replace("/dashboard")} />
     <View style={{marginTop:4,paddingHorizontal:16,paddingTop:14,gap:8}}>
       <View style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{width:3,height:29,borderRadius:2,backgroundColor:theme.accent}}/><View style={{flex:1}}><BrandHeading accessibilityRole="header" size="hero">{ft("Alerts")}</BrandHeading><Text style={{color:theme.muted,fontSize:12}}>{ft("Your conversations and activity")}</Text></View></View>
       <View accessibilityRole="tablist" style={{ flexDirection: "row", flexWrap:"wrap", gap: 7 }}>
