@@ -82,9 +82,9 @@ async function createFixtureUser(admin, publishableKey, runId, role, createdUser
   const email = `hc-media-route-${runId}-${role}@example.invalid`;
   const password = randomBytes(32).toString("base64url");
   const created = await admin.auth.admin.createUser({email, password, email_confirm: true});
-  requireValue(!created.error && UUID.test(created.data.user?.id ?? ""));
-  const userId = created.data.user.id;
-  createdUsers.push(userId);
+  const userId = created.data.user?.id ?? "";
+  if (UUID.test(userId)) createdUsers.push(userId);
+  requireValue(!created.error && UUID.test(userId));
   try {
     const username = `hc${userId.replaceAll("-", "").slice(0, 20)}`;
     const profile = await admin.from("profiles").upsert({
@@ -104,7 +104,6 @@ async function createFixtureUser(admin, publishableKey, runId, role, createdUser
     requireValue(!verified.error && verified.data.user?.id === userId && Boolean(verified.data.user.email_confirmed_at) && !verified.data.user.is_anonymous);
     return {id: userId, client, token: signedIn.data.session.access_token};
   } catch {
-    await admin.auth.admin.deleteUser(userId).catch(() => {});
     throw new Error("Synthetic account setup failed.");
   }
 }
