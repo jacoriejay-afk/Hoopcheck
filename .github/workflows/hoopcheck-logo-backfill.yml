@@ -3,7 +3,7 @@ name: HoopCheck Logo Backfill
 on:
   push:
     branches: [main, 'release/approved-feature-consolidation-20261217']
-    paths: ['scripts/reviewed-team-logo-manifest.json', 'scripts/check-reviewed-logo-assets.mjs', '.github/workflows/hoopcheck-logo-backfill.yml']
+    paths: ['scripts/reviewed-team-logo-manifest.json', 'scripts/check-reviewed-logo-assets.mjs', 'scripts/load-pinned-logo.mjs', 'scripts/reviewed-team-logo-assets/**', '.github/workflows/hoopcheck-logo-backfill.yml']
   workflow_dispatch:
     inputs:
       apply:
