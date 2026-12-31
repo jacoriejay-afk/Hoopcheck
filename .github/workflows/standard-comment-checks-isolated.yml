@@ -2,6 +2,9 @@ name: Standard Comment Checks isolated
 on:
   pull_request:
     paths:
+      - supabase/candidates/account_export_private_chat_v10_review_only.sql
+      - scripts/test-export-shared-contract.mjs
+      - apps/mobile/src/native/accountExport.ts
       - .github/workflows/standard-comment-checks-isolated.yml
       - supabase/migrations/20261217090030_standard_comment_checks_and_exact_links.sql
       - supabase/candidates/standard_comment_checks_access_rollback_review_only.sql

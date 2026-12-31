@@ -1,0 +1,65 @@
+# Protected workflow candidate, not installed under .github/workflows.
+# Independent review, reviewed main merge, exact environment config and
+# separately approved permit are mandatory. No automatic dispatch.
+name: App Review guarded Home Feed once
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: One exact qualification or recovery of a completed original run
+        required: true
+        type: choice
+        default: qualify
+        options: [qualify, recover]
+      permit:
+        description: Exact owner-issued Test qualification permit UUID
+        required: true
+        type: string
+      expires_at:
+        description: Exact permit expiry UTC ISO timestamp
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: hoopcheck-test-app-review-qualification
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.actor_id == '336123767'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: hoopcheck-app-review-isolated
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked runtime dependencies
+        run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Execute exact guarded App Review operation
+        env:
+          HC_APP_REVIEW_PROJECT_REF: oibsppyngtbfaitlxlvl
+          HC_APP_REVIEW_ENVIRONMENT: hoopcheck-app-review-isolated
+          HC_APP_REVIEW_ENVIRONMENT_ID: ${{ vars.HC_APP_REVIEW_ENVIRONMENT_ID }}
+          HC_APP_REVIEW_QUALIFICATION_ENABLED: ${{ vars.HC_APP_REVIEW_QUALIFICATION_ENABLED }}
+          HC_APP_REVIEW_POOLER_HOST: ${{ vars.HC_APP_REVIEW_POOLER_HOST }}
+          HC_APP_REVIEW_OPERATION: ${{ inputs.operation }}
+          HC_APP_REVIEW_ORIGINAL_IDENTITY: ${{ secrets.HC_APP_REVIEW_ORIGINAL_IDENTITY }}
+          HC_APP_REVIEW_RESTORATION_SHA256: ${{ secrets.HC_APP_REVIEW_RESTORATION_SHA256 }}
+          HC_APP_REVIEW_PERMIT: ${{ inputs.permit }}
+          HC_APP_REVIEW_EXPIRES_AT: ${{ inputs.expires_at }}
+          HC_APP_REVIEW_GENERATION_KEY: ${{ secrets.HC_APP_REVIEW_GENERATION_KEY }}
+          HC_APP_REVIEW_OWNER_APPROVAL_SHA256: ${{ secrets.HC_APP_REVIEW_OWNER_APPROVAL_SHA256 }}
+          HC_APP_REVIEW_DB_URL: ${{ secrets.HC_APP_REVIEW_DB_URL }}
+          HC_APP_REVIEW_GITHUB_READ_TOKEN: ${{ secrets.HC_APP_REVIEW_GITHUB_READ_TOKEN }}
+          HC_APP_REVIEW_VERCEL_READ_TOKEN: ${{ secrets.HC_APP_REVIEW_VERCEL_READ_TOKEN }}
+          HC_APP_REVIEW_VERCEL_PROTECTION_BYPASS: ${{ secrets.HC_APP_REVIEW_VERCEL_PROTECTION_BYPASS }}
+          HC_APP_REVIEW_ANON_KEY: ${{ secrets.HC_APP_REVIEW_ANON_KEY }}
+          HC_APP_REVIEW_MANIFEST: ${{ secrets.HC_APP_REVIEW_MANIFEST }}
+          HC_APP_REVIEW_ACTORS: ${{ secrets.HC_APP_REVIEW_ACTORS }}
+        run: node ops/app-review-home-feed-qualification/protected-entry.mjs

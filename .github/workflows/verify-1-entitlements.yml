@@ -4,6 +4,7 @@ on:
   pull_request:
     branches: [main, "fix/build9-iphone-repairs", "integration/build9-backend-completion-20261121", "integration/build16-launch-candidate", "qa/hoopcheck-master-acceptance", "integration/build17-development", "qa/team-hq-claim-boundary-20261209", "review/build24-social-experience-20261211"]
     paths:
+      - ".github/workflows/app-review-home-feed-once.yml"
       - "apps/mobile/**"
       - "lib/membership-tier.ts"
       - "app/**"
