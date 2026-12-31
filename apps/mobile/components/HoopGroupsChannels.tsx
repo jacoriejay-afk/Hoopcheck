@@ -805,7 +805,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     const parent=nested&&post.reply_to_id&&post.reply_to_id!==post.id?approvedDiscussionPosts.get(post.reply_to_id):undefined;
     const own=post.author_id===userId;
     const approved=post.moderation_status==="approved";
-    const canReply=Boolean(approved&&repliesEnabled&&roleCanPost&&channel);
+    const canReply=Boolean(approved && repliesEnabled && roleCanPost && channel);
     const quickOpen=quickReplyPost===post.id;
     return <View key={post.id} testID="hoopgroups-discussion-post"
       style={{marginStart:nested?10:0,marginHorizontal:4,marginVertical:5,borderRadius:19,
