@@ -121,34 +121,47 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path TO ''
 AS $function$
-DECLARE owner_id uuid; outsider_id uuid;
+DECLARE v_owner_id uuid; v_outsider_id uuid;
 BEGIN
- IF p_run_id !~ '^[0-9]{1,24}$' OR p_group_id IS NULL OR p_message_id IS NULL OR p_media_id IS NULL THEN RETURN false; END IF;
- SELECT id INTO owner_id FROM auth.users WHERE email='hc-media-route-'||p_run_id||'-owner@example.invalid';
- SELECT id INTO outsider_id FROM auth.users WHERE email='hc-media-route-'||p_run_id||'-outsider@example.invalid';
+ IF p_run_id !~ '^[0-9]{1,24}
+$function$;
+REVOKE ALL ON FUNCTION public.hoopchat_test_private_group_route_cleanup(text,uuid,uuid,uuid) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.hoopchat_test_private_group_route_cleanup(text,uuid,uuid,uuid) TO service_role;
+
+UPDATE hoopcheck_private_group.media_switch SET enabled=true WHERE id=true AND NOT enabled;
+DO $$
+BEGIN
+ IF NOT EXISTS(SELECT FROM hoopcheck_private_group.media_switch WHERE enabled)
+ THEN RAISE EXCEPTION 'Test media gate did not enable'; END IF;
+END
+$$;
+COMMIT;
+ OR p_group_id IS NULL OR p_message_id IS NULL OR p_media_id IS NULL THEN RETURN false; END IF;
+ SELECT id INTO v_owner_id FROM auth.users WHERE email='hc-media-route-'||p_run_id||'-owner@example.invalid';
+ SELECT id INTO v_outsider_id FROM auth.users WHERE email='hc-media-route-'||p_run_id||'-outsider@example.invalid';
 
  IF EXISTS(SELECT FROM hoopcheck_private_group.groups WHERE id=p_group_id) THEN
-  IF owner_id IS NULL OR outsider_id IS NULL
-   OR NOT EXISTS(SELECT FROM hoopcheck_private_group.groups WHERE id=p_group_id AND creator_id=owner_id AND name='Route qualification '||p_run_id)
+  IF v_owner_id IS NULL OR v_outsider_id IS NULL
+   OR NOT EXISTS(SELECT FROM hoopcheck_private_group.groups WHERE id=p_group_id AND creator_id=v_owner_id AND name='Route qualification '||p_run_id)
    OR (SELECT count(*) FROM hoopcheck_private_group.members WHERE group_id=p_group_id) <> 1
-   OR NOT EXISTS(SELECT FROM hoopcheck_private_group.members WHERE group_id=p_group_id AND user_id=owner_id)
+   OR NOT EXISTS(SELECT FROM hoopcheck_private_group.members WHERE group_id=p_group_id AND user_id=v_owner_id)
    OR (SELECT count(*) FROM hoopcheck_private_group.messages WHERE group_id=p_group_id) <> 1
-   OR NOT EXISTS(SELECT FROM hoopcheck_private_group.messages WHERE group_id=p_group_id AND id=p_message_id AND sender_id=owner_id AND body='Temporary signed-route qualification fixture')
+   OR NOT EXISTS(SELECT FROM hoopcheck_private_group.messages WHERE group_id=p_group_id AND id=p_message_id AND sender_id=v_owner_id AND body='Temporary signed-route qualification fixture')
    OR EXISTS(SELECT FROM hoopcheck_private_group.media WHERE group_id=p_group_id AND
-      (id<>p_media_id OR owner_id<>owner_id OR message_id<>p_message_id OR
-       path<>owner_id::text||'/'||p_media_id::text||'.jpg' OR mime<>'image/jpeg' OR bytes<>8))
-   OR EXISTS(SELECT FROM hoopcheck_private_group.groups WHERE creator_id IN (owner_id,outsider_id) AND id<>p_group_id)
-   OR EXISTS(SELECT FROM hoopcheck_private_group.members WHERE user_id IN (owner_id,outsider_id) AND group_id<>p_group_id)
-   OR EXISTS(SELECT FROM hoopcheck_private_group.messages WHERE sender_id IN (owner_id,outsider_id) AND group_id<>p_group_id)
-   OR EXISTS(SELECT FROM hoopcheck_private_group.media WHERE owner_id IN (owner_id,outsider_id) AND group_id<>p_group_id)
+      (id<>p_media_id OR owner_id<>v_owner_id OR message_id<>p_message_id OR
+       path<>v_owner_id::text||'/'||p_media_id::text||'.jpg' OR mime<>'image/jpeg' OR bytes<>8))
+   OR EXISTS(SELECT FROM hoopcheck_private_group.groups WHERE creator_id IN (v_owner_id,v_outsider_id) AND id<>p_group_id)
+   OR EXISTS(SELECT FROM hoopcheck_private_group.members WHERE user_id IN (v_owner_id,v_outsider_id) AND group_id<>p_group_id)
+   OR EXISTS(SELECT FROM hoopcheck_private_group.messages WHERE sender_id IN (v_owner_id,v_outsider_id) AND group_id<>p_group_id)
+   OR EXISTS(SELECT FROM hoopcheck_private_group.media WHERE owner_id IN (v_owner_id,v_outsider_id) AND group_id<>p_group_id)
   THEN RETURN false; END IF;
-  DELETE FROM hoopcheck_private_group.groups WHERE id=p_group_id AND creator_id=owner_id AND name='Route qualification '||p_run_id;
+  DELETE FROM hoopcheck_private_group.groups WHERE id=p_group_id AND creator_id=v_owner_id AND name='Route qualification '||p_run_id;
  ELSE
   IF EXISTS(SELECT FROM hoopcheck_private_group.groups WHERE name='Route qualification '||p_run_id)
-   OR EXISTS(SELECT FROM hoopcheck_private_group.groups WHERE creator_id IN (owner_id,outsider_id))
-   OR EXISTS(SELECT FROM hoopcheck_private_group.members WHERE user_id IN (owner_id,outsider_id))
-   OR EXISTS(SELECT FROM hoopcheck_private_group.messages WHERE sender_id IN (owner_id,outsider_id))
-   OR EXISTS(SELECT FROM hoopcheck_private_group.media WHERE owner_id IN (owner_id,outsider_id))
+   OR EXISTS(SELECT FROM hoopcheck_private_group.groups WHERE creator_id IN (v_owner_id,v_outsider_id))
+   OR EXISTS(SELECT FROM hoopcheck_private_group.members WHERE user_id IN (v_owner_id,v_outsider_id))
+   OR EXISTS(SELECT FROM hoopcheck_private_group.messages WHERE sender_id IN (v_owner_id,v_outsider_id))
+   OR EXISTS(SELECT FROM hoopcheck_private_group.media WHERE owner_id IN (v_owner_id,v_outsider_id))
   THEN RETURN false; END IF;
  END IF;
  RETURN true;
