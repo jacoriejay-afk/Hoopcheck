@@ -52,7 +52,7 @@ test("Home's iOS wordmark follows the 52pt scroll edge without layout or JS upda
   assert.equal(IOS_HEADER_COLLAPSED_MARK_SCALE,.82);
   const home=read("../app/dashboard.tsx");
   assert.match(home,/useScrollChrome=Platform.OS==="ios"&&!reduced/);
-  assert.match(home,/onScroll:event=>\{ scrollProgress.set\(iosScrollEdgeProgress\(event.contentOffset.y\)\); \}/);
+  assert.match(home,/onScroll:event=>\{ scrollProgress.set\(iosScrollEdgeProgress\(event.contentOffset.y\)\); recordDockScroll\(event.contentOffset.y,false\); \}/);
   assert.match(home,/transformOrigin:direction==="rtl"\?"right center":"left center"/);
   assert.match(home,/scrollEdge:[^\n]*height:StyleSheet.hairlineWidth/);
   assert.equal([...home.matchAll(/<HomeBrandLockup/g)].length,1);

@@ -251,3 +251,25 @@ html.theme-light main.hc-hoopgroups-page.hc-groups-v3 :is(.hc-group-cover,.hc-gr
     color:CanvasText;
   }
 }
+
+
+/* Community discussions */
+.hc-groups-v3 .hc-group-directory-card {
+  box-shadow: 0 3px 12px color-mix(in srgb, var(--hc-group-accent, #ff5a1f) 12%, transparent);
+}
+.hc-groups-v3 .hc-hoopgroups-messages article:not(.is-own) {
+  border-inline-start: 3px solid var(--hc-group-accent, #ff5a1f);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--hc-group-accent, #ff5a1f) 7%, var(--hc-card-surface, var(--surface)));
+}
+.hc-groups-v3 .hc-hoopgroups-messages article.is-own {
+  border: 1px solid color-mix(in srgb, var(--hc-group-accent, #ff5a1f) 35%, transparent);
+  border-radius: 16px;
+}
+.hc-groups-v3 .hc-hoopgroups-channel-title strong {
+  color: var(--hc-on-card, var(--hc-foreground));
+  font-weight: 800;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hc-groups-v3 .hc-group-directory-card { transition: none; }
+}
