@@ -1,0 +1,22 @@
+name: Private chat export projection
+on:
+  pull_request:
+    paths:
+      - 'supabase/candidates/account_export_private_chat_v10_review_only.sql'
+      - 'scripts/test-private-chat-export-projection.mjs'
+      - '.github/workflows/private-chat-export-projection.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  projection:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify owner-scoped projection in disposable PostgreSQL
+        run: |
+          npm install --prefix "$RUNNER_TEMP/private-chat-export" --ignore-scripts --no-audit --no-fund --no-package-lock @electric-sql/pglite@0.3.15
+          HOOPCHECK_PGLITE_MODULE="file://$RUNNER_TEMP/private-chat-export/node_modules/@electric-sql/pglite/dist/index.js" node scripts/test-private-chat-export-projection.mjs
