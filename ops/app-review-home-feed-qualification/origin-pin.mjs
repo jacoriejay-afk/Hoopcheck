@@ -18,6 +18,16 @@ const exactKeys=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&Obje
 const hash=(algorithm,bytes)=>createHash(algorithm).update(bytes).digest('hex');
 const canonical=v=>JSON.stringify(Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))));
 export const approvalDigest=v=>hash('sha256',canonical(v));
+// Vercel's raw project API enables Authentication with an ssoProtection object
+// containing deploymentType; null disables it. The documented "all" value
+// protects all deployments. Some normalized clients add an enabled boolean.
+// Accept the raw schema, but refuse any explicitly disabled/malformed value.
+// https://vercel.com/docs/deployment-protection/methods-to-protect-deployments/vercel-authentication
+export function hasAllDeploymentProtection(value){
+ return value!==null&&typeof value==='object'&&!Array.isArray(value)&&
+  Object.hasOwn(value,'deploymentType')&&value.deploymentType==='all'&&
+  (!Object.hasOwn(value,'enabled')||value.enabled===true);
+}
 function canonicalOrigin(s){
  check(typeof s==='string'&&s.length<=253);
  const u=new URL(s);
@@ -90,7 +100,7 @@ async function verifyLive(get,probe,pre,final,preapprovalSha256){
   (d.projectId===undefined||d.projectId===VERCEL_PROJECT)&&(d.project===undefined||d.project?.id===VERCEL_PROJECT)&&
   d.target===null&&d.readyState==='READY');
  check(p?.id===VERCEL_PROJECT&&p.accountId===TEAM&&p.name==='hoopcheck-app-review-isolated'&&
-  p.ssoProtection?.enabled===true&&p.ssoProtection?.deploymentType==='all'&&p.link==null);
+  hasAllDeploymentProtection(p.ssoProtection)&&p.link==null);
  check(typeof f?.data==='string'&&f.data.length<=524288&&/^[A-Za-z0-9+/]+={0,2}$/.test(f.data));
  const bytes=Buffer.from(f.data,'base64');
  check(bytes.toString('base64')===f.data&&hash('sha1',bytes)===pre.sourceManifestSha1&&hash('sha256',bytes)===pre.sourceManifestSha256);
