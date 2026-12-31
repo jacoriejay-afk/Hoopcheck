@@ -4,6 +4,7 @@ import Link from "next/link";
 import { supabase } from "../lib/supabase";
 import { useVolume01,useVolume01Display } from "../lib/rewards/use-volume01";
 import { rewardsRequest } from "../lib/rewards/client";
+import { rewardsExportDocument } from "../lib/rewards/export";
 import { EARNING,MILESTONES,SHOP,STYLES,VOLUME01_PREVIEW,weekDays,roleReward,displayLabel,type RewardAction } from "../lib/rewards/volume01";
 import styles from "./Volume01Rewards.module.css";
 
@@ -75,7 +76,7 @@ export function Volume01WebScreen(){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
   try{
    const data=await rewardsRequest({endpoint:endpoint(),owner,action:{action:"export",value:null},signal:controller.signal,getSession});
-   const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob);
+   const blob=new Blob([JSON.stringify(rewardsExportDocument(data),null,2)],{type:"application/json"}),url=URL.createObjectURL(blob);
    const anchor=document.createElement("a");anchor.href=url;anchor.download="hoopcheck-volume01-rewards.json";
    anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }catch{setExportError(true);}finally{clearTimeout(timer);setExporting(false);}
@@ -104,7 +105,7 @@ export function Volume01WebScreen(){
   <section className={styles.card}><h2>Earn HoopPoints</h2>{EARNING.map(e=><div key={e.id} className={styles.line}><div><strong>{e.label}</strong><small>{e.detail}{e.id==="reel"&&!state.reelRewards||e.id==="arena"&&!state.arenaRewards?" · held":""}</small></div><strong className={styles.kicker}>+{e.points} HP</strong></div>)}<p>HP is non-transferable, has no cash value and does not change membership access. Unavailable rewards never charge points.</p></section>
   <section className={styles.card}><h2>HoopRank</h2><p>{state.rankOptIn&&state.rank!==null?`Your private rank among opted-in members: #${state.rank}`:"Opt in to see your points rank. Your name and points are not published."}</p>{button(state.rankOptIn?"Opt out":"Opt in",{action:"rank",value:state.rankOptIn?"off":"on"})}</section>
   <section className={styles.card}><h2>Rewards for your role</h2><p>{roleReward(role)} · future offers; no fulfillment promised yet.</p></section>
-  <section className={styles.card}><h2>Your reward data</h2><p>Download your own activity, points and collection.</p><button disabled={exporting} onClick={()=>void download()}>{exporting?"Preparing…":"Download rewards data"}</button>{exportError&&<p role="alert">Export unavailable. Try again.</p>}</section>
+  <section className={styles.card}><h2>Your reward data</h2><p>Download your own activity, points and collection. This copy covers rewards only.</p><button disabled={exporting} onClick={()=>void download()}>{exporting?"Preparing…":"Download rewards data"}</button>{exportError&&<p role="alert">Export unavailable. Try again.</p>}</section>
   </>}
  </div></main>;
 }
