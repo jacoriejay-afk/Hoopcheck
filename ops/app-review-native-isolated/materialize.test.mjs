@@ -37,11 +37,11 @@ test('isolated overlay has no production build, submit, project or update config
  assert.equal(eas.cli.appVersionSource,'local');
  const config=out['apps/mobile/app.config.js'];
  for(const env of [{EAS_BUILD_PROFILE:'production'},{EAS_BUILD:'true'},{EAS_BUILD_PROFILE:'app-review-isolated'}]){
-  const module={exports:{}};runInNewContext(config,{module,process:{env}});
-  assert.throws(()=>module.exports({config:app}));
+  const moduleState={exports:{}};runInNewContext(config,{module:moduleState,process:{env}});
+  assert.throws(()=>moduleState.exports({config:app}));
  }
- const module={exports:{}};runInNewContext(config,{module,process:{env:{}}});
- assert.equal(module.exports({config:app}),app);
+ const moduleState={exports:{}};runInNewContext(config,{module:moduleState,process:{env:{}}});
+ assert.equal(moduleState.exports({config:app}),app);
  assert.match(out['apps/mobile/src/lib/runtimeEnvironmentCore.ts'],/finalAttestationSha256/);
  assert.doesNotMatch(out['apps/mobile/src/lib/runtimeEnvironmentCore.ts'],/REVIEWED_NATIVE_ORIGIN_PIN_NOT_AUTHORIZED/);
  assert.match(out['apps/mobile/src/lib/runtimeEnvironment.ts'],/runtime\.selectReviewBeforeImport\(\)/);
