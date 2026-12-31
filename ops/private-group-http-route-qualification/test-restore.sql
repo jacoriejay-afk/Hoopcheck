@@ -171,8 +171,14 @@ BEGIN
   OR EXISTS(SELECT FROM auth.users WHERE email LIKE 'hc-media-route-%@example.invalid')
   OR to_regclass('hoopcheck_private_group.route_test_permit') IS NOT NULL
   OR to_regprocedure('public.hoopchat_test_private_group_route_ready(text,text,uuid,uuid,uuid)') IS NOT NULL
+  OR to_regprocedure('public.hoopchat_test_private_group_route_begin(text,text,uuid,uuid,uuid)') IS NOT NULL
+  OR to_regprocedure('public.hoopchat_test_private_group_route_bind(text,text,uuid,uuid)') IS NOT NULL
+  OR to_regprocedure('public.hoopchat_test_private_group_route_cleanup(text,text)') IS NOT NULL
+  OR to_regprocedure('public.hoopchat_test_private_group_route_finalize(text,text)') IS NOT NULL
   OR to_regprocedure('public.hoopchat_private_group_media_object(uuid)') IS NOT NULL
   OR to_regprocedure('public.hoopchat_finalize_private_group_media(uuid,uuid,text,text)') IS NOT NULL
+  OR EXISTS(SELECT FROM information_schema.columns WHERE table_schema='hoopcheck_private_group'
+    AND table_name='media' AND column_name='object_version')
  THEN RAISE EXCEPTION 'Test preimage restoration did not verify'; END IF;
 END
 $postrestore$;
