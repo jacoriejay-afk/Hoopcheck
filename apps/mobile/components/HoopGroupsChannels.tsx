@@ -778,14 +778,13 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const composerOpen=Boolean(channel&&composerChannel===channel.id);
   const accessPanel=privateAccessEnabled&&!offline&&userId&&(showDirectory||selected||invitationHint)?<GroupAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={()=>setRevision(v=>v+1)} onLeave={member&&!busy?()=>void leaveGroup():undefined}/>:null;
   function renderSpace(space:Space) {
-    const color=accent(space.accent_color);
     return <CommunityCardPress key={space.id} accessibilityRole="button"
       accessibilityLabel={`Open ${space.name} group`}
       onPress={()=>router.push({pathname:"/hoopgroups/[slug]",params:{slug:space.slug}})}
       cardStyle={{minHeight:88,marginHorizontal:12,marginVertical:5,borderWidth:1,borderColor:theme.border,
         borderRadius:20,backgroundColor:theme.surface,padding:14,flexDirection:"row",alignItems:"center",gap:12}}>
       <View accessible={false} style={{width:52,height:52,borderRadius:17,alignItems:"center",justifyContent:"center",
-        backgroundColor:theme.accentSurface,borderBottomWidth:3,borderColor:color}}>
+        backgroundColor:theme.accentSurface,borderBottomWidth:3,borderColor:accent(space.accent_color)}}>
         <Text accessible={false} style={{fontSize:22}}>{emblem(space.icon_key)}</Text>
       </View>
       <View style={{minWidth:0,flex:1,gap:3}}>
