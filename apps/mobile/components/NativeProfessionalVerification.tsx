@@ -25,6 +25,7 @@ export function NativeProfessionalVerification({owner,role,otherBusy=false}:{own
   const theme=useEntryTheme(),active=useActiveScreen(),{offline}=useNetwork();
   const [status,setStatus]=useState<VerificationDecision|"none"|null>(null),[message,setMessage]=useState("");
   const [busy,setBusy]=useState(false), [uncertain,setUncertain]=useState(false);
+  const [formOpen,setFormOpen]=useState(false);
   const [directory,setDirectory]=useState<VerificationTeam["directory"]>("mens"), [query,setQuery]=useState("");
   const [teams,setTeams]=useState<VerificationTeam[]>([]), [teamsMessage,setTeamsMessage]=useState(""), [team,setTeam]=useState<VerificationTeam|null>(null);
   const [link,setLink]=useState(""), [note,setNote]=useState(""), [document,setDocument]=useState<ProfessionalEvidence|null>(null);
@@ -35,7 +36,7 @@ export function NativeProfessionalVerification({owner,role,otherBusy=false}:{own
     const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
       if(event==="INITIAL_SESSION" || (session?.user.id===owner && event!=="USER_UPDATED"))return;
       generation.current++; pending.current?.abort(); pending.current=null; picking.current=false; receipt.current=null;
-      setBusy(false);setStatus(null);setMessage("");setUncertain(false);setDocument(null);
+      setBusy(false);setStatus(null);setMessage("");setUncertain(false);setFormOpen(false);setDocument(null);
       setTeam(null);setTeams([]);setTeamsMessage("");setQuery("");setLink("");setNote("");setKind("basketball_license");
     });
     return ()=>{mounted.current=false;generation.current++;pending.current?.abort();pending.current=null;subscription.unsubscribe();};
@@ -143,6 +144,7 @@ export function NativeProfessionalVerification({owner,role,otherBusy=false}:{own
       }
       const decision=result.data?readProfessionalDecision(result.data,owner,exactId??undefined):"none";
       setStatus(decision);
+      if(terminal(decision))setFormOpen(false);
       if(exactId){
         receipt.current=null;setUncertain(false);setDocument(null);setLink("");setNote("");setTeam(null);setQuery("");
         setMessage("Your saved request was confirmed.");
@@ -187,12 +189,12 @@ export function NativeProfessionalVerification({owner,role,otherBusy=false}:{own
   }
   const disabled=!active||offline||busy||otherBusy, edit=!disabled&&!uncertain;
   return <GlassCard style={{gap:theme.spacing.sm}}>
-    <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>Professional verification</Text>
-    <Text accessibilityLiveRegion="polite" style={{color:theme.foreground,fontWeight:"700"}}>{status ? decisionLabel[status] : busy ? "Checking saved status…" : "Status not checked"}</Text>
+    <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>2. Basketball credentials</Text>
     <Text style={{color:theme.muted}}>{role==="coach"?
       "Coach verification follows the existing secure identity check above. There is no separate coach evidence form.":
       "Ask HoopCheck to verify your basketball credentials. Select a team, add a public proof link, or attach a basketball document for private review. Use the identity check above for government ID and selfies."}</Text>
-    {role==="player"&&!terminal(status) ? <View style={{gap:theme.spacing.sm}}>
+    {role==="player"&&!terminal(status)&&status!==null ? <Button secondary disabled={disabled||uncertain} onPress={()=>setFormOpen(value=>!value)}>{formOpen?"Hide evidence form":status==="rejected"?"Update evidence":"Add basketball evidence"}</Button>:null}
+    {role==="player"&&!terminal(status)&&formOpen ? <View style={{gap:theme.spacing.sm}}>
       <View style={{flexDirection:"row",flexWrap:"wrap",gap:theme.spacing.sm}}>
         {(["mens","womens"] as const).map(value=><Button key={value} secondary={directory!==value} disabled={!edit} onPress={()=>{setDirectory(value);setTeam(null);setQuery("");}}>{value==="mens"?"Men’s basketball":"Women’s basketball"}</Button>)}
       </View>
@@ -213,7 +215,10 @@ export function NativeProfessionalVerification({owner,role,otherBusy=false}:{own
       <Input accessibilityLabel="Private note for the reviewer" placeholder="Note for the reviewer (optional)" multiline maxLength={1000} editable={edit} value={note} onChangeText={setNote}/>
       <Button disabled={!edit||status===null||(!team&&!link.trim()&&!document)} onPress={submit}>Submit for review</Button>
     </View>:null}
-    <Button secondary disabled={disabled} onPress={()=>void run()}>Check professional verification status</Button>
+    <Text accessibilityRole="header" style={{...theme.type.section,color:theme.foreground}}>3. Verification result</Text>
+    <Text accessibilityLiveRegion="polite" style={{color:theme.foreground,fontWeight:"700"}}>{status ? decisionLabel[status] : busy ? "Checking saved status…" : "Status not checked"}</Text>
+    <Text style={{color:theme.muted}}>{status==="pending"?"Your evidence is under review. No further submission is needed.":status==="approved"?"Your professional verification is approved.":status==="rejected"?"Review your evidence and submit again if needed.":"Your saved result will appear here."}</Text>
+    <Button secondary disabled={disabled} onPress={()=>void run()}>Refresh result</Button>
     {!!message?<Text accessibilityLiveRegion="polite" style={{color:theme.foreground}}>{message}</Text>:null}
   </GlassCard>;
 }

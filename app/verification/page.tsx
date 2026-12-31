@@ -21,7 +21,7 @@ export default function VerificationPage() {
   const [league,setLeague]=useState("");
   const [note,setNote]=useState("");
   const [evidenceUrl,setEvidenceUrl]=useState("");
-  const [documentType,setDocumentType]=useState<"passport"|"basketball_license"|"national_id"|"other">("basketball_license");
+  const [documentType,setDocumentType]=useState<"basketball_license"|"other">("basketball_license");
   const [documentFile,setDocumentFile]=useState<File|null>(null);
   const [status,setStatus]=useState<string|null>(null);
   const [identityStatus,setIdentityStatus]=useState<string>("not_started");
@@ -29,6 +29,7 @@ export default function VerificationPage() {
   const [message,setMessage]=useState("");
   const [loading,setLoading]=useState(true);
   const [submitting,setSubmitting]=useState(false);
+  const [formOpen,setFormOpen]=useState(false);
   // React state is not a synchronous mutual-exclusion guard.
   const submitLock=useRef(false);
   const identityLock=useRef(false);
@@ -194,30 +195,37 @@ export default function VerificationPage() {
   if(loadError)return <main className="page-shell"><div className="page-container"><section className="dashboard-card"><p role="alert">{loadError}</p><button type="button" className="btn" onClick={()=>window.location.reload()}>Retry verification</button> <Link href="/account">Back to Account</Link></section></div></main>;
   return <main className="page-shell"><div className="page-container">
     <nav aria-label="Verification links"><Link href="/account" className="btn dark">Account</Link></nav>
-    <section className="hero-card"><p className="eyebrow">{accountType==="coach" ? "HOOPCHECK VERIFIED · COACH" : "HOOPCHECK VERIFIED · PLAYER"}</p><h1>{accountType==="coach" ? "Get your verified coach badge." : "Get your player badge."}</h1><p className="muted">Verification helps HoopCheck confirm professional basketball identities. Secure identity verification uses a government ID or passport plus a live selfie check.</p></section>
+    <section className="hero-card"><p className="eyebrow">HOOPCHECK VERIFICATION</p><h1>Verification Center</h1><p className="muted">Verify your identity, share your basketball credentials, and track your result.</p></section>
     <section className="dashboard-card" style={{marginTop:24}}>
-      {status==="approved" ? <><h2><VerifiedBadge label="Verified" /> Verified {accountType==="coach" ? "Coach" : "Player"}</h2><p className="muted">Your professional identity is verified. {accountType==="coach" ? "You can now request placement with teams from your dashboard." : "Your player verification is active."}</p></> :
-       status==="pending" ? <><h2>Request under review</h2><p className="muted">We have your request. You do not need to submit another one.</p></> :
-       <><div className="card" style={{marginBottom:16,border:"1px solid var(--orange)"}}>
-        <p className="eyebrow">IDENTITY CHECK</p>
-        <h2>{identityStatus==="verified" ? <><VerifiedBadge label="Identity verified" /> Identity verified</> : "Verify with ID + face scan"}</h2>
-        <p className="muted">HoopCheck uses Stripe Identity to verify your government ID or passport and compare it with a live selfie. HoopCheck does not store your face scan in the HoopCheck database.</p>
-        {identityStatus!=="verified" && (accountType!=="coach" || coachMembershipEligible) && <button type="button" className="btn" onClick={startIdentityVerification} disabled={identityLoading}>{identityLoading?"Opening secure verification...":"Verify ID + face scan"}</button>}{accountType==="coach" && !coachMembershipEligible && <Link href="/membership" className="btn dark">Upgrade to Pro or Premium</Link>}
-        {identityStatus==="processing" && <p className="muted">Your identity check is processing. Return here after Stripe finishes the check.</p>}
-        {identityStatus==="requires_input" && <p className="muted">Complete the secure ID and live-selfie check to continue.</p>}
-        {identityStatus==="failed" && <p className="muted">The identity check needs to be completed again. Start a new secure check.</p>}
-       </div>
-       {accountType==="player" && <form onSubmit={submit} style={{display:"grid",gap:12}}> 
+      <h2>1. Verify identity</h2>
+      <p className="muted">Stripe securely compares your government ID or passport with a live selfie. HoopCheck does not store your face scan in its database.</p>
+      {identityStatus==="verified" ? <p><VerifiedBadge label="Identity verified" /> Identity verified</p> :
+       identityStatus==="processing" ? <p role="status">Your identity check is processing. Return here for your result.</p> :
+       accountType==="coach" && !coachMembershipEligible ? <Link href="/membership" className="btn dark">Upgrade to Pro or Premium</Link> :
+       <button type="button" className="btn" onClick={startIdentityVerification} disabled={identityLoading}>{identityLoading?"Opening secure verification...":"Continue to secure ID check"}</button>}
+    </section>
+    <section className="dashboard-card" style={{marginTop:24}}>
+      <h2>2. Basketball credentials</h2>
+      <p className="muted">{accountType==="player"?"Select your team or provide a public basketball link or supporting document for private review.":"Coach verification follows the secure identity check above."}</p>
+      {accountType==="player" && status!=="approved" && status!=="pending" && <button type="button" className="btn dark" aria-expanded={formOpen} onClick={()=>setFormOpen(value=>!value)}>{formOpen?"Hide evidence form":status==="rejected"?"Update evidence":"Add basketball evidence"}</button>}
+       {accountType==="player" && status!=="approved" && status!=="pending" && <form onSubmit={submit} style={{display:formOpen?"grid":"none",gap:12}}> 
         <label>Basketball type<select value={basketballType} onChange={e=>{const next=e.target.value as "mens"|"womens";setBasketballType(next);setTeamId("");setWomensTeamId("");setTeam("");setCountry("");setLeague("");}}><option value="mens">Men’s Basketball</option><option value="womens">Women’s Basketball</option></select></label><TeamLeaguePicker mode="team" directorySource={basketballType==="womens"?"womens_teams":"teams"} label="Current team" value={basketballType==="mens"?teamId:womensTeamId} basketballType={basketballType} onChange={id=>basketballType==="mens"?setTeamId(id):setWomensTeamId(id)} onSelectItem={item=>{setTeam(item.name);setCountry(item.country);setLeague(item.league_name);}} placeholder="Search current team" />
         <label>Current country<input value={country} onChange={e=>setCountry(e.target.value)} maxLength={80} placeholder="Country"/></label>
         <label>League<input value={league} onChange={e=>setLeague(e.target.value)} maxLength={120} placeholder="League"/></label>
         <label>Proof / public basketball link<input value={evidenceUrl} onChange={e=>setEvidenceUrl(e.target.value)} maxLength={500} placeholder="Team roster, league profile, agency, or personal site"/><small className="muted">Provide a public proof link, upload a document below, or both.</small></label>
         <label>Verification document (optional)<input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" onChange={e=>setDocumentFile(e.target.files?.[0]||null)} /></label>
-        {documentFile&&<label>Document type<select value={documentType} onChange={e=>setDocumentType(e.target.value as "passport"|"basketball_license"|"national_id"|"other")}><option value="basketball_license">Basketball license</option><option value="passport">Passport</option><option value="national_id">National ID</option><option value="other">Other</option></select></label>}
+        {documentFile&&<label>Document type<select value={documentType} onChange={e=>setDocumentType(e.target.value as "basketball_license"|"other")}><option value="basketball_license">Basketball license</option><option value="other">Other</option></select></label>}
         <label>Anything else we should know?<textarea value={note} onChange={e=>setNote(e.target.value)} maxLength={1000} rows={5}/></label>
-        <button className="btn" disabled={submitting}>{submitting?"Submitting...":"Request Verification"}</button>
-        <p className="muted">Use the secure identity check above for passports/IDs and face matching. Do not upload identity documents through this fallback form unless HoopCheck support specifically asks you to.</p>
-       </form>} </>}
+        <button className="btn" disabled={submitting}>{submitting?"Submitting...":"Submit for review"}</button>
+        <p className="muted">Use the secure identity check for passports, IDs and selfies. Attach basketball evidence here.</p>
+       </form>}
+    </section>
+    <section className="dashboard-card" style={{marginTop:24}}>
+      <h2>3. Verification result</h2>
+      {status==="approved" ? <><p><VerifiedBadge label="Verified" /> Verified {accountType==="coach"?"Coach":"Player"}</p><p className="muted">Your professional verification is approved.</p></> :
+       status==="pending" ? <div><h3>Request under review</h3><p role="status">No further submission is needed.</p></div> :
+       status==="rejected" ? <p role="status">Your request was not approved. You can update your evidence.</p> :
+       <p className="muted">No approved professional verification yet.</p>}
       {message&&<p role="status">{message}</p>}
     </section>
   </div></main>;
