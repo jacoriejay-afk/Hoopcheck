@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {runInNewContext} from 'node:vm';
+import {stripTypeScriptTypes} from 'node:module';
 import {planOverlay as plan,verifyAttestation} from './materialize.mjs';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
@@ -115,4 +116,33 @@ test('the auth-only screen does not persist credentials and ends only the curren
  assert.doesNotMatch(source,/SecureStore|scope:'global'|scope:'others'/);
  assert.match(source,/signOut\(\{scope:'local'\}\)/);
  assert.match(source,/auth\.getUser\(session\.access_token\)/);
+});
+
+test('isolated sign-in transport permits only password login, user verification and local logout',async()=>{
+ const source=readFileSync(resolve(root,'ops/app-review-native-isolated/sign-in.template.txt'),'utf8');
+ const start=source.indexOf('export function isolatedAuthFetch('),end=source.indexOf('\nconst runtime=');
+ assert.ok(start>=0&&end>start);
+ const js=stripTypeScriptTypes(source.slice(start,end));
+ const {isolatedAuthFetch}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+ assert.match(source,/isolatedAuthFetch\(context\.database,createReviewSupabaseFetch\(runtime\)\)/);
+ const database='https://oibsppyngtbfaitlxlvl.supabase.co',calls=[];
+ const fetcher=isolatedAuthFetch(database,async(input,init)=>{calls.push([input,init]);return new Response(null,{status:204});});
+ for(const [path,method] of [['/auth/v1/token?grant_type=password','POST'],['/auth/v1/user','GET'],['/auth/v1/logout?scope=local','POST']]){
+  await fetcher(database+path,{method});
+ }
+ assert.equal(calls.length,3);
+ for(const [path,method] of [
+  ['/auth/v1/token?grant_type=refresh_token','POST'],['/auth/v1/logout','POST'],
+  ['/auth/v1/logout?scope=global','POST'],['/auth/v1/logout?scope=others','POST'],
+  ['/auth/v1/logout?scope=local&scope=global','POST'],['/auth/v1/user','PUT'],
+  ['/rest/v1/rpc/confirm_active_account_session','POST'],['/rest/v1/rpc/app_review_own_profile_read','POST'],
+  ['/rest/v1/rpc/app_review_directory_read','POST'],['/rest/v1/rpc/app_review_home_text_feed_read','POST'],
+  ['/storage/v1/object/test','GET'],['https://other.example/auth/v1/user','GET']
+ ]){
+  const url=path.startsWith('https:')?path:database+path;
+  await assert.rejects(fetcher(url,{method}));
+ }
+ assert.equal(calls.length,3);
+ await fetcher(new Request(database+'/auth/v1/user'));
+ assert.equal(calls.length,4);
 });
