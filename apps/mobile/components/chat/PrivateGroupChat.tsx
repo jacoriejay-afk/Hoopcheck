@@ -1,3 +1,4 @@
+import { ChatMessageEnter, useConfirmedMessageMotion } from "./ChatMotion";
 import {useForegroundHomeResetProtection} from "../../src/native/useForegroundHomeResetProtection";
 import {useNativeDraft} from "../../src/native/drafts";
 import {Sheet} from "../Sheet";
@@ -35,6 +36,8 @@ const groupReporting=enhanced&&process.env.EXPO_PUBLIC_HOOPCHAT_PRIVATE_GROUP_RE
 type Contact={id:string;name:string};
 type Manage="remove"|"admin"|"member"|"leave";
 
+const emptyGroupMessages: GroupMessage[] = [];
+
 export function PrivateGroupChat({owner,contacts,noticeEvent,onClose}:{owner:string;contacts:Contact[];noticeEvent?:string|null;onClose?:()=>void}){
  return privateNativeGroupsEnabled&&owner?<PrivateGroupPanel key={owner} owner={owner} contacts={contacts} noticeEvent={noticeEvent} onClose={onClose}/>:null;
 }
@@ -60,6 +63,7 @@ function PrivateGroupPanel({owner,contacts,noticeEvent,onClose}:{owner:string;co
  const [inviteQuery,setInviteQuery]=useState("");
  const group=chat.inbox?.groups.find(item=>item.id===chat.selected);
  const thread=chat.thread;
+ const freshGroupMessages=useConfirmedMessageMotion(JSON.stringify([owner,chat.selected]),thread?.messages??emptyGroupMessages,focused&&foreground&&!offline&&Boolean(group));
  const colors={color:theme.foreground};
  const box={borderWidth:1,borderColor:theme.border,borderRadius:14,padding:12,gap:8,backgroundColor:theme.surface};
  function change(id:string|null){setMediaMessage(null);setReportMessage(null);setManage(null);setShowParticipants(false);setInviteQuery("");chat.changeSelection(id);}
@@ -70,7 +74,10 @@ function PrivateGroupPanel({owner,contacts,noticeEvent,onClose}:{owner:string;co
  useEffect(()=>{nearLiveEnd.current=true;},[chat.selected]);
  function renderMessage(post:GroupMessage,measuring:boolean){
   if(!group||!thread)return null;
-  return <View key={post.id} style={{...box,alignSelf:post.sender_id===owner?"flex-end":"flex-start",width:"93%",backgroundColor:post.sender_id===owner?theme.accentSurface:theme.surface}}>
+  return <ChatMessageEnter key={post.id} fresh={!measuring&&freshGroupMessages.has(post.id)} incoming={post.sender_id!==owner} active={focused&&foreground&&!offline}>
+    <View style={{...box,borderRadius:20,alignSelf:post.sender_id===owner?"flex-end":"flex-start",width:"93%",
+      ...(post.sender_id===owner?{borderEndEndRadius:7}:{borderEndStartRadius:7}),
+      backgroundColor:post.sender_id===owner?theme.accentSurface:theme.elevatedSurface}}>
       <Text style={{color:theme.muted}}>{post.sender_id===owner?"You":thread.members.find(member=>member.user_id===post.sender_id)?.display_name||"HoopCheck member"} · {formatDate(post.created_at)}</Text>
       {enhanced&&post.reply_to_id?<Text numberOfLines={2} style={{color:theme.muted,borderStartWidth:2,borderStartColor:theme.accent,paddingStart:8}}>{post.reply_preview?.body??words.originalUnavailable}</Text>:null}
       <Text style={colors}>{post.body}</Text>
@@ -82,7 +89,7 @@ function PrivateGroupPanel({owner,contacts,noticeEvent,onClose}:{owner:string;co
        {Platform.OS==="web"&&!measuring&&focused&&foreground&&!offline&&mediaMessage===post.id?<PrivateGroupMediaPanel key={owner+":"+group.id+":"+post.id} owner={owner} group={group.id} message={post.id} mine={post.sender_id===owner}/>:null}</>:null}
        {groupReporting&&post.sender_id!==owner?<><Button secondary accessibilityState={{expanded:reportMessage===post.id}} onPress={()=>setReportMessage(current=>current===post.id?null:post.id)}>{chatSafetyText(language,"report")}</Button>
        {Platform.OS==="web"&&!measuring&&focused&&foreground&&!offline&&reportMessage===post.id?<PrivateGroupReportPanel key={owner+":"+group.id+":"+post.id} owner={owner} group={group.id} message={post.id} language={language}/>:null}</>:null}
-    </View>;
+    </View></ChatMessageEnter>;
  }
  const activeMedia=groupMedia&&focused&&foreground&&!offline?thread?.messages.find(post=>post.id===mediaMessage):undefined;
  const activeReport=groupReporting&&focused&&foreground&&!offline?thread?.messages.find(post=>post.id===reportMessage&&post.sender_id!==owner):undefined;
