@@ -193,19 +193,23 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
   useEffect(() => { if (active && !locked.current) setBusy(false); }, [active]);
   const identityNeedsAction = status !== "verified" && status !== "processing";
   return <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" style={{ flex: 1, backgroundColor: t.background }} contentContainerStyle={{ direction:nativeDirection(language),width:"100%",maxWidth:680,alignSelf:"center",padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg }}>
-    <Text accessibilityRole="header" style={{ ...t.type.title, color: t.foreground }}>{ft("Identity verification")}</Text>
+    <Text accessibilityRole="header" style={{ ...t.type.title, color: t.foreground }}>{ft("Verification Center")}</Text>
+    <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>Verify your identity, share your basketball credentials, and track your result.</Text>
     <GlassCard>
-      <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>{hostedIdentity ? "Open Stripe’s secure verification window without signing in to HoopCheck again. Stripe handles your ID and selfie. Close the window when done to check your status here." : "Identity verification checks your legal identity. Starting a new check is unavailable in this app version; you can still check the status or contact verification support."}</Text>
+      <Text accessibilityRole="header" style={{ ...t.type.ui, ...t.type.section, color: t.foreground }}>1. Verify identity</Text>
+      <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>{hostedIdentity ? "Use a government ID and live selfie in Stripe’s secure window. Close it when finished to return here." : "Identity verification checks your legal identity. Starting a new check is unavailable in this app version; you can still check the status or contact verification support."}</Text>
       <Text accessibilityLiveRegion="polite" style={{ color: t.foreground, fontWeight: "700" }}>{status ? verificationStatusLabel(status) : checking ? "Checking identity status…" : "Status not checked"}</Text>
       {hostedIdentity && identityNeedsAction ?
-        <Button disabled={!active || busy || androidHandoff || checking} onPress={() => void verifyInApp()}>{busy ? "Opening verification…" : "Verify identity with Stripe"}</Button> : null}
+        <Button disabled={!active || busy || androidHandoff || checking} onPress={() => void verifyInApp()}>{busy ? "Opening verification…" : "Continue to secure ID check"}</Button> : null}
       <Button secondary disabled={!active || busy || androidHandoff || checking} onPress={() => void refreshStatus()}>{checking ? "Checking status…" : "Check identity verification status"}</Button>
       {message ? <Text accessibilityRole="alert" style={{ color: t.foreground }}>{message}</Text> : null}
     </GlassCard>
     {professionalInApp ?
-      <NativeProfessionalVerification key={owner+":"+role} owner={owner} role={role} otherBusy={busy} /> : <GlassCard>
-      <Text style={{ ...t.type.ui, ...t.type.section, color: t.foreground }}>{ft("Professional verification")}</Text>
-      <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>{role === "player" ? "Professional verification is separate from identity verification. Evidence submission is not available in this app version. Career history alone does not establish verification." : "Professional coach verification is not available in this app version."}</Text>
+      <NativeProfessionalVerification key={owner+":"+role} owner={owner} role={role === "coach" ? "coach" : "player"} otherBusy={busy} /> : <GlassCard>
+      <Text style={{ ...t.type.ui, ...t.type.section, color: t.foreground }}>2. Basketball credentials</Text>
+      <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>{role === "player" ? "Evidence submission is unavailable in this app version. Career history alone does not establish verification." : "Professional coach verification is not available in this app version."}</Text>
+      <Text accessibilityRole="header" style={{ ...t.type.ui, ...t.type.section, color: t.foreground }}>3. Verification result</Text>
+      <Text style={{ color: t.muted }}>Professional status is unavailable in this app version.</Text>
     </GlassCard>}
     {role === "player" ? <Button secondary onPress={() => router.push({ pathname: "/players/[id]", params: { id: owner, section: "passport" } })}>My Career Passport</Button> : null}
     {role === "player" ? <Button secondary onPress={() => router.push("/account/career-history")}>Manage Career Passport</Button> : null}
