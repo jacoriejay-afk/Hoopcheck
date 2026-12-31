@@ -1,13 +1,4 @@
-import { createNativeRuntimeLatch } from "./runtimeEnvironmentCore.ts";
-
-// All reads are literal Expo env accesses so Metro still embeds the same
-// configured values. Preserve raw strings; validated callers keep their own
-// trims/fallback rules. No review configuration or selection is exposed from
-// the actual embedded app entry yet. A future approved bootstrap must resolve
-// the isolated path BEFORE the router imports any account/network singleton.
-const runtime = createNativeRuntimeLatch({
-  supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL,
-  supabaseKey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
-  apiOrigin: process.env.EXPO_PUBLIC_HOOPCHECK_API_URL,
-});
+import { createNativeRuntimeLatch } from "./runtimeEnvironmentCore";
+const runtime = createNativeRuntimeLatch({}, {"database":"https://oibsppyngtbfaitlxlvl.supabase.co","api":"https://hoopcheck-app-review-isolated-ozsl7f9hw-hoopcheck.vercel.app","approvedApi":"https://hoopcheck-app-review-isolated-ozsl7f9hw-hoopcheck.vercel.app","publishableKey":"sb_publishable_ePBBG6CRJAQmC0CQkYqUCQ_4KpbXSDz","approvedPublishableKey":"sb_publishable_ePBBG6CRJAQmC0CQkYqUCQ_4KpbXSDz"});
+runtime.selectReviewBeforeImport();
 export const nativeEnvironment = runtime.read;

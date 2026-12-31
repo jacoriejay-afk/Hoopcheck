@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "HoopCheck",
-    "slug": "hoopcheck-mobile",
+    "name": "HoopCheck Review",
+    "slug": "hoopcheck-app-review-isolated",
     "icon": "./assets/app-icon.png",
     "version": "0.2.0",
     "orientation": "portrait",
-    "scheme": "hoopcheck",
+    "scheme": "hoopcheck-review",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "plugins": [
@@ -18,7 +18,6 @@
           }
         }
       ],
-      "expo-router",
       [
         "expo-secure-store",
         {
@@ -26,7 +25,6 @@
           "faceIDPermission": "Allow HoopCheck to securely protect your sign-in session."
         }
       ],
-      "expo-web-browser",
       [
         "expo-splash-screen",
         {
@@ -35,36 +33,6 @@
           "resizeMode": "contain",
           "backgroundColor": "#151515"
         }
-      ],
-      [
-        "expo-local-authentication",
-        {
-          "faceIDPermission": "Unlock HoopCheck after five minutes away using Face ID. Normal sign-in is always available."
-        }
-      ],
-      [
-        "expo-image-picker",
-        {
-          "photosPermission": "Choose photos and videos to share on HoopCheck or customize your profile.",
-          "cameraPermission": "Allow HoopCheck to take basketball photos and record videos when you choose to capture media.",
-          "microphonePermission": "Allow HoopCheck to record audio with videos you choose to capture."
-        }
-      ],
-      [
-        "expo-camera",
-        {
-          "cameraPermission": "Allow HoopCheck to take basketball photos and record videos when you choose to capture media.",
-          "microphonePermission": "Allow HoopCheck to record audio with videos you choose to capture.",
-          "recordAudioAndroid": true
-        }
-      ],
-      "expo-apple-authentication",
-      [
-        "expo-notifications",
-        {
-          "defaultChannel": "hoopchat",
-          "enableBackgroundRemoteNotifications": false
-        }
       ]
     ],
     "experiments": {
@@ -72,86 +40,21 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "online.hoopcheck.app",
-      "associatedDomains": [
-        "applinks:hoopcheck.online"
-      ],
-      "usesAppleSignIn": true,
-      "infoPlist": {
-        "NSPhotoLibraryAddUsageDescription": "Allow HoopCheck to add photos to your library when you choose to save them."
-      },
-      "entitlements": {
-        "aps-environment": "production"
-      }
+      "bundleIdentifier": "online.hoopcheck.app.reviewisolated"
     },
     "android": {
-      "package": "online.hoopcheck.app",
-      "intentFilters": [
-        {
-          "action": "VIEW",
-          "autoVerify": true,
-          "data": [
-            {
-              "scheme": "https",
-              "host": "hoopcheck.online",
-              "path": "/feed"
-            },
-            {
-              "scheme": "https",
-              "host": "hoopcheck.online",
-              "path": "/reels"
-            },
-            {
-              "scheme": "https",
-              "host": "hoopcheck.online",
-              "path": "/search"
-            },
-            {
-              "scheme": "https",
-              "host": "hoopcheck.online",
-              "path": "/teams"
-            },
-            {
-              "scheme": "https",
-              "host": "hoopcheck.online",
-              "path": "/leagues"
-            },
-            {
-              "scheme": "https",
-              "host": "hoopcheck.online",
-              "path": "/players"
-            },
-            {
-              "scheme": "https",
-              "host": "hoopcheck.online",
-              "path": "/coaches"
-            },
-            {
-              "scheme": "https",
-              "host": "hoopcheck.online",
-              "path": "/womens"
-            }
-          ],
-          "category": [
-            "BROWSABLE",
-            "DEFAULT"
-          ]
-        }
-      ]
-    },
-    "owner": "hoopcheck",
-    "extra": {
-      "eas": {
-        "projectId": "62f822cb-ab9a-42ba-8456-007d2822ef70"
-      }
+      "package": "online.hoopcheck.app.reviewisolated"
     },
     "runtimeVersion": {
       "policy": "fingerprint"
     },
     "updates": {
-      "url": "https://u.expo.dev/62f822cb-ab9a-42ba-8456-007d2822ef70",
-      "checkAutomatically": "ON_LOAD",
-      "fallbackToCacheTimeout": 0
+      "enabled": false
+    },
+    "extra": {
+      "eas": {
+        "projectId": "34dd928a-c4df-4d01-ba47-e7614814b4ad"
+      }
     }
   }
 }

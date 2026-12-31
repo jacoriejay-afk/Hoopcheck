@@ -1,146 +1,18 @@
 {
   "cli": {
     "version": ">= 16.0.0",
-    "appVersionSource": "remote",
+    "appVersionSource": "local",
     "requireCommit": true
   },
   "build": {
-    "development": {
+    "app-review-isolated": {
       "distribution": "internal",
-      "channel": "development",
-      "node": "22.23.5"
-    },
-    "preview": {
-      "distribution": "internal",
-      "channel": "preview",
       "node": "22.23.5",
+      "autoIncrement": false,
       "env": {
-        "SENTRY_ALLOW_FAILURE": "true"
-      }
-    },
-    "production": {
-      "channel": "production",
-      "environment": "production",
-      "autoIncrement": true,
-      "node": "22.23.5",
-      "env": {
-        "EXPO_PUBLIC_APPLE_SIGN_IN_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_HIGHLIGHT_EXPORT_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_MANUAL_TRAVEL_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_REPLY_GIFS": "true",
-        "EXPO_PUBLIC_HOOPCHECK_CAREER_CLAIMS_ENABLED": "false",
-        "EXPO_PUBLIC_HOOPCHECK_CAREER_PASSPORT_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_CHECKIN_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_PREMIUM_OFFER_COMPARE": "true",
-        "EXPO_PUBLIC_HOOPCHECK_PREMIUM_COACH_TRACKER": "true",
-        "EXPO_PUBLIC_HOOPCHECK_PREMIUM_FAN_BRIEFING": "true",
-        "EXPO_PUBLIC_HOOPCHECK_PREMIUM_TALENT_WORKBENCH": "true",
-        "EXPO_PUBLIC_HOOPCHECK_PREMIUM_RECRUITING_BOARD": "true",
-        "EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPGROUPS_PRIVATE_ACCESS_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPGROUPS_DIRECTORY_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_PRIVATE_COVERS_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_PLAYER_MARKET_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_PHOTO_STORIES_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_COMMUNITY_PHOTO_STORIES_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_CHECKIN_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_ARENA_PERSONAL_PRIVACY_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_ARENA_SELF_PRIVACY_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_FEED_PUBLICATION_RECEIPTS_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_CURATED_REELS_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPGROUPS_REALTIME_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_COMMENT_ACTIONS": "true",
-        "EXPO_PUBLIC_HOOPCHECK_BASIC_DM_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_DM_REQUESTS_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_DM_V2_ENABLED": "true",
-        "EXPO_PUBLIC_ACCOUNT_EXPORT_FULFILLMENT_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_NATIVE_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PREFERENCES_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PROVIDER_ACCEPTED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_DM_MEDIA_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_DM_MEDIA_VIDEO_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_STORY_PRIVATE_REPLIES_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_STORY_PRIVATE_REACTIONS_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_VIDEO_STORY_STAGING_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_VIDEO_STORY_REVIEW_LIFECYCLE_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_REVIEWED_VIDEO_STORIES_ENABLED": "true",
-        "EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED": "true"
-      }
-    },
-    "build20-hoopgroups-acceptance": {
-      "extends": "preview",
-      "channel": "build20-hoopgroups-acceptance",
-      "environment": "preview",
-      "env": {
-        "EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPGROUPS_PRIVATE_ACCESS_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPGROUPS_REALTIME_ENABLED": "true"
-      }
-    },
-    "build25-private-ios": {
-      "distribution": "store",
-      "environment": "preview",
-      "channel": "build25-private",
-      "autoIncrement": true,
-      "node": "22.23.5",
-      "env": {
-        "HOOPCHECK_PRIVATE_BUILD": "true",
-        "EXPO_PUBLIC_HOOPCHECK_PLAY_PRODUCTION_ENABLED": "false",
-        "EXPO_PUBLIC_APPLE_SIGN_IN_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_HIGHLIGHT_EXPORT_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_FEED_PUBLICATION_RECEIPTS_ENABLED": "false",
-        "EXPO_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED": "false",
-        "EXPO_PUBLIC_HOOPCHECK_REEL_CUSTOM_COVERS_ENABLED": "false",
-        "EXPO_PUBLIC_HOOPCHECK_CURATED_REELS_ENABLED": "false",
-        "EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED": "false",
-        "EXPO_PUBLIC_ACCOUNT_EXPORT_FULFILLMENT_ENABLED": "false",
-        "EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPGROUPS_PRIVATE_ACCESS_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPGROUPS_DIRECTORY_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPGROUPS_REALTIME_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_PRIVATE_COVERS_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_NATIVE_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PREFERENCES_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_CHAT_PUSH_PROVIDER_ACCEPTED": "true"
-      }
-    },
-    "build25-private-android": {
-      "distribution": "internal",
-      "environment": "preview",
-      "channel": "build25-private",
-      "node": "22.23.5",
-      "android": {
-        "buildType": "apk"
-      },
-      "env": {
-        "HOOPCHECK_PRIVATE_BUILD": "true",
-        "EXPO_PUBLIC_HOOPCHECK_PLAY_PRODUCTION_ENABLED": "false",
-        "EXPO_PUBLIC_HOOPCHECK_NATIVE_CAMERA_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_HIGHLIGHT_EXPORT_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_INTELLIGENCE_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_FEED_PUBLICATION_RECEIPTS_ENABLED": "false",
-        "EXPO_PUBLIC_HOOPCHECK_REEL_SUBMISSIONS_ENABLED": "false",
-        "EXPO_PUBLIC_HOOPCHECK_REEL_CUSTOM_COVERS_ENABLED": "false",
-        "EXPO_PUBLIC_HOOPCHECK_CURATED_REELS_ENABLED": "false",
-        "EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED": "false",
-        "EXPO_PUBLIC_ACCOUNT_EXPORT_FULFILLMENT_ENABLED": "false",
-        "EXPO_PUBLIC_HOOPGROUPS_CHANNELS_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPGROUPS_PRIVATE_ACCESS_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPGROUPS_DIRECTORY_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPGROUPS_REALTIME_ENABLED": "true",
-        "EXPO_PUBLIC_HOOPCHECK_PRIVATE_COVERS_ENABLED": "true"
-      }
-    }
-  },
-  "submit": {
-    "production": {
-      "ios": {
-        "ascAppId": "6835366982"
+        "EXPO_PUBLIC_SUPABASE_URL": "https://oibsppyngtbfaitlxlvl.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY": "sb_publishable_ePBBG6CRJAQmC0CQkYqUCQ_4KpbXSDz",
+        "EXPO_PUBLIC_HOOPCHECK_API_URL": "https://hoopcheck-app-review-isolated-ozsl7f9hw-hoopcheck.vercel.app"
       }
     }
   }

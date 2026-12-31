@@ -16,7 +16,7 @@ type ReviewedNativeOriginPin=Readonly<{
   finalAttestationSha256:string; publishableKey:string;
 }>;
 function readReviewedNativeOriginPin():ReviewedNativeOriginPin|null {
-  return null; // REVIEWED_NATIVE_ORIGIN_PIN_NOT_AUTHORIZED
+  return Object.freeze({"version":2,"database":"https://oibsppyngtbfaitlxlvl.supabase.co","origin":"https://hoopcheck-app-review-isolated-ozsl7f9hw-hoopcheck.vercel.app","deploymentId":"dpl_CkkskzKABgjUdDpSyerZBtY2ZDZ3","finalAttestationSha256":"64abce8fd0593aa9725f011bdc92afda44f6dfbfabb2cec633dee47ce4476d77","publishableKey":"sb_publishable_ePBBG6CRJAQmC0CQkYqUCQ_4KpbXSDz"});
 }
 function requireReviewedNativeOriginPin():ReviewedNativeOriginPin {
   const pin=readReviewedNativeOriginPin();
