@@ -28,5 +28,7 @@ export function reviewedEntryFor(row, manifest) {
   // into a public club-logo bucket; use a reviewed PNG/JPG/WebP asset.
   if (!/\.(png|jpe?g|webp)(?:\?|$)/i.test(new URL(entry.imageUrl).pathname)) return null;
   if (entry.rights === "public-domain" && new URL(entry.rightsEvidenceUrl).hostname !== "commons.wikimedia.org") return null;
+  const pins = [entry.assetSha256, entry.assetWidth, entry.assetHeight, entry.assetBytes];
+  if (pins.some(value => value !== undefined) && (!/^[a-f0-9]{64}$/.test(entry.assetSha256 || '') || !Number.isSafeInteger(entry.assetWidth) || entry.assetWidth < 64 || !Number.isSafeInteger(entry.assetHeight) || entry.assetHeight < 64 || !Number.isSafeInteger(entry.assetBytes) || entry.assetBytes < 1024 || entry.assetBytes > 5 * 1024 * 1024)) return null;
   return entry;
 }

@@ -9,6 +9,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import fs from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { reviewedEntryFor } from "./team-logo-review-policy.mjs";
 
 const APPLY = process.argv.includes("--apply");
@@ -191,6 +192,7 @@ async function main() {
         const asset = await fetchBytes(reviewed.imageUrl);
         if (!["image/png", "image/jpeg", "image/webp"].includes(asset.mime)) throw new Error("Reviewed bulk assets must be PNG, JPG, or WebP");
         if (asset.finalUrl !== reviewed.imageUrl) throw new Error("Reviewed URL unexpectedly redirected");
+        if (reviewed.assetSha256 && (createHash("sha256").update(asset.buffer).digest("hex") !== reviewed.assetSha256 || asset.width !== reviewed.assetWidth || asset.height !== reviewed.assetHeight || asset.buffer.length !== reviewed.assetBytes)) throw new Error("Reviewed asset bytes changed; holding publication");
         candidate = { ...asset, source: "Reviewed image + usage rights", pageUrl: reviewed.sourcePage, candidateLabel: reviewed.rightsEvidenceUrl };
       } catch (error) {
         report.push({ table: row.__table, team: row.name, teamId: row.id, status: "SKIP", reason: "Reviewed image failed verification: " + String(error) });
