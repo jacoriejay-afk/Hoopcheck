@@ -12,7 +12,9 @@ test("all dock layouts keep Home, camera and Profile fixed and carry unread chat
   }
   assert.equal(mainDockSelection("/feed"),"home");
   assert.equal(mainDockSelection("/fan-feed",true),"feed");
-  assert.equal(mainDockSelection("/teams/x",true),"home");
+  assert.equal(mainDockSelection("/teams/x",true),null);
+  assert.equal(mainDockSelection("/search",true),null);
+  assert.equal(mainDockSelection("/search",false),"explore");
   assert.equal(effectiveDockLayout("chat-feed",false),"chat-first");
   assert.equal(effectiveDockLayout("feed",false),"standard");
   assert.equal(allowedDockLayout('{"bad":"data"}'),"standard");

@@ -8,6 +8,7 @@ test("cold links return to a useful parent without adding back actions to primar
   assert.equal(secondaryBack("womens/leagues/[id]", true), "/womens/leagues");
   assert.equal(secondaryBack("team-hub/groups/[teamId]", true), "/team-hub/groups");
   assert.equal(secondaryBack("account/edit", true), "/account");
+  for (const route of ["account/delete","account/security","account/privacy-center","account/policies"]) assert.equal(secondaryBack(route,true),"/settings");
   assert.equal(secondaryBack("game-schedule", true), "/dashboard");
   assert.equal(secondaryBack("account/edit", false), "/");
   for (const primary of ["index","dashboard","search","feed","account","messages","sign-in"]) {
