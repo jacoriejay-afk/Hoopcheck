@@ -23,7 +23,7 @@ test('approved attestation and exact source preimages are required',()=>{
  assert.throws(()=>planOverlay(files,'main'));
  assert.throws(()=>plan(files,revision,signInSource+'\n// altered'));
 });
-test('isolated overlay has no production build, submit, project or update configuration',()=>{
+test('isolated overlay pins only the dedicated project and has no production build, submit or update configuration',()=>{
  const out=planOverlay(files,revision);
  const pkg=JSON.parse(out[paths[0]]),app=JSON.parse(out['apps/mobile/app.json']).expo;
  const eas=JSON.parse(out['apps/mobile/eas.json']);
@@ -32,14 +32,16 @@ test('isolated overlay has no production build, submit, project or update config
  assert.equal(app.android.package,'online.hoopcheck.app.reviewisolated');
  assert.equal(app.updates.enabled,false);
  assert.equal(app.ios.associatedDomains,undefined);assert.equal(app.ios.entitlements,undefined);
- assert.equal(app.android.intentFilters,undefined);assert.equal(app.extra,undefined);assert.equal(app.owner,undefined);
+ assert.equal(app.android.intentFilters,undefined);assert.deepEqual(app.extra,{eas:{projectId:'34dd928a-c4df-4d01-ba47-e7614814b4ad'}});assert.equal(app.owner,undefined);
  assert.deepEqual(Object.keys(eas.build),['app-review-isolated']);assert.equal(eas.submit,undefined);
  assert.equal(eas.cli.appVersionSource,'local');
  const config=out['apps/mobile/app.config.js'];
- for(const env of [{EAS_BUILD_PROFILE:'production'},{EAS_BUILD:'true'},{EAS_BUILD_PROFILE:'app-review-isolated'}]){
+ for(const [env,appConfig] of [[{EAS_BUILD_PROFILE:'production'},app],[{EAS_BUILD:'true'},{...app,extra:undefined}],[{EAS_BUILD_PROFILE:'app-review-isolated'},{...app,extra:{eas:{projectId:'62f822cb-ab9a-42ba-8456-007d2822ef70'}}}]]){
   const moduleState={exports:{}};runInNewContext(config,{module:moduleState,process:{env}});
-  assert.throws(()=>moduleState.exports({config:app}));
+  assert.throws(()=>moduleState.exports({config:appConfig}));
  }
+ const isolatedState={exports:{}};runInNewContext(config,{module:isolatedState,process:{env:{EAS_BUILD:'true',EAS_BUILD_PROFILE:'app-review-isolated'}}});
+ assert.equal(isolatedState.exports({config:app}),app);
  const moduleState={exports:{}};runInNewContext(config,{module:moduleState,process:{env:{}}});
  assert.equal(moduleState.exports({config:app}),app);
  assert.match(out['apps/mobile/src/lib/runtimeEnvironmentCore.ts'],/finalAttestationSha256/);
