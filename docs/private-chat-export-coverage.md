@@ -22,3 +22,17 @@ The database wrapper is not installed by this source change. It must enforce
 verified ownership, preserve existing V5 jobs, reject V10 through legacy RPCs,
 and remain disabled until the full worker and private-media cleanup qualify.
 No production switch, SQL installation or deployment is included.
+
+## Review-only V10 admission
+
+The companion admission candidate requires the exact staged V10 worker and
+keeps the existing V5 policy and V9 lane unchanged. Its separate V10 switch
+starts off. Legacy responses are restricted to V5, and the versioned RPC
+drains an existing V5 job before admitting V10. The local synthetic fixture
+exercises the staged worker, owner boundaries, expiry, cancellation and
+switch revocation with mocked source projections.
+
+This is source preparation only. Before installation or activation, qualify
+the exact worker against the complete production-equivalent schema, prove
+private-media deletion and orphan cleanup, and verify client compatibility.
+No production policy, deployment, provider or shared Test is changed.
