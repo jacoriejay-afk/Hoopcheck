@@ -99,7 +99,20 @@ docker network inspect "$network_id" | jq -ec --arg id "$network_id" --arg n "$n
   cd "$stack"
   # New CWD, no checkout migrations, no remote link or seed, no ignored
   # health checks, no outbound account keys. Local logs stay in temp.
-  if ! cli start >"$stack/start.log" 2>&1; then echo "Synthetic stack did not start."; exit 1; fi
+  if ! cli start >"$stack/start.log" 2>&1; then
+    # The log can contain credentials. Emit only a fixed diagnostic category.
+    reason=unclassified
+    if grep -Eqi 'no space left on device|disk quota exceeded' "$stack/start.log"; then reason=disk_capacity
+    elif grep -Eqi 'port is already allocated|address already in use|failed to bind' "$stack/start.log"; then reason=port_conflict
+    elif grep -Eqi 'error pulling image|failed to (pull|resolve)|manifest unknown|toomanyrequests|pull access denied' "$stack/start.log"; then reason=image_pull
+    elif grep -Eqi 'unhealthy|health check|healthcheck' "$stack/start.log"; then reason=health_check
+    elif grep -Eqi 'context deadline exceeded|timed out|timeout' "$stack/start.log"; then reason=timeout
+    elif grep -Eqi 'invalid config|failed to parse|unknown flag' "$stack/start.log"; then reason=configuration
+    elif grep -Eqi 'failed to start container|error response from daemon' "$stack/start.log"; then reason=container_start
+    fi
+    echo "Synthetic stack did not start. Category: $reason."
+    exit 1
+  fi
   ids=$(docker ps -q --filter "label=com.supabase.cli.project=$project")
   test -n "$ids"
   readarray -t containers <<< "$ids"

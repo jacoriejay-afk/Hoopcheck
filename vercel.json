@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "fix/reviewed-logo-pinned-assets-20261231": false,
+      "review/f5-owner-release-condition-20261231": false,
       "review/f5-rollback-only-20261231": false,
       "data/reviewed-club-logos-20261231": false,
       "fix/feed-autoplay-scrollport-20261231": false,
@@ -595,7 +596,8 @@
       "review/app-review-exact-origin-20261231": false,
       "review/app-review-home-feed-api-only-20261231": false,
       "review/app-review-deployment-attestation-20261231": false,
-      "review/native-isolated-signin-20261231": false
+      "review/native-isolated-signin-20261231": false,
+      "fix/private-chat-export-admission-20261231": false
     }
   }
 }

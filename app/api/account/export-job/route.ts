@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import {ACCOUNT_EXPORT_SCOPE_HEADER,COMMENT_MEDIA_EXPORT_SCOPE,validateExportResponse,type ExportAction} from "../../../../apps/mobile/src/native/accountExport";
+import {ACCOUNT_EXPORT_SCOPE_HEADER,COMMENT_MEDIA_EXPORT_SCOPE,PRIVATE_CHAT_EXPORT_SCOPE,validateExportResponse,type ExportAction} from "../../../../apps/mobile/src/native/accountExport";
 import {readBoundedExportJson} from "../../../../lib/server/account-export-input";
 import { assuranceForVerifiedUser } from "../../../../lib/auth/mfa-core";
 
@@ -47,14 +47,23 @@ export async function POST(request:Request){
   // never convert an unconfirmed v9 attempt into a second legacy request.
   const v9Allowed=process.env.ACCOUNT_EXPORT_COMMENT_MEDIA_V9_ENABLED==="true"&&
    request.headers.get(ACCOUNT_EXPORT_SCOPE_HEADER)===COMMENT_MEDIA_EXPORT_SCOPE;
+  const v10Requested=request.headers.get(ACCOUNT_EXPORT_SCOPE_HEADER)===PRIVATE_CHAT_EXPORT_SCOPE;
+  const v10Allowed=v10Requested&&process.env.ACCOUNT_EXPORT_PRIVATE_CHAT_V10_ENABLED==="true";
+  // A requested V10 export must never be silently fulfilled as a legacy export.
+  // The separately reviewed database wrapper and worker must be ready before
+  // this switch is enabled.
+  if(v10Requested&&!v10Allowed)return fail(503);
   const inputArgs={p_action:body.action,p_job:body.job,p_after:after};
-  const result= v9Allowed
-   ? await scoped.rpc("account_export_job_v9",{...inputArgs,p_supported_scope:COMMENT_MEDIA_EXPORT_SCOPE}).abortSignal(deadline)
-   : await scoped.rpc("account_export_job",inputArgs).abortSignal(deadline);
+  const result= v10Allowed
+   ? await scoped.rpc("account_export_job_v10",{...inputArgs,p_supported_scope:PRIVATE_CHAT_EXPORT_SCOPE}).abortSignal(deadline)
+   : v9Allowed
+    ? await scoped.rpc("account_export_job_v9",{...inputArgs,p_supported_scope:COMMENT_MEDIA_EXPORT_SCOPE}).abortSignal(deadline)
+    : await scoped.rpc("account_export_job",inputArgs).abortSignal(deadline);
   if(result.error||deadline.aborted)return fail(result.error?.code==="42501"?403:503);
-  const parsed=validateExportResponse(result.data,body.action as ExportAction,body.job,after,Date.now(),v9Allowed);
+  const parsed=validateExportResponse(result.data,body.action as ExportAction,body.job,after,Date.now(),v9Allowed,v10Allowed);
   const data=parsed.value;
-  if(await verify()!==owner||deadline.aborted||(v9Allowed&&process.env.ACCOUNT_EXPORT_COMMENT_MEDIA_V9_ENABLED!=="true"))return fail(403);
+  if(await verify()!==owner||deadline.aborted||(v9Allowed&&process.env.ACCOUNT_EXPORT_COMMENT_MEDIA_V9_ENABLED!=="true")||
+   (v10Allowed&&process.env.ACCOUNT_EXPORT_PRIVATE_CHAT_V10_ENABLED!=="true"))return fail(403);
   if(parsed.kind==="page"&&Date.parse(parsed.value.expires_at)<=Date.now())return fail(403);
   if(!enabled())return fail(503);
   return NextResponse.json(data,{headers});

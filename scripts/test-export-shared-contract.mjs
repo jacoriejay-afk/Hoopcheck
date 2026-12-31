@@ -157,3 +157,74 @@ test("private chat export requires explicit scope support and excludes storage l
   async(_url,init)=>{header=init.headers["x-hoopcheck-export-scope"];return Response.json(snapshot);},false,true);
  assert.equal(header,scope);
 });
+
+
+// Exercise the real route with a local authenticated client stub. No network or jobs.
+const routeNative={};
+new Function("exports",ts.transpileModule(read("apps/mobile/src/native/accountExport.ts"),{
+ compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+}).outputText)(routeNative);
+function exportRouteFixture(flags={},replyScope="owned-records-v5-comment-checks",afterRpc=()=>{}){
+ const env={ACCOUNT_EXPORT_FULFILLMENT_ENABLED:"true",NEXT_PUBLIC_SUPABASE_URL:"https://fixture.invalid",
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:"fixture",...flags};
+ const calls=[];
+ const client={
+  auth:{
+   getUser:async()=>({data:{user:{id,email_confirmed_at:expiry,is_anonymous:false}},error:null}),
+   getClaims:async()=>({data:{claims:{sub:id,role:"authenticated"}},error:null})
+  },
+  rpc:(name,args)=>({abortSignal:async()=>{
+   if(name==="confirm_active_account_session")return {data:true,error:null};
+   calls.push([name,args]);afterRpc(env);
+   return {data:{id,scope:replyScope,complete:false,state:"ready",row_count:1,expires_at:expiry},error:null};
+  }})
+ };
+ const deps={
+  "next/server":{NextResponse:{json:(body,options)=>Response.json(body,options)}},
+  "@supabase/supabase-js":{createClient:()=>client},
+  "../../../../apps/mobile/src/native/accountExport":routeNative,
+  "../../../../lib/server/account-export-input":{readBoundedExportJson:request=>request.json()},
+  "../../../../lib/auth/mfa-core":{assuranceForVerifiedUser:()=>({required:false})}
+ };
+ const code=ts.transpileModule(read("app/api/account/export-job/route.ts"),{
+  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+ }).outputText;
+ const mod={};new Function("require","exports","process",code)(name=>{
+  if(!Object.hasOwn(deps,name))throw Error("Unexpected route dependency: "+name);
+  return deps[name];
+ },mod,{env});
+ return {calls,post:scope=>mod.POST(new Request("https://fixture.invalid/api/account/export-job",{
+  method:"POST",headers:{"content-type":"application/json",authorization:"Bearer fixture",
+   ...(scope?{"x-hoopcheck-export-scope":scope}:{})},
+  body:JSON.stringify({action:"status",job:id,after:0})
+ }))};
+}
+test("V10 admission never falls back to a legacy export",async()=>{
+ const v10="owned-records-v10-private-chat";
+ const held=exportRouteFixture();
+ assert.equal((await held.post(v10)).status,503);
+ assert.deepEqual(held.calls,[]);
+ const live=exportRouteFixture({ACCOUNT_EXPORT_PRIVATE_CHAT_V10_ENABLED:"true"},v10);
+ assert.equal((await live.post(v10)).status,200);
+ assert.equal(live.calls[0][0],"account_export_job_v10");
+ assert.equal(live.calls[0][1].p_supported_scope,v10);
+ const draining=exportRouteFixture({ACCOUNT_EXPORT_PRIVATE_CHAT_V10_ENABLED:"true"});
+ assert.equal((await draining.post(v10)).status,200);
+ assert.equal(draining.calls[0][0],"account_export_job_v10");
+ const wrong=exportRouteFixture({ACCOUNT_EXPORT_PRIVATE_CHAT_V10_ENABLED:"true"},"owned-records-v1");
+ assert.equal((await wrong.post(v10)).status,503);
+ const revoked=exportRouteFixture({ACCOUNT_EXPORT_PRIVATE_CHAT_V10_ENABLED:"true"},v10,env=>{
+  env.ACCOUNT_EXPORT_PRIVATE_CHAT_V10_ENABLED="false";
+ });
+ assert.equal((await revoked.post(v10)).status,403);
+});
+test("legacy and V9 requests retain their separate export routes",async()=>{
+ const legacy=exportRouteFixture({ACCOUNT_EXPORT_PRIVATE_CHAT_V10_ENABLED:"true"});
+ assert.equal((await legacy.post(null)).status,200);
+ assert.equal(legacy.calls[0][0],"account_export_job");
+ const v9=exportRouteFixture({ACCOUNT_EXPORT_COMMENT_MEDIA_V9_ENABLED:"true"},"owned-records-v9-comment-media");
+ assert.equal((await v9.post("owned-records-v9-comment-media")).status,200);
+ assert.equal(v9.calls[0][0],"account_export_job_v9");
+ const denied=exportRouteFixture({ACCOUNT_EXPORT_PRIVATE_CHAT_V10_ENABLED:"true"},"owned-records-v10-private-chat");
+ assert.equal((await denied.post(null)).status,503);
+});
