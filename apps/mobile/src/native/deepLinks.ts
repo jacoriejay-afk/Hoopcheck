@@ -43,7 +43,7 @@ export function nativeDestination(path: string): string {
     }
     if (url.protocol !== "https:" || url.hostname !== host || url.username || url.password || url.port) return "/";
     const parts = url.pathname.split("/").filter(Boolean);
-    if (["/account/edit", "/account/security", "/account/career-history", "/account/owner-hq", "/account/ambassador-hq", "/account/creator-studio"].includes(url.pathname)) return url.pathname;
+    if (["/account/edit", "/account/security", "/account/career-history", "/account/owner-hq", "/account/ambassador-hq", "/account/creator-studio", "/account/verification", "/account/delete", "/account/watchlist", "/account/creator-showcase", "/account/reel-submissions", "/account/attendance"].includes(url.pathname)) return url.pathname;
     if (url.pathname === "/account/career-following") return "/account/career-following";
     if (url.pathname === "/team-hub" && url.hash === "#career-following") return "/account/career-following";
     if (url.pathname === "/creator-studio") return "/account/creator-studio";
@@ -53,10 +53,10 @@ export function nativeDestination(path: string): string {
     }
     if (url.pathname === "/owner-hq") return "/account/owner-hq";
     if (url.pathname === "/ambassador-hq") return "/account/ambassador-hq";
-    if (parts.length === 3 && parts[0] === "teams" && parts[2] === "review" && safeId.test(parts[1])) return `/teams/${parts[1]}/review`;
+    if (parts.length === 3 && ["teams", "coaches", "leagues"].includes(parts[0]) && parts[2] === "review" && safeId.test(parts[1])) return `/${parts[0]}/${parts[1]}/review`;
     if (url.pathname === "/privacy-center" || url.pathname === "/account/privacy-center") {
       const request=url.searchParams.getAll("request");
-      return "/account/privacy-center" + (request.length===1&&request[0]==="deletion"?"?request=deletion":"");
+      return "/account/privacy-center" + (request.length===1&&(request[0]==="deletion"||request[0]==="export")?"?request="+request[0]:"");
     }
     if (url.pathname === "/support" || url.pathname === "/account/support") {
       const reel = url.searchParams.get("reportReel");

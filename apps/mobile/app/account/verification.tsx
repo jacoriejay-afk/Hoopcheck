@@ -30,7 +30,7 @@ export default function VerificationCenter() {
   </View>;
   if (!canOpenVerification(account.user.accountType)) return <View style={{ flex: 1, backgroundColor: t.background, padding: t.spacing.lg, gap: t.spacing.md }}>
     <Text accessibilityRole="header" style={{ color: t.foreground }}>Verification is available for player and coach accounts.</Text>
-    <Button secondary onPress={() => router.canGoBack() ? router.back() : router.replace("/account")}>Back to Account</Button>
+    <Button secondary onPress={() => router.replace("/account")}>Back to Account</Button>
   </View>;
   return <VerificationContent key={account.user.id + ":" + account.user.accountType} owner={account.user.id} role={account.user.accountType}/>;
 }

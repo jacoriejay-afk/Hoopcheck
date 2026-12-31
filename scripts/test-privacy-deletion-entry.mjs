@@ -32,7 +32,7 @@ test("disabled native workflow exposes native privacy review without activation"
  const s=read("apps/mobile/app/account/delete.tsx"),p=read("apps/mobile/app/account/privacy-center.tsx");
  assert.ok(s.includes('EXPO_PUBLIC_ACCOUNT_DELETION_ENABLED === "true"'));
  assert.ok(s.includes('pathname:"/account/privacy-center",params:{request:"deletion"}'));
- assert.ok(p.includes('request === "deletion" ? "deletion" : "access"'));
+ assert.ok(p.includes('request === "deletion" || request === "export" ? request : "access"'));
  assert.ok(p.includes('useState<PrivacyRequestType>(initialType)'));
  assert.match(p,/type==="deletion"\?<Text[^>]*>\{copy\("deletionReview"\)\}<\/Text>:null/);
  assert.match(p,/privacyRequestPayload\(owner,type,details\)/);

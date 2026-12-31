@@ -13,9 +13,9 @@ export function rememberDestination(path: string) {
     const url = new URL(path, "https://hoopcheck.online");
     if (url.origin !== "https://hoopcheck.online" || url.username || url.password) return;
     const root = /^\/(fan-live|notifications|hoopgroups|connections|feed|fan-feed|feed-welcome|reels|account|search|teams|womens|leagues|players|coaches|dashboard|settings|membership|messages|choose-username|pre-sign)$/;
-    const account = /^\/account\/(edit|security|support|career-history|creator-studio|network|owner-hq|ambassador-hq|policies|privacy-center)$/;
+    const account = /^\/account\/(edit|security|support|career-history|creator-studio|network|owner-hq|ambassador-hq|policies|privacy-center|verification|delete|watchlist|creator-showcase|reel-submissions|attendance)$/;
     const entity = /^\/(teams|womens|leagues|players|coaches)\/[A-Za-z0-9_-]{1,100}$/;
-    const nested = /^\/(?:team-hub\/groups(?:\/[A-Za-z0-9_-]{1,100})?|womens\/leagues\/[A-Za-z0-9_-]{1,100}|teams\/[A-Za-z0-9_-]{1,100}\/review)$/;
+    const nested = /^\/(?:team-hub\/groups(?:\/[A-Za-z0-9_-]{1,100})?|womens\/leagues\/[A-Za-z0-9_-]{1,100}|(?:teams|coaches|leagues)\/[A-Za-z0-9_-]{1,100}\/review)$/;
     const groupPage = /^\/hoopgroups\/[a-z0-9][a-z0-9-]{0,59}$/;
     if (![root,account,entity,nested,groupPage].some(pattern=>pattern.test(url.pathname))) return;
     if(groupPage.test(url.pathname)&&["group","invitation","channel"].some(key=>url.searchParams.has(key))){pending="/hoopgroups";return;}

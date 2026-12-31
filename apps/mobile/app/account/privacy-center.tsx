@@ -34,7 +34,7 @@ export default function PrivacyCenter() {
   const {language} = useNativeLanguage();
   const copy = (key: Parameters<typeof privacySettingsText>[1]) => privacySettingsText(language,key);
   const { request } = useLocalSearchParams<{ request?: string }>();
-  const initialType: PrivacyRequestType = request === "deletion" ? "deletion" : "access";
+  const initialType: PrivacyRequestType = request === "deletion" || request === "export" ? request : "access";
   if (!account) return <ScrollView style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{direction:nativeDirection(language),padding:20,gap:12}}>
     <Text style={{color:t.foreground}}>{copy(loading?"verifying":"verifyNotice")}</Text>
     <Button secondary disabled={loading} onPress={retry}>{copy("verifyAccess")}</Button>
