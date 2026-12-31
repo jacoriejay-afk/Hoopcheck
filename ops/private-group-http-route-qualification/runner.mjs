@@ -1,4 +1,5 @@
 import {createHash, randomBytes} from "node:crypto";
+import {createConnection} from "node:net";
 import {readFileSync} from "node:fs";
 import {spawn} from "node:child_process";
 import {createClient} from "@supabase/supabase-js";
@@ -92,6 +93,8 @@ async function createFixtureUser(admin, publishableKey, runId, role, createdUser
       display_name: `Route test ${role}`,
       is_adult: true,
       moderation_status: "normal",
+      account_type: "fan",
+      profile_visibility: "private",
     }, {onConflict: "id"});
     requireValue(!profile.error);
     const client = authClient(PROJECT_URL, publishableKey);
@@ -106,17 +109,18 @@ async function createFixtureUser(admin, publishableKey, runId, role, createdUser
   }
 }
 
-async function waitForLocalRoute(server, endpoint) {
+async function waitForLocalServer(server, port) {
   let ready = false;
   for (let i = 0; i < 60; i++) {
     if (server.exitCode !== null) throw new Error("Local route server exited before readiness.");
-    try {
-      const response = await fetch(endpoint, {signal: AbortSignal.timeout(1500), cache: "no-store", redirect: "error"});
-      if (response.status === 401) {
-        ready = true;
-        break;
-      }
-    } catch {}
+    const connected = await new Promise((resolve) => {
+      const socket = createConnection({host: "127.0.0.1", port});
+      socket.setTimeout(1500);
+      socket.once("connect", () => { socket.destroy(); resolve(true); });
+      socket.once("error", () => resolve(false));
+      socket.once("timeout", () => { socket.destroy(); resolve(false); });
+    });
+    if (connected) { ready = true; break; }
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   requireValue(ready);
@@ -169,7 +173,7 @@ async function main() {
       env: {...process.env, HOOPCHAT_PRIVATE_GROUP_MEDIA_ENABLED: "true", NEXT_TELEMETRY_DISABLED: "1"},
       stdio: "ignore",
     });
-    await waitForLocalRoute(server, endpoint);
+    await waitForLocalServer(server, port);
 
     const uploadUrl = new URL(endpoint);
     uploadUrl.searchParams.set("group", groupId);
