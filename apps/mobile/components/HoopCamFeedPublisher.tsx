@@ -1,5 +1,6 @@
 import {hoopCamTighteningText} from "../../../lib/mobile-copy/hoopcam-tightening-copy";
 import {nativeFeatureText} from "../src/native/featureCopy";
+import {useSafeAreaInsets} from "react-native-safe-area-context";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {cameraEditorText,type CameraEditorKey} from "../../../lib/mobile-copy/camera-editor-copy";
 import {formatNativeNumber} from "../src/native/languageFormat";
@@ -42,6 +43,7 @@ const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopche
 type Authorization={video:Video;token:string};
 /** Deliberately locked to the rendered receipt. No camera/library picker or raw URI path. */
 export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,onClose,onPublished,caption,setCaption,pendingId,onReserved,active=true,destination="feed",canFeed=true,canReel=false,canStory=false,onDestination,claimAction=permitAction,releaseAction=ignorePreview,actionBusy=false,actionMessage="",storyLocked=false,storyConfirmed=false,onStory,onSavePrivate,onShareOutside}:{owner:string;receipt:HighlightRenderReceipt;active?:boolean;destination?:"feed"|"reels"|"story"|null;canFeed?:boolean;canReel?:boolean;canStory?:boolean;onDestination?:(value:"feed"|"reels"|"story")=>void;claimAction?:()=>boolean;releaseAction?:()=>void;actionBusy?:boolean;actionMessage?:string;storyLocked?:boolean;storyConfirmed?:boolean;onStory?:()=>void;onSavePrivate?:()=>void;onShareOutside?:()=>void;authorize:()=>Promise<Authorization>;authorizeRecovery:()=>Promise<string>;onClose:()=>void;onPublished:(postId?:string,tagAfter?:boolean)=>void;caption:string;setCaption:(value:string|((current:string)=>string))=>void;pendingId:string|null;onReserved:(id:string|null)=>void}){
+ const insets=useSafeAreaInsets();
  const {language}=useNativeLanguage(),ct=(key:CameraEditorKey)=>cameraEditorText(language,key);
  const t=useEntryTheme(),[busy,setBusy]=useState(false),[message,setMessage]=useState<CameraEditorKey|"recoveryPublished"|"">(""),[uncertain,setUncertain]=useState(Boolean(pendingId)),[progress,setProgress]=useState<number|null>(null);
  const [directoryTag,setDirectoryTag]=useState<FeedDirectoryTag|undefined>(undefined);
@@ -97,7 +99,21 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,
    const id=reelSourceHint(postId);
    if(reel&&id&&backup.current){const saved=backup.current;try{await deletePrivateReelDraft(owner,()=>alive.current&&!abort.signal.aborted,saved.metadata.createdAt);backup.current=null;}catch{/* Keep an unconfirmed local cleanup; never replay a confirmed post. */}}
    if(alive.current){if(!abort.signal.aborted&&id){complete(id);}else{setUncertain(true);setMessage("recoveryMissing");}}
-  }catch(error){if(alive.current){setUncertain(Boolean(ownId.current)||error instanceof PublicationUnconfirmed||error instanceof PublicationRecoveryRequired||abort.signal.aborted);setMessage("publishFailed");}}
+  }catch(error){
+   // A lost response may follow a successful server commit. Reconcile the exact
+   // reserved ID once without cancelling it or sending another upload.
+   const expected=ownId.current;
+   if(expected&&alive.current&&AppState.currentState==="active"){
+    const check=new AbortController(),timeout=setTimeout(()=>check.abort(),15000);
+    try{
+     const token=await awaitAbortable(authorizeRecovery,check.signal,"Recovery cancelled.");
+     const details=await awaitAbortable(()=>recoverNativePublicationDetails(origin,owner,token,false,expected),check.signal,"Recovery unavailable.");
+     if(alive.current&&!check.signal.aborted&&AppState.currentState==="active"&&details?.publicationId===expected&&details.state==="published"&&details.postId){complete(details.postId);return;}
+    }catch{/* Keep the existing pending journal for manual recovery. */}
+    finally{clearTimeout(timeout);}
+   }
+   if(alive.current){setUncertain(Boolean(ownId.current)||error instanceof PublicationUnconfirmed||error instanceof PublicationRecoveryRequired||abort.signal.aborted);setMessage("publishFailed");}
+  }
   finally{release();clearTimeout(deadline);controller.current=null;working.current=false;releaseAction();if(alive.current){setBusy(false);setProgress(null);}}
  }
  async function recover(cancelMissing=false){
@@ -122,16 +138,16 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,
  }
  if(!active)return null;
  const blocked=busy||actionBusy||uncertain||Boolean(pendingId);
- return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:20,paddingBottom:100,gap:14}}>
+ return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:20,paddingTop:Math.max(20,insets.top+8),paddingBottom:Math.max(24,insets.bottom+12),gap:14}}>
   <GlassSurface navigation branded motionKey={destination??"private"} style={{padding:t.spacing.md,borderRadius:t.glass.navigationRadius}}><View style={{flexDirection:"row",alignItems:"center",gap:t.spacing.md}}><BrandLogo compact/><Text accessibilityRole="header" style={{...t.type.navigationTitle,color:t.foreground,flex:1}}>{nativeFeatureText(language,"Share")}</Text></View></GlassSurface>
 
   {feedAllowed?<><TextInput accessibilityLabel={ct("feedCaption")} editable={!blocked&&!storyLocked} multiline maxLength={2000} value={caption} onChangeText={setCaption} placeholder={nativeFeatureText(language,"What’s on your mind?")} placeholderTextColor={t.muted} style={{color:t.foreground,borderWidth:1,borderColor:t.border,borderRadius:12,padding:14,minHeight:100,textAlignVertical:"top"}}/><Text style={{color:t.muted}}>{ct(reel?"reelSourceNote":"feedSourceNote")}</Text></>:null}
+  {foreground&&!choosingCover?<View style={{height:300,overflow:"hidden",borderRadius:24,backgroundColor:"#090909"}}><HoopCamVideoPreview uri={receipt.uri} editing={false} volume={reel?previewVolume:1} onFailure={failure} onPlayback={ignorePreview} onHandle={ignorePreview}/></View>:null}
   {onDestination&&(canFeed||canStory)?<View accessibilityRole="radiogroup" accessibilityLabel={hoopCamTighteningText(language,"audience")} style={{gap:6}}>
    {canFeed?<Button secondary accessibilityRole="radio" accessibilityState={{checked:destination==="feed"}} disabled={blocked||storyLocked} onPress={()=>onDestination("feed")}>{destination==="feed"?"✓ ":""}HoopFeed</Button>:null}
    {canReel?<Button secondary accessibilityRole="radio" accessibilityState={{checked:reel}} disabled={blocked||storyLocked} onPress={()=>onDestination("reels")}>{reel?"✓ ":""}{hoopCamTighteningText(language,"reelSourceDestination")}</Button>:null}
    {canStory?<Button secondary accessibilityRole="radio" accessibilityState={{checked:story}} disabled={blocked||storyLocked} onPress={()=>onDestination("story")}>{story?"✓ ":""}{hoopCamTighteningText(language,"storyReview")}</Button>:null}
   </View>:null}
-  {!blocked&&foreground&&!choosingCover?<View style={{height:300,overflow:"hidden",borderRadius:24,backgroundColor:"#090909"}}><HoopCamVideoPreview uri={receipt.uri} editing={false} volume={reel?previewVolume:1} onFailure={failure} onPlayback={ignorePreview} onHandle={ignorePreview}/></View>:null}
   {feedAllowed?<>{reel?<ReelAudioControls volume={previewVolume} onVolume={setPreviewVolume} disabled={blocked||storyLocked}/>:null}
   {reel&&reelAllowed?<ReelCoverPicker uri={receipt.uri} durationMs={Math.ceil(receipt.durationSeconds*1000)} value={coverMs} onChange={setCoverMs} disabled={blocked||storyLocked} foreground={foreground} onExpandedChange={setChoosingCover}/>:null}
   {reel?<ReelCaptionTools owner={owner} caption={caption} onCaption={setCaption} tags={playerTags} onTags={setPlayerTags} directoryTag={directoryTag} onDirectory={setDirectoryTag} disabled={blocked||storyLocked}/>:<><FeedDirectoryTagPicker value={directoryTag} disabled={blocked||storyLocked} onChange={setDirectoryTag}/>
@@ -150,7 +166,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,
   </View>
   {busy?<View style={{gap:8}}><Text accessibilityLiveRegion="polite" style={{color:t.muted}}>{progress===null?ct("checking"):progress<1?ct("uploading").replace("{progress}",formatNativeNumber(language,Math.floor(progress*100)/100,{style:"percent"})):ct("waitingSafety")}</Text><Button secondary onPress={()=>controller.current?.abort()}>{ct("cancelOperation")}</Button></View>:null}
   {canFeed&&!story?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}><Button secondary disabled={busy||actionBusy} onPress={()=>void recover()}>{ct("checkPrevious")}</Button>{pendingId?<Button secondary disabled={busy} onPress={()=>void recover(true)}>Cancel pending</Button>:null}</View>:null}
-  {actionMessage?<Text accessibilityRole="alert" style={{color:t.foreground}}>{actionMessage}</Text>:null}
+  {actionMessage&&!uncertain&&!pendingId&&!message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{actionMessage}</Text>:null}
   {message?<Text accessibilityRole="alert" style={{color:t.foreground}}>{message==="recoveryPublished"?reelEditorText(language,message):ct(message)}</Text>:null}
  </ScrollView>;
 }
