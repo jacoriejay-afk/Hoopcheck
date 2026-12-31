@@ -1,0 +1,28 @@
+# Exact evidence collection for one independently preapproved isolated Preview.
+# Never eligible for qualification, recovery, lease issuance or Test writes.
+name: App Review Stage 2 read-only attestation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: hoopcheck-test-app-review-qualification
+  cancel-in-progress: false
+jobs:
+  attest:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.actor_id == '336123767'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: hoopcheck-app-review-isolated
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify exact immutable Preview and runtime fingerprints without Test
+        env:
+          HC_APP_REVIEW_ENVIRONMENT_ID: ${{ vars.HC_APP_REVIEW_ENVIRONMENT_ID }}
+          HC_APP_REVIEW_QUALIFICATION_ENABLED: ${{ vars.HC_APP_REVIEW_QUALIFICATION_ENABLED }}
+          HC_APP_REVIEW_VERCEL_READ_TOKEN: ${{ secrets.HC_APP_REVIEW_VERCEL_READ_TOKEN }}
+          HC_APP_REVIEW_VERCEL_PROTECTION_BYPASS: ${{ secrets.HC_APP_REVIEW_VERCEL_PROTECTION_BYPASS }}
+        run: node ops/app-review-home-feed-qualification/stage2-readonly-attestation.mjs
