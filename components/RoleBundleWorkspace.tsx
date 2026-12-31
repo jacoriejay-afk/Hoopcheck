@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { bundleRole, ROLE_BUNDLES, weightedScore, worksheetAccess, worksheetText, type BundleRole } from "../lib/bundles/role-bundles";
-import { useRoleWorksheet } from "../lib/bundles/use-role-worksheet";
-import { useWorksheetStorage, type WorksheetStorage } from "../lib/bundles/use-worksheet-storage";
+import { bundleRole, ROLE_BUNDLES, weightedScore, worksheetAccess, worksheetText, type BundleRole } from "../lib/rewards/role-bundles";
+import { useRoleWorksheet } from "../lib/rewards/use-role-worksheet";
+import { useWorksheetStorage, type WorksheetStorage } from "../lib/rewards/use-worksheet-storage";
 import type { MembershipTier } from "../lib/membership-tier";
 import styles from "./RoleBundleWorkspace.module.css";
 

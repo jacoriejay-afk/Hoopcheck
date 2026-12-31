@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { ROLE_BUNDLES, bundleRole, newWorksheet, worksheetAccess, weightedScore, worksheetText,
-  encodeProgress, decodeProgress } from "../../../lib/bundles/role-bundles.ts";
+  encodeProgress, decodeProgress } from "../../../lib/rewards/role-bundles.ts";
 
 test("each supported role has a complete, distinct bundle", () => {
   for (const role of ["player", "fan", "coach", "agent", "scout", "manager"]) {
