@@ -450,4 +450,5 @@ BEGIN
  RETURN deleted_count;
 END $purge$;
 REVOKE ALL ON FUNCTION hoopcheck_deletion_private.purge_due_billing_retention_records(integer) FROM PUBLIC, anon, authenticated, service_role;
-COMMIT;
+-- Review-only. Never promote this legacy candidate as a migration.
+ROLLBACK;

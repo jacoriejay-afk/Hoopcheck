@@ -50,7 +50,13 @@ test('F5 retention proof: empty, unreconciled, reconciled, drift, legal hold, sc
       create table public.ambassador_owner_audit(id uuid, actor_id uuid, ambassador_id uuid, created_at timestamptz);
     `);
     await db.exec(await load('../appstore_deletion_billing_inventory_review_only.sql'));
-    await db.exec(await load('../appstore_deletion_billing_retention_proof_review_only.sql'));
+    // Only this disconnected PGlite fixture may commit the legacy candidate.
+    // The checked-in SQL always rolls back on a normal database connection.
+    const candidate = await load('../appstore_deletion_billing_retention_proof_review_only.sql');
+    assert.match(candidate, /^BEGIN;/);
+    assert.match(candidate, /\nROLLBACK;\n$/);
+    assert.doesNotMatch(candidate, /^COMMIT;/m);
+    await db.exec(candidate.replace(/\nROLLBACK;\n$/, '\nCOMMIT;\n'));
 
     const P = 'hoopcheck-deletion-v1-owner-approved';
     const records = 'hoopcheck_deletion_private.billing_retention_records';

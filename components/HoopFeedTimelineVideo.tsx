@@ -24,9 +24,33 @@ function updateViewport() {
   if (document.visibilityState === "visible" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     for (const entry of entries) {
       const rect = entry.element.getBoundingClientRect();
-      const visible = Math.max(0, Math.min(rect.bottom, bottom) - Math.max(rect.top, top));
-      const visibleWidth = Math.max(0, Math.min(rect.right, right) - Math.max(rect.left, left));
-      if (!rect.width || !rect.height || !visibleWidth || visible < Math.min(rect.height, height) * 0.5) continue;
+      if (rect.bottom <= top || rect.top >= bottom || rect.right <= left || rect.left >= right) continue;
+      let clipTop = top;
+      let clipBottom = bottom;
+      let clipLeft = left;
+      let clipRight = right;
+      // A video can intersect the viewport while being hidden by a nested scrollport.
+      for (let parent = entry.element.parentElement; parent && parent !== document.documentElement; parent = parent.parentElement) {
+        const style = window.getComputedStyle(parent);
+        const clipsX = /^(auto|scroll|hidden|clip)$/.test(style.overflowX);
+        const clipsY = /^(auto|scroll|hidden|clip)$/.test(style.overflowY);
+        if (!clipsX && !clipsY) continue;
+        const bounds = parent.getBoundingClientRect();
+        if (clipsX) {
+          const edge = bounds.left + parent.clientLeft;
+          clipLeft = Math.max(clipLeft, edge);
+          clipRight = Math.min(clipRight, edge + parent.clientWidth);
+        }
+        if (clipsY) {
+          const edge = bounds.top + parent.clientTop;
+          clipTop = Math.max(clipTop, edge);
+          clipBottom = Math.min(clipBottom, edge + parent.clientHeight);
+        }
+      }
+      const visible = Math.max(0, Math.min(rect.bottom, clipBottom) - Math.max(rect.top, clipTop));
+      const visibleWidth = Math.max(0, Math.min(rect.right, clipRight) - Math.max(rect.left, clipLeft));
+      const availableHeight = Math.max(0, clipBottom - clipTop);
+      if (!rect.width || !rect.height || !visibleWidth || !visible || visible < Math.min(rect.height, availableHeight) * 0.5) continue;
       const candidate = Math.abs((rect.top + rect.bottom) / 2 - middle);
       if (candidate < distance) { winner = entry; distance = candidate; }
     }
