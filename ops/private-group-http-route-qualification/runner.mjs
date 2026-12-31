@@ -79,7 +79,7 @@ function authClient(url, key) {
   return createClient(url, key, {auth: {persistSession: false, autoRefreshToken: false, detectSessionInUrl: false}});
 }
 
-async function createFixtureUser(admin, publishableKey, runId, role, createdUsers) {
+async function createFixtureUser(admin, publishableKey, runId, role, createdUsers, authClients) {
   const email = `hc-media-route-${runId}-${role}@example.invalid`;
   const password = randomBytes(32).toString("base64url");
   const created = await admin.auth.admin.createUser({email, password, email_confirm: true});
@@ -100,6 +100,7 @@ async function createFixtureUser(admin, publishableKey, runId, role, createdUser
     requireValue(!profile.error);
     const client = authClient(PROJECT_URL, publishableKey);
     const signedIn = await client.auth.signInWithPassword({email, password});
+    if (signedIn.data.session) authClients.push(client);
     requireValue(!signedIn.error && signedIn.data.session?.user.id === userId && Boolean(signedIn.data.session.access_token));
     const verified = await client.auth.getUser(signedIn.data.session.access_token);
     requireValue(!verified.error && verified.data.user?.id === userId && Boolean(verified.data.user.email_confirmed_at) && !verified.data.user.is_anonymous);
@@ -137,6 +138,23 @@ async function stopServer(server) {
   }
 }
 
+async function discardUnstartedPermit(admin, runId, headSha) {
+  try {
+    const cleaned = await admin.rpc("hoopchat_test_private_group_route_cleanup", {
+      p_run_id: runId,
+      p_head_sha: headSha,
+    });
+    if (cleaned.error || !Array.isArray(cleaned.data)) return false;
+    const finalized = await admin.rpc("hoopchat_test_private_group_route_finalize", {
+      p_run_id: runId,
+      p_head_sha: headSha,
+    });
+    return !finalized.error && finalized.data === true;
+  } catch {
+    return false;
+  }
+}
+
 async function main() {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
   const event = validateInvocation(serviceKey);
@@ -145,30 +163,65 @@ async function main() {
   const groupId = deterministicUuid("group");
   const messageId = deterministicUuid("message");
   const mediaId = deterministicUuid("media");
+  const headSha = event.pull_request.head.sha;
   const groupName = `Route qualification ${runId}`;
   const createdUsers = [];
+  const authClients = [];
   let storagePath = null;
   failureStage = "Test-only staged-schema preflight";
   let ready = false;
   for (let poll = 0; poll < 300; poll++) {
-    const readiness = await admin.rpc("hoopchat_test_private_group_route_ready", {p_run_id: runId});
+    const readiness = await admin.rpc("hoopchat_test_private_group_route_ready", {
+      p_run_id: runId,
+      p_head_sha: headSha,
+      p_group_id: groupId,
+      p_message_id: messageId,
+      p_media_id: mediaId,
+    });
     if (!readiness.error && readiness.data === true) {
       ready = true;
       break;
     }
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
-  requireValue(ready);
+  if (!ready) {
+    await discardUnstartedPermit(admin, runId, headSha);
+    requireValue(false);
+  }
+  failureStage = "single-use Test permit consumption";
+  const begun = await admin.rpc("hoopchat_test_private_group_route_begin", {
+    p_run_id: runId,
+    p_head_sha: headSha,
+    p_group_id: groupId,
+    p_message_id: messageId,
+    p_media_id: mediaId,
+  });
+  if (begun.error || begun.data !== true) {
+    await discardUnstartedPermit(admin, runId, headSha);
+    requireValue(false);
+  }
   let server = null;
   let qualificationPassed = false;
   let cleanupPassed = true;
+  let routeFailureStage = null;
+  let owner = null;
+  let outsider = null;
   const port = 43172;
   const endpoint = `http://127.0.0.1:${port}/api/hoopchat/private-group-media`;
 
   try {
     failureStage = "synthetic participant setup";
-    const owner = await createFixtureUser(admin, publishableKey, runId, "owner", createdUsers);
-    const outsider = await createFixtureUser(admin, publishableKey, runId, "outsider", createdUsers);
+    owner = await createFixtureUser(admin, publishableKey, runId, "owner", createdUsers, authClients);
+    outsider = await createFixtureUser(admin, publishableKey, runId, "outsider", createdUsers, authClients);
+
+    failureStage = "fixture-scoped participant binding";
+    const bound = await admin.rpc("hoopchat_test_private_group_route_bind", {
+      p_run_id: runId,
+      p_head_sha: headSha,
+      p_owner_id: owner.id,
+      p_outsider_id: outsider.id,
+    });
+    requireValue(!bound.error && bound.data === true);
 
     failureStage = "private group fixture setup";
     const group = await owner.client.rpc("hoopchat_private_group_create", {p_name: groupName, p_group_id: groupId});
@@ -236,63 +289,114 @@ async function main() {
     });
     requireValue(outsiderRead.status === 404);
     qualificationPassed = true;
+  } catch {
+    routeFailureStage = failureStage;
   } finally {
+    let serverStopped = true;
+    let storageGone = true;
+    let groupGone = true;
+    let signOutVerified = true;
+    let profilesGone = true;
+    let authUsersGone = true;
+    let permitFinalized = false;
     failureStage = "exact fixture cleanup";
     try {
       if (server) await stopServer(server);
     } catch {
-      cleanupPassed = false;
+      serverStopped = false;
     }
     if (storagePath) {
       try {
         const removed = await admin.storage.from(BUCKET).remove([storagePath]);
-        if (removed.error) cleanupPassed = false;
         const listed = await admin.storage.from(BUCKET).list(storagePath.split("/")[0], {
           limit: 100,
           search: mediaId,
         });
-        if (listed.error || listed.data?.some((entry) => entry.name === `${mediaId}.jpg`)) cleanupPassed = false;
+        if (removed.error || listed.error || listed.data?.some((entry) => entry.name === `${mediaId}.jpg`)) storageGone = false;
       } catch {
-        cleanupPassed = false;
+        storageGone = false;
       }
     }
-    if (cleanupPassed) {
+    let accountIds = [];
+    if (serverStopped && storageGone) {
       try {
         const removedFixture = await admin.rpc("hoopchat_test_private_group_route_cleanup", {
           p_run_id: runId,
-          p_group_id: groupId,
-          p_message_id: messageId,
-          p_media_id: mediaId,
+          p_head_sha: headSha,
         });
-        if (removedFixture.error || removedFixture.data !== true) cleanupPassed = false;
+        if (removedFixture.error || !Array.isArray(removedFixture.data)) groupGone = false;
+        else accountIds = removedFixture.data;
       } catch {
-        cleanupPassed = false;
+        groupGone = false;
+      }
+    } else {
+      groupGone = false;
+    }
+    if (groupGone) {
+      for (const client of authClients) {
+        try {
+          const signedOut = await client.auth.signOut({scope: "global"});
+          const current = await client.auth.getSession();
+          if (signedOut.error || current.error || current.data.session) signOutVerified = false;
+        } catch {
+          signOutVerified = false;
+        }
+      }
+      const cleanupIds = [...new Set([...createdUsers, ...accountIds])].filter((id) => UUID.test(id));
+      if (cleanupIds.length) {
+        try {
+          const removedProfiles = await admin.from("profiles").delete().in("id", cleanupIds);
+          if (removedProfiles.error) profilesGone = false;
+        } catch {
+          profilesGone = false;
+        }
+        for (const id of cleanupIds) {
+          try {
+            const removed = await admin.auth.admin.deleteUser(id);
+            if (removed.error && removed.error.status !== 404) authUsersGone = false;
+          } catch {
+            authUsersGone = false;
+          }
+        }
+        try {
+          const remainingProfiles = await admin.from("profiles").select("id").in("id", cleanupIds);
+          if (remainingProfiles.error || remainingProfiles.data?.length) profilesGone = false;
+        } catch {
+          profilesGone = false;
+        }
+        for (const id of cleanupIds) {
+          try {
+            const remainingUser = await admin.auth.admin.getUserById(id);
+            if (!remainingUser.error && remainingUser.data.user) authUsersGone = false;
+            else if (remainingUser.error && remainingUser.error.status !== 404) authUsersGone = false;
+          } catch {
+            authUsersGone = false;
+          }
+        }
+      }
+      if (profilesGone && authUsersGone) {
+        try {
+          const finalized = await admin.rpc("hoopchat_test_private_group_route_finalize", {
+            p_run_id: runId,
+            p_head_sha: headSha,
+          });
+          permitFinalized = !finalized.error && finalized.data === true;
+        } catch {
+          permitFinalized = false;
+        }
       }
     }
-    if (cleanupPassed && createdUsers.length) {
-      try {
-        const removedProfiles = await admin.from("profiles").delete().in("id", createdUsers);
-        if (removedProfiles.error) cleanupPassed = false;
-      } catch {
-        cleanupPassed = false;
-      }
-    }
-    for (const id of createdUsers.reverse()) {
-      if (!cleanupPassed) break;
-      try {
-        const removed = await admin.auth.admin.deleteUser(id);
-        if (removed.error) cleanupPassed = false;
-      } catch {
-        cleanupPassed = false;
-      }
-    }
+    cleanupPassed = serverStopped && storageGone && groupGone && signOutVerified &&
+      profilesGone && authUsersGone && permitFinalized;
   }
 
-  failureStage = "qualification and cleanup assertion";
-  requireValue(qualificationPassed && cleanupPassed);
+  if (routeFailureStage) {
+    throw new Error(`Route failed at ${routeFailureStage}; exact cleanup ${cleanupPassed ? "passed" : "failed"}.`);
+  }
+  if (!cleanupPassed) throw new Error("Exact fixture cleanup or single-use permit finalization failed.");
+  requireValue(qualificationPassed);
   console.log("Test-only signed HTTP route passed. Owner byte readback passed. Anonymous and outsider denial passed.");
-  console.log("Temporary Storage object and both synthetic Auth accounts were removed and checked.");
-  console.log(`Temporary group/message rows require the workflow’s post-run exact SQL cleanup for run ${runId}.`);
+  console.log("Exact Storage, group, message, profile, Auth, and session cleanup passed.");
   requireValue(event.pull_request.head.ref === EXPECTED_HEAD);
 }
 
@@ -300,3 +404,4 @@ main().catch(() => {
   console.error(`Test-only signed HTTP route qualification or exact runner cleanup failed at ${failureStage}. Sensitive values were not printed.`);
   process.exitCode = 1;
 });
+
