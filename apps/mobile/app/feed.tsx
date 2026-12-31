@@ -861,8 +861,8 @@ function OrdinaryFeedScreen({ initialReels = false, requestedReel = null }: Feed
     playbackViewport.current={offset:contentOffset.y,height:layoutMeasurement.height};
     updateCenterVideo();
   },[updateCenterVideo]);
-  const playbackEligible=Platform.OS!=="web"&&focused&&blocksVerified&&!reels&&commentPanel?.scope!==scope&&sharePanel?.scope!==scope&&visible.scope===scope;
-  const activeFeedVideoId=playbackEligible?(centerVideo.scope===scope?centerVideo.id:activeTimelineVideo(displayPosts,visible.ids,true)):undefined;
+  const firstVisibleVideoId=activeTimelineVideo(displayPosts,visible.ids,Platform.OS!=="web"&&focused&&blocksVerified&&!reels&&commentPanel?.scope!==scope&&sharePanel?.scope!==scope&&visible.scope===scope);
+  const activeFeedVideoId=firstVisibleVideoId?(centerVideo.scope===scope?centerVideo.id:firstVisibleVideoId):undefined;
   const commentPost=commentPanel?.scope===scope&&canRead&&blocksVerified&&!reels?displayPosts.find(post=>post.id===commentPanel.postId):undefined;
   const checkPost=commentPost?.id;
   const checkRows=orderCommentThreads(checkPost&&comments.owner===uid?comments.values[checkPost]?.rows.filter(row=>!blockedCreators.ids.includes(row.author_id))??[]:[]);
