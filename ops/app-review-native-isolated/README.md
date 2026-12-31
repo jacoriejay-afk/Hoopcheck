@@ -7,7 +7,8 @@ source checkout or dispatches a build.
 
 The generated entry registers a sign-in-only screen after selecting the pinned
 Test context. It authenticates directly with Test Supabase Auth, verifies the
-returned user, and uses isolated SecureStore keys. It does not load the normal
+returned user, and keeps the session in memory only. An explicit action ends
+only that Test session. It does not load the normal
 router or access protected Preview APIs. The existing CAPTCHA challenge is
 preserved when enabled; an unavailable or rejected challenge holds sign-in.
 No Vercel bypass, service key, password or session is embedded.

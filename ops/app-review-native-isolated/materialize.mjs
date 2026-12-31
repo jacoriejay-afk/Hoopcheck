@@ -29,7 +29,8 @@ const entryPath='apps/mobile/review-isolated-entry.js';
 const signInPath='apps/mobile/review-isolated-sign-in.tsx';
 // Set only by a separate review of a newly provisioned isolated EAS project.
 const REVIEW_EAS_PROJECT_ID=null;
-const SIGN_IN_SOURCE=readFileSync(new URL('./sign-in.template.txt',import.meta.url),'utf8');
+const TEMPLATE_PATH='ops/app-review-native-isolated/sign-in.template.txt';
+const SIGN_IN_BLOB='23c334e65e9513e295a4d6c3b66ec61c0a242a91';
 export function verifyAttestation(attestation=B,publicKey=PUBLIC_TEST_KEY){
  check(hash('sha256',canonical(attestation))===B_SHA256&&attestation.version===2&&
   attestation.configurationReviewed===true&&attestation.immutableHostReviewed===true&&attestation.readOnlyCredentialReviewed===true&&
@@ -41,8 +42,8 @@ export function verifyAttestation(attestation=B,publicKey=PUBLIC_TEST_KEY){
   hash('sha256',publicKey)===attestation.publishableKeySha256);
 }
 // All inputs must be the reviewed source preimages. Returns text only.
-export function planOverlay(files,revision){
- check(/^[a-f0-9]{40}$/.test(revision??''));verifyAttestation();
+export function planOverlay(files,revision,signInSource){
+ check(/^[a-f0-9]{40}$/.test(revision??'')&&typeof signInSource==='string'&&blob(signInSource)===SIGN_IN_BLOB);verifyAttestation();
  for(const [path,sha] of Object.entries(BASE_BLOBS))check(typeof files[path]==='string'&&blob(files[path])===sha);
  const corePath='apps/mobile/src/lib/runtimeEnvironmentCore.ts';
  const core=files[corePath];check(core.split(marker).length===2);
@@ -88,7 +89,7 @@ export function planOverlay(files,revision){
   'apps/mobile/package.json':json(pkg),'apps/mobile/app.json':json(app),'apps/mobile/eas.json':json(eas),
   'apps/mobile/app.config.js':appConfig,
   [corePath]:core.replace(marker,'return Object.freeze('+JSON.stringify(pin)+');'),
-  'apps/mobile/src/lib/runtimeEnvironment.ts':runtime,[entryPath]:entry,[signInPath]:SIGN_IN_SOURCE
+  'apps/mobile/src/lib/runtimeEnvironment.ts':runtime,[entryPath]:entry,[signInPath]:signInSource
  });
 }
 function main(){
@@ -109,7 +110,9 @@ function main(){
  check(outside(ROOT,dest)&&outside(dest,ROOT));
  const files={};
  for(const p of Object.keys(BASE_BLOBS))files[p]=execFileSync('git',['-C',ROOT,'show',revision+':'+p],{encoding:'utf8',maxBuffer:8*1024*1024});
- const output=planOverlay(files,revision);
+ const readGitFile=(p)=>execFileSync('git',['-C',ROOT,'show',revision+':'+p],{encoding:'utf8',maxBuffer:8*1024*1024});
+ check(readGitFile('ops/app-review-native-isolated/materialize.mjs')===readFileSync(fileURLToPath(import.meta.url),'utf8'));
+ const output=planOverlay(files,revision,readGitFile(TEMPLATE_PATH));
  const tmp=mkdtempSync(resolve(tmpdir(),'hc-review-archive-'));
  try{
   const archive=resolve(tmp,'source.tar');

@@ -3,18 +3,15 @@ import {ActivityIndicator,Pressable,SafeAreaView,StyleSheet,Text,TextInput,View}
 import {createClient} from '@supabase/supabase-js';
 import {nativeEnvironment} from './src/lib/runtimeEnvironment';
 import {createReviewSupabaseFetch} from './src/lib/reviewSupabaseFetch';
-import * as SecureStore from './src/lib/scopedSecureStore';
 import {readReviewSession} from '../../lib/auth/apple-review-context';
 import {useNativeCaptcha} from './components/NativeCaptcha';
 
 const runtime=nativeEnvironment();
 if(runtime.mode!=='apple-review'||!runtime.review||!runtime.supabaseKey)throw Error('Isolated review unavailable');
 const context=runtime.review;
-const sessionKey='sb-'+new URL(context.database).hostname.split('.')[0]+'-auth-token';
 const client=createClient(context.database,runtime.supabaseKey,{
  global:{fetch:createReviewSupabaseFetch(runtime)},
- auth:{storageKey:sessionKey,persistSession:true,autoRefreshToken:false,detectSessionInUrl:false,
-  storage:{getItem:SecureStore.getItemAsync,setItem:SecureStore.setItemAsync,removeItem:SecureStore.deleteItemAsync}}
+ auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}
 });
 
 export default function IsolatedSignIn(){
@@ -34,15 +31,31 @@ export default function IsolatedSignIn(){
    if(confirmed.error||confirmed.data.user?.id!==anchor.owner||result.data.user.id!==anchor.owner)throw Error();
    setVerified(true);
   }catch{
-   // Do not display provider errors, credentials or session material.
-   await SecureStore.deleteItemAsync(sessionKey).catch(()=>{});
+   // End only this newly created session if verification failed. Never revoke other sessions.
+   await client.auth.signOut({scope:'local'}).catch(()=>{});
    setError('Sign-in could not be verified. Check your credentials or security check and try again.');
   }finally{setPassword('');setBusy(false);}
+ }
+ async function endSession(){
+  if(busy)return;
+  setBusy(true);setError('');
+  try{
+   const result=await client.auth.signOut({scope:'local'});
+   if(result.error)throw Error();
+   setVerified(false);setEmail('');
+  }catch{setError('This Test session could not be ended. Try again.');}
+  finally{setBusy(false);}
  }
  return <SafeAreaView style={styles.page}>
   <View style={styles.form}>
    <Text accessibilityRole="header" style={styles.title}>HoopCheck Review</Text>
-   {verified?<Text style={styles.text}>Isolated Test sign-in verified. Home and Feed access remain on hold.</Text>:<>
+   {verified?<>
+    <Text style={styles.text}>Isolated Test sign-in verified. Home and Feed access remain on hold.</Text>
+    {error?<Text accessibilityRole="alert" style={styles.text}>{error}</Text>:null}
+    <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void endSession()} style={styles.button}>
+     <Text style={styles.buttonText}>End Test session</Text>
+    </Pressable>
+   </>:<>
     <Text style={styles.text}>Sign in to the approved isolated Test account.</Text>
     <TextInput accessibilityLabel="Email" placeholder="Email" autoCapitalize="none" autoCorrect={false}
      keyboardType="email-address" value={email} onChangeText={setEmail} editable={!busy} style={styles.input}/>

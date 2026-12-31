@@ -6,19 +6,22 @@ import {tmpdir} from 'node:os';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {runInNewContext} from 'node:vm';
-import {planOverlay,verifyAttestation} from './materialize.mjs';
+import {planOverlay as plan,verifyAttestation} from './materialize.mjs';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 const paths=['apps/mobile/package.json','apps/mobile/app.json','apps/mobile/eas.json','apps/mobile/app.config.js',
  'apps/mobile/src/lib/runtimeEnvironment.ts','apps/mobile/src/lib/runtimeEnvironmentCore.ts'];
 const files=Object.fromEntries(paths.map(p=>[p,readFileSync(resolve(root,p),'utf8')]));
 const revision='95d889d4399e6a89a73e6ab18361fb53016052cd';
+const signInSource=readFileSync(resolve(root,'ops/app-review-native-isolated/sign-in.template.txt'),'utf8');
+const planOverlay=(files,revision)=>plan(files,revision,signInSource);
 test('approved attestation and exact source preimages are required',()=>{
  assert.doesNotThrow(()=>verifyAttestation());
  assert.throws(()=>verifyAttestation(undefined,'sb_publishable_wrong'));
  assert.throws(()=>verifyAttestation({version:2}));
  assert.throws(()=>planOverlay({...files,[paths[0]]:files[paths[0]]+' '},revision));
  assert.throws(()=>planOverlay(files,'main'));
+ assert.throws(()=>plan(files,revision,signInSource+'\n// altered'));
 });
 test('isolated overlay has no production build, submit, project or update configuration',()=>{
  const out=planOverlay(files,revision);
@@ -102,4 +105,12 @@ test('materialization creates a new archive checkout and refuses existing or dir
   assert.equal(git('status','--porcelain'),'');assert.throws(()=>run(dest));
   writeFileSync(resolve(src,'untracked'),'dirty');assert.throws(()=>run(resolve(tmp,'another')));
  }finally{rmSync(tmp,{recursive:true,force:true});}
+});
+
+test('the auth-only screen does not persist credentials and ends only the current session',()=>{
+ const source=readFileSync(resolve(root,'ops/app-review-native-isolated/sign-in.template.txt'),'utf8');
+ assert.match(source,/persistSession:false/);assert.match(source,/autoRefreshToken:false/);
+ assert.doesNotMatch(source,/SecureStore|scope:'global'|scope:'others'/);
+ assert.match(source,/signOut\(\{scope:'local'\}\)/);
+ assert.match(source,/auth\.getUser\(session\.access_token\)/);
 });
