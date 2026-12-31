@@ -5,11 +5,11 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import ts from "typescript";
 import { getOwnProfile } from "../../../lib/auth/own-profile.ts";
-import { createNativeRuntimeLatch } from "../src/lib/runtimeEnvironmentCore.ts";
+import {createPinnedFixtureLatch} from './review-runtime-pinned-fixture.mjs';
 import { ordinaryRawEffects,rawEffectsFor } from "./review-raw-effects-fixture.mjs";
-const origin="https://review.example.test",owner="11111111-1111-4111-8111-111111111111";
-const latch=createNativeRuntimeLatch({supabaseUrl:"https://ucbdceaieyenljcwlhnj.supabase.co",supabaseKey:"prod",apiOrigin:"https://hoopcheck.online"},
- {database:"https://oibsppyngtbfaitlxlvl.supabase.co",api:origin,approvedApi:origin,publishableKey:"sb_publishable_fixture",approvedPublishableKey:"sb_publishable_fixture"});
+const origin="https://hoopcheck-app-review-isolated-unitfixture-hoopcheck.vercel.app",owner="11111111-1111-4111-8111-111111111111";
+const latch=createPinnedFixtureLatch({supabaseUrl:"https://ucbdceaieyenljcwlhnj.supabase.co",supabaseKey:"prod",apiOrigin:"https://hoopcheck.online"},
+ {database:"https://oibsppyngtbfaitlxlvl.supabase.co",api:origin,approvedApi:origin,publishableKey:"sb_publishable_disconnected_fixture",approvedPublishableKey:"sb_publishable_disconnected_fixture"});
 const review=latch.selectReviewBeforeImport(),held=rawEffectsFor(review);
 test("Review cannot invoke any raw effect even with plausible isolated host, owner or file path",async()=>{
  let effects=0;

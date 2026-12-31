@@ -169,3 +169,42 @@ actor session, provider call or permit replay. The active
 review lease expires within the original permit window. No live Test DDL or
 qualification occurred as part of this source preparation.
 
+
+### Immutable-origin v2 candidate (source review ONLY)
+
+The already successful alias-based Stage 2 run 52939565013 remains historical
+evidence for dpl_GpQv7GPwv4mDfTcGrzGFqikq6Fvt only, not a final approval.
+Version 2 deliberately rejects that deployment and the earlier dark deployment.
+
+Preapprove canonical v2 source/materializer/manifest, Test fingerprints, exact
+project and `originMode: vercel-generated-deployment-v1` before the eventual
+separately authorized deployment. The runtime **must not** contain either old
+alias env variable; derive its only API origin from Vercel's server-provided
+`VERCEL_URL`, project/deployment ID, and preview environment. Its existing
+runtime preapproval digest must match the challenge. Every signed lease stores
+the precise generated origin; signed Auth remains pinned to Test. Mobile
+review bootstrap stays dormant. Its private source-owned pin is currently null,
+so even a pair of identical, shape-matching origin strings is rejected before
+selection. After final v2 B, a separately reviewed native source/build change
+must bind the exact generated origin, deployment ID, B digest, Test database
+and public Test key; there is no environment or runtime setter. Test-only
+synthetic source pins exist only in offline fixture compilation.
+
+`immutable-stage2-readonly-candidate.mjs` is deliberately not installed in a
+workflow. A separately reviewed protected run may receive canonical v2
+preapproval and v2 target packet (origin, deployment ID, host, preapproval
+digest) only after approval, plus verified free Viewer credential in the
+existing protected environment. It performs only the exact deployment,
+project, uploaded-manifest GETs and the bodyless immutable HEAD; no alias GET
+or bearer to a mutable host. Actual provider-enforced Viewer access to all
+three management endpoints must be verified before relying on it. No tokens
+are added here. The final independent v2 approval must bind the configuration
+evidence digest, generated URL/ID, actual credential SHA-256 and both
+`immutableHostReviewed` and `readOnlyCredentialReviewed` (plus
+`configurationReviewed`). The qualification runner matches the exact token
+fingerprint again before the live proof and compares the final digest with
+the exact owner-issued ledger permit. No v1 final receipt is accepted.
+
+Qualification, deployment and live Test writes remain held. Recovery does
+not require a Vercel credential; existing restoration and ledger history
+remain intact. No native bootstrap activation, OTA, new build or submission.

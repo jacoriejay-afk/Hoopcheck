@@ -23,14 +23,14 @@ const core=compile("lib/auth/apple-review-context.ts",require);
 const proof=compile("lib/server/apple/review-cohort-proof.ts",n=>n==="node:crypto"?crypto:require(n));
 const admission=compile("lib/server/apple/review-admission.ts",n=>n==="../../auth/apple-review-context"?core:n==="./review-cohort-proof"?proof:require(n));
 const gateway=compile("lib/server/apple/review-only-proxy.ts",n=>n==="next/server"?{NextResponse}:n==="./review-admission"?admission:require(n),ownRoot);
-const now=Date.now(),api="https://review.example.com",db=core.REVIEW_SUPABASE_ORIGIN;
+const now=Date.now(),api="https://hoopcheck-app-review-isolated-unitfixture-hoopcheck.vercel.app",db=core.REVIEW_SUPABASE_ORIGIN;
 const owner="11111111-1111-4111-8111-111111111111",session="22222222-2222-4222-8222-222222222222";
 const context=core.createAppleReviewContext({enabled:true,database:db,api,approvedApi:api});
 const token=(over={})=>"fixture."+Buffer.from(JSON.stringify({iss:context.issuer,aud:"authenticated",role:"authenticated",is_anonymous:false,sub:owner,session_id:session,exp:Math.floor(now/1000)+3600,iat:Math.floor(now/1000)-1,aal:"aal1",...over})).toString("base64url")+".fixture";
 const env={
   HOOPCHECK_APP_REVIEW_BILLING_ENABLED:"true",HOOPCHECK_APP_REVIEW_ACCOUNT_ID:owner,
   HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now+3600000).toISOString(),
-  HOOPCHECK_APP_REVIEW_API_ORIGIN:api,HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:api,
+  HOOPCHECK_APP_REVIEW_API_ORIGIN_MODE:"vercel-generated-deployment-v1",VERCEL_PROJECT_ID:"prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz",VERCEL_DEPLOYMENT_ID:"dpl_UnitImmutableFixture123456",VERCEL_URL:new URL(api).hostname,
   NEXT_PUBLIC_SUPABASE_URL:db,APPLE_IAP_ENABLED:"true",APPLE_IAP_ENVIRONMENT:"Sandbox",
   VERCEL_ENV:"preview",VERCEL_TARGET_ENV:"preview",HOOPCHECK_APP_REVIEW_COHORT_READY:"true",
   HOOPCHECK_APP_REVIEW_COHORT_GENERATION:"fixture-generation-001",
@@ -87,7 +87,7 @@ test("protected runtime HEAD matches the real preapproval and Test key fingerpri
  const f=fixture(),host="hoopcheck-app-review-isolated-unitfinal-hoopcheck.vercel.app",alias="https://hoopcheck-app-review-isolated-preview-hoopcheck.vercel.app",path="/api/mobile/review/home-feed";
  const did="dpl_UnitFinalFixture1234567890",nonce="b".repeat(64),expected="c".repeat(64);
  const cfg={...env,VERCEL_PROJECT_ID:"prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz",VERCEL_DEPLOYMENT_ID:did,VERCEL_URL:host,
-  HOOPCHECK_APP_REVIEW_API_ORIGIN:alias,HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:alias,HOOPCHECK_APP_REVIEW_API_ORIGIN_APPROVAL_SHA256:expected,
+  HOOPCHECK_APP_REVIEW_API_ORIGIN_APPROVAL_SHA256:expected,
   // Readiness must not activate data-path switches or require a live lease.
   HOOPCHECK_APP_REVIEW_BILLING_ENABLED:"false",HOOPCHECK_APP_REVIEW_COHORT_READY:"false",HOOPCHECK_APP_REVIEW_HOME_FEED_ENABLED:"false"};
  const headers={"x-hoopcheck-review-runtime-challenge":nonce,"x-hoopcheck-review-runtime-preapproval-sha256":expected,

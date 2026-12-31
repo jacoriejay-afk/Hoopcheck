@@ -1,11 +1,12 @@
 // Protected workflow entrypoint candidate. Never invoke locally or before
 // the exact owner-reviewed workflow, private ledger and environment exist.
 import postgres from 'postgres';
+import {createHash} from 'node:crypto';
 import {runHomeFeedReviewQualification} from './runner-review.mjs';
 import {createProtectedReviewAdapter} from './arm-review.mjs';
 import {createDormantRestoration} from './dormant-restore.mjs';
 import {exactHomeFeedLedger} from './ledger.mjs';
-import {readProtectedOriginPin,protectedRuntimeProbe} from './origin-pin.mjs';
+import {readProtectedOriginPin,protectedRuntimeProbe} from './immutable-origin-pin.mjs';
 const REPO='jacoriejay-afk/Hoopcheck',REPO_ID='1398296057',ACTOR='336123767',PROJECT='oibsppyngtbfaitlxlvl';
 const ENVIRONMENT='hoopcheck-app-review-isolated',ENVIRONMENT_ID='32702899597',WORKFLOW='.github/workflows/app-review-home-feed-once.yml';
 const JOB='qualify',STEP='Execute exact guarded App Review operation';
@@ -27,7 +28,7 @@ function protectedReview(token,vercelToken,vercelBypass){
  // an alias, generated deployment or Supabase and never needed for recovery.
  async function getVercel(path){
   check(typeof vercelToken==='string'&&vercelToken.length>20&&typeof path==='string'&&
-   /^\/(?:v4\/aliases\/|v13\/deployments\/|v9\/projects\/|v8\/deployments\/)[A-Za-z0-9_.?&=/-]+$/.test(path));
+   /^\/(?:v13\/deployments\/|v9\/projects\/|v8\/deployments\/)[A-Za-z0-9_.?&=/-]+$/.test(path));
   const url='https://api.vercel.com'+path;
   const r=await fetch(url,{method:'GET',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),headers:{Authorization:'Bearer '+vercelToken,Accept:'application/json'}});
   check(r.status===200&&!r.redirected&&r.url===url&&r.body);
@@ -49,7 +50,7 @@ function protectedReview(token,vercelToken,vercelBypass){
   check(reviews.length===1&&reviews[0].state==='approved'&&String(reviews[0].user?.id)===ACTOR);
   // Read the exact environment's variables, never inherited repo/org vars or caller input.
   // Recovery must remain possible if the origin pin was revoked or removed.
-  const originPin=qualification?await readProtectedOriginPin(get,e,i.environmentId,getVercel,protectedRuntimeProbe(fetch,vercelBypass)):null;
+  const originPin=qualification?await readProtectedOriginPin(get,e,i.environmentId,getVercel,protectedRuntimeProbe(fetch,vercelBypass),typeof vercelToken==='string'?createHash('sha256').update(vercelToken).digest('hex'):null):null;
   return Object.freeze({run:i.run,sha:i.revision,environmentId:i.environmentId,actor:ACTOR,approved:true,adminBypass:false,originPin});
  };
  const originalCompleted=async i=>{

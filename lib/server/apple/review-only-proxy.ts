@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createHash } from "node:crypto";
-import { reviewAdmission, reviewCohortFor, requireReviewDatabaseKey, reviewDeploymentGateway, reviewHomeFeedPath } from "./review-admission";
+import { immutableReviewRuntimeOrigin, reviewAdmission, reviewCohortFor, requireReviewDatabaseKey, reviewDeploymentGateway, reviewHomeFeedPath } from "./review-admission";
 
 const captchaPath = "/auth/native-captcha";
 const denied = () => NextResponse.json({ error: "The isolated review account is unavailable." }, {
@@ -13,7 +13,6 @@ const denied = () => NextResponse.json({ error: "The isolated review account is 
 // the protected runner uses a separately approved automation bypass.
 // This reveals no config, key, account or credential, just a fresh nonce
 // after matching the runner's independently reviewed expected digests.
-const reviewAlias = "https://hoopcheck-app-review-isolated-preview-hoopcheck.vercel.app";
 const reviewProject = "prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz";
 const reviewDatabase = "https://oibsppyngtbfaitlxlvl.supabase.co";
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -21,6 +20,7 @@ const digestPattern = /^[a-f0-9]{64}$/;
 const deploymentPattern = /^dpl_[A-Za-z0-9]{12,64}$/;
 const generatedHostPattern = /^hoopcheck-app-review-isolated-[a-z0-9]+-hoopcheck\.vercel\.app$/;
 function runtimeAttestation(request: NextRequest, env: Record<string, string | undefined>) {
+  let origin:string;try{origin=immutableReviewRuntimeOrigin(env);}catch{return denied();}
   const h = request.headers, deploymentId = env.VERCEL_DEPLOYMENT_ID, host = env.VERCEL_URL;
   const challenge = h.get("x-hoopcheck-review-runtime-challenge");
   const expected = h.get("x-hoopcheck-review-runtime-preapproval-sha256");
@@ -33,10 +33,8 @@ function runtimeAttestation(request: NextRequest, env: Record<string, string | u
       !deploymentPattern.test(deploymentId) || deploymentId === "dpl_HJixjcK6wj4V7JY32i9LtGfCBBA8" ||
       deploymentId !== h.get("x-hoopcheck-review-runtime-deployment-id") ||
       typeof host !== "string" || !generatedHostPattern.test(host) ||
-      host === new URL(reviewAlias).hostname || request.url !== "https://" + host + reviewHomeFeedPath ||
+      request.url !== origin + reviewHomeFeedPath ||
       env.NEXT_PUBLIC_SUPABASE_URL !== reviewDatabase || env.APPLE_IAP_ENVIRONMENT !== "Sandbox" ||
-      env.HOOPCHECK_APP_REVIEW_API_ORIGIN !== reviewAlias ||
-      env.HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN !== reviewAlias ||
       !challenge || !digestPattern.test(challenge) || challenge === "0".repeat(64) ||
       !expected || !digestPattern.test(expected) || expected === "0".repeat(64) ||
       env.HOOPCHECK_APP_REVIEW_API_ORIGIN_APPROVAL_SHA256 !== expected ||
