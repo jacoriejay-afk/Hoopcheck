@@ -18,12 +18,11 @@ const owner='11111111-1111-4111-8111-111111111111';
 const other='22222222-2222-4222-8222-222222222222';
 const session='33333333-3333-4333-8333-333333333333';
 const now=Date.now();
-const api='https://review.example.com';
+const api='https://hoopcheck-app-review-isolated-unitfixture-hoopcheck.vercel.app';
 const context=core.createAppleReviewContext({enabled:true,database:core.REVIEW_SUPABASE_ORIGIN,api,approvedApi:api});
 const config={HOOPCHECK_APP_REVIEW_BILLING_ENABLED:'true',HOOPCHECK_APP_REVIEW_ACCOUNT_ID:owner,
-  HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now+86400000).toISOString(),HOOPCHECK_APP_REVIEW_API_ORIGIN:api,
-  HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:api,NEXT_PUBLIC_SUPABASE_URL:context.database,
-  APPLE_IAP_ENABLED:'true',APPLE_IAP_ENVIRONMENT:'Sandbox',VERCEL_ENV:'preview',
+  HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now+86400000).toISOString(),HOOPCHECK_APP_REVIEW_API_ORIGIN_MODE:"vercel-generated-deployment-v1",VERCEL_PROJECT_ID:"prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz",VERCEL_DEPLOYMENT_ID:"dpl_UnitImmutableFixture123456",VERCEL_URL:new URL(api).hostname,NEXT_PUBLIC_SUPABASE_URL:context.database,
+  APPLE_IAP_ENABLED:'true',APPLE_IAP_ENVIRONMENT:'Sandbox',VERCEL_ENV:'preview',VERCEL_TARGET_ENV:'preview',
   HOOPCHECK_APP_REVIEW_COHORT_READY:'true',HOOPCHECK_APP_REVIEW_COHORT_GENERATION:'fixture-generation-001',HOOPCHECK_APP_REVIEW_COHORT_HMAC_KEY:Buffer.alloc(32,7).toString('base64'), HOOPCHECK_APP_REVIEW_PUBLIC_KEY_SHA256:crypto.createHash('sha256').update('sb_publishable_fixture').digest('hex'), HOOPCHECK_APP_REVIEW_SERVICE_KEY_SHA256:crypto.createHash('sha256').update('sb_secret_fixture').digest('hex')};
 // Synthetic shape-only tokens prove routing constraints, never cryptographic
 // authorization. In production the isolated Supabase Auth verifies exact JWTs.
@@ -50,7 +49,7 @@ test('server review enrollment is default-dark and rejects incomplete config, pr
     {HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now-1).toISOString()},
     {HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now+15*86400000).toISOString()},
     {HOOPCHECK_APP_REVIEW_EXPIRES_AT:'2026-02-30T00:00:00.000Z'},
-    {HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:undefined},{APPLE_IAP_ENABLED:'false'},
+    {HOOPCHECK_APP_REVIEW_API_ORIGIN_MODE:undefined},{HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:api},{VERCEL_URL:'hoopcheck-app-review-isolated-preview-hoopcheck.vercel.app'},{VERCEL_DEPLOYMENT_ID:'dpl_GpQv7GPwv4mDfTcGrzGFqikq6Fvt'},{VERCEL_PROJECT_ID:'foreign'},{VERCEL_TARGET_ENV:undefined},{APPLE_IAP_ENABLED:'false'},
     {APPLE_IAP_ENVIRONMENT:'Production'},{VERCEL_ENV:'production'},{VERCEL_TARGET_ENV:'production'},
     {NEXT_PUBLIC_SUPABASE_URL:core.PRODUCTION_SUPABASE_ORIGIN}])
     assert.throws(()=>admission.reviewAdmission({...config,...extra},now),/isolated review/);
@@ -98,7 +97,7 @@ test('actual appleRequest fails before Auth on wrong issuer/owner/host and befor
   const old=Object.fromEntries([...Object.keys(config),'VERCEL_TARGET_ENV'].map(k=>[k,process.env[k]]));
   const keys=['NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY','SUPABASE_SERVICE_ROLE_KEY'];
   const keysBefore=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
-  delete process.env.VERCEL_TARGET_ENV;
+
   Object.assign(process.env,config,{NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture',SUPABASE_SERVICE_ROLE_KEY:'sb_secret_fixture'});
   try {
     let calls=[], verify=true, verifiedOwner=owner, confirmed=true, active=true, mfa=false, lease=true, leaseError=null, revokedDuringLease=false, leaseArgs=[];
@@ -151,7 +150,7 @@ test('actual appleRequest fails before Auth on wrong issuer/owner/host and befor
 });
 test('actual synchronization refuses wrong signed owner before provider and expired enrollment before the membership RPC',async()=>{
   const old=Object.fromEntries([...Object.keys(config),'VERCEL_TARGET_ENV'].map(k=>[k,process.env[k]]));
-  delete process.env.VERCEL_TARGET_ENV;
+
   Object.assign(process.env,config);
   try {
     class Err extends Error { constructor(code,status,message){super(message);this.code=code;this.status=status;}}
@@ -241,7 +240,7 @@ test('actual proxy rejects a Review generic service route before constructing cl
   })[name]??(()=>{throw Error(name)})());
   const req=(path,method='POST',authorization=jwt())=>({url:api+path,nextUrl:{pathname:path},method,signal:{aborted:false},body:null,headers:new Headers({Authorization:'Bearer '+authorization,'x-hoopcheck-review-cohort':issued}),cookies:{getAll:()=>[]}});
   try{
-    delete process.env.VERCEL_TARGET_ENV;Object.assign(process.env,env);
+    Object.assign(process.env,env);
     const dmPath=dmMachineOidcHeader.DM_MACHINE_OIDC_PATH;
     const dmReq=({mixed=false}={})=>({...req(dmPath),headers:new Headers({[dmMachineOidcHeader.DM_MACHINE_OIDC_HEADER]:'fixture.payload.signature',...(mixed?{Authorization:'Bearer '+jwt()}:{})})});
     const appleReq=(mixed=false)=>({...req(appleStep6Header.APPLE_STEP6_PATH),headers:new Headers({[appleStep6Header.APPLE_STEP6_HEADER]:'fixture.payload.signature',...(mixed?{Authorization:'Bearer '+jwt()}:{})})});

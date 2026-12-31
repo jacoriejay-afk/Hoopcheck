@@ -70,13 +70,12 @@ test('malformed billing activation settings never permit an entitlement read',as
 });
 
 test('isolated reviewer membership read is Apple Sandbox sourced and cannot reveal other providers',async()=>{
- const now=Date.now(),api='https://review.example.test';
+ const now=Date.now(),api='https://hoopcheck-app-review-isolated-unitfixture-hoopcheck.vercel.app';
  const config={HOOPCHECK_APP_REVIEW_BILLING_ENABLED:'true',HOOPCHECK_APP_REVIEW_ACCOUNT_ID:owner,
-   HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now+3600000).toISOString(),HOOPCHECK_APP_REVIEW_API_ORIGIN:api,
-   HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:api,APPLE_IAP_ENABLED:'true',APPLE_IAP_ENVIRONMENT:'Sandbox',
-   NEXT_PUBLIC_SUPABASE_URL:context.REVIEW_SUPABASE_ORIGIN,VERCEL_ENV:'preview',HOOPCHECK_APP_REVIEW_COHORT_READY:'true',HOOPCHECK_APP_REVIEW_COHORT_GENERATION:'fixture-generation-001',HOOPCHECK_APP_REVIEW_COHORT_HMAC_KEY:Buffer.alloc(32,7).toString('base64')};
- const previous=Object.fromEntries([...Object.keys(config),'VERCEL_TARGET_ENV'].map(k=>[k,process.env[k]]));
- delete process.env.VERCEL_TARGET_ENV;Object.assign(process.env,config);
+   HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now+3600000).toISOString(),HOOPCHECK_APP_REVIEW_API_ORIGIN_MODE:'vercel-generated-deployment-v1',VERCEL_PROJECT_ID:'prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz',VERCEL_DEPLOYMENT_ID:'dpl_UnitImmutableFixture123456',VERCEL_URL:new URL(api).hostname,APPLE_IAP_ENABLED:'true',APPLE_IAP_ENVIRONMENT:'Sandbox',
+   NEXT_PUBLIC_SUPABASE_URL:context.REVIEW_SUPABASE_ORIGIN,VERCEL_ENV:'preview',VERCEL_TARGET_ENV:'preview',HOOPCHECK_APP_REVIEW_COHORT_READY:'true',HOOPCHECK_APP_REVIEW_COHORT_GENERATION:'fixture-generation-001',HOOPCHECK_APP_REVIEW_COHORT_HMAC_KEY:Buffer.alloc(32,7).toString('base64')};
+ const previous=Object.fromEntries(Object.keys(config).map(k=>[k,process.env[k]]));
+ Object.assign(process.env,config);
  try{
   const a=reviewAdmission.reviewAdmission(config),anchor={owner,session:other,expiresAt:now+600000};
   const proof=cohortProof.issueVerifiedReviewCohort(reviewAdmission.reviewCohortFor(a,config),anchor,now);

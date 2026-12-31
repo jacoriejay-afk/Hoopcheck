@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { verifyReviewCohort, type ReviewCohort } from "./review-cohort-proof";
-import { createAppleReviewContext, readReviewSession, type ReviewContext, type ReviewSession } from "../../auth/apple-review-context";
+import { createAppleReviewContext, readReviewSession, requireImmutableReviewOrigin, REVIEW_IMMUTABLE_ORIGIN_MODE, type ReviewContext, type ReviewSession } from "../../auth/apple-review-context";
 
 export type ReviewAdmission = Readonly<{ context: ReviewContext; owner: string; expiresAt: number }>;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -64,6 +64,20 @@ export function reviewDeploymentGateway(request: Request, routedPath: string, en
 
 const deny = (): never => { throw Error("The isolated review account is unavailable."); };
 
+// Vercel supplies the immutable URL and deployment ID only after creating
+// the artifact. No mutable alias or caller-configured URL is accepted in v2.
+export function immutableReviewRuntimeOrigin(env:Record<string,string|undefined>) {
+  const host=env.VERCEL_URL, deploymentId=env.VERCEL_DEPLOYMENT_ID;
+  if(env.HOOPCHECK_APP_REVIEW_API_ORIGIN_MODE!==REVIEW_IMMUTABLE_ORIGIN_MODE ||
+     env.HOOPCHECK_APP_REVIEW_API_ORIGIN!==undefined || env.HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN!==undefined ||
+     env.VERCEL_ENV!=="preview" || env.VERCEL_TARGET_ENV!=="preview" ||
+     env.VERCEL_PROJECT_ID!=="prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz" ||
+     typeof deploymentId!=="string" || !/^dpl_[A-Za-z0-9]{12,64}$/.test(deploymentId) ||
+     ["dpl_HJixjcK6wj4V7JY32i9LtGfCBBA8","dpl_GpQv7GPwv4mDfTcGrzGFqikq6Fvt"].includes(deploymentId) ||
+     typeof host!=="string")return deny();
+  return requireImmutableReviewOrigin("https://"+host);
+}
+
 // Home/Feed is an explicitly forward-gated, read-only isolated API slice,
 // not a generic public REST proxy. These server-owned values are populated
 // only from the independently reviewed #1995 origin approval packet; the
@@ -77,8 +91,7 @@ export function requireReviewHomeFeedOrigin(admission: ReviewAdmission, request:
      env.HOOPCHECK_APP_REVIEW_HOME_FEED_ENABLED!=="true" ||
      env.VERCEL_ENV!=="preview" || env.VERCEL_TARGET_ENV!=="preview" ||
      ["STRIPE_SECRET_KEY","STRIPE_WEBHOOK_SECRET","MUX_TOKEN_ID","MUX_TOKEN_SECRET","APPLE_AUTHORIZATION_VAULT_KEY"].some(name=>env[name]!==undefined) ||
-     env.HOOPCHECK_APP_REVIEW_API_ORIGIN!==current.context.api ||
-     env.HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN!==current.context.api ||
+     immutableReviewRuntimeOrigin(env)!==current.context.api ||
      typeof approval!=="string" || !/^[a-f0-9]{64}$/.test(approval) || approval==="0".repeat(64) ||
      request.url!==current.context.api+reviewHomeFeedPath || request.method!=="POST" ||
      request.body!==null || request.signal.aborted ||
@@ -99,9 +112,7 @@ export function reviewAdmission(env: Record<string, string | undefined>, now = D
   const flag = env.HOOPCHECK_APP_REVIEW_BILLING_ENABLED;
   const owner = env.HOOPCHECK_APP_REVIEW_ACCOUNT_ID;
   const rawExpiry = env.HOOPCHECK_APP_REVIEW_EXPIRES_AT;
-  const approvedApi = env.HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN;
-  const api = env.HOOPCHECK_APP_REVIEW_API_ORIGIN;
-  const hasConfig = [owner, rawExpiry, approvedApi, api].some(v => v !== undefined);
+  const hasConfig = [owner,rawExpiry,env.HOOPCHECK_APP_REVIEW_API_ORIGIN,env.HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN,env.HOOPCHECK_APP_REVIEW_API_ORIGIN_MODE].some(v => v !== undefined);
   if (flag === undefined || flag === "false") {
     if (hasConfig) return deny(); // partially configured must not silently fall through
     return null;
@@ -113,7 +124,8 @@ export function reviewAdmission(env: Record<string, string | undefined>, now = D
   const expiresAt = Date.parse(rawExpiry);
   if (!Number.isFinite(expiresAt) || new Date(expiresAt).toISOString() !== rawExpiry ||
       expiresAt <= now || expiresAt > now + MAX_REVIEW_DURATION) return deny();
-  const context = createAppleReviewContext({ enabled: true, database: env.NEXT_PUBLIC_SUPABASE_URL, api, approvedApi });
+  const api=immutableReviewRuntimeOrigin(env);
+  const context = createAppleReviewContext({ enabled: true, database: env.NEXT_PUBLIC_SUPABASE_URL, api, approvedApi:api });
   return Object.freeze({ context, owner, expiresAt });
 }
 

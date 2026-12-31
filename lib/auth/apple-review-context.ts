@@ -22,6 +22,16 @@ function canonicalOrigin(input: unknown): string {
       /^[0-9.]+$/.test(url.hostname) || url.hostname.endsWith(".")) return unavailable();
   return url.origin;
 }
+// An isolated generated URL is still only an admissible shape. The exact
+// independently attested URL must also match approvedApi; never infer it
+// from a request, a mutable branch alias, or a URL supplied by a user.
+export const REVIEW_IMMUTABLE_ORIGIN_MODE="vercel-generated-deployment-v1";
+export function requireImmutableReviewOrigin(value:unknown):string {
+  if(typeof value!=="string" ||
+     !/^https:\/\/hoopcheck-app-review-isolated-[a-z0-9]+-hoopcheck\.vercel\.app$/.test(value) ||
+     value==="https://hoopcheck-app-review-isolated-preview-hoopcheck.vercel.app")return unavailable();
+  return value;
+}
 export function createAppleReviewContext(input: { enabled: boolean; database: unknown; api: unknown; approvedApi: unknown }): ReviewContext {
   if (input.enabled !== true) return unavailable();
   const database = canonicalOrigin(input.database), api = canonicalOrigin(input.api), approved = canonicalOrigin(input.approvedApi);

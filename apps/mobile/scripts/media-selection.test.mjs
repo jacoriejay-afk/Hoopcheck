@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { readWithDeadline } from '../src/native/readDeadline.ts';
 import { createNativeRuntimeLatch } from '../src/lib/runtimeEnvironmentCore.ts';
+import {createPinnedFixtureLatch} from './review-runtime-pinned-fixture.mjs';
 import { requireNativeCapability } from '../src/lib/reviewCapabilityBoundary.ts';
 function native(overrides={}) {
  const calls=[];let fileSize=500,permission={granted:true},saveIndex=0;
@@ -185,7 +186,7 @@ test('iOS picks the full photo and preview-derived cover anchors reach the JPEG 
 });
 
 test('isolated Review binary upload is refused before opening private bytes or sending a request',async()=>{
- const runtime=createNativeRuntimeLatch({}, {database:'https://oibsppyngtbfaitlxlvl.supabase.co',api:'https://review.example.test',approvedApi:'https://review.example.test',
+ const runtime=createPinnedFixtureLatch({}, {database:'https://oibsppyngtbfaitlxlvl.supabase.co',api:'https://hoopcheck-app-review-isolated-unitfixture-hoopcheck.vercel.app',approvedApi:'https://hoopcheck-app-review-isolated-unitfixture-hoopcheck.vercel.app',
   publishableKey:'sb_publishable_disconnected_fixture',approvedPublishableKey:'sb_publishable_disconnected_fixture'}).selectReviewBeforeImport();
  let fileReads=0,network=0;
  const f=native({'../lib/runtimeEnvironment.ts':{nativeEnvironment:()=>runtime},
@@ -195,7 +196,7 @@ test('isolated Review binary upload is refused before opening private bytes or s
 });
 
 test('Review refuses photo preparation and OS selection before reading, manipulating or prompting',async()=>{
- const runtime=createNativeRuntimeLatch({}, {database:'https://oibsppyngtbfaitlxlvl.supabase.co',api:'https://review.example.test',approvedApi:'https://review.example.test',publishableKey:'sb_publishable_disconnected_fixture',approvedPublishableKey:'sb_publishable_disconnected_fixture'}).selectReviewBeforeImport();
+ const runtime=createPinnedFixtureLatch({}, {database:'https://oibsppyngtbfaitlxlvl.supabase.co',api:'https://hoopcheck-app-review-isolated-unitfixture-hoopcheck.vercel.app',approvedApi:'https://hoopcheck-app-review-isolated-unitfixture-hoopcheck.vercel.app',publishableKey:'sb_publishable_disconnected_fixture',approvedPublishableKey:'sb_publishable_disconnected_fixture'}).selectReviewBeforeImport();
  let nativeEffects=0;const deny=()=>{nativeEffects++;throw Error("must not access device")};
  const f=native({'../lib/runtimeEnvironment.ts':{nativeEnvironment:()=>runtime},'expo-file-system':{File:class{constructor(){deny()}}},'expo-image-manipulator':{ImageManipulator:{manipulate:deny}},'expo-image-picker':{launchImageLibraryAsync:deny,requestMediaLibraryPermissionsAsync:deny,requestCameraPermissionsAsync:deny}});
  for(const action of [()=>f.api.preparePhoto({uri:'file:///cache/ordinary.jpg',width:100,height:100}),()=>f.api.choosePhoto(),()=>f.api.chooseVideo(),()=>f.api.photoBody({uri:'file:///cache/ordinary.jpg',size:5,type:'image/jpeg'}),()=>f.api.expoPhotoBody({uri:'file:///cache/ordinary.jpg',size:5,type:'image/jpeg'})])await assert.rejects(action(),/isolated review/);
@@ -218,7 +219,7 @@ test('Android video selection uses the scoped system picker without a broad stor
 });
 
 test('Android review mode rejects the picker before opening it',async()=>{
- const runtime=createNativeRuntimeLatch({}, {database:'https://oibsppyngtbfaitlxlvl.supabase.co',api:'https://review.example.test',approvedApi:'https://review.example.test',publishableKey:'sb_publishable_disconnected_fixture',approvedPublishableKey:'sb_publishable_disconnected_fixture'}).selectReviewBeforeImport();
+ const runtime=createPinnedFixtureLatch({}, {database:'https://oibsppyngtbfaitlxlvl.supabase.co',api:'https://hoopcheck-app-review-isolated-unitfixture-hoopcheck.vercel.app',approvedApi:'https://hoopcheck-app-review-isolated-unitfixture-hoopcheck.vercel.app',publishableKey:'sb_publishable_disconnected_fixture',approvedPublishableKey:'sb_publishable_disconnected_fixture'}).selectReviewBeforeImport();
  let nativeEffects=0;const deny=()=>{nativeEffects++;throw Error('must not access device')};
  const f=native({'react-native':{Platform:{OS:'android'}},'../lib/runtimeEnvironment.ts':{nativeEnvironment:()=>runtime},'expo-image-picker':{launchImageLibraryAsync:deny,requestMediaLibraryPermissionsAsync:deny}});
  await assert.rejects(f.api.chooseVideo(),/isolated review/);assert.equal(nativeEffects,0);

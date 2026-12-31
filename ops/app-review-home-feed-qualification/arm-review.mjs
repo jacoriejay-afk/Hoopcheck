@@ -6,7 +6,7 @@ import {createHash,createHmac} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {exactHomeFeedLedger as ledger} from './ledger.mjs';
 import {readHomeFeedCatalog,createDormantRestoration} from './dormant-restore.mjs';
-import {requireExactApprovedOrigin} from './origin-pin.mjs';
+import {requireExactApprovedOrigin} from './immutable-origin-pin.mjs';
 const PROJECT='oibsppyngtbfaitlxlvl',ORIGIN='https://'+PROJECT+'.supabase.co',ISSUER=ORIGIN+'/auth/v1';
 const BLOB='7759e322cd5664921f5023abc9e3af6aa402cba7',CLUSTER='7720368535670470033';
 const OWNER='336123767',SHA256=/^[a-f0-9]{64}$/;

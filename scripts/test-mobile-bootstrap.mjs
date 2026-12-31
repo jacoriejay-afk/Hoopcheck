@@ -243,12 +243,11 @@ test("a hanging optional workspace cannot block verified membership or grant wor
 });
 
 test("isolated review bootstrap enforces genuine account admission and returns actual scoped projection",async()=>{
-  const now=Date.now(),api="https://review.example.test";
+  const now=Date.now(),api="https://hoopcheck-app-review-isolated-unitfixture-hoopcheck.vercel.app";
   const config={HOOPCHECK_APP_REVIEW_BILLING_ENABLED:"true",HOOPCHECK_APP_REVIEW_ACCOUNT_ID:id,
-    HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now+3600000).toISOString(),HOOPCHECK_APP_REVIEW_API_ORIGIN:api,
-    HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:api,APPLE_IAP_ENABLED:"true",APPLE_IAP_ENVIRONMENT:"Sandbox",VERCEL_ENV:"preview",HOOPCHECK_APP_REVIEW_COHORT_READY:"true",HOOPCHECK_APP_REVIEW_COHORT_GENERATION:"fixture-generation-001",HOOPCHECK_APP_REVIEW_COHORT_HMAC_KEY:Buffer.alloc(32,7).toString("base64"),HOOPCHECK_APP_REVIEW_PUBLIC_KEY_SHA256:crypto.createHash("sha256").update("sb_publishable_fixture").digest("hex")};
-  const previous=Object.fromEntries([...Object.keys(config),'VERCEL_TARGET_ENV'].map(k=>[k,process.env[k]]));
-  delete process.env.VERCEL_TARGET_ENV;Object.assign(process.env,config);
+    HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now+3600000).toISOString(),HOOPCHECK_APP_REVIEW_API_ORIGIN_MODE:"vercel-generated-deployment-v1",VERCEL_PROJECT_ID:"prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz",VERCEL_DEPLOYMENT_ID:"dpl_UnitImmutableFixture123456",VERCEL_URL:new URL(api).hostname,APPLE_IAP_ENABLED:"true",APPLE_IAP_ENVIRONMENT:"Sandbox",VERCEL_ENV:"preview",VERCEL_TARGET_ENV:"preview",HOOPCHECK_APP_REVIEW_COHORT_READY:"true",HOOPCHECK_APP_REVIEW_COHORT_GENERATION:"fixture-generation-001",HOOPCHECK_APP_REVIEW_COHORT_HMAC_KEY:Buffer.alloc(32,7).toString("base64"),HOOPCHECK_APP_REVIEW_PUBLIC_KEY_SHA256:crypto.createHash("sha256").update("sb_publishable_fixture").digest("hex")};
+  const previous=Object.fromEntries(Object.keys(config).map(k=>[k,process.env[k]]));
+  Object.assign(process.env,config);
   const fixtureOptions={database:reviewContext.REVIEW_SUPABASE_ORIGIN,api};
   const claims={iss:reviewContext.REVIEW_SUPABASE_ORIGIN+"/auth/v1",sub:id,session_id:"22222222-2222-4222-8222-222222222222",
     aud:"authenticated",role:"authenticated",is_anonymous:false,aal:"aal1",iat:Math.floor(now/1000)-1,exp:Math.floor(now/1000)+1000};

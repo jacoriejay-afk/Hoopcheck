@@ -18,14 +18,14 @@ function compile(path,imports){
 const core=compile("lib/auth/apple-review-context.ts",require);
 const proof=compile("lib/server/apple/review-cohort-proof.ts",n=>n==="node:crypto"?crypto:require(n));
 const admission=compile("lib/server/apple/review-admission.ts",n=>n==="../../auth/apple-review-context"?core:n==="./review-cohort-proof"?proof:require(n));
-const api="https://review-local-fixture.vercel.app",db=core.REVIEW_SUPABASE_ORIGIN;
+const api="https://hoopcheck-app-review-isolated-unitfixture-hoopcheck.vercel.app",db=core.REVIEW_SUPABASE_ORIGIN;
 const owner="11111111-1111-4111-8111-111111111111",session="22222222-2222-4222-8222-222222222222",peer="33333333-3333-4333-8333-333333333333",post="44444444-4444-4444-8444-444444444444";
 const now=Date.now();
 const context=core.createAppleReviewContext({enabled:true,database:db,api,approvedApi:api});
 const tok="fixture."+Buffer.from(JSON.stringify({iss:context.issuer,aud:"authenticated",role:"authenticated",is_anonymous:false,sub:owner,session_id:session,exp:Math.floor(now/1000)+3600,iat:Math.floor(now/1000)-1,aal:"aal1"})).toString("base64url")+".fixture";
 const pub="sb_publishable_fixture",svc="sb_secret_fixture",sha=v=>crypto.createHash("sha256").update(v).digest("hex");
 const env={HOOPCHECK_APP_REVIEW_BILLING_ENABLED:"true",HOOPCHECK_APP_REVIEW_ACCOUNT_ID:owner,HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now+3600000).toISOString(),
- HOOPCHECK_APP_REVIEW_API_ORIGIN:api,HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:api,NEXT_PUBLIC_SUPABASE_URL:db,APPLE_IAP_ENABLED:"true",APPLE_IAP_ENVIRONMENT:"Sandbox",
+ HOOPCHECK_APP_REVIEW_API_ORIGIN_MODE:"vercel-generated-deployment-v1",VERCEL_PROJECT_ID:"prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz",VERCEL_DEPLOYMENT_ID:"dpl_UnitImmutableFixture123456",VERCEL_URL:new URL(api).hostname,NEXT_PUBLIC_SUPABASE_URL:db,APPLE_IAP_ENABLED:"true",APPLE_IAP_ENVIRONMENT:"Sandbox",
  VERCEL_ENV:"preview",VERCEL_TARGET_ENV:"preview",HOOPCHECK_APP_REVIEW_COHORT_READY:"true",HOOPCHECK_APP_REVIEW_COHORT_GENERATION:"fixture-generation-001",
  HOOPCHECK_APP_REVIEW_COHORT_HMAC_KEY:Buffer.alloc(32,7).toString("base64"),NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:pub,SUPABASE_SERVICE_ROLE_KEY:svc,HOOPCHECK_APP_REVIEW_PUBLIC_KEY_SHA256:sha(pub),HOOPCHECK_APP_REVIEW_SERVICE_KEY_SHA256:sha(svc),
  HOOPCHECK_APP_REVIEW_HOME_FEED_ENABLED:"true",HOOPCHECK_APP_REVIEW_API_ORIGIN_APPROVAL_SHA256:"a".repeat(64)};

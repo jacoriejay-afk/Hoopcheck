@@ -13,12 +13,12 @@ const admission=compile("../lib/server/apple/review-admission.ts",name=>({"../..
 const broker=compile("../lib/server/apple/review-operation.ts",name=>({"server-only":{},"./review-admission":admission,"node:crypto":crypto})[name]??(()=>{throw Error(name)})());
 const owner="11111111-1111-4111-8111-111111111111",session="22222222-2222-4222-8222-222222222222";
 test("actual server operation broker sends only signed-client, exact domain-separated one-use payloads; no fallback",async()=>{
- const now=Date.now(),api="https://review.example.test";
+ const now=Date.now(),api="https://hoopcheck-app-review-isolated-unitfixture-hoopcheck.vercel.app";
  const context=core.createAppleReviewContext({enabled:true,database:core.REVIEW_SUPABASE_ORIGIN,api,approvedApi:api});
- const env={HOOPCHECK_APP_REVIEW_BILLING_ENABLED:"true",HOOPCHECK_APP_REVIEW_ACCOUNT_ID:owner,HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now+3600000).toISOString(),HOOPCHECK_APP_REVIEW_API_ORIGIN:api,HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:api,APPLE_IAP_ENABLED:"true",APPLE_IAP_ENVIRONMENT:"Sandbox",VERCEL_ENV:"preview",NEXT_PUBLIC_SUPABASE_URL:context.database,HOOPCHECK_APP_REVIEW_COHORT_READY:"true",HOOPCHECK_APP_REVIEW_COHORT_GENERATION:"fixture-generation-001",HOOPCHECK_APP_REVIEW_COHORT_HMAC_KEY:Buffer.alloc(32,7).toString("base64")};
+ const env={HOOPCHECK_APP_REVIEW_BILLING_ENABLED:"true",HOOPCHECK_APP_REVIEW_ACCOUNT_ID:owner,HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(now+3600000).toISOString(),HOOPCHECK_APP_REVIEW_API_ORIGIN_MODE:"vercel-generated-deployment-v1",VERCEL_PROJECT_ID:"prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz",VERCEL_DEPLOYMENT_ID:"dpl_UnitImmutableFixture123456",VERCEL_URL:new URL(api).hostname,APPLE_IAP_ENABLED:"true",APPLE_IAP_ENVIRONMENT:"Sandbox",VERCEL_ENV:"preview",VERCEL_TARGET_ENV:"preview",NEXT_PUBLIC_SUPABASE_URL:context.database,HOOPCHECK_APP_REVIEW_COHORT_READY:"true",HOOPCHECK_APP_REVIEW_COHORT_GENERATION:"fixture-generation-001",HOOPCHECK_APP_REVIEW_COHORT_HMAC_KEY:Buffer.alloc(32,7).toString("base64")};
  const old=Object.fromEntries([...Object.keys(env),"VERCEL_TARGET_ENV"].map(k=>[k,process.env[k]]));
  try{
- Object.assign(process.env,env);delete process.env.VERCEL_TARGET_ENV;
+ Object.assign(process.env,env);
  const a=admission.reviewAdmission(env),c=admission.reviewCohortFor(a,env),anchor={owner,session,expiresAt:now+600000};
  const proof=proofs.issueVerifiedReviewCohort(c,anchor,now),req=new Request(api+"/api/mobile/purchases/sync",{headers:{"x-hoopcheck-review-cohort":proof}});
  let calls=[],denyBegin=false,denyCommit=false,rotate=false;

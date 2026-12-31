@@ -3,9 +3,10 @@ import { test } from 'node:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import ts from 'typescript';
 import { createNativeRuntimeLatch, nativeScopedStorageKey, reviewStoragePrefix } from '../src/lib/runtimeEnvironmentCore.ts';
+import {compilePinnedFixtureLatch,createPinnedFixtureLatch,fixtureOriginPin,REVIEW_FIXTURE_ORIGIN,REVIEW_FIXTURE_PUBLIC_KEY} from './review-runtime-pinned-fixture.mjs';
 import { REVIEW_SUPABASE_ORIGIN } from '../../../lib/auth/apple-review-context.ts';
 const normal={supabaseUrl:' https://ordinary.test ',supabaseKey:'ordinary-key',apiOrigin:' https://hoopcheck.online/ '};
-const api='https://review.example.test',reviewKey='sb_publishable_disconnected_fixture';
+const api=REVIEW_FIXTURE_ORIGIN,reviewKey=REVIEW_FIXTURE_PUBLIC_KEY;
 const reviewConfig={database:REVIEW_SUPABASE_ORIGIN,api,approvedApi:api,publishableKey:reviewKey,approvedPublishableKey:reviewKey};
 test('ordinary config is unchanged and immutable; review cannot replace a read context',()=>{
  const latch=createNativeRuntimeLatch(normal,reviewConfig);const actual=latch.read();
@@ -16,23 +17,38 @@ test('ordinary config is unchanged and immutable; review cannot replace a read c
  const missing=createNativeRuntimeLatch(normal);assert.throws(()=>missing.selectReviewBeforeImport(),/unavailable/);
  assert.throws(()=>missing.read(),/restart is required/);
 });
-test('review pre-bootstrap latch uses only pinned Test origin and public key, then freezes account context',()=>{
- const mutable={...reviewConfig};const latch=createNativeRuntimeLatch(normal,mutable);
+test('actual dormant source rejects even caller-supplied matching generated-looking origins and keys',()=>{
+ for(const cfg of [reviewConfig,{...reviewConfig,api:'https://hoopcheck-app-review-isolated-attacker-hoopcheck.vercel.app',approvedApi:'https://hoopcheck-app-review-isolated-attacker-hoopcheck.vercel.app'},{
+  ...reviewConfig,finalAttestationSha256:'a'.repeat(64),deploymentId:'dpl_UnitNativeReviewed123456',reviewed:true}]){
+  const latch=createNativeRuntimeLatch(normal,cfg);
+  assert.throws(()=>latch.selectReviewBeforeImport(),/Independent Review origin pin unavailable/);
+  assert.throws(()=>latch.read(),/restart is required/);
+ }
+});
+test('a future independently source-pinned fixture uses only the exact immutable Test origin and public key',()=>{
+ const mutable={...reviewConfig};const latch=createPinnedFixtureLatch(normal,mutable);
  mutable.api='https://other.example.test';mutable.approvedApi=mutable.api;
  const actual=latch.selectReviewBeforeImport();
  assert.equal(actual.supabaseUrl,REVIEW_SUPABASE_ORIGIN);assert.equal(actual.apiOrigin,api);assert.equal(actual.supabaseKey,reviewKey);
  assert.ok(Object.isFrozen(actual));assert.equal(latch.read(),actual);assert.throws(()=>latch.selectReviewBeforeImport());
- for(const value of [{database:'https://ucbdceaieyenljcwlhnj.supabase.co'},{api:'https://hoopcheck.online'},{approvedApi:'https://different.example.test'},
+ for(const value of [{database:'https://ucbdceaieyenljcwlhnj.supabase.co'},{api:'https://hoopcheck.online'},{api:'https://hoopcheck-app-review-isolated-preview-hoopcheck.vercel.app',approvedApi:'https://hoopcheck-app-review-isolated-preview-hoopcheck.vercel.app'},{approvedApi:'https://different.example.test'},{api:'https://hoopcheck-app-review-isolated-attacker-hoopcheck.vercel.app',approvedApi:'https://hoopcheck-app-review-isolated-attacker-hoopcheck.vercel.app'},
   {publishableKey:'sb_secret_never_allowed_here',approvedPublishableKey:'sb_secret_never_allowed_here'},
-  {publishableKey:'sb_publishable_other_example'},{publishableKey:normal.supabaseKey,approvedPublishableKey:normal.supabaseKey}])
+  {publishableKey:'sb_publishable_other_example'},{publishableKey:'sb_publishable_attacker_key',approvedPublishableKey:'sb_publishable_attacker_key'},{publishableKey:normal.supabaseKey,approvedPublishableKey:normal.supabaseKey}])
   {
-   const bad=createNativeRuntimeLatch(normal,{...reviewConfig,...value});
+   const bad=createPinnedFixtureLatch(normal,{...reviewConfig,...value});
    assert.throws(()=>bad.selectReviewBeforeImport());assert.throws(()=>bad.read(),/restart is required/);
   }
 });
+test('future source literal invalid B, prior deployment and alias are rejected even if paired config matches',()=>{
+ for(const pin of [{...fixtureOriginPin(),finalAttestationSha256:'0'.repeat(64)},{...fixtureOriginPin(),deploymentId:'dpl_GpQv7GPwv4mDfTcGrzGFqikq6Fvt'},{...fixtureOriginPin(),origin:'https://hoopcheck-app-review-isolated-preview-hoopcheck.vercel.app'}]){
+  const latch=compilePinnedFixtureLatch(pin)(normal,{...reviewConfig,api:pin.origin,approvedApi:pin.origin});
+  assert.throws(()=>latch.selectReviewBeforeImport());assert.throws(()=>latch.read(),/restart is required/);
+ }
+});
 test('review storage separates exact owner keys, APIs and the ordinary device namespace without collisions',()=>{
- const a=createNativeRuntimeLatch(normal,reviewConfig).selectReviewBeforeImport();
- const b=createNativeRuntimeLatch(normal,{...reviewConfig,api:'https://second.example.test',approvedApi:'https://second.example.test'}).selectReviewBeforeImport();
+ const a=createPinnedFixtureLatch(normal,reviewConfig).selectReviewBeforeImport();
+ const second='https://hoopcheck-app-review-isolated-unitsecond-hoopcheck.vercel.app';
+ const b=compilePinnedFixtureLatch(fixtureOriginPin(second))(normal,{...reviewConfig,api:second,approvedApi:second}).selectReviewBeforeImport();
  for(const secure of [false,true]){
   const key1='account:11111111',key2='account:22222222';
   const values=[nativeScopedStorageKey(a,key1,secure),nativeScopedStorageKey(a,key2,secure),nativeScopedStorageKey(b,key1,secure),key1];
@@ -46,7 +62,7 @@ function compile(path,imports){
  const out={exports:{}};new Function('require','exports','module',source)(name=>{assert.ok(name in imports,name);return imports[name]},out.exports,out);return out.exports;
 }
 test('core AsyncStorage wrapper hides ordinary keys and isolates removal, while ordinary adapter preserves existing keys',async()=>{
- const ordinary=createNativeRuntimeLatch(normal).read(),review=createNativeRuntimeLatch(normal,reviewConfig).selectReviewBeforeImport();
+ const ordinary=createNativeRuntimeLatch(normal).read(),review=createPinnedFixtureLatch(normal,reviewConfig).selectReviewBeforeImport();
  const raw=new Map([['cache:owner-a','prod'],['foreign','unchanged']]);
  const backend={getItem:async k=>raw.get(k)??null,setItem:async(k,v)=>{raw.set(k,v)},removeItem:async k=>{raw.delete(k)},
   getAllKeys:async()=>[...raw.keys()],multiRemove:async keys=>keys.forEach(k=>raw.delete(k))};
@@ -67,7 +83,7 @@ test('core AsyncStorage wrapper hides ordinary keys and isolates removal, while 
  assert.equal('clear' in qa,false);
 });
 test('core SecureStore wrapper never returns ordinary Auth data to a Review client and preserves options',async()=>{
- const ordinary=createNativeRuntimeLatch(normal).read(),review=createNativeRuntimeLatch(normal,reviewConfig).selectReviewBeforeImport();
+ const ordinary=createNativeRuntimeLatch(normal).read(),review=createPinnedFixtureLatch(normal,reviewConfig).selectReviewBeforeImport();
  const raw=new Map([['sb-auth-token','ordinary']]);const options={keychainAccessible:'device-only'};let observed;
  const backend={getItemAsync:async(k,o)=>{observed=o;return raw.get(k)??null},setItemAsync:async(k,v,o)=>{observed=o;raw.set(k,v)},
   deleteItemAsync:async(k,o)=>{observed=o;raw.delete(k)},isAvailableAsync:async()=>true,WHEN_UNLOCKED_THIS_DEVICE_ONLY:'device-only'};

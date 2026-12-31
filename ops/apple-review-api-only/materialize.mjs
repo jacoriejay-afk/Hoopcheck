@@ -19,10 +19,10 @@ export const routes = Object.freeze({
 const pins = Object.freeze({
   ...routes,
   "proxy.ts": "c221504ab7dd8f3353652a2beeacf341b2a09953",
-  "lib/server/apple/review-admission.ts": "b4a67060109d1ede4bd61a315abbd478f13b0db9",
-  "lib/auth/apple-review-context.ts": "ca7167dd451203a0c3d76454177c72a399804ac9",
+  "lib/server/apple/review-admission.ts": "e5da51777d8ac9e0dbb0c7e1e2383b24840f9ddb",
+  "lib/auth/apple-review-context.ts": "1c3c7b541222aa7259db1c8fe25e1701682649e9",
   "lib/auth/mfa-core.ts": "90d9586eff7609d91305273571be6359298c6074",
-  "lib/server/apple/review-only-proxy.ts": "0afc28d504965f561703ccbce104764fd5b8d75d",
+  "lib/server/apple/review-only-proxy.ts": "2dc5136fff73c64f9c627f58a954ff7c21441c0d",
   "lib/server/apple/membership.ts": "ffa5259006c2f5bd0d420f41e2233c0238b6c9b5",
   "lib/server/apple/service.ts": "2b81a2829b4b824628e98220dc3e6f86e6180c03",
   "lib/server/apple/review-cohort-proof.ts": "cc1a79794122af23da1e7adaec091ed744beedcc",
@@ -138,7 +138,7 @@ export function materialize(sourceDir, outputDir, expectedRevision) {
     const location=resolve(output,path);
     mkdirSync(dirname(location),{recursive:true});writeFileSync(location,bytes,{flag:"wx"});
   }
-  const manifest={kind:"review-api-only-source",sourceRevision,deploymentAuthorized:false,materializerGitBlob,deploymentHolds,
+  const manifest={kind:"review-api-only-source",originMode:"vercel-generated-deployment-v1",sourceRevision,deploymentAuthorized:false,materializerGitBlob,deploymentHolds,
     routes:Object.keys(routes).sort(), files:Object.fromEntries([...sourceFiles].sort(([a],[b])=>a.localeCompare(b)).map(([p,b])=>[p,sha256(b)]))};
   writeFileSync(resolve(output,"review-api-only-source-manifest.json"),JSON.stringify(manifest,null,2)+"\n",{flag:"wx"});
   return manifest;

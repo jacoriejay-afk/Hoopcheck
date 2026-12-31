@@ -61,12 +61,12 @@ test("hosted challenge stays off by default and rejects unsafe configuration", a
 
 test("Review native challenge accepts only pinned isolated origin and still requires Supabase provider verification",async()=>{
  const {createAppleReviewContext}=load("lib/auth/apple-review-context.ts"),{GET}=load("app/auth/native-captcha/route.ts");
- const database="https://oibsppyngtbfaitlxlvl.supabase.co",api="https://review.example.test",context=createAppleReviewContext({enabled:true,database,api,approvedApi:api});
+ const database="https://oibsppyngtbfaitlxlvl.supabase.co",api="https://hoopcheck-app-review-isolated-unitfixture-hoopcheck.vercel.app",context=createAppleReviewContext({enabled:true,database,api,approvedApi:api});
  const challenge=nativeCaptchaUrl(context);assert.equal(challenge,api+"/auth/native-captcha");
  assert.deepEqual(parseNativeCaptchaMessage(challenge,envelope("token","fixture"),context),{status:"token",token:"fixture"});
  for(const url of [NATIVE_CAPTCHA_URL,challenge+"?x=1",challenge+"#fragment",api+".evil.example/auth/native-captcha"])assert.equal(parseNativeCaptchaMessage(url,envelope("token","fixture"),context),null);
  assert.equal(parseNativeCaptchaMessage(challenge,envelope("token","fixture")),null);
- const fixture={HOOPCHECK_APP_REVIEW_BILLING_ENABLED:"true",HOOPCHECK_APP_REVIEW_ACCOUNT_ID:"11111111-1111-4111-8111-111111111111",HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(Date.now()+3600000).toISOString(),HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:api,HOOPCHECK_APP_REVIEW_API_ORIGIN:api,NEXT_PUBLIC_SUPABASE_URL:database,APPLE_IAP_ENABLED:"true",APPLE_IAP_ENVIRONMENT:"Sandbox",VERCEL_ENV:"preview",VERCEL_TARGET_ENV:"preview",HOOPCHECK_APP_REVIEW_CAPTCHA_ENABLED:"true",NEXT_PUBLIC_APP_REVIEW_TURNSTILE_SITE_KEY:"review-fixture-key",NEXT_PUBLIC_AUTH_TURNSTILE_SITE_KEY:"ordinary-fixture-key",HOOPCHECK_NATIVE_CAPTCHA_ENABLED:"true"};
+ const fixture={HOOPCHECK_APP_REVIEW_BILLING_ENABLED:"true",HOOPCHECK_APP_REVIEW_ACCOUNT_ID:"11111111-1111-4111-8111-111111111111",HOOPCHECK_APP_REVIEW_EXPIRES_AT:new Date(Date.now()+3600000).toISOString(),HOOPCHECK_APP_REVIEW_API_ORIGIN_MODE:"vercel-generated-deployment-v1",VERCEL_PROJECT_ID:"prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz",VERCEL_DEPLOYMENT_ID:"dpl_UnitImmutableFixture123456",VERCEL_URL:new URL(api).hostname,NEXT_PUBLIC_SUPABASE_URL:database,APPLE_IAP_ENABLED:"true",APPLE_IAP_ENVIRONMENT:"Sandbox",VERCEL_ENV:"preview",VERCEL_TARGET_ENV:"preview",HOOPCHECK_APP_REVIEW_CAPTCHA_ENABLED:"true",NEXT_PUBLIC_APP_REVIEW_TURNSTILE_SITE_KEY:"review-fixture-key",NEXT_PUBLIC_AUTH_TURNSTILE_SITE_KEY:"ordinary-fixture-key",HOOPCHECK_NATIVE_CAPTCHA_ENABLED:"true"};
  const previous=Object.fromEntries(Object.keys(fixture).map(k=>[k,process.env[k]]));
  try{
   Object.assign(process.env,fixture);

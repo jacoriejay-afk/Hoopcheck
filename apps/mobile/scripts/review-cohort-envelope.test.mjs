@@ -3,12 +3,12 @@ import { test } from 'node:test';
 import { createAppleReviewContext, readReviewCohortEnvelope, readReviewSession, REVIEW_SUPABASE_ORIGIN } from '../../../lib/auth/apple-review-context.ts';
 import { issueVerifiedReviewCohort, verifyReviewCohort } from '../../../lib/server/apple/review-cohort-proof.ts';
 import { reviewCohortHeaders } from '../src/native/reviewCohortClient.ts';
-import { createNativeRuntimeLatch } from '../src/lib/runtimeEnvironmentCore.ts';
+import {createPinnedFixtureLatch} from './review-runtime-pinned-fixture.mjs';
 import { createReviewSupabaseFetch } from '../src/lib/reviewSupabaseFetch.ts';
 
 // These are disconnected fixtures. The real signer is exercised against a
 // synthetic key/session; no Supabase, Apple, network, or actual credential.
-const api='https://review.example.test';
+const api='https://hoopcheck-app-review-isolated-unitfixture-hoopcheck.vercel.app';
 const context=createAppleReviewContext({enabled:true,database:REVIEW_SUPABASE_ORIGIN,api,approvedApi:api});
 const owner='11111111-1111-4111-8111-111111111111';
 const sessionId='22222222-2222-4222-8222-222222222222';
@@ -82,7 +82,7 @@ test('actual native cohort request refuses wrong embedded scope even with matchi
 });
 test('actual shared Supabase transport denies OAuth token before any isolated request',async()=>{
   const key='sb_publishable_disconnected_fixture';
-  const runtime=createNativeRuntimeLatch({}, {database:context.database,api,approvedApi:api,publishableKey:key,approvedPublishableKey:key}).selectReviewBeforeImport();
+  const runtime=createPinnedFixtureLatch({}, {database:context.database,api,approvedApi:api,publishableKey:key,approvedPublishableKey:key}).selectReviewBeforeImport();
   let calls=0;
   const fetcher=createReviewSupabaseFetch(runtime,async(url)=>{calls++;return {url,redirected:false,ok:true,status:200};});
   const endpoint=context.database+'/auth/v1/user';

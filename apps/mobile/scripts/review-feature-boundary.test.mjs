@@ -3,12 +3,13 @@ import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import ts from 'typescript';
 import {createNativeRuntimeLatch} from '../src/lib/runtimeEnvironmentCore.ts';
+import {createPinnedFixtureLatch} from './review-runtime-pinned-fixture.mjs';
 import {createReviewSupabaseFetch,blockedReviewRealtimeTransport} from '../src/lib/reviewSupabaseFetch.ts';
 import {nativeCapabilityAllowed,requireNativeCapability} from '../src/lib/reviewCapabilityBoundary.ts';
 import {playerMarketQaOrigin} from '../../../lib/player-market/player-market-qa.mjs';
 const prod=createNativeRuntimeLatch({supabaseUrl:'https://ucbdceaieyenljcwlhnj.supabase.co',supabaseKey:'ordinary-key',apiOrigin:'https://hoopcheck.online'}).read();
-const qaApi='https://review.example.test',qaDb='https://oibsppyngtbfaitlxlvl.supabase.co',key='sb_publishable_disconnected_fixture';
-const review=createNativeRuntimeLatch({}, {database:qaDb,api:qaApi,approvedApi:qaApi,publishableKey:key,approvedPublishableKey:key}).selectReviewBeforeImport();
+const qaApi='https://hoopcheck-app-review-isolated-unitfixture-hoopcheck.vercel.app',qaDb='https://oibsppyngtbfaitlxlvl.supabase.co',key='sb_publishable_disconnected_fixture';
+const review=createPinnedFixtureLatch({}, {database:qaDb,api:qaApi,approvedApi:qaApi,publishableKey:key,approvedPublishableKey:key}).selectReviewBeforeImport();
 const user='11111111-1111-4111-8111-111111111111',session='22222222-2222-4222-8222-222222222222';
 const now=Math.floor(Date.now()/1000);
 const token=extra=>'head.'+Buffer.from(JSON.stringify({iss:review.review.issuer,sub:user,session_id:session,aud:'authenticated',
