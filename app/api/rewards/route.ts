@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { assuranceForVerifiedUser } from "../../../lib/auth/mfa-core";
 import { readJsonBody, RequestBodyError } from "../../../lib/server/read-json-body";
 import { parseAction,parseDisplay,parseState,rewardsProfileId } from "../../../lib/rewards/volume01";
+import { parseRewardsExport } from "../../../lib/rewards/export";
 
 export const dynamic="force-dynamic";
 function reply(body:unknown,status=200){
@@ -51,7 +52,10 @@ export async function POST(request:Request){
   if(!action)return reply({error:"Invalid rewards action."},400);
   const result=await auth.db.rpc("volume01_rewards",{p_action:action.action,p_value:action.value}).abortSignal(request.signal);
   if(result.error)return errorReply(result.error.code);
-  if(action.action==="export")return result.data&&typeof result.data==="object"&&!Array.isArray(result.data)?reply(result.data):unavailable();
+  if(action.action==="export"){
+   const data=parseRewardsExport(result.data);
+   return data?reply(data):unavailable();
+  }
   const state=parseState(result.data);return state?reply(state):unavailable();
  }catch(error){if(error instanceof RequestBodyError)return reply({error:"Invalid rewards action."},error.status);return unavailable();}
 }

@@ -10,6 +10,7 @@ import { GlassSurface } from "./GlassSurface";
 import { useEntryTheme } from "../src/theme";
 import { useHaptics } from "../src/native/haptics";
 import { useNativeAccount } from "../src/native/useNativeAccount";
+import { Volume01RewardsExport } from "./Volume01RewardsExport";
 import { supabase } from "../src/lib/supabase";
 import { useVolume01,useVolume01Display } from "../../../lib/rewards/use-volume01";
 import { MILESTONES,STYLES,SHOP,EARNING,VOLUME01_PREVIEW,weekDays,displayLabel,styleColor,roleReward,type RewardAction,type Display } from "../../../lib/rewards/volume01";
@@ -103,6 +104,7 @@ export function Volume01RewardsScreen(){
   <View style={card}><Text style={heading}>Earn points</Text>{EARNING.map(e=><View key={e.id} style={{flexDirection:"row",alignItems:"center",gap:10}}><View style={{flex:1}}><Text style={{color:theme.foreground}}>{e.label}</Text><Text style={body}>{e.detail}{e.id==="reel"&&!state.reelRewards||e.id==="arena"&&!state.arenaRewards?" · held":""}</Text></View><Text style={{color:theme.accentText,fontWeight:"800"}}>+{e.points}</Text></View>)}<Text style={body}>HP is non-transferable, has no cash value and does not change membership access.</Text></View>
   <View style={card}><Text style={heading}>HoopRank</Text><Text style={body}>{state.rankOptIn&&state.rank!==null?`Your rank among opted-in members: #${state.rank}`:"Opt in to see your private points rank. Your name and points are not published."}</Text>{action(state.rankOptIn?"Opt out":"Opt in",{action:"rank",value:state.rankOptIn?"off":"on"})}</View>
   <View style={card}><Text style={heading}>Rewards for your role</Text><Text style={body}>{roleReward(account?.user.accountType)} · future offers; no fulfillment promised yet.</Text></View>
+  <View style={card}><Volume01RewardsExport key={account.user.id} owner={account.user.id}/></View>
   </>}
  </ScrollView>;
 }
