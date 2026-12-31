@@ -8,6 +8,7 @@ import { useEntryTheme } from "../src/theme";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeDirection, nativeText } from "../src/native/languageCopy";
 import { BrandHeading } from "./BrandHeading";
+import { Volume01EntryMark } from "./Volume01EntryMark";
 import { TipOffPanel } from "./TipOffPanel";
 import { CourtIdentityMotion } from "./CourtIdentityMotion";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -89,6 +90,7 @@ export function HomeWelcomeBanner({member,pending=false}: {member?: {name:string
             <Text style={{...editorial("label",label),color:theme.accentText,flexShrink:1,textTransform:"uppercase",letterSpacing:.65}}>{label}</Text>
           </View>
           <BrandHeading size="hero" tone={theme.foreground} accessibilityRole="header" style={{textAlign:rtl?"right":"left"}}>{title}</BrandHeading>
+          <Volume01EntryMark ink={theme.accentText} accent={theme.accent} />
         </View>
       </View>
     </View>;

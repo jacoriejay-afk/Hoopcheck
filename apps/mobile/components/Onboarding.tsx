@@ -1,5 +1,6 @@
 import { orangeIdentity } from "./OrangeIdentityHeader";
 import { BrandLockup } from "./BrandLockup";
+import { Volume01EntryMark } from "./Volume01EntryMark";
 import { useState } from "react";
 import { Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -56,6 +57,7 @@ export function Onboarding({ signedIn = false }: { signedIn?: boolean }) {
       <View accessible={false} style={{ flexDirection: "row", gap: 5 }}>{Array.from({length:total},(_,index)=><View key={index} style={{flex:1,height:4,borderRadius:4,backgroundColor:index<=step?theme.accent:theme.border}}/>)}</View>
       <View style={{alignItems:"center",paddingVertical:12,borderRadius:20,backgroundColor:orangeIdentity.header}}><BrandLockup size={46} ink="#FFFFFF" monochrome /></View>
       <Reveal key={step}>
+        {step === 0 ? <Volume01EntryMark ink={theme.accentText} accent={theme.accent} /> : null}
         <Text style={{ color: theme.accent, fontSize: 13, fontWeight: "800", letterSpacing: 1 }}>YOUR GLOBAL COURT</Text>
         <Text accessibilityRole="header" style={{ color: theme.foreground, fontFamily: "HoopCheckDisplay", fontSize: 30, lineHeight: 34, marginVertical: 12 }}>{heading}</Text>
         <Text style={{ color: theme.muted, fontSize: 16, lineHeight: 23 }}>{isRole ? "Choose a role to prefill registration. This does not grant account access." : isAppearance ? "Preview your appearance and choose device feedback. Change these any time in Settings." : "Research clubs, follow basketball and connect with your community. Your access follows your verified account and membership."}</Text>

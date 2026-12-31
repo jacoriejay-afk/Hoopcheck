@@ -6,6 +6,7 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 import { useMotionSetting } from "../src/motion/Provider";
 import { motion } from "../src/motion/config";
 import { useEntryTheme } from "../src/theme";
+import { Volume01EntryMark } from "./Volume01EntryMark";
 
 // Literal local references keep the owner-approved artwork in the build.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -15,7 +16,7 @@ const darkInkMark = require("../assets/hoopcheck-mark-light.png");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const openingWordmark = require("../assets/launch-wordmark.png");
 const wordmarkReveal = FadeInDown.duration(motion.entryTransition).withInitialValues({opacity:.35,transform:[{translateY:4}]});
-const wordmarkPosition = {position:"absolute",top:"50%",marginTop:68} as const;
+const wordmarkPosition = {position:"absolute",top:"50%",marginTop:68,alignItems:"center",gap:6} as const;
 
 function StartupWordmark({ink}:{ink:string}) {
   return <Image testID="startup-hoopcheck-wordmark" accessible={false} alt="" source={openingWordmark} contentFit="contain" transition={0} tintColor={ink} style={{width:180,height:46}} />;
@@ -38,6 +39,7 @@ export function StartupHomeSkeleton({ decorative = false, branded = false }: { d
       {Platform.OS === "ios" && !reduced && !decorative ? <Animated.View entering={wordmarkReveal}>
         <StartupWordmark ink={theme.foreground}/>
       </Animated.View> : <StartupWordmark ink={theme.foreground}/>}
+      <Volume01EntryMark ink={theme.accentText} accent={theme.accent} centered />
     </View>
   </View>;
   const surface = theme.surface;
@@ -47,7 +49,7 @@ export function StartupHomeSkeleton({ decorative = false, branded = false }: { d
     paddingLeft: Math.max(insets.left, 12), paddingRight: Math.max(insets.right, 12),
     paddingBottom: insets.bottom + 12, gap: 14, overflow: "hidden",
   }]} pointerEvents="none" accessible={!decorative} accessibilityRole="progressbar"
-    accessibilityState={{busy: true}} accessibilityLabel={decorative ? undefined : "Loading HoopCheck"}
+    accessibilityState={{busy: true}} accessibilityLabel={decorative ? undefined : "Loading HoopCheck, Volume 01 Tip-Off"}
     accessibilityElementsHidden={decorative} importantForAccessibility={decorative ? "no-hide-descendants" : "yes"}>
     <StatusBar style={theme.dark ? "light" : "dark"} />
     <View style={{minHeight: 56, borderRadius: 28, paddingHorizontal: 14, flexDirection: "row",
@@ -57,7 +59,7 @@ export function StartupHomeSkeleton({ decorative = false, branded = false }: { d
     </View>
     <View style={{marginHorizontal: 6, minHeight: 102, borderRadius: 16, backgroundColor: surface,
       padding: 16, gap: 10, justifyContent: "center"}}>
-      <View style={{height: 10, width: "30%", borderRadius: 5, backgroundColor: line}} />
+      <Volume01EntryMark ink={theme.accentText} accent={theme.accent} />
       <View style={{height: 25, width: "57%", borderRadius: 8, backgroundColor: line}} />
     </View>
     <View style={{flexDirection: "row", gap: 8, marginHorizontal: 6}}>
