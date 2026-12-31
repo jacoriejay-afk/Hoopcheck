@@ -1,5 +1,6 @@
 import { useState } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import AsyncStorage from "../src/lib/scopedAsyncStorage";
+import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import { Pressable, Share, TextInput, View } from "react-native";
 import { AppText as Text } from "./AppText";
 import { useEntryTheme } from "../src/theme";
@@ -43,7 +44,7 @@ function BundleWorkspace({ role, tier, owner }: { role: BundleRole; tier: Member
   </Pressable>;
   async function shareSheet() {
     setShareError(false);
-    try { await Share.share({ message: worksheetText(bundle, sheet, access.premium) }); }
+    try { await guardNativeExternalAction(() => Share.share({ message: worksheetText(bundle, sheet, access.premium) })); }
     catch { setShareError(true); }
   }
   return <View style={{ ...card, borderTopWidth: 3, borderTopColor: theme.accent, backgroundColor: theme.surface }}>
