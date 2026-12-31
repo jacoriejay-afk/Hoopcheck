@@ -1,3 +1,4 @@
+import { CommunityCardPress } from "./CommunityCardPress";
 import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import {readGroupActivity,createGroupActivityRefresh,type GroupActivity} from "../src/native/groupActivity";
 import {groupActivityCountText} from "../../../lib/mobile-copy/group-activity-copy";
@@ -776,18 +777,27 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const composerVisible=Boolean(selected&&member&&roleCanPost&&channel&&(!offline||(!privateAccessEnabled&&Boolean(outbox))));
   const composerOpen=Boolean(channel&&composerChannel===channel.id);
   const accessPanel=privateAccessEnabled&&!offline&&userId&&(showDirectory||selected||invitationHint)?<GroupAccessPanel key={userId+":"+(selected?.id||"")} uid={userId} space={selected?.id||null} channel={channel?.id||null} invitationHint={invitationHint} alertsEnabled={groupAlertsEnabled} onChanged={()=>setRevision(v=>v+1)} onLeave={member&&!busy?()=>void leaveGroup():undefined}/>:null;
-  function renderSpace(space:Space){return         <Pressable key={space.id} accessibilityRole="button"
-          accessibilityLabel={`Open ${space.name} group`}
-          onPress={()=>router.push({pathname:"/hoopgroups/[slug]",params:{slug:space.slug}})}
-          style={({pressed})=>({minHeight:88,borderBottomWidth: 1,borderColor:theme.border,borderRadius: 0,backgroundColor: theme.surface,padding:14,flexDirection:"row",alignItems:"center",gap:12,opacity:pressed?.7:1})}>
-          <View style={{width:52,height:52,borderRadius:17,alignItems:"center",justifyContent:"center",backgroundColor:theme.accentSurface,borderBottomWidth:3,borderColor:accent(space.accent_color)}}><Text accessible={false} style={{fontSize:22}}>{emblem(space.icon_key)}</Text></View>
-          <View style={{minWidth:0,flex:1,gap:3}}>
-            <Text style={{color:theme.accentText,fontSize:10,fontWeight:"800",letterSpacing:.6}}>{space.category.toUpperCase()} · {space.owner_id===userId?"Your group":joined.includes(space.id)?"Joined":"Discover"}</Text>
-            <Text numberOfLines={2} style={{color:theme.foreground,fontWeight:"800",fontSize:17}}>{space.name}</Text>
-            {space.description ? <Text numberOfLines={2} style={{color:theme.muted,fontSize:13,lineHeight:18}}>{space.description}</Text> : null}
-          </View>
-          <Text accessible={false} style={{color:theme.accentText,fontSize:20}}>›</Text>
-        </Pressable>;}
+  function renderSpace(space:Space) {
+    const color=accent(space.accent_color);
+    return <CommunityCardPress key={space.id} accessibilityRole="button"
+      accessibilityLabel={`Open ${space.name} group`}
+      onPress={()=>router.push({pathname:"/hoopgroups/[slug]",params:{slug:space.slug}})}
+      cardStyle={{minHeight:88,marginHorizontal:12,marginVertical:5,borderWidth:1,borderColor:theme.border,
+        borderRadius:20,backgroundColor:theme.surface,padding:14,flexDirection:"row",alignItems:"center",gap:12}}>
+      <View accessible={false} style={{width:52,height:52,borderRadius:17,alignItems:"center",justifyContent:"center",
+        backgroundColor:theme.accentSurface,borderBottomWidth:3,borderColor:color}}>
+        <Text accessible={false} style={{fontSize:22}}>{emblem(space.icon_key)}</Text>
+      </View>
+      <View style={{minWidth:0,flex:1,gap:3}}>
+        <Text style={{color:theme.accentText,fontSize:10,fontWeight:"800",letterSpacing:.6}}>
+          {space.category.toUpperCase()} · {space.owner_id===userId?"Your group":joined.includes(space.id)?"Joined":"Discover"}
+        </Text>
+        <Text numberOfLines={2} style={{color:theme.foreground,fontWeight:"800",fontSize:17}}>{space.name}</Text>
+        {space.description ? <Text numberOfLines={2} style={{color:theme.muted,fontSize:13,lineHeight:18}}>{space.description}</Text> : null}
+      </View>
+      <Ionicons accessible={false} name="chevron-forward" size={18} color={theme.muted}/>
+    </CommunityCardPress>;
+  }
   function renderPost(post:Post){
           const nested = repliesEnabled && post.was_reply === true;
           const parent = nested && post.reply_to_id && post.reply_to_id!==post.id ? approvedDiscussionPosts.get(post.reply_to_id) : undefined;
