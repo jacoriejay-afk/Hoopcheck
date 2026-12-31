@@ -10,6 +10,7 @@ import { formatNativeDate } from "../src/native/languageFormat";
 import { nativeFeatureText } from "../src/native/featureCopy";
 import { MembershipExitFeedback } from "../components/MembershipExitFeedback";
 import { MembershipPreview } from "../components/MembershipPreview";
+import { RoleBundleWorkspace } from "../components/RoleBundleWorkspace";
 import { Reveal } from "../components/Motion";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Linking, Platform, Pressable, ScrollView, View } from "react-native";
@@ -206,6 +207,7 @@ export default function MembershipScreen() {
       {membership?.provider === "stripe" ? <><Text style={muted}>Your membership is billed through Stripe.</Text><Button secondary onPress={() => router.push({ pathname: "/account/support", params: { topic: "billing" } })}>{ft("Get billing help")}</Button></> : null}
       </GlassCard>
       <MembershipPreview showPlanComparison />
+      {!loading && scopedAccount && tier ? <RoleBundleWorkspace role={scopedAccount.user.accountType} tier={tier} owner={scopedAccount.user.id} /> : null}
       {(apple&&products.length>0||android&&playRows.length>0)&&<Text style={muted}>{billingDisclosure(language,"store")}</Text>}
       {loading ? <Text accessibilityRole="progressbar" style={muted}>{apple&&store.supported?"Checking membership and Apple prices…":"Checking membership…"}</Text> : null}
       {error ? <Text accessibilityRole="alert" style={text}>{accountStatusText(language, error)}</Text> : null}
