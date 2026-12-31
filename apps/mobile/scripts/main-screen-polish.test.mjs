@@ -23,6 +23,7 @@ function loadWelcome({width,fontScale,language,OS="ios",state={active:true,reduc
     type:{body:{fontSize:15,lineHeight:22},caption:{fontSize:12,lineHeight:18}},
   };
   const mock={
+    "./Volume01EntryMark": { Volume01EntryMark: "Volume01EntryMark" },
     "react":React,
     "react-native":{Platform:{OS},StyleSheet:{hairlineWidth:1,absoluteFill:{position:"absolute",top:0,bottom:0,left:0,right:0}},Image:"Image",Text:"Text",View:"View",useWindowDimensions:()=>({width,fontScale})},
     "react-native-reanimated":{__esModule:true,default:{View:"AnimatedView"},FadeInDown:{duration:()=>({withInitialValues:()=>({})})},

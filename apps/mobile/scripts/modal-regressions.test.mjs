@@ -20,6 +20,7 @@ function load(name, state, overrides = {}) {
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const exports = {};
   const stubs = {
+    "./Volume01EntryMark": { Volume01EntryMark: "Volume01EntryMark" },
     './BrandLogo': { BrandLogo: () => null },
     './BrandLockup': { BrandLockup: () => null },
     './OrangeIdentityHeader': { orangeIdentity: { header: '#F54B0B', lightBackground: '#FCF6EF', headerInk: '#FFFFFF' } },
