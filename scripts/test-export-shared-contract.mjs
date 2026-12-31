@@ -140,3 +140,20 @@ test("v7 readers validate authored-only DM payloads across the shared web and na
  assert.throws(()=>validateExportResponse({...snapshot,complete:true},"download",id,0,now));
  assert.ok(read("app/api/account/export-job/route.ts").includes("const parsed=validateExportResponse(result.data"));
 });
+
+test("private chat export requires explicit scope support and excludes storage locators",async()=>{
+ const scope="owned-records-v10-private-chat";
+ const rows=[
+  {ordinal:1,section:"basic_dm_sent_messages",data:{id:other,body:"",created_at:expiry}},
+  {ordinal:2,section:"basic_dm_attachment_metadata",data:{message_id:other,kind:"photo",bytes:42,duration_seconds:null,created_at:expiry}},
+ ];
+ const snapshot={...base,scope,row_count:2,rows,next_after:null};
+ assert.throws(()=>validateExportResponse(snapshot,"download",id,0,now));
+ assert.deepEqual(validateExportResponse(snapshot,"download",id,0,now,false,true),{kind:"page",value:snapshot});
+ const invalid=structuredClone(snapshot);invalid.rows[1].data.storage_path="private";
+ assert.throws(()=>validateExportResponse(invalid,"download",id,0,now,false,true));
+ let header;
+ await requestDurableExport("https://fixture.invalid","fixture","download",id,0,new AbortController().signal,
+  async(_url,init)=>{header=init.headers["x-hoopcheck-export-scope"];return Response.json(snapshot);},false,true);
+ assert.equal(header,scope);
+});
