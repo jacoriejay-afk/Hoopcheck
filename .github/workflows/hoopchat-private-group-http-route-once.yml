@@ -1,0 +1,64 @@
+name: HoopChat private-group signed HTTP route once
+
+# The existing protected Test environment is restricted to main. This one-off
+# PR runner can be qualified without merging to main or deploying production.
+# Applying the existing bug label is the deliberate manual start signal.
+on:
+  pull_request:
+    branches: [main]
+    types: [labeled]
+    paths:
+      - '.github/workflows/hoopchat-private-group-http-route-once.yml'
+      - 'ops/private-group-http-route-qualification/**'
+      - 'app/api/hoopchat/private-group-media/route.ts'
+      - 'lib/server/private-group-media.ts'
+      - 'lib/server/account-export-media.ts'
+      - 'lib/server/account-export-worker-guard.mjs'
+      - 'package.json'
+      - 'package-lock.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hoopchat-private-group-http-route-once
+  cancel-in-progress: false
+
+jobs:
+  signed-route:
+    if: >-
+      github.repository == 'jacoriejay-afk/Hoopcheck' &&
+      github.event_name == 'pull_request' &&
+      github.event.action == 'labeled' &&
+      github.event.label.name == 'bug' &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.base.repo.full_name == 'jacoriejay-afk/Hoopcheck' &&
+      github.event.pull_request.head.ref == 'test/hoopchat-private-group-http-once-20270101' &&
+      github.event.pull_request.head.repo.full_name == 'jacoriejay-afk/Hoopcheck' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    environment:
+      name: hoopcheck-private-group-media-once
+    steps:
+      - name: Check out the exact same-repository PR head
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Set up Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+
+      - name: Install the locked application dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Run one Test-only signed HTTP route qualification
+        env:
+          HOOPCHAT_GROUP_MEDIA_EXPECTED_PROJECT_REF: ${{ vars.HOOPCHAT_GROUP_MEDIA_EXPECTED_PROJECT_REF }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node ops/private-group-http-route-qualification/runner.mjs
