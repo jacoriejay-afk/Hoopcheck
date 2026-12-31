@@ -2,7 +2,8 @@
 // Never run on the production checkout. This script does not build or dispatch.
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {readFileSync,writeFileSync,realpathSync,lstatSync,existsSync} from 'node:fs';
+import {readFileSync,writeFileSync,realpathSync,lstatSync,mkdirSync,mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {dirname,resolve,relative,isAbsolute,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 
@@ -12,6 +13,7 @@ const PUBLIC_TEST_KEY="sb_publishable_ePBBG6CRJAQmC0CQkYqUCQ_4KpbXSDz"; // Supab
 const BASE_BLOBS={
   "apps/mobile/package.json": "94f7a0562791c60382189a01c5e6b7dbf72754c1",
   "apps/mobile/eas.json": "957f3b4c54d9dc5545356430f3006f4a40bc97ab",
+  "apps/mobile/app.config.js": "1e6105010e4407706ff410d50659e0228f9f194d",
   "apps/mobile/app.json": "705b2005e7583702dd74950f4e59c26615250109",
   "apps/mobile/src/lib/runtimeEnvironment.ts": "fee39ee1a50e39cf0548cc6fcbacf2b764220898",
   "apps/mobile/src/lib/runtimeEnvironmentCore.ts": "c92dcfa44239676b327434b5580d42674f6aa705"
@@ -24,6 +26,10 @@ const canonical=v=>JSON.stringify(Object.fromEntries(Object.entries(v).sort(([a]
 const json=v=>JSON.stringify(v,null,2)+'\n';
 const marker='return null; // REVIEWED_NATIVE_ORIGIN_PIN_NOT_AUTHORIZED';
 const entryPath='apps/mobile/review-isolated-entry.js';
+const signInPath='apps/mobile/review-isolated-sign-in.tsx';
+// Set only by a separate review of a newly provisioned isolated EAS project.
+const REVIEW_EAS_PROJECT_ID=null;
+const SIGN_IN_SOURCE=readFileSync(new URL('./sign-in.template.txt',import.meta.url),'utf8');
 export function verifyAttestation(attestation=B,publicKey=PUBLIC_TEST_KEY){
  check(hash('sha256',canonical(attestation))===B_SHA256&&attestation.version===2&&
   attestation.configurationReviewed===true&&attestation.immutableHostReviewed===true&&attestation.readOnlyCredentialReviewed===true&&
@@ -46,51 +52,83 @@ export function planOverlay(files,revision){
  const pkg=JSON.parse(files['apps/mobile/package.json']);check(pkg.main==='expo-router/entry');pkg.main='./review-isolated-entry.js';
  const app=JSON.parse(files['apps/mobile/app.json']);const e=app.expo;
  check(e.ios.bundleIdentifier==='online.hoopcheck.app'&&e.android.package==='online.hoopcheck.app'&&e.updates);
- e.name='HoopCheck Review';e.scheme='hoopcheck-review';
+ e.name='HoopCheck Review';e.slug='hoopcheck-app-review-isolated';e.scheme='hoopcheck-review';
  e.ios.bundleIdentifier='online.hoopcheck.app.reviewisolated';delete e.ios.associatedDomains;
- delete e.ios.entitlements;delete e.ios.usesAppleSignIn;
+ delete e.ios.entitlements;delete e.ios.usesAppleSignIn;delete e.ios.infoPlist;
  e.android.package='online.hoopcheck.app.reviewisolated';delete e.android.intentFilters;
- e.plugins=e.plugins.filter(p=>!['expo-notifications','expo-apple-authentication'].includes(Array.isArray(p)?p[0]:p));
+ delete e.owner;delete e.extra;
+ e.plugins=e.plugins.filter(p=>['expo-build-properties','expo-secure-store','expo-splash-screen'].includes(Array.isArray(p)?p[0]:p));
  e.updates={enabled:false};
- const eas=JSON.parse(files['apps/mobile/eas.json']);check(!eas.build['app-review-isolated']);
- eas.build['app-review-isolated']={distribution:'internal',node:'22.23.5',env:{
-  EXPO_PUBLIC_SUPABASE_URL:pin.database,EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY:PUBLIC_TEST_KEY,
-  EXPO_PUBLIC_HOOPCHECK_API_URL:pin.origin}};
+ // No production EAS project, profiles, submit settings or Sentry integration.
+ check(REVIEW_EAS_PROJECT_ID===null||(/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(REVIEW_EAS_PROJECT_ID)&&
+  REVIEW_EAS_PROJECT_ID!=='62f822cb-ab9a-42ba-8456-007d2822ef70'));
+ if(REVIEW_EAS_PROJECT_ID)e.extra={eas:{projectId:REVIEW_EAS_PROJECT_ID}};
+ const originalEas=JSON.parse(files['apps/mobile/eas.json']);
+ const eas={cli:{version:originalEas.cli.version,appVersionSource:'local',requireCommit:true},
+  build:{'app-review-isolated':{distribution:'internal',node:'22.23.5',autoIncrement:false,env:{
+   EXPO_PUBLIC_SUPABASE_URL:pin.database,EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY:PUBLIC_TEST_KEY,
+   EXPO_PUBLIC_HOOPCHECK_API_URL:pin.origin}}}};
+ const appConfig='// Isolated app configuration. No production integrations.\n'+
+  'const isolatedProjectId = '+JSON.stringify(REVIEW_EAS_PROJECT_ID)+';\n'+
+  'module.exports = ({config}) => {\n'+
+  ' const profile=process.env.EAS_BUILD_PROFILE;\n'+
+  ' if ((profile && profile!=="app-review-isolated") || ((process.env.EAS_BUILD || profile) && '+
+  '(!isolatedProjectId || config.extra?.eas?.projectId!==isolatedProjectId))) throw Error("Isolated EAS project approval required");\n'+
+  ' return config;\n};\n';
  const runtime='import { createNativeRuntimeLatch } from "./runtimeEnvironmentCore";\n'+
   'const runtime = createNativeRuntimeLatch({}, '+JSON.stringify(config)+');\n'+
   'runtime.selectReviewBeforeImport();\nexport const nativeEnvironment = runtime.read;\n';
- const entry='// Isolated build only. Fail closed before importing the router.\n'+
+ const entry='// Isolated auth only. Resolve the pinned context before loading UI.\n'+
+  'require("react-native-url-polyfill/auto");\n'+
   'const { nativeEnvironment } = require("./src/lib/runtimeEnvironment");\n'+
   'if (nativeEnvironment().mode !== "apple-review") throw Error("Isolated review unavailable");\n'+
-  'require("expo-router/entry");\n';
+  'const { registerRootComponent } = require("expo");\n'+
+  'registerRootComponent(require("./review-isolated-sign-in").default);\n';
  return Object.freeze({
   'apps/mobile/package.json':json(pkg),'apps/mobile/app.json':json(app),'apps/mobile/eas.json':json(eas),
+  'apps/mobile/app.config.js':appConfig,
   [corePath]:core.replace(marker,'return Object.freeze('+JSON.stringify(pin)+');'),
-  'apps/mobile/src/lib/runtimeEnvironment.ts':runtime,[entryPath]:entry
+  'apps/mobile/src/lib/runtimeEnvironment.ts':runtime,[entryPath]:entry,[signInPath]:SIGN_IN_SOURCE
  });
 }
 function main(){
  const [flag,target,revision,...extra]=process.argv.slice(2);
- check(flag==='--write-isolated-checkout'&&target&&extra.length===0&&/^[a-f0-9]{40}$/.test(revision??''));
- const dest=realpathSync(resolve(target));
+ check(flag==='--create-isolated-checkout'&&target&&extra.length===0&&/^[a-f0-9]{40}$/.test(revision??''));
+ const git=(...args)=>execFileSync('git',['-C',ROOT,...args],{encoding:'utf8'}).trim();
+ check(realpathSync(git('rev-parse','--show-toplevel'))===ROOT&&git('rev-parse','HEAD')===revision&&
+  git('status','--porcelain','--untracked-files=all')==='');
+ // Create a new directory only. Never write to a caller-provided existing
+ // checkout, including another production checkout or a symlink.
+ const dest=resolve(target),parent=dirname(dest);
+ check(realpathSync(parent)===parent&&!lstatSync(dest,{throwIfNoEntry:false}));
+ for(let p=parent;;p=dirname(p)){
+  check(!lstatSync(resolve(p,'.git'),{throwIfNoEntry:false}));
+  if(p===dirname(p))break;
+ }
  const outside=(a,b)=>{const r=relative(a,b);return r!==''&&(r==='..'||r.startsWith('..'+sep)||isAbsolute(r));};
  check(outside(ROOT,dest)&&outside(dest,ROOT));
- const git=(...args)=>execFileSync('git',['-C',dest,...args],{encoding:'utf8'}).trim();
- check(realpathSync(git('rev-parse','--show-toplevel'))===dest&&git('rev-parse','HEAD')===revision&&git('status','--porcelain','--untracked-files=all')==='');
- const self='ops/app-review-native-isolated/materialize.mjs';
- check(readFileSync(resolve(dest,self),'utf8')===readFileSync(fileURLToPath(import.meta.url),'utf8'));
  const files={};
- for(const p of Object.keys(BASE_BLOBS)){
-  const full=resolve(dest,p);check(realpathSync(full)===full&&lstatSync(full).isFile());files[p]=readFileSync(full,'utf8');
- }
+ for(const p of Object.keys(BASE_BLOBS))files[p]=execFileSync('git',['-C',ROOT,'show',revision+':'+p],{encoding:'utf8',maxBuffer:8*1024*1024});
  const output=planOverlay(files,revision);
- check(!existsSync(resolve(dest,entryPath)));
- for(const [p,s] of Object.entries(output)){
-  const full=resolve(dest,p);if(p===entryPath)writeFileSync(full,s,{flag:'wx'});else writeFileSync(full,s);
- }
- console.log(JSON.stringify({sourceRevision:revision,attestationSha256:B_SHA256,
-  files:Object.fromEntries(Object.entries(output).map(([p,s])=>[p,hash('sha256',s)]))},null,2));
+ const tmp=mkdtempSync(resolve(tmpdir(),'hc-review-archive-'));
+ try{
+  const archive=resolve(tmp,'source.tar');
+  execFileSync('git',['-C',ROOT,'archive','--format=tar','--output='+archive,revision]);
+  mkdirSync(dest,{mode:0o700});
+  execFileSync('tar',['-xf',archive,'-C',dest]);
+  for(const p of Object.keys(output)){
+   const full=resolve(dest,p),dir=dirname(full);
+   check(realpathSync(dir)===dir);
+   if(p===entryPath||p===signInPath)check(!lstatSync(full,{throwIfNoEntry:false}));
+   else check(realpathSync(full)===full&&lstatSync(full).isFile());
+  }
+  for(const [p,body] of Object.entries(output)){
+   writeFileSync(resolve(dest,p),body,p===entryPath||p===signInPath?{flag:'wx'}:undefined);
+  }
+  console.log(JSON.stringify({sourceRevision:revision,attestationSha256:B_SHA256,
+   files:Object.fromEntries(Object.entries(output).map(([p,body])=>[p,hash('sha256',body)]))},null,2));
+ }finally{rmSync(tmp,{recursive:true,force:true});}
 }
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
- try{main();}catch{console.error('Isolated native overlay held; check the clean separate checkout and exact reviewed revision.');process.exitCode=1;}
+ try{main();}catch{console.error('Isolated native overlay held; use a clean exact source revision and a new destination.');process.exitCode=1;}
 }

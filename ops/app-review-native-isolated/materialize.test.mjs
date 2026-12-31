@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync,existsSync,symlinkSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -8,7 +9,7 @@ import {runInNewContext} from 'node:vm';
 import {planOverlay,verifyAttestation} from './materialize.mjs';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
-const paths=['apps/mobile/package.json','apps/mobile/app.json','apps/mobile/eas.json',
+const paths=['apps/mobile/package.json','apps/mobile/app.json','apps/mobile/eas.json','apps/mobile/app.config.js',
  'apps/mobile/src/lib/runtimeEnvironment.ts','apps/mobile/src/lib/runtimeEnvironmentCore.ts'];
 const files=Object.fromEntries(paths.map(p=>[p,readFileSync(resolve(root,p),'utf8')]));
 const revision='95d889d4399e6a89a73e6ab18361fb53016052cd';
@@ -19,7 +20,7 @@ test('approved attestation and exact source preimages are required',()=>{
  assert.throws(()=>planOverlay({...files,[paths[0]]:files[paths[0]]+' '},revision));
  assert.throws(()=>planOverlay(files,'main'));
 });
-test('only the isolated overlay gets the pinned entry, app identity and disabled updates',()=>{
+test('isolated overlay has no production build, submit, project or update configuration',()=>{
  const out=planOverlay(files,revision);
  const pkg=JSON.parse(out[paths[0]]),app=JSON.parse(out['apps/mobile/app.json']).expo;
  const eas=JSON.parse(out['apps/mobile/eas.json']);
@@ -27,39 +28,50 @@ test('only the isolated overlay gets the pinned entry, app identity and disabled
  assert.equal(app.ios.bundleIdentifier,'online.hoopcheck.app.reviewisolated');
  assert.equal(app.android.package,'online.hoopcheck.app.reviewisolated');
  assert.equal(app.updates.enabled,false);
- assert.equal(app.ios.associatedDomains,undefined);
- assert.equal(app.android.intentFilters,undefined);
- assert.equal(eas.build['app-review-isolated'].distribution,'internal');
- assert.equal(eas.build.production.buildType,JSON.parse(files['apps/mobile/eas.json']).build.production.buildType);
+ assert.equal(app.ios.associatedDomains,undefined);assert.equal(app.ios.entitlements,undefined);
+ assert.equal(app.android.intentFilters,undefined);assert.equal(app.extra,undefined);assert.equal(app.owner,undefined);
+ assert.deepEqual(Object.keys(eas.build),['app-review-isolated']);assert.equal(eas.submit,undefined);
+ assert.equal(eas.cli.appVersionSource,'local');
+ const config=out['apps/mobile/app.config.js'];
+ for(const env of [{EAS_BUILD_PROFILE:'production'},{EAS_BUILD:'true'},{EAS_BUILD_PROFILE:'app-review-isolated'}]){
+  const module={exports:{}};runInNewContext(config,{module,process:{env}});
+  assert.throws(()=>module.exports({config:app}));
+ }
+ const module={exports:{}};runInNewContext(config,{module,process:{env:{}}});
+ assert.equal(module.exports({config:app}),app);
  assert.match(out['apps/mobile/src/lib/runtimeEnvironmentCore.ts'],/finalAttestationSha256/);
  assert.doesNotMatch(out['apps/mobile/src/lib/runtimeEnvironmentCore.ts'],/REVIEWED_NATIVE_ORIGIN_PIN_NOT_AUTHORIZED/);
  assert.match(out['apps/mobile/src/lib/runtimeEnvironment.ts'],/runtime\.selectReviewBeforeImport\(\)/);
  assert.match(files['apps/mobile/src/lib/runtimeEnvironmentCore.ts'],/REVIEWED_NATIVE_ORIGIN_PIN_NOT_AUTHORIZED/);
  assert.equal(JSON.parse(files[paths[0]]).main,'expo-router/entry');
 });
-test('entry refuses ordinary context before loading the router',()=>{
+test('entry fails closed before loading the isolated sign-in UI and never loads the router',()=>{
  const entry=planOverlay(files,revision)['apps/mobile/review-isolated-entry.js'];
  for(const mode of ['ordinary','apple-review']){
-  const calls=[];const require=name=>{calls.push(name);if(name==='./src/lib/runtimeEnvironment')return {nativeEnvironment:()=>({mode})};if(name==='expo-router/entry')return {};throw Error(name);};
+  const calls=[];let registered=false;const screen=()=>{};
+  const require=name=>{calls.push(name);
+   if(name==='react-native-url-polyfill/auto')return {};
+   if(name==='./src/lib/runtimeEnvironment')return {nativeEnvironment:()=>({mode})};
+   if(name==='expo')return {registerRootComponent:s=>{assert.equal(s,screen);registered=true;}};
+   if(name==='./review-isolated-sign-in')return {default:screen};throw Error(name);
+  };
   if(mode==='ordinary')assert.throws(()=>runInNewContext(entry,{require}));
   else assert.doesNotThrow(()=>runInNewContext(entry,{require}));
-  assert.deepEqual(calls,mode==='ordinary'?['./src/lib/runtimeEnvironment']:['./src/lib/runtimeEnvironment','expo-router/entry']);
+  assert.equal(registered,mode==='apple-review');
+  assert.deepEqual(calls,mode==='ordinary'?['react-native-url-polyfill/auto','./src/lib/runtimeEnvironment']:['react-native-url-polyfill/auto','./src/lib/runtimeEnvironment','expo','./review-isolated-sign-in']);
  }
 });
-
-test('the real isolated latch accepts only the pinned context before router import',async()=>{
+test('the real isolated latch accepts only the pinned context',async()=>{
  const dir=mkdtempSync(resolve(tmpdir(),'hc-native-review-'));
  try{
-  const out=planOverlay(files,revision);
-  const corePath='apps/mobile/src/lib/runtimeEnvironmentCore.ts',authPath='lib/auth/apple-review-context.ts';
+  const out=planOverlay(files,revision),corePath='apps/mobile/src/lib/runtimeEnvironmentCore.ts',authPath='lib/auth/apple-review-context.ts';
   for(const [p,s] of [[corePath,out[corePath]],[authPath,readFileSync(resolve(root,authPath),'utf8')]]){
    const full=resolve(dir,p);mkdirSync(dirname(full),{recursive:true});writeFileSync(full,s);
   }
   const {createNativeRuntimeLatch}=await import(pathToFileURL(resolve(dir,corePath)).href);
   const line=out['apps/mobile/src/lib/runtimeEnvironment.ts'].split('\n').find(l=>l.startsWith('const runtime ='));
   const config=JSON.parse(line.slice('const runtime = createNativeRuntimeLatch({}, '.length,-2));
-  const latch=createNativeRuntimeLatch({},config);
-  const selected=latch.selectReviewBeforeImport();
+  const latch=createNativeRuntimeLatch({},config),selected=latch.selectReviewBeforeImport();
   assert.equal(selected.mode,'apple-review');assert.equal(selected.supabaseUrl,'https://oibsppyngtbfaitlxlvl.supabase.co');
   assert.equal(selected.apiOrigin,config.api);
   for(const bad of [
@@ -69,4 +81,25 @@ test('the real isolated latch accepts only the pinned context before router impo
    const denied=createNativeRuntimeLatch({},bad);assert.throws(()=>denied.selectReviewBeforeImport());assert.throws(()=>denied.read());
   }
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test('materialization creates a new archive checkout and refuses existing or dirty targets',()=>{
+ const tmp=mkdtempSync(resolve(tmpdir(),'hc-overlay-cli-')),src=resolve(tmp,'source'),dest=resolve(tmp,'isolated');
+ try{
+  mkdirSync(src);
+  for(const p of [...paths,'ops/app-review-native-isolated/materialize.mjs','ops/app-review-native-isolated/sign-in.template.txt']){
+   const full=resolve(src,p);mkdirSync(dirname(full),{recursive:true});writeFileSync(full,readFileSync(resolve(root,p)));
+  }
+  const git=(...args)=>execFileSync('git',['-C',src,...args],{encoding:'utf8'}).trim();
+  git('init','-q');git('add','.');git('-c','user.name=Fixture','-c','user.email=fixture@example.test','commit','-qm','Fixture');
+  const sha=git('rev-parse','HEAD'),script=resolve(src,'ops/app-review-native-isolated/materialize.mjs');
+  const run=(target,rev=sha)=>execFileSync(process.execPath,[script,'--create-isolated-checkout',target,rev],{stdio:'pipe'});
+  assert.throws(()=>run(src));assert.throws(()=>run(dest,'a'.repeat(40)));
+  symlinkSync(src,resolve(tmp,'link'));assert.throws(()=>run(resolve(tmp,'link')));
+  const other=resolve(tmp,'other');mkdirSync(other);execFileSync('git',['-C',other,'init','-q']);
+  assert.throws(()=>run(resolve(other,'new-checkout')));
+  run(dest);assert.equal(existsSync(resolve(dest,'.git')),false);
+  assert.equal(JSON.parse(readFileSync(resolve(dest,'apps/mobile/package.json'),'utf8')).main,'./review-isolated-entry.js');
+  assert.equal(git('status','--porcelain'),'');assert.throws(()=>run(dest));
+  writeFileSync(resolve(src,'untracked'),'dirty');assert.throws(()=>run(resolve(tmp,'another')));
+ }finally{rmSync(tmp,{recursive:true,force:true});}
 });

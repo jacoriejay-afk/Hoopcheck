@@ -1,37 +1,38 @@
-# Isolated native reviewer sign-in
+# Isolated native sign-in source
 
-This is a source-only overlay for a separately approved internal build. The
-ordinary HoopCheck entry, production app identity and production EAS profile
-remain unchanged in the repository. No build, update, deployment, qualification
-or Test write is triggered by this code.
+This source-only materializer creates a new disposable checkout from one exact,
+clean Git commit. It refuses an existing destination, destinations inside Git
+checkouts and a dirty or mismatched source revision. It never modifies the
+source checkout or dispatches a build.
 
-The overlay pins the independently cleared v2 attestation B, immutable Preview
-origin and matching Test publishable key. It verifies the B digest, key digest
-and exact source preimages before generating an entry that selects the Review
-context before importing Expo Router. The isolated app has a different bundle
-identifier and URL scheme, no production associated domains or push
-entitlement, and Expo Updates disabled. It never embeds a Vercel bypass,
-service key, user password or session token.
+The generated entry registers a sign-in-only screen after selecting the pinned
+Test context. It authenticates directly with Test Supabase Auth, verifies the
+returned user, and uses isolated SecureStore keys. It does not load the normal
+router or access protected Preview APIs. The existing CAPTCHA challenge is
+preserved when enabled; an unavailable or rejected challenge holds sign-in.
+No Vercel bypass, service key, password or session is embedded.
 
-For source verification, run
+The generated app has a separate bundle ID and scheme, no production EAS
+project, production build/submit profiles, associated domains, push entitlement,
+Sentry integration or OTA updates. EAS builds are deliberately blocked until a
+separately provisioned and reviewed isolated EAS project ID is pinned in the
+source. The production project ID is explicitly rejected. A separate signing
+identity/provisioning and build authorization are required.
+
+Run disconnected source checks with
 
     node --experimental-strip-types --test ops/app-review-native-isolated/materialize.test.mjs
 
-For a separately approved build, use a clean, distinct checkout of the exact
-reviewed commit. Run the materializer from another checkout containing the
-same reviewed source:
+After independent review, from a clean source checkout at the exact reviewed
+commit, create a new directory outside all Git checkouts:
 
-    node ops/app-review-native-isolated/materialize.mjs --write-isolated-checkout /absolute/path/to/disposable-checkout FULL_REVIEWED_COMMIT_SHA
+    node ops/app-review-native-isolated/materialize.mjs --create-isolated-checkout /absolute/path/to/new-directory FULL_REVIEWED_COMMIT_SHA
 
-The command only modifies that disposable checkout and reports output hashes.
-It does not build or dispatch anything. Review the generated hashes, isolated
-signing/provisioning and build configuration before any separately authorized
-build. The new app identity needs its own provisioning. A Test account must
-already exist and be authorized for the intended use.
+The command prints the source revision and generated file hashes. Its output
+has no Git remote or repository metadata. A separately approved build process
+must initialize and review that isolated checkout and its signing configuration.
 
-Password sign-in goes directly to the pinned Test Auth project. Protected
-Preview API access still requires an independently approved native access
-mechanism; the app must never embed the runner's deployment-protection bypass.
-The existing Home/Feed qualification remains held until that access, genuine
-same-owner Sandbox membership, signed actor sessions and the owner-issued
-one-use permit are verified. Do not enable qualification from this overlay.
+This is an authentication-only entry. Full account/Home/Feed access still needs
+a separately approved native access mechanism for the protected Preview, a
+genuine same-owner Sandbox membership, signed actor sessions and an owner-issued
+one-use permit. No qualification or Test writes are authorized by this source.
