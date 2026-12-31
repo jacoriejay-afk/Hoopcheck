@@ -149,8 +149,16 @@ async function main() {
   const createdUsers = [];
   let storagePath = null;
   failureStage = "Test-only staged-schema preflight";
-  const readiness = await admin.rpc("hoopchat_test_private_group_route_ready", {p_run_id: runId});
-  requireValue(!readiness.error && readiness.data === true);
+  let ready = false;
+  for (let poll = 0; poll < 300; poll++) {
+    const readiness = await admin.rpc("hoopchat_test_private_group_route_ready", {p_run_id: runId});
+    if (!readiness.error && readiness.data === true) {
+      ready = true;
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  requireValue(ready);
   let server = null;
   let qualificationPassed = false;
   let cleanupPassed = true;
