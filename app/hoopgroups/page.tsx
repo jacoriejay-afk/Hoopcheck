@@ -507,7 +507,7 @@ export default function HoopGroupsPage() {
     const approved=post.moderation_status==="approved";
     const nested=repliesEnabled&&post.was_reply===true;
     const parent=nested&&post.reply_to_id?approvedPostsById.get(post.reply_to_id):undefined;
-    const canReply=Boolean(scope&&roleCanPost&&repliesEnabled&&approved);
+    const canReply=Boolean(scope&&roleCanPost&&repliesEnabled&&post.moderation_status==="approved");
     const quickOpen=quickReplyPost?.scope===scope&&quickReplyPost?.id===post.id;
     return <article key={post.id} id={"group-post-"+post.id}
       className={["hc-group-message",own?"is-own":"",nested?"is-reply":""].filter(Boolean).join(" ")}
