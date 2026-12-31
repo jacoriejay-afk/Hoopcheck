@@ -141,11 +141,13 @@ function EnabledAttachmentComposer({ owner, postId, parentId, text, onText, onCo
   return (
     <div className="hc-feed-comment-attachment">
       {checkingRestore?<button type="button" onClick={restore}>Restore pending attachment</button>:awaitingReceipt?<button type="button" disabled={busy||disabled} onClick={()=>void checkRestartReceipt()}>{busy?"Checking status…":"Check attachment status"}</button>:!file ? <div>
-        <div role="group" aria-label="Comment attachment" style={{display:"flex",flexWrap:"wrap",gap:6}}>
+        <div role="group" aria-label="Comment attachment" style={{display:"flex",flexWrap:"wrap",gap:6,alignItems:"center"}}>
           {([["photo","Photo"],["gif","GIF"],["sticker","Sticker"]] as const).map(([value,label])=>
             <button key={value} type="button" disabled={disabled} aria-pressed={kind===value}
+              style={{borderRadius:20,minHeight:40,padding:"0 12px",border:"1px solid currentColor",
+                fontWeight:kind===value?700:400,opacity:kind===value?1:0.75}}
               onClick={()=>setKind(value)}>{label}</button>)}
-          <button type="button" disabled={disabled} onClick={() => input.current?.click()}>Choose {kind==="gif"?"GIF":kind}</button>
+          <button type="button" disabled={disabled} style={{minHeight:40,borderRadius:20,padding:"0 12px"}} onClick={() => input.current?.click()}>Choose {kind==="gif"?"GIF":kind}</button>
         </div>
         <small>Supported images up to 2 MB.</small>
         <input ref={input} type="file" hidden accept={COMMENT_ATTACHMENT_ACCEPT[kind]} onChange={event => {
@@ -154,8 +156,8 @@ function EnabledAttachmentComposer({ owner, postId, parentId, text, onText, onCo
           if (!commentAttachmentAllowed(kind, selected.type, selected.size)) { setMessage("Choose a supported image under 2 MB."); return; }
           setFile(selected); setResult(null); setMessage("");
         }} />
-      </div> : <div>
-        {preview && <img src={preview} alt="Selected comment attachment" style={{display:"block",maxWidth:"100%",height:140,objectFit:"contain",borderRadius:12}}/>}
+      </div> : <div style={{border:"1px solid currentColor",borderRadius:18,padding:12,display:"grid",gap:8,justifyItems:"start"}}>
+        {preview && <img src={preview} alt="Selected comment attachment" style={{display:"block",maxWidth:"100%",width:240,height:140,objectFit:"contain",borderRadius:12}}/>}
         <p>{attachmentKind === "gif" ? "GIF" : attachmentKind === "sticker" ? "Sticker" : "Photo"} selected</p>
         <input aria-label="Write a comment with attachment" value={caption} maxLength={1000}
           disabled={busy || !!attempt} onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
