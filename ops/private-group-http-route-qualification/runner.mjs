@@ -18,6 +18,7 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const runId = process.env.GITHUB_RUN_ID ?? "";
 const attempt = process.env.GITHUB_RUN_ATTEMPT ?? "";
 const eventPath = process.env.GITHUB_EVENT_PATH ?? "";
+let failureStage = "invocation guard";
 
 function requireValue(condition) {
   if (!condition) throw new Error("Qualification guard failed.");
@@ -147,6 +148,9 @@ async function main() {
   const groupName = `Route qualification ${runId}`;
   const createdUsers = [];
   let storagePath = null;
+  failureStage = "Test-only staged-schema preflight";
+  const readiness = await admin.rpc("hoopchat_test_private_group_route_ready", {p_run_id: runId});
+  requireValue(!readiness.error && readiness.data === true);
   let server = null;
   let qualificationPassed = false;
   let cleanupPassed = true;
@@ -154,9 +158,11 @@ async function main() {
   const endpoint = `http://127.0.0.1:${port}/api/hoopchat/private-group-media`;
 
   try {
+    failureStage = "synthetic participant setup";
     const owner = await createFixtureUser(admin, publishableKey, runId, "owner", createdUsers);
     const outsider = await createFixtureUser(admin, publishableKey, runId, "outsider", createdUsers);
 
+    failureStage = "private group fixture setup";
     const group = await owner.client.rpc("hoopchat_private_group_create", {p_name: groupName, p_group_id: groupId});
     requireValue(!group.error && group.data === groupId);
     const message = await owner.client.rpc("hoopchat_private_group_send", {
@@ -179,6 +185,7 @@ async function main() {
     uploadUrl.searchParams.set("message", messageId);
     uploadUrl.searchParams.set("id", mediaId);
     storagePath = `${owner.id}/${mediaId}.jpg`;
+    failureStage = "signed HTTP upload";
     const upload = await fetch(uploadUrl, {
       method: "POST",
       headers: {
@@ -198,6 +205,7 @@ async function main() {
     const readUrl = new URL(endpoint);
     readUrl.searchParams.set("group", groupId);
     readUrl.searchParams.set("id", mediaId);
+    failureStage = "owner signed playback";
     const ownerRead = await fetch(readUrl, {
       headers: {Authorization: `Bearer ${owner.token}`},
       cache: "no-store",
@@ -208,8 +216,10 @@ async function main() {
     const readback = Buffer.from(await ownerRead.arrayBuffer());
     requireValue(readback.equals(FIXTURE_BYTES));
 
+    failureStage = "anonymous denial";
     const anonymousRead = await fetch(readUrl, {cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10000)});
     requireValue(anonymousRead.status === 401);
+    failureStage = "outsider denial";
     const outsiderRead = await fetch(readUrl, {
       headers: {Authorization: `Bearer ${outsider.token}`},
       cache: "no-store",
@@ -219,6 +229,7 @@ async function main() {
     requireValue(outsiderRead.status === 404);
     qualificationPassed = true;
   } finally {
+    failureStage = "exact fixture cleanup";
     try {
       if (server) await stopServer(server);
     } catch {
@@ -237,7 +248,29 @@ async function main() {
         cleanupPassed = false;
       }
     }
+    if (cleanupPassed) {
+      try {
+        const removedFixture = await admin.rpc("hoopchat_test_private_group_route_cleanup", {
+          p_run_id: runId,
+          p_group_id: groupId,
+          p_message_id: messageId,
+          p_media_id: mediaId,
+        });
+        if (removedFixture.error || removedFixture.data !== true) cleanupPassed = false;
+      } catch {
+        cleanupPassed = false;
+      }
+    }
+    if (cleanupPassed && createdUsers.length) {
+      try {
+        const removedProfiles = await admin.from("profiles").delete().in("id", createdUsers);
+        if (removedProfiles.error) cleanupPassed = false;
+      } catch {
+        cleanupPassed = false;
+      }
+    }
     for (const id of createdUsers.reverse()) {
+      if (!cleanupPassed) break;
       try {
         const removed = await admin.auth.admin.deleteUser(id);
         if (removed.error) cleanupPassed = false;
@@ -247,6 +280,7 @@ async function main() {
     }
   }
 
+  failureStage = "qualification and cleanup assertion";
   requireValue(qualificationPassed && cleanupPassed);
   console.log("Test-only signed HTTP route passed. Owner byte readback passed. Anonymous and outsider denial passed.");
   console.log("Temporary Storage object and both synthetic Auth accounts were removed and checked.");
@@ -255,6 +289,6 @@ async function main() {
 }
 
 main().catch(() => {
-  console.error("Test-only signed HTTP route qualification or exact runner cleanup failed. Sensitive values were not printed.");
+  console.error(`Test-only signed HTTP route qualification or exact runner cleanup failed at ${failureStage}. Sensitive values were not printed.`);
   process.exitCode = 1;
 });
