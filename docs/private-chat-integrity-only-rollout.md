@@ -1,61 +1,56 @@
 # Private chat attachments without content classification
 
-This source proposal implements file integrity checks for private attachments. It does not send private content to a moderation provider. It does not change public Feed, Reels or Stories moderation.
+Private attachments use file integrity checks without sending private content to a
+moderation provider. Public Feed, Reels and Stories moderation remains separate.
 
-## Deployment prerequisites
+## Isolated qualification
 
-- DM: reconcile the actual schema and emergency hold first. The new `dm_private_media_no_classification_review_only.sql` requires the immutable access candidate first, which is not installed in the inspected production schema. Both are review-only. Install only on the reviewed compatible baseline. It keeps media off, pins actual Storage object IDs and versions at message insertion, and checks membership, blocking, hidden messages and current object identity on reads. It does not fabricate a clean moderation verdict. The client media switch, server media switch and separate video switch remain explicit activation steps.
-- Groups: `hoopchat_private_group_media_integrity_review_only.sql` is a guarded successor to the installed group media schema. Do not reinstall the original group text or media packages. Read-only production inspection found the group schema present, its media switch off, and no group media objects or rows. The first-party relay verifies uploaded bytes and finalizes the exact object version. Access remains scoped to current group members and visible messages. Group switches default off.
-- Before any rollout, verify actual Storage upload/read semantics, signed participant and outsider denial, block/removal, version replacement, deletion/export and orphan cleanup. Confirm the group text and reporting prerequisites and installed client compatibility. Existing production flags and policies are unchanged by this source proposal.
-- No production SQL, deployment, native build or provider calls are included.
-
-
-## Qualification evidence and remaining release work
-
-The isolated synthetic qualification exercised the reviewed DM and group SQL with
-temporary guards limited to the fixture participants. The original Test schema
-and flags were restored afterward, and the synthetic accounts and objects were
-removed. No classifier, external provider, or production write was used.
+The synthetic qualification exercised the reviewed DM and group SQL with
+temporary participant-specific guards. Test schema and flags were restored,
+and synthetic accounts and objects were removed. No classifier, external
+media provider, or production write was used for that qualification.
 
 | Check | Observed result |
 | --- | --- |
-| Direct messages | Photo, video, and voice upload, participant signing, byte readback, outsider and anonymous denial, replacement denial, and block denial passed. |
-| Private groups | JPEG, MP4 audio, and PDF upload, exact object finalization, member readback, outsider and removed-member denial, and replacement denial passed. |
+| Direct messages | Photo, video and voice upload, participant signing, byte readback, outsider and anonymous denial, replacement denial, and block denial passed. |
+| Private groups | JPEG, MP4 audio and PDF upload, exact object finalization, member readback, outsider and removed-member denial, and replacement denial passed. |
 | Group relay | The Test check used a scoped temporary relay. It did not qualify the deployed first-party HTTP route or its production configuration. |
 | Restoration | Both media gates were off, fixture accounts and objects were absent, and the modified function definitions matched their preimages. |
 
-## Production preflight
+## Production installation
 
-The read-only production check found zero DM attachments, zero DM scans, zero
-group media rows, and no objects in either private media bucket. The DM master
-was enabled, the DM media gate was off, and the group media gate was off.
-The separate DM video flag was on behind the disabled media gate.
+The approved SQL-only installation completed on 2026-12-31. The source blobs
+and recorded migration versions are listed below.
 
-The six source hashes and security-definer attributes pinned by
-`dm_media_immutable_access_review_only.sql` matched production. The emergency
-Storage hold was intact. The `capture_media_object` prerequisite was absent,
-so the no-classification successor cannot be installed first. The Test
-predecessor differed from production and its successful fixture does not
-establish an exact production install.
+| Candidate | Source blob | Migration version |
+| --- | --- | --- |
+| `dm_media_immutable_access_review_only.sql` | `836b7429cd45e004374107a897f2fe712bcbe01d` | `20261231173744` |
+| `dm_private_media_no_classification_review_only.sql` | `a55138f7a18b444e2cb93126152d4bc10a35621c` | `20261231173810` |
+| `hoopchat_private_group_media_integrity_review_only.sql` | `a7df68a4e3e8f667402c65f0b55d51182fd927b9` | `20261231173836` |
 
-## Release boundaries
+The immutable-access predecessor preserved the emergency hold. The DM
+successor replaced it with five restrictive policies and installed two
+attachment identity triggers. The binding table has RLS enabled. The group
+successor added object-version binding and service-only finalization.
+Post-install readback confirmed both private buckets remain private, with zero
+DM attachments, group media rows and bucket objects. Both media master gates
+remain off. The pre-existing DM video flag is on behind the disabled master gate.
 
-- Obtain explicit authorization for the production SQL installation before
-  applying the immutable-access predecessor and then the DM successor.
-  Keep media flags disabled throughout. The predecessor preserves the emergency
-  hold, and the successor replaces it with restrictive object policies.
-- The group successor is separate. Its first-party route needs the intended
-  project binding and server configuration. Confirm the installed client
-  switches and deletion, export, and orphan cleanup coverage before enabling
-  either surface. Keep video separately gated.
+## Remaining release boundaries
+
+- Verify the first-party group relay's intended project binding and server
+  configuration. The temporary Test relay cannot establish that production
+  configuration.
+- Confirm installed client compatibility and deletion, export and orphan
+  cleanup coverage before enabling either surface. Keep video separately gated.
 - Reconcile exact production postimages before changing client or server
   switches. Preserve participant checks, block and removal handling, and
   private Storage access.
 - Reel Storage delivery and cleanup remain independently held. Existing
   source-only contracts do not prove provider identity, absence, current
-  allowance, or compatible installed clients. No provider operation or
+  allowance or compatible installed clients. No provider operation or
   spending is authorized by this record.
 
-This record preserves observed qualification evidence for reuse. It is not
-a production installation, activation, signed provider receipt, or iPhone
-acceptance result.
+The installation did not activate media, deploy the web app, build or submit
+an iPhone app, or publish an OTA update. This record supplies no signed
+provider receipt or iPhone acceptance result.
