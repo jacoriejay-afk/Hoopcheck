@@ -40,6 +40,13 @@ function EnabledAttachmentComposer({ owner, postId, parentId, text, onText, onCo
   const file=attempt?.file??pickedFile;
   const attachmentKind=attempt?.kind??kind;
   const caption=attempt?.text??text;
+  const [preview,setPreview]=useState<string|null>(null);
+  useEffect(()=>{
+    if(!file)return;
+    const url=URL.createObjectURL(file);
+    setPreview(url);
+    return()=>{URL.revokeObjectURL(url);setPreview(null);};
+  },[file]);
   const input = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const mounted = useRef(false);
@@ -134,11 +141,13 @@ function EnabledAttachmentComposer({ owner, postId, parentId, text, onText, onCo
   return (
     <div className="hc-feed-comment-attachment">
       {checkingRestore?<button type="button" onClick={restore}>Restore pending attachment</button>:awaitingReceipt?<button type="button" disabled={busy||disabled} onClick={()=>void checkRestartReceipt()}>{busy?"Checking status…":"Check attachment status"}</button>:!file ? <div>
-        <label>Comment attachment <select aria-label="Comment attachment" value={kind} disabled={disabled}
-          onChange={event => setKind(event.target.value as CommentAttachmentKind)}>
-          <option value="photo">Photo</option><option value="gif">GIF</option><option value="sticker">Sticker</option>
-        </select></label>
-        <button type="button" disabled={disabled} onClick={() => input.current?.click()}>Choose file</button>
+        <div role="group" aria-label="Comment attachment" style={{display:"flex",flexWrap:"wrap",gap:6}}>
+          {([["photo","Photo"],["gif","GIF"],["sticker","Sticker"]] as const).map(([value,label])=>
+            <button key={value} type="button" disabled={disabled} aria-pressed={kind===value}
+              onClick={()=>setKind(value)}>{label}</button>)}
+          <button type="button" disabled={disabled} onClick={() => input.current?.click()}>Choose {kind==="gif"?"GIF":kind}</button>
+        </div>
+        <small>Supported images up to 2 MB.</small>
         <input ref={input} type="file" hidden accept={COMMENT_ATTACHMENT_ACCEPT[kind]} onChange={event => {
           const selected = event.target.files?.[0]; event.target.value = "";
           if (!selected) return;
@@ -146,6 +155,7 @@ function EnabledAttachmentComposer({ owner, postId, parentId, text, onText, onCo
           setFile(selected); setResult(null); setMessage("");
         }} />
       </div> : <div>
+        {preview && <img src={preview} alt="Selected comment attachment" style={{display:"block",maxWidth:"100%",height:140,objectFit:"contain",borderRadius:12}}/>}
         <p>{attachmentKind === "gif" ? "GIF" : attachmentKind === "sticker" ? "Sticker" : "Photo"} selected</p>
         <input aria-label="Write a comment with attachment" value={caption} maxLength={1000}
           disabled={busy || !!attempt} onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
