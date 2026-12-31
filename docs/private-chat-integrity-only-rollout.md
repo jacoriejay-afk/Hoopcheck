@@ -42,7 +42,8 @@ establish an exact production install.
 
 - Obtain explicit authorization for the production SQL installation before
   applying the immutable-access predecessor and then the DM successor.
-  Preserve the emergency hold and disabled media flags during installation.
+  Keep media flags disabled throughout. The predecessor preserves the emergency
+  hold, and the successor replaces it with restrictive object policies.
 - The group successor is separate. Its first-party route needs the intended
   project binding and server configuration. Confirm the installed client
   switches and deletion, export, and orphan cleanup coverage before enabling
