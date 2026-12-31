@@ -1,5 +1,6 @@
-import { CommunityCardPress } from "./CommunityCardPress";
+import { discussionMemberColor } from "../../../lib/hoopgroups/discussion-presentation";
 import { InstantPressable } from "./InstantPressable";
+import { CommunityCardPress } from "./CommunityCardPress";
 import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import {readGroupActivity,createGroupActivityRefresh,type GroupActivity} from "../src/native/groupActivity";
 import {groupActivityCountText} from "../../../lib/mobile-copy/group-activity-copy";
@@ -142,6 +143,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const [postError,setPostError]=useState("");
   const [postRefresh,setPostRefresh]=useState(0);
   const [composerChannel,setComposerChannel]=useState<string|null>(null);
+  const [quickReplyPost,setQuickReplyPost]=useState<string|null>(null);
   const [accentChannel,setAccentChannel]=useState<string|null>(null);
   const [submitIssue,setSubmitIssue]=useState<{channelId:string;message:string}|null>(null);
   const [loading,setLoading]=useState(true);
@@ -288,6 +290,7 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
   const discussionAuthor=(post:Post)=>post.author_id===userId?"You":"Community member";
   const discussionExcerpt=(post:Post)=>findReplyGif(post.body)?"GIF":post.body.trim().replace(/\s+/g," ").slice(0,120);
   function selectChannel(next:string) {
+    setQuickReplyPost(null);
     if (channel?.id===next||busy) return;
     Keyboard.dismiss();
     setChannelId(next);
@@ -798,45 +801,77 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
       <Ionicons accessible={false} name="chevron-forward" size={18} color={theme.muted}/>
     </CommunityCardPress>;
   }
-  function renderPost(post:Post){
-          const nested = repliesEnabled && post.was_reply === true;
-          const parent = nested && post.reply_to_id && post.reply_to_id!==post.id ? approvedDiscussionPosts.get(post.reply_to_id) : undefined;
-          const own = post.author_id === userId;
-          const approved = post.moderation_status === "approved";
-          return <View key={post.id} testID="hoopgroups-discussion-post"
-            style={{marginStart:nested?12:0,borderStartWidth:nested?2:0,borderStartColor:theme.accent,borderBottomWidth:1,borderBottomColor:theme.border,backgroundColor:sharedCommentVisible&&commentHint===post.id?theme.accentSurface:theme.surface,borderRadius:14,marginHorizontal:4,marginVertical:4,paddingHorizontal:theme.spacing.sm,paddingVertical:theme.spacing.sm,gap:4}}>
-          <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
-            <View accessible={false} style={{width:38,height:38,borderRadius:19,backgroundColor:theme.accentSurface,alignItems:"center",justifyContent:"center"}}>
-              <Ionicons accessible={false} name={own?"person-outline":"people-outline"} color={theme.accentText} size={19}/>
-            </View>
-            <View style={{flex:1,minWidth:0,gap:2}}>
-              <Text style={{color:theme.foreground,...theme.type.ui,fontWeight:"800",fontSize:14}}>{own?"You":"Community member"}</Text>
-              <Text style={{color:theme.muted,fontSize:12}}>{formatNativeDate(language,post.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text>
-            </View>
-            {approved && !own?<Pressable accessibilityRole="button" accessibilityLabel={ct("safety")} onPress={()=>actions(post)}
-              style={({pressed})=>({minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
-              <Ionicons accessible={false} name="ellipsis-horizontal" size={22} color={theme.muted}/>
-            </Pressable>:null}
-          </View>
-          {nested ? (parent ? <Pressable accessibilityRole="button" accessibilityLabel={ct("originalMessage")}
-              onPress={() => jumpToVisiblePost(parent.id)}
-              style={({pressed})=>({minHeight:44,justifyContent:"center",paddingHorizontal:12,paddingVertical:7,borderStartWidth:2,borderStartColor:theme.accent,borderRadius:8,backgroundColor:pressed?theme.accentSurface:theme.elevatedSurface})}>
-              <Text style={{color:theme.accentText,fontWeight:"700"}} numberOfLines={1}>In reply to {discussionAuthor(parent)}</Text>
-              <Text style={{color:theme.muted}} numberOfLines={2}>{discussionExcerpt(parent)}</Text>
-            </Pressable> : <Text style={{color:theme.muted}}>Original message unavailable</Text>) : null}
-          {findReplyGif(post.body)?<ReplyGif body={post.body}/>:<Text style={{...theme.type.body,color:theme.foreground,fontSize:16,lineHeight:24}}>{post.body}</Text>}
-          {ownerWithdrawalEnabled&&own&&(approved||post.moderation_status==="pending")&&channel?<Button secondary disabled={busy||postLoading||Boolean(postError)} onPress={()=>setWithdrawTarget({owner:userId,channel:channel.id,id:post.id})}>Remove my post</Button>:null}
-          {commentActionsEnabled&&approved&&post.reply_to_id&&channel?<GroupReplyActions key={userId+":"+post.id} owner={userId} channel={channel.id} parent={post.reply_to_id} comment={post.id}/>:null}
-          {!approved?<Text style={{color:theme.accentText,fontSize:12}}>Pending review · visible only to you</Text>:null}
-          {approved && repliesEnabled && roleCanPost?<View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
-            <InstantPressable feedbackColor={theme.accentText} feedbackRadius={10} pressedOpacity={0.85} wrapperStyle={{flexDirection:"row",alignItems:"center",gap:7}} accessibilityRole="button" accessibilityState={{disabled:busy}} disabled={busy}
-              style={({pressed})=>({minHeight:44,flexDirection:"row",alignItems:"center",gap:7,paddingHorizontal:9,borderRadius:10,backgroundColor:pressed?theme.accentSurface:"transparent",opacity:busy?.5:1})}
-              onPress={()=>{setReply(post.id);setComposerChannel(channel.id);}}>
-              <Ionicons accessible={false} name="chatbubble-outline" size={18} color={theme.accentText}/>
-              <Text style={{color:theme.accentText,fontWeight:"800"}}>Reply</Text>
-            </InstantPressable>
-          </View>:null}
-        </View>;  }
+  function renderPost(post:Post) {
+    const nested = repliesEnabled && post.was_reply === true;
+    const parent = nested && post.reply_to_id && post.reply_to_id!==post.id ? approvedDiscussionPosts.get(post.reply_to_id) : undefined;
+    const own = post.author_id === userId;
+    const approved = post.moderation_status === "approved";
+    const canReply=Boolean(approved && repliesEnabled && roleCanPost && channel);
+    const quickOpen=quickReplyPost===post.id;
+    return <View key={post.id} testID="hoopgroups-discussion-post"
+      style={{marginStart:nested?12:0,borderStartWidth:nested?2:0,marginHorizontal:4,marginVertical:5,borderRadius:19,
+        borderWidth:1,borderColor:sharedCommentVisible&&commentHint===post.id?theme.accent:theme.border,
+        borderTopWidth:3,borderTopColor:accent(selected?.accent_color||"orange"),borderStartColor:theme.accent,
+        backgroundColor:own?theme.accentSurface:theme.surface, padding:12,gap:9}}>
+      <View style={{flexDirection:"row",alignItems:"center",gap:10}}>
+        <View accessible={false} style={{width:40,height:40,borderRadius:14,backgroundColor:discussionMemberColor(post.author_id),
+          alignItems:"center",justifyContent:"center"}}>
+          <Ionicons accessible={false} name={own?"person-outline":"basketball-outline"} size={22} color="#ffffff"/>
+        </View>
+        <View style={{flex:1,minWidth:0,gap:2}}>
+          <Text style={{color:theme.foreground,...theme.type.ui,fontWeight:"800",fontSize:15}}>{own?"You":"Community member"}</Text>
+          <Text style={{color:theme.muted,fontSize:12}}>{formatNativeDate(language,post.created_at,{dateStyle:"medium",timeStyle:"short"})}</Text>
+        </View>
+        {approved && !own?<Pressable accessibilityRole="button" accessibilityLabel={ct("safety")} onPress={()=>actions(post)}
+          style={({pressed})=>({minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center",borderRadius:22,backgroundColor:pressed?theme.accentSurface:"transparent"})}>
+          <Ionicons accessible={false} name="ellipsis-horizontal" size={22} color={theme.muted}/>
+        </Pressable>:null}
+      </View>
+      {nested?(parent?<Pressable accessibilityRole="button" accessibilityLabel={ct("originalMessage")}
+        onPress={()=>jumpToVisiblePost(parent.id)}
+        style={({pressed})=>({minHeight:44,justifyContent:"center",paddingHorizontal:10,paddingVertical:7,
+          borderStartWidth:3,borderStartColor:theme.accent,borderRadius:10,backgroundColor:pressed?theme.accentSurface:theme.elevatedSurface})}>
+        <Text style={{color:theme.accentText,fontWeight:"700",fontSize:12}} numberOfLines={1}>In reply to {discussionAuthor(parent)}</Text>
+        <Text style={{color:theme.muted,fontSize:13}} numberOfLines={2}>{discussionExcerpt(parent)}</Text>
+      </Pressable>:<Text style={{color:theme.muted}}>Original message unavailable</Text>):null}
+      {findReplyGif(post.body)?<ReplyGif body={post.body}/>:<Text style={{...theme.type.body,color:theme.foreground,fontSize:16,lineHeight:24}}>{post.body}</Text>}
+      {!approved?<Text style={{color:theme.accentText,fontSize:12,fontWeight:"700"}}>Pending review · visible only to you</Text>:null}
+      {approved?<View style={{flexDirection:"row",flexWrap:"wrap",alignItems:"center",gap:7,borderTopWidth:1,borderColor:theme.border,paddingTop:5}}>
+        {approved && repliesEnabled && roleCanPost?<View style={{flexDirection:"row",alignItems:"center",gap:7}}>
+        {canReply?<InstantPressable feedbackColor={theme.accentText} feedbackRadius={22} pressedOpacity={0.85} wrapperStyle={{flexDirection:"row",alignItems:"center",gap:6}} accessibilityRole="button" accessibilityState={{disabled:busy}} disabled={busy}
+          style={({pressed})=>({minHeight:44,flexDirection:"row",alignItems:"center",gap:6,paddingHorizontal:11,borderRadius:22,
+            backgroundColor:pressed?theme.accentSurface:theme.elevatedSurface})}
+          onPress={()=>{setQuickReplyPost(null);setReply(post.id);setComposerChannel(channel!.id);}}>
+          <Ionicons accessible={false} name="chatbubble-outline" size={17} color={theme.accentText}/>
+          <Text style={{color:theme.accentText,fontWeight:"800",fontSize:13}}>{ft("Reply")}</Text>
+        </InstantPressable>:null}
+        {canReply&&!draft&&!replyId?<Pressable accessibilityRole="button" accessibilityLabel="Quick reply with emoji"
+          accessibilityState={{expanded:quickOpen,disabled:busy}} disabled={busy}
+          onPress={()=>setQuickReplyPost(quickOpen?null:post.id)}
+          style={({pressed})=>({minHeight:44,minWidth:44,alignItems:"center",justifyContent:"center",borderRadius:22,
+            backgroundColor:quickOpen||pressed?theme.accentSurface:theme.elevatedSurface})}>
+          <Ionicons accessible={false} name="happy-outline" size={21} color={theme.accentText}/>
+        </Pressable>:null}
+        </View>:null}
+        {ownerWithdrawalEnabled&&own&&channel?<Pressable accessibilityRole="button" disabled={busy||postLoading||Boolean(postError)}
+          onPress={()=>setWithdrawTarget({owner:userId,channel:channel.id,id:post.id})}
+          style={{minHeight:44,justifyContent:"center",paddingHorizontal:8}}>
+          <Text style={{color:theme.accentText,fontWeight:"700",fontSize:13}}>Remove my post</Text>
+        </Pressable>:null}
+      </View>:null}
+      {quickOpen&&canReply&&!draft&&!replyId?<View accessibilityLabel="Choose an emoji to start a reply" style={{flexDirection:"row",flexWrap:"wrap",gap:7}}>
+        {groupPostAccents.map(item=><Pressable key={item.emoji} accessibilityRole="button" accessibilityLabel={item.label}
+          disabled={busy} onPress={()=>{setDraft(appendGroupPostAccent("",item.emoji));setReply(post.id);setComposerChannel(channel!.id);setQuickReplyPost(null);}}
+          style={({pressed})=>({minWidth:44,minHeight:44,borderRadius:22,alignItems:"center",justifyContent:"center",backgroundColor:pressed?theme.accentSurface:theme.input})}>
+          <Text accessible={false} style={{fontSize:22}}>{item.emoji}</Text>
+        </Pressable>)}
+        <Text style={{alignSelf:"center",fontSize:12,color:theme.muted}}>Start a reply</Text>
+      </View>:null}
+      {commentActionsEnabled&&approved&&post.reply_to_id&&channel?<GroupReplyActions key={userId+":"+post.id} owner={userId} channel={channel.id} parent={post.reply_to_id} comment={post.id}/>:null}
+      {post.moderation_status==="pending"&&ownerWithdrawalEnabled&&own&&channel?<Button secondary disabled={busy||postLoading||Boolean(postError)}
+        onPress={()=>setWithdrawTarget({owner:userId,channel:channel.id,id:post.id})}>Remove my post</Button>:null}
+    </View>;
+  }
   return <KeyboardAvoidingView testID="hoopgroups-keyboard-frame" style={{flex:1,minHeight:0}} keyboardVerticalOffset={Platform.OS==="ios"?headerHeight:0} behavior={Platform.OS==="ios"?"padding":undefined}><ConversationList accessibilityLabel={showDirectory?"Community directory":undefined} listRef={list} key={showDirectory?"directory":channel?.id??"community-detail"} rows={rows}
     rowKey={row=>row.kind==="space"?"space:"+row.space.id:"post:"+row.post.id} itemType={row=>row.kind}
     renderRow={row=>row.kind==="space"?renderSpace(row.space):renderPost(row.post)}
@@ -1000,8 +1035,14 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     </>}
 </View>}
     footer={<View style={{direction,gap:9}}>
-       {selected&&member&&channel&&(!offline||(!privateAccessEnabled&&Boolean(outbox)))?<View style={{gap:10,padding:12,borderRadius: 0,borderBottomWidth: 1,borderColor:theme.border,backgroundColor: "transparent"}}>
-        {!posts.length&&(!postLoading&&!postError&&postSnapshot?.channelId===channel.id?<Text style={{color:theme.muted,marginVertical:12}}>No approved messages yet.</Text>:null)}
+       {selected&&member&&channel&&(!offline||(!privateAccessEnabled&&Boolean(outbox)))?<View style={{gap:10,padding:12,borderRadius:16,backgroundColor: "transparent"}}>
+        {!posts.length&&(!postLoading&&!postError&&postSnapshot?.channelId===channel.id?<View style={{alignItems:"center",paddingVertical:24,paddingHorizontal:12,gap:7,borderWidth:1,borderColor:theme.border,borderRadius:19,backgroundColor:theme.surface}}>
+          <View accessible={false} style={{width:48,height:48,borderRadius:16,alignItems:"center",justifyContent:"center",backgroundColor:theme.accentSurface}}>
+            <Ionicons name="basketball-outline" size={25} color={theme.accentText}/>
+          </View>
+          <Text style={{color:theme.foreground,fontSize:16,fontWeight:"800",textAlign:"center"}}>Start the conversation</Text>
+          <Text style={{color:theme.muted,fontSize:13,textAlign:"center"}}>Approved posts will appear here.</Text>
+        </View>:null)}
         {saved&&!submitError?<View accessibilityLiveRegion="polite" style={{gap:6}}>
           <Text style={{color:theme.foreground}}>{posts.some(post=>post.id===saved.id)?"Saved copy for this message":saved.body}</Text>
           <Text style={{color:theme.muted}}>{delivering?"Submitting…":offline?"Queued until you reconnect":"Saved on this device · delivery unconfirmed"}</Text>
@@ -1023,8 +1064,10 @@ function ScopedHoopGroups({userId,offline,role,inviteSlug,invitationHint,discuss
     </View>:null}
     {composerVisible&&channel&&!composerOpen?<Pressable testID="hoopgroups-open-composer" accessibilityRole="button"
       disabled={!canCompose} onPress={()=>setComposerChannel(channel.id)}
-      style={{minHeight:48,flexDirection:"row",direction,alignItems:"center",gap:8,marginHorizontal:theme.spacing.md,marginVertical:5,paddingHorizontal:12,borderRadius:14,backgroundColor:theme.accentSurface}}>
-      <Ionicons name="create-outline" accessible={false} size={19} color={theme.accentText}/>
+      style={({pressed})=>({minHeight:50,flexDirection:"row",direction,alignItems:"center",gap:10,marginHorizontal:theme.spacing.md,marginVertical:5,paddingHorizontal:14,borderRadius:25,backgroundColor:theme.accentSurface,opacity:pressed?0.8:1})}>
+      <View style={{width:32,height:32,borderRadius:16,backgroundColor:theme.surface,alignItems:"center",justifyContent:"center"}}>
+        <Ionicons name="create-outline" accessible={false} size={18} color={theme.accentText}/>
+      </View>
       <Text style={{flex:1,color:theme.accentText,fontWeight:"800"}}>{draft||replyId?"Continue draft":ft("Join the discussion")}</Text>
     </Pressable>:null}
     {composerVisible&&channel&&composerOpen?<View testID="hoopgroups-composer" style={{direction,paddingHorizontal:theme.spacing.md,paddingVertical:8,borderTopWidth:1,borderColor:theme.border,gap:5,backgroundColor:theme.surface}}>
@@ -1076,9 +1119,11 @@ function GroupReplyActions({owner,channel,parent,comment}:{owner:string;channel:
  const row=checks.rows[comment];
  async function share(){const url=groupCommentUrl(channel,parent,comment);if(url)try{await guardNativeExternalAction(()=>Share.share({message:url}));}catch{setNotice("Could not share comment.");}}
  return <View style={{flexDirection:"row",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-  <InstantPressable feedbackColor={theme.accentText} feedbackRadius={12} pressedOpacity={0.85} accessibilityRole="button" accessibilityLabel="Check comment" accessibilityState={{selected:row?.checked,disabled:checks.pending[comment]}} disabled={checks.pending[comment]} onPress={()=>void checks.toggle(comment)} style={{minHeight:44,minWidth:44,justifyContent:"center"}}><Text style={{color:theme.accentText}}>✓ {row?.total||""}</Text></InstantPressable>
-  <InstantPressable feedbackColor={theme.accentText} feedbackRadius={12} pressedOpacity={0.85} accessibilityRole="button" accessibilityLabel="Share comment" onPress={()=>void share()} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText}}>Share</Text></InstantPressable>
+  <InstantPressable feedbackColor={theme.accentText} feedbackRadius={22} pressedOpacity={0.85} accessibilityRole="button" accessibilityLabel="Check comment" accessibilityState={{selected:row?.checked,disabled:checks.pending[comment]}} disabled={checks.pending[comment]} onPress={()=>void checks.toggle(comment)} style={({pressed})=>({minHeight:44,flexDirection:"row",alignItems:"center",gap:5,paddingHorizontal:10,borderRadius:22,
+    backgroundColor:row?.checked||pressed?theme.accentSurface:theme.elevatedSurface})}><Text style={{color:theme.accentText,fontWeight:"700"}}>✓ Check{row?.total?" · "+row.total:""}</Text></InstantPressable>
+  <InstantPressable feedbackColor={theme.accentText} feedbackRadius={12} pressedOpacity={0.85} accessibilityRole="button" accessibilityLabel="Share comment" onPress={()=>void share()} style={{minHeight:44,justifyContent:"center",paddingHorizontal:8}}><Text style={{color:theme.accentText,fontWeight:"700"}}>Share</Text></InstantPressable>
   {(notice||checks.failure)?<Text accessibilityLiveRegion="polite" style={{color:theme.muted}}>{notice||"Check not confirmed."}</Text>:null}
  </View>;
 }
+
 
