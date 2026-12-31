@@ -300,8 +300,10 @@ const freezeAllWrites: Effect = async (lease, key) => {
 
 // F5 (owner decision 2026-12-25, F5-20261225): step 5 confirms only on a
 // durable retention proof under this retention policy — never on the
-// count-only inventory. Counsel confirmation of the seven-year period is
-// required before production activation of this path.
+// count-only inventory. The owner removed the discretionary counsel and
+// accounting sign-off gate on 2026-12-31. See the amendment in
+// docs/account-deletion-billing-retention-f5-decision-2026-12-25.md.
+// This does not establish provider evidence or legal compliance.
 const BILLING_RETENTION_POLICY_VERSION = "hoopcheck-billing-retention-v1-owner-approved-20261225";
 const BILLING_RETENTION_RULE = "F5-20261225";
 

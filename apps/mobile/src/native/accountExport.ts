@@ -27,6 +27,7 @@ function validCommentMediaRecord(value: Record<string,unknown>){
 export function validateExportResponse(value:unknown,action:ExportAction,job:string,after:number,now=Date.now(),commentMediaV9=false,privateChatV10=false):ExportResult{
  if(!["request","status","cancel","download"].includes(action)||!uuid.test(job)||!Number.isSafeInteger(after)||after<0||(action!=="download"&&after!==0)||!Number.isFinite(now))throw Error("Invalid export response context.");
  if(!object(value)||typeof value.id!=="string"||!uuid.test(value.id)||(action!=="request"&&value.id!==job)||!knownScope(value.scope,commentMediaV9,privateChatV10)||value.complete!==false||typeof value.row_count!=="number"||!Number.isSafeInteger(value.row_count)||value.row_count<0||value.row_count>1000000)throw Error("Export response unavailable.");
+ if((commentMediaV9&&privateChatV10)||(privateChatV10&&value.scope!==PRIVATE_CHAT_EXPORT_SCOPE&&value.scope!=="owned-records-v5-comment-checks"))throw Error("Export response unavailable.");
  const common={id:value.id,scope:value.scope,complete:false as const,row_count:value.row_count};
  if(action!=="download"){
   if(typeof value.state!=="string"||!states.includes(value.state as State)||!(value.expires_at===null||typeof value.expires_at==="string"&&Number.isFinite(Date.parse(value.expires_at))))throw Error("Export response unavailable.");
