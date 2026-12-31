@@ -6,11 +6,28 @@ import {createReviewSupabaseFetch} from './src/lib/reviewSupabaseFetch';
 import {readReviewSession} from '../../lib/auth/apple-review-context';
 import {useNativeCaptcha} from './components/NativeCaptcha';
 
+// The isolated sign-in screen can only authenticate, verify the user and
+// end its own session. The shared transport retains its additional review
+// capabilities for other contexts, so enforce this narrower boundary here.
+export function isolatedAuthFetch(database:string,transport:typeof fetch):typeof fetch {
+ return async(input,init)=>{
+  const raw=typeof input==='string'?input:input instanceof URL?input.href:input.url;
+  const url=new URL(raw);
+  const method=(init?.method??(input instanceof Request?input.method:'GET')).toUpperCase();
+  const password=url.pathname==='/auth/v1/token'&&method==='POST'&&url.search==='?grant_type=password';
+  const user=url.pathname==='/auth/v1/user'&&method==='GET'&&!url.search;
+  const localLogout=url.pathname==='/auth/v1/logout'&&method==='POST'&&url.search==='?scope=local';
+  if(url.origin!==database||url.username||url.password||url.hash||!(password||user||localLogout))
+   throw Error('This action is unavailable in isolated sign-in.');
+  return transport(input,init);
+ };
+}
+
 const runtime=nativeEnvironment();
 if(runtime.mode!=='apple-review'||!runtime.review||!runtime.supabaseKey)throw Error('Isolated review unavailable');
 const context=runtime.review;
 const client=createClient(context.database,runtime.supabaseKey,{
- global:{fetch:createReviewSupabaseFetch(runtime)},
+ global:{fetch:isolatedAuthFetch(context.database,createReviewSupabaseFetch(runtime))},
  auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}
 });
 

@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {runInNewContext} from 'node:vm';
+import {stripTypeScriptTypes} from 'node:module';
 import {planOverlay as plan,verifyAttestation} from './materialize.mjs';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');
@@ -23,7 +24,7 @@ test('approved attestation and exact source preimages are required',()=>{
  assert.throws(()=>planOverlay(files,'main'));
  assert.throws(()=>plan(files,revision,signInSource+'\n// altered'));
 });
-test('isolated overlay has no production build, submit, project or update configuration',()=>{
+test('isolated overlay pins only the dedicated project and has no production build, submit or update configuration',()=>{
  const out=planOverlay(files,revision);
  const pkg=JSON.parse(out[paths[0]]),app=JSON.parse(out['apps/mobile/app.json']).expo;
  const eas=JSON.parse(out['apps/mobile/eas.json']);
@@ -32,14 +33,16 @@ test('isolated overlay has no production build, submit, project or update config
  assert.equal(app.android.package,'online.hoopcheck.app.reviewisolated');
  assert.equal(app.updates.enabled,false);
  assert.equal(app.ios.associatedDomains,undefined);assert.equal(app.ios.entitlements,undefined);
- assert.equal(app.android.intentFilters,undefined);assert.equal(app.extra,undefined);assert.equal(app.owner,undefined);
+ assert.equal(app.android.intentFilters,undefined);assert.deepEqual(app.extra,{eas:{projectId:'34dd928a-c4df-4d01-ba47-e7614814b4ad'}});assert.equal(app.owner,undefined);
  assert.deepEqual(Object.keys(eas.build),['app-review-isolated']);assert.equal(eas.submit,undefined);
  assert.equal(eas.cli.appVersionSource,'local');
  const config=out['apps/mobile/app.config.js'];
- for(const env of [{EAS_BUILD_PROFILE:'production'},{EAS_BUILD:'true'},{EAS_BUILD_PROFILE:'app-review-isolated'}]){
+ for(const [env,appConfig] of [[{EAS_BUILD_PROFILE:'production'},app],[{EAS_BUILD:'true'},{...app,extra:undefined}],[{EAS_BUILD_PROFILE:'app-review-isolated'},{...app,extra:{eas:{projectId:'62f822cb-ab9a-42ba-8456-007d2822ef70'}}}]]){
   const moduleState={exports:{}};runInNewContext(config,{module:moduleState,process:{env}});
-  assert.throws(()=>moduleState.exports({config:app}));
+  assert.throws(()=>moduleState.exports({config:appConfig}));
  }
+ const isolatedState={exports:{}};runInNewContext(config,{module:isolatedState,process:{env:{EAS_BUILD:'true',EAS_BUILD_PROFILE:'app-review-isolated'}}});
+ assert.equal(isolatedState.exports({config:app}),app);
  const moduleState={exports:{}};runInNewContext(config,{module:moduleState,process:{env:{}}});
  assert.equal(moduleState.exports({config:app}),app);
  assert.match(out['apps/mobile/src/lib/runtimeEnvironmentCore.ts'],/finalAttestationSha256/);
@@ -113,4 +116,33 @@ test('the auth-only screen does not persist credentials and ends only the curren
  assert.doesNotMatch(source,/SecureStore|scope:'global'|scope:'others'/);
  assert.match(source,/signOut\(\{scope:'local'\}\)/);
  assert.match(source,/auth\.getUser\(session\.access_token\)/);
+});
+
+test('isolated sign-in transport permits only password login, user verification and local logout',async()=>{
+ const source=readFileSync(resolve(root,'ops/app-review-native-isolated/sign-in.template.txt'),'utf8');
+ const start=source.indexOf('export function isolatedAuthFetch('),end=source.indexOf('\nconst runtime=');
+ assert.ok(start>=0&&end>start);
+ const js=stripTypeScriptTypes(source.slice(start,end));
+ const {isolatedAuthFetch}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+ assert.match(source,/isolatedAuthFetch\(context\.database,createReviewSupabaseFetch\(runtime\)\)/);
+ const database='https://oibsppyngtbfaitlxlvl.supabase.co',calls=[];
+ const fetcher=isolatedAuthFetch(database,async(input,init)=>{calls.push([input,init]);return new Response(null,{status:204});});
+ for(const [path,method] of [['/auth/v1/token?grant_type=password','POST'],['/auth/v1/user','GET'],['/auth/v1/logout?scope=local','POST']]){
+  await fetcher(database+path,{method});
+ }
+ assert.equal(calls.length,3);
+ for(const [path,method] of [
+  ['/auth/v1/token?grant_type=refresh_token','POST'],['/auth/v1/logout','POST'],
+  ['/auth/v1/logout?scope=global','POST'],['/auth/v1/logout?scope=others','POST'],
+  ['/auth/v1/logout?scope=local&scope=global','POST'],['/auth/v1/user','PUT'],
+  ['/rest/v1/rpc/confirm_active_account_session','POST'],['/rest/v1/rpc/app_review_own_profile_read','POST'],
+  ['/rest/v1/rpc/app_review_directory_read','POST'],['/rest/v1/rpc/app_review_home_text_feed_read','POST'],
+  ['/storage/v1/object/test','GET'],['https://other.example/auth/v1/user','GET']
+ ]){
+  const url=path.startsWith('https:')?path:database+path;
+  await assert.rejects(fetcher(url,{method}));
+ }
+ assert.equal(calls.length,3);
+ await fetcher(new Request(database+'/auth/v1/user'));
+ assert.equal(calls.length,4);
 });

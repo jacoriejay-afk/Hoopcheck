@@ -15,10 +15,9 @@ No Vercel bypass, service key, password or session is embedded.
 
 The generated app has a separate bundle ID and scheme, no production EAS
 project, production build/submit profiles, associated domains, push entitlement,
-Sentry integration or OTA updates. EAS builds are deliberately blocked until a
-separately provisioned and reviewed isolated EAS project ID is pinned in the
-source. The production project ID is explicitly rejected. A separate signing
-identity/provisioning and build authorization are required.
+Sentry integration or OTA updates. The dedicated Expo project ID is pinned in the source and requires independent
+review before use. The production project ID is explicitly rejected. A separate
+signing identity/provisioning and build authorization are required.
 
 Run disconnected source checks with
 
