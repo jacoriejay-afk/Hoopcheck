@@ -193,7 +193,7 @@ function VerificationContent({ owner, role }: { owner: string; role: string }) {
   useEffect(() => { if (active && !locked.current) setBusy(false); }, [active]);
   const identityNeedsAction = status !== "verified" && status !== "processing";
   return <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" style={{ flex: 1, backgroundColor: t.background }} contentContainerStyle={{ direction:nativeDirection(language),width:"100%",maxWidth:680,alignSelf:"center",padding:t.spacing.lg,paddingBottom:120,gap:t.spacing.lg }}>
-    <Text accessibilityRole="header" style={{ ...t.type.title, color: t.foreground }}>{ft("Verification Center")}</Text>
+    <Text accessibilityRole="header" style={{ ...t.type.title, color: t.foreground }}>{ft("Identity verification")}</Text>
     <Text style={{ ...t.type.ui, ...t.type.body, color: t.muted }}>Verify your identity, share your basketball credentials, and track your result.</Text>
     <GlassCard>
       <Text accessibilityRole="header" style={{ ...t.type.ui, ...t.type.section, color: t.foreground }}>1. Verify identity</Text>
