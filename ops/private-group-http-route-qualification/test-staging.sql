@@ -387,10 +387,11 @@ BEGIN
    OR NOT EXISTS(SELECT FROM hoopcheck_private_group.messages AS message_row
       WHERE message_row.group_id=permit.group_id AND message_row.id=permit.message_id
        AND message_row.sender_id=permit.owner_id AND message_row.body='Temporary signed-route qualification fixture')
-   OR EXISTS(SELECT FROM hoopcheck_private_group.media AS media_row WHERE media_row.group_id=permit.group_id
-      AND (media_row.id<>permit.media_id OR media_row.owner_id<>permit.owner_id
-       OR media_row.message_id<>permit.message_id OR media_row.path<>permit.owner_id::text||'/'||permit.media_id::text||'.jpg'
-       OR media_row.mime<>'image/jpeg' OR media_row.bytes<>8))
+   OR EXISTS(SELECT FROM hoopcheck_private_group.media AS media_row
+      WHERE media_row.id<>permit.media_id OR media_row.group_id<>permit.group_id
+       OR media_row.owner_id<>permit.owner_id OR media_row.message_id<>permit.message_id
+       OR media_row.path<>permit.owner_id::text||'/'||permit.media_id::text||'.jpg'
+       OR media_row.mime<>'image/jpeg' OR media_row.bytes<>8)
    OR EXISTS(SELECT FROM hoopcheck_private_group.groups AS group_row
       WHERE group_row.creator_id IN (permit.owner_id,permit.outsider_id) AND group_row.id<>permit.group_id)
    OR EXISTS(SELECT FROM hoopcheck_private_group.members AS member_row
