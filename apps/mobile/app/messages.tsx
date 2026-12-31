@@ -29,6 +29,8 @@ import { hoopChatGroupLinksEnabled } from "../src/native/hoopChatGroupLinks";
 import { useHoopChatMailbox } from "../src/native/useHoopChatMailbox";
 import { invalidateHoopChatUnread } from "../src/native/useHoopChatUnread";
 import { GlassSurface } from "../components/GlassSurface";
+import { CourtCardPress } from "../components/CourtCardPress";
+import { InstantPressable } from "../components/InstantPressable";
 import { useMotionSetting } from "../src/motion/Provider";
 import { inboxView, transcriptLayout } from "../src/native/hoopChatPresentation";
 import { messagingCopy } from "../../../lib/mobile-copy/messaging-copy";
@@ -767,8 +769,8 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
   function inboxRow(row:ContactRequest){
             const latest=previews.get(row.id);
             const unread=syncedCounts?.get(row.id) ?? 0;
-            return <Pressable key={row.id} testID="hoopchat-conversation-row" accessibilityRole="button" accessibilityState={{selected:row.id===selectedId}}
-              accessibilityLabel={`Open ${name(row)} conversation${unread ? `, ${unread>99?"99+":unread} unread` : ""}`} disabled={sending} onPress={()=>{haptic("tab");setSelectedId(row.id);setOpenedMode(mode);setOpenedId(row.id);}}
+            return <CourtCardPress feedbackRadius={theme.radius.card} key={row.id} testID="hoopchat-conversation-row" accessibilityRole="button" accessibilityState={{selected:row.id===selectedId}}
+              accessibilityLabel={`Open ${name(row)} conversation${unread ? `, ${unread>99?"99+":unread} unread` : ""}`} disabled={sending} onPress={()=>{setSelectedId(row.id);setOpenedMode(mode);setOpenedId(row.id);}}
               style={({pressed})=>({paddingVertical:10,paddingHorizontal:10,minHeight:70,flexDirection:"row",alignItems:"center",borderColor:unread>0?theme.accent:theme.border,borderWidth:StyleSheet.hairlineWidth,borderRadius:theme.radius.card,borderCurve:"continuous",gap:theme.spacing.md,backgroundColor:pressed||unread>0?theme.accentSurface:theme.surface,opacity:sending?.6:1})}>
               <ProfileAvatar name={name(row)} url={publicAvatar(row)} size={47}/>
               <View style={{flex:1,minWidth:0,gap:3}}>
@@ -783,7 +785,7 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
                 <Text numberOfLines={1} style={{color:unread>0?theme.foreground:theme.muted,...type("label",latest?.body||row.message||"No messages yet")}}>{latest?.body||row.message||"No messages yet"}</Text>
               </View>
               {unread>0?<View style={{minWidth:23,minHeight:23,borderRadius:12,paddingHorizontal:5,alignItems:"center",justifyContent:"center",backgroundColor:theme.button}}><Text style={{color:theme.onButton,fontWeight:"800",fontSize:11}}>{unread>99?"99+":unread}</Text></View>:null}
-            </Pressable>;
+            </CourtCardPress>;
  }
   function transcriptRow({item,dayLabel,unreadStart,groupStart,groupEnd}:typeof transcript[number],measuring:boolean){
           if(!selected)return null;
@@ -898,8 +900,8 @@ function LegacyMessagesScreen({ embedded = false, mode = "all" }: { embedded?: b
       </View>:null}
       {privateNativeGroupsEnabled&&!opened&&mode==="all"&&userId?<Button secondary onPress={()=>{if(privateGroupsOpen&&params.groupNotice!==undefined)router.setParams({groupNotice:undefined});setPrivateGroupsOpen(value=>!value);}}>{privateGroupsOpen?"Back to HoopChat":"Open private group chats"}</Button>:null}
       {!opened&&mode==="all"&&userId?<View accessibilityRole="tablist" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
-        {(["all",...(hasUnread?["unread" as const]:[]),"requests",...(mailbox.mailbox.archived.length||effectiveFilter==="archived"?["archived" as const]:[]),...(hoopChatGroupLinksEnabled?["groups" as const]:[])] as const).map(key=><Pressable key={key} accessibilityRole="tab" accessibilityLabel={key==="all"?ft("Inbox"):words[key]} accessibilityState={{selected:effectiveFilter===key}}
-          onPress={()=>{haptic("tab");setFilter(key);}} style={({pressed})=>({minHeight:44,paddingHorizontal:14,alignItems:"center",justifyContent:"center",opacity:pressed?.7:1,borderRadius:22,backgroundColor:effectiveFilter===key?theme.accentSurface:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:effectiveFilter===key?theme.accent:theme.border})}><Text style={{color:effectiveFilter===key?theme.accentText:theme.foreground,...type("action",key==="all"?ft("Inbox"):words[key])}}>{key==="all"?ft("Inbox"):words[key]}</Text></Pressable>)}
+        {(["all",...(hasUnread?["unread" as const]:[]),"requests",...(mailbox.mailbox.archived.length||effectiveFilter==="archived"?["archived" as const]:[]),...(hoopChatGroupLinksEnabled?["groups" as const]:[])] as const).map(key=><InstantPressable key={key} feedbackColor={theme.accentText} feedbackRadius={22} pressedOpacity={0.85} accessibilityRole="tab" accessibilityLabel={key==="all"?ft("Inbox"):words[key]} accessibilityState={{selected:effectiveFilter===key}}
+          hapticKind="tab" onPress={()=>setFilter(key)} style={({pressed})=>({minHeight:44,paddingHorizontal:14,alignItems:"center",justifyContent:"center",opacity:pressed?.7:1,borderRadius:22,backgroundColor:effectiveFilter===key?theme.accentSurface:theme.surface,borderWidth:StyleSheet.hairlineWidth,borderColor:effectiveFilter===key?theme.accent:theme.border})}><Text style={{color:effectiveFilter===key?theme.accentText:theme.foreground,...type("action",key==="all"?ft("Inbox"):words[key])}}>{key==="all"?ft("Inbox"):words[key]}</Text></InstantPressable>)}
       </View>:null}
       {error?<Text accessibilityRole="alert" style={{color:theme.accentText}}>{error}</Text>:null}
       {!opened&&storyPhoto?<View style={{padding:12,gap:5,backgroundColor:theme.accentSurface,borderRadius:theme.radius.control}}>
