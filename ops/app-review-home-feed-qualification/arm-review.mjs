@@ -200,6 +200,7 @@ export function createProtectedReviewAdapter({db,actors,anonKey,fetchImpl,verify
     // binding; on ambiguity runner finally uses the durable armed record.
     // Reread the environment-scoped pin before signing; drift triggers finally restoration.
     const currentPin=await verify(i);
+    check(currentPin.deploymentId===originPin.deploymentId&&currentPin.preapprovalSha256===originPin.preapprovalSha256&&currentPin.approvalSha256===originPin.approvalSha256);
     await lease(i,r,actors,key,anonKey,fetchImpl,currentPin);
     return receipt(i,'armed',{scopeSha256:armed.ordinarySha256,exactReviewedSql:true,exactSignedLeaseBound:true,onlyApprovedResources:true,expiryFenceVerified:true,restorePlanSha256:r.restorationSha256});
    }finally{key.fill(0);}
