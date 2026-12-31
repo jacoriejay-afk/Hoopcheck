@@ -98,18 +98,38 @@ Configure the exact protected GitHub environment's variables
 runtime preapproval). The existing immutable permit's `api_origin`,
 `origin_reviewed`, `origin_approval_sha256` bind the final receipt, preserving
 its owner-approved independent evidence. No schema widening is needed.
-The new source-only workflow candidate also requires a separately approved
+The source-only workflow candidate also requires a separately approved
 least-privilege, short-lived, dedicated Vercel Management API read credential
 in the exact environment secret `HC_APP_REVIEW_VERCEL_READ_TOKEN`; no broad
 team credential may be substituted, and absent/insufficient scope holds.
-Do not install or create any credential from this source change.
+In addition, the exact protected workflow requires the separately authorized
+project-only deployment-protection automation bypass
+`HC_APP_REVIEW_VERCEL_PROTECTION_BYPASS`. It is sent only to the independently
+attested immutable generated host, not the alias, Vercel management API or
+Supabase. Do not create or install either credential from this source change;
+no wider team credential or bypass is accepted as a substitute.
 
 Before preflight, reserve, arm and again immediately before lease issuance,
 the protected runner fetches the exact scoped GitHub variables, checks the
 two digests and all packet bindings, obtains the real Vercel deployment and
 manifest bytes, checks the immutable deployment is READY Preview and the
-dedicated project remains unlinked and protected for all URLs, and re-reads
-the live alias mapping last. The final pin must match the immutable ledger.
+dedicated project remains unlinked and protected for all URLs, a protected
+bodyless HEAD readiness challenge to the existing Home/Feed path on the
+immutable generated URL, and re-reads the live alias mapping last.
+The isolated proxy terminates only that exact HEAD request without invoking
+any ordinary handler, Auth, database, provider, or session creation. It compares
+the **actual runtime** preapproval environment value with the independent
+preapproval digest, checks Vercel's actual project/deployment ID and generated
+host, Test URL, Sandbox environment, exact alias values and independently pinned
+hashes of the actual modern Test credentials. It returns only the fresh random
+challenge after all checks succeed. The runner requires exact response URL,
+204, bodyless, no redirect, no-store and matching nonce. A stale, missing,
+wrong or merely nonzero runtime digest cannot authorize a lease. The challenge
+never sets or signs a lease, leaks key values, or bypasses application Auth on
+any other method/path; data gates may remain dark. The existing eight route
+files and their signed data-reading rules remain unchanged; the updated
+isolated proxy source must be pinned in the next independently reviewed
+materialized artifact. No new hosted deployment is required to review source. The final pin must match the immutable ledger.
 A wrong deployment, changed alias, redirect, absent manifest, configuration
 attestation mismatch or unavailable provider holds; post-arm drift enters the
 existing durable restoration path without issuing a lease. Recovery never

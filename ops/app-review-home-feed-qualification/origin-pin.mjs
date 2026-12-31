@@ -2,7 +2,7 @@
 // before deployment; the immutable permit binds the FINAL attestation digest,
 // which includes the new deployment ID and that very same preapproval digest.
 // Never allow an alias, unsigned JSON, or a previously reviewed dark build alone.
-import {createHash} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
 const ENV_ID='32702899597', ENV_PATH='/environments/hoopcheck-app-review-isolated';
 const PROJECT='oibsppyngtbfaitlxlvl', TEAM='team_0qCKtROqKm5CDZQcPw2IKPUt';
 const VERCEL_PROJECT='prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz';
@@ -53,8 +53,36 @@ function assertAlias(a,final){
   (a.deployment===undefined||a.deployment?.id===final.deploymentId&&a.deployment?.url===final.deploymentHost)&&
   a.redirect===null&&a.deletedAt===null);
 }
-async function verifyLive(get,pre,final){
- check(typeof get==='function');
+// Direct, protected HEAD to the immutable generated host (never the alias,
+// management API, caller-supplied host or a redirect). No Test credentials,
+// JWT, cohort proof, body or database interaction. The dedicated runtime
+// must match the actual environment's digest and Test key hashes before
+// it echoes a fresh random challenge. A stale/blocked response cannot pass.
+export function protectedRuntimeProbe(fetchImpl,bypassToken){
+ return async (pre,final,preapprovalSha256)=>{
+  check(typeof fetchImpl==='function'&&typeof bypassToken==='string'&&bypassToken.length>=24&&bypassToken.length<=512&&
+   /^[A-Za-z0-9_-]+$/.test(bypassToken)&&validDigest(preapprovalSha256)&&
+   preapprovalSha256===approvalDigest(pre)&&final.preapprovalSha256===preapprovalSha256&&
+   validDeployment(final.deploymentId)&&final.deploymentId!==DARK&&
+   /^hoopcheck-app-review-isolated-[a-z0-9]+-hoopcheck\.vercel\.app$/.test(final.deploymentHost)&&final.deploymentHost!==ALIAS);
+  const challenge=randomBytes(32).toString('hex');
+  const url='https://'+final.deploymentHost+'/api/mobile/review/home-feed';
+  const res=await fetchImpl(url,{method:'HEAD',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),headers:{
+   'x-vercel-protection-bypass':bypassToken,
+   'x-hoopcheck-review-runtime-challenge':challenge,
+   'x-hoopcheck-review-runtime-deployment-id':final.deploymentId,
+   'x-hoopcheck-review-runtime-preapproval-sha256':preapprovalSha256,
+   'x-hoopcheck-review-runtime-publishable-sha256':pre.publishableKeySha256,
+   'x-hoopcheck-review-runtime-service-sha256':pre.serviceKeySha256,
+  }});
+  check(res.status===204&&!res.redirected&&res.url===url&&res.body===null&&
+   res.headers.get('x-hoopcheck-review-runtime-challenge')===challenge&&
+   /(?:^|,\s*)no-store(?:,|$)/i.test(res.headers.get('cache-control')??''));
+  return true;
+ };
+}
+async function verifyLive(get,probe,pre,final,preapprovalSha256){
+ check(typeof get==='function'&&typeof probe==='function');
  const [a,d,p,f]=await Promise.all([get(aliasPath),get(deploymentPath(final.deploymentId)),get(projectPath),get(manifestPath(final.deploymentId,pre.sourceManifestSha1))]);
  assertAlias(a,final);
  const projectId=d?.projectId??d?.project?.id;
@@ -68,11 +96,12 @@ async function verifyLive(get,pre,final){
  check(bytes.toString('base64')===f.data&&hash('sha1',bytes)===pre.sourceManifestSha1&&hash('sha256',bytes)===pre.sourceManifestSha256);
  const m=JSON.parse(bytes.toString('utf8'));
  check(m.kind==='review-api-only-source'&&m.sourceRevision===pre.sourceRevision&&m.deploymentAuthorized===false);
+ check(await probe(pre,final,preapprovalSha256)===true);
  // Re-read the live mutable alias last (not merely the immutable deployment's
  // historical aliases). Any drift denies before reserve/arm/lease issuance.
  assertAlias(await get(aliasPath),final);
 }
-export async function readProtectedOriginPin(get,environmentPath,environmentId,getVercel){
+export async function readProtectedOriginPin(get,environmentPath,environmentId,getVercel,probeRuntime){
  check(typeof get==='function'&&environmentId===ENV_ID&&environmentPath===ENV_PATH);
  const names=['HC_APP_REVIEW_API_ORIGIN','HC_APP_REVIEW_API_ORIGIN_APPROVAL_SHA256','HC_APP_REVIEW_ORIGIN_PREAPPROVAL','HC_APP_REVIEW_FINAL_DEPLOYMENT_ATTESTATION'];
  const resources=await Promise.all(names.map(name=>get(environmentPath+'/variables/'+name)));
@@ -80,7 +109,7 @@ export async function readProtectedOriginPin(get,environmentPath,environmentId,g
  const origin=canonicalOrigin(resources[0].value),approvalSha256=resources[1].value;
  const pre=parsePacket(resources[2].value,preFields),final=parsePacket(resources[3].value,finalFields);
  const preapprovalSha256=verifyPackets(origin,pre,final,approvalSha256);
- await verifyLive(getVercel,pre,final);
+ await verifyLive(getVercel,probeRuntime,pre,final,preapprovalSha256);
  return Object.freeze({environmentId,origin,approvalSha256,preapprovalSha256,deploymentId:final.deploymentId});
 }
 export function requireExactApprovedOrigin(record,pin){

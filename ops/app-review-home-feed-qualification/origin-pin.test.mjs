@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {readProtectedOriginPin,requireExactApprovedOrigin,approvalDigest} from './origin-pin.mjs';
+import {readProtectedOriginPin,requireExactApprovedOrigin,approvalDigest,protectedRuntimeProbe} from './origin-pin.mjs';
 const env='/environments/hoopcheck-app-review-isolated',id='32702899597';
 const team='team_0qCKtROqKm5CDZQcPw2IKPUt',project='prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz';
 const hostname='hoopcheck-app-review-isolated-preview-hoopcheck.vercel.app',origin='https://'+hostname;
@@ -39,7 +39,21 @@ const live=({a=alias,d=dep,p=proj,f=file,last=a}={})=>{
  };
 };
 const row={originReviewed:true,apiOrigin:origin,originApprovalSha256:approvalDigest(final)};
-const read=(g=github(),v=live())=>readProtectedOriginPin(g,env,id,v);
+const bypass='synthetic-project-protection-bypass';
+const runtimeUrl='https://'+deploymentHost+'/api/mobile/review/home-feed';
+const runtimeFetch=over=>async (url,options)=>{
+ assert.equal(url,runtimeUrl);assert.equal(options.method,'HEAD');assert.equal(options.redirect,'error');assert.equal(options.cache,'no-store');
+ assert.equal(options.body,undefined);assert.equal(options.headers.authorization,undefined);assert.equal(options.headers.apikey,undefined);
+ assert.equal(options.headers['x-vercel-protection-bypass'],bypass);
+ assert.equal(options.headers['x-hoopcheck-review-runtime-deployment-id'],deploymentId);
+ assert.equal(options.headers['x-hoopcheck-review-runtime-preapproval-sha256'],approvalDigest(pre));
+ assert.equal(options.headers['x-hoopcheck-review-runtime-publishable-sha256'],pre.publishableKeySha256);
+ assert.equal(options.headers['x-hoopcheck-review-runtime-service-sha256'],pre.serviceKeySha256);
+ const challenge=options.headers['x-hoopcheck-review-runtime-challenge'];assert.match(challenge,/^[a-f0-9]{64}$/);
+ return {url,status:204,redirected:false,body:null,headers:new Headers({'x-hoopcheck-review-runtime-challenge':challenge,'cache-control':'private, no-store'}),...over};
+};
+const probe=protectedRuntimeProbe(runtimeFetch(),bypass);
+const read=(g=github(),v=live(),p=probe)=>readProtectedOriginPin(g,env,id,v,p);
 test('two-stage digest, finalized immutable deployment, exact manifest and live protected alias bind the ledger',async()=>{
  const pin=await read();
  assert.equal(pin.deploymentId,deploymentId);
@@ -52,6 +66,7 @@ test('two-stage digest, finalized immutable deployment, exact manifest and live 
  await assert.rejects(readProtectedOriginPin(github(),'/actions/variables',id,live()));
  await assert.rejects(readProtectedOriginPin(github(),env,'1',live()));
  await assert.rejects(readProtectedOriginPin(github(),env,id));
+ await assert.rejects(readProtectedOriginPin(github(),env,id,live()));
 });
 test('missing, forged, mismatched or dark-only receipt holds before Vercel calls',async()=>{
  const never=async()=>assert.fail('Vercel called without valid protected approvals');
@@ -76,4 +91,19 @@ test('alias moves, redirect, prod target, wrong manifest, disabled protection, l
   {f:{data:manifest.toString('base64')+'...[truncated]'}},
  ])await assert.rejects(read(github(),live(scenario)));
  await assert.rejects(read(github(),async()=>{throw Error('provider unavailable')}));
+});
+
+
+test('the protected runtime must answer the fresh challenge before the final alias recheck; no cookie, JWT, service key, redirect or cache fallback',async()=>{
+ let probed=false,aliasReads=0;const get=live();
+ const v=async path=>{if(path===paths.alias&&++aliasReads===2)assert.equal(probed,true);return get(path);};
+ assert.equal((await read(github(),v,async(...a)=>{const ok=await probe(...a);probed=true;return ok;})).deploymentId,deploymentId);
+ await assert.rejects(read(github(),live(),async()=>false));
+ for(const bad of [
+  {status:403},{status:200},{redirected:true},{url:'https://wrong.vercel.app/api/mobile/review/home-feed'},
+  {body:'unexpected'},{headers:new Headers({'x-hoopcheck-review-runtime-challenge':'stale','cache-control':'private, no-store'})},
+  {headers:new Headers({'cache-control':'public,max-age=600'})},
+ ])await assert.rejects(read(github(),live(),protectedRuntimeProbe(runtimeFetch(bad),bypass)));
+ await assert.rejects(read(github(),live(),protectedRuntimeProbe(runtimeFetch(),'')));
+ await assert.rejects(protectedRuntimeProbe(async()=>assert.fail('sent bypass to arbitrary host'),bypass)(pre,{...final,deploymentHost:'evil.example'},approvalDigest(pre)));
 });

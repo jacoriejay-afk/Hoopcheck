@@ -5,14 +5,14 @@ import {runHomeFeedReviewQualification} from './runner-review.mjs';
 import {createProtectedReviewAdapter} from './arm-review.mjs';
 import {createDormantRestoration} from './dormant-restore.mjs';
 import {exactHomeFeedLedger} from './ledger.mjs';
-import {readProtectedOriginPin} from './origin-pin.mjs';
+import {readProtectedOriginPin,protectedRuntimeProbe} from './origin-pin.mjs';
 const REPO='jacoriejay-afk/Hoopcheck',REPO_ID='1398296057',ACTOR='336123767',PROJECT='oibsppyngtbfaitlxlvl';
 const ENVIRONMENT='hoopcheck-app-review-isolated',ENVIRONMENT_ID='32702899597',WORKFLOW='.github/workflows/app-review-home-feed-once.yml';
 const JOB='qualify',STEP='Execute exact guarded App Review operation';
 const check=v=>{if(!v)throw Error('App Review protected runner held');};
 const numeric=x=>/^[1-9][0-9]{0,19}$/.test(x??'');
 const sha=x=>/^[a-f0-9]{40}$/.test(x??'');
-function protectedReview(token,vercelToken){
+function protectedReview(token,vercelToken,vercelBypass){
  const root='https://api.github.com/repos/'+REPO;
  async function get(path){
   const url=root+path;
@@ -49,7 +49,7 @@ function protectedReview(token,vercelToken){
   check(reviews.length===1&&reviews[0].state==='approved'&&String(reviews[0].user?.id)===ACTOR);
   // Read the exact environment's variables, never inherited repo/org vars or caller input.
   // Recovery must remain possible if the origin pin was revoked or removed.
-  const originPin=qualification?await readProtectedOriginPin(get,e,i.environmentId,getVercel):null;
+  const originPin=qualification?await readProtectedOriginPin(get,e,i.environmentId,getVercel,protectedRuntimeProbe(fetch,vercelBypass)):null;
   return Object.freeze({run:i.run,sha:i.revision,environmentId:i.environmentId,actor:ACTOR,approved:true,adminBypass:false,originPin});
  };
  const originalCompleted=async i=>{
@@ -77,7 +77,7 @@ async function main(){
  try{
   const token=env.HC_APP_REVIEW_GITHUB_READ_TOKEN;
   check(typeof token==='string'&&token.length>20);
-  const review=protectedReview(token,env.HC_APP_REVIEW_VERCEL_READ_TOKEN);
+  const review=protectedReview(token,env.HC_APP_REVIEW_VERCEL_READ_TOKEN,env.HC_APP_REVIEW_VERCEL_PROTECTION_BYPASS);
   if(env.HC_APP_REVIEW_OPERATION==='recover'){
    // Separate owner-reviewed recovery dispatch, bound to one immutable
    // original TERMINAL run and its exact ledger. No actors or provider calls.
