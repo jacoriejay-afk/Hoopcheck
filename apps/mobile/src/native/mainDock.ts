@@ -28,7 +28,7 @@ export function mainDockSelection(path:string, hasFeedTab=false):MainDockTab|nul
   // Explore is absent from the feed layouts. Do not highlight Home for directory links.
   if(hasFeedTab&&/^\/(search|teams|womens|players|coaches|leagues)(\/|$)/.test(path))return null;
   if(path===mainDockRoutes.camera)return "camera";
-  if(/^\/(messages|notifications)(\/|$)/.test(path))return "messages";
+  if(/^\/messages(\/|$)/.test(path))return "messages";
   if(/^\/(search|teams|womens|players|coaches|leagues)(\/|$)/.test(path))return "explore";
   if(/^\/(account|settings|appearance|connections|membership)(\/|$)/.test(path))return "profile";
   if(/^\/(dashboard|feed|fan-feed|feed-welcome|hoopgroups|team-hub|fan-live|player-market)(\/|$)/.test(path))return "home";

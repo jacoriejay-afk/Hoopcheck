@@ -11,9 +11,9 @@ function validFeedToken(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= 16384 && !/\s/.test(value);
 }
 export type FeedCursor = { id: string; created_at: string };
-export type FeedPost = FeedCursor & { shared_post_id?: string | null; is_pinned?: boolean; author_id: string; body: string | null; image_url: string | null; image_urls: string[] | null; video_url: string | null; post_kind: string; post_location?: string | null; poll_options: string[] | null; expires_at: string | null; profiles: { display_name: string | null; account_type: string | null; avatar_url?: string | null; avatar_moderation_status?: string | null } | null };
+export type FeedPost = FeedCursor & { shared_post_id?: string | null; is_pinned?: boolean; author_id: string; body: string | null; image_url: string | null; image_urls: string[] | null; video_url: string | null; post_kind: string; post_location?: string | null; poll_options: string[] | null; expires_at: string | null; profiles: { display_name: string | null; account_type: string | null; player_verified?: boolean; avatar_url?: string | null; avatar_moderation_status?: string | null } | null };
 export type HomeFeedPreviewPost = FeedCursor & { body:string|null; hasVideo:boolean; profiles:{display_name:string|null}|null };
-export type FeedComment = FeedCursor & { author_id: string; body: string; parent_id: string | null; profiles: { display_name: string | null; avatar_url?: string | null; avatar_moderation_status?: string | null } | null };
+export type FeedComment = FeedCursor & { author_id: string; body: string; parent_id: string | null; profiles: { display_name: string | null; account_type?: string | null; player_verified?: boolean; avatar_url?: string | null; avatar_moderation_status?: string | null } | null };
 function apiUrl(origin: string, path: string) {
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/") throw new Error("Invalid API origin");
@@ -24,7 +24,7 @@ function validCursor(cursor: FeedCursor) {
   return uuid.test(cursor.id) && /^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d\d:\d\d)$/.test(cursor.created_at) && Number.isFinite(Date.parse(cursor.created_at));
 }
 function readablePosts(client: SupabaseClient, now: Date, creatorSearch = false) {
-  return client.from("feed_posts").select("id,shared_post_id,is_pinned,author_id,body,image_url,image_urls,video_url,post_kind,post_location,poll_options,created_at,expires_at,profiles:profiles!feed_posts_author_id_fkey" + (creatorSearch ? "!inner" : "") + "(display_name,account_type,avatar_url,avatar_moderation_status)").eq("status", "approved").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`);
+  return client.from("feed_posts").select("id,shared_post_id,is_pinned,author_id,body,image_url,image_urls,video_url,post_kind,post_location,poll_options,created_at,expires_at,profiles:profiles!feed_posts_author_id_fkey" + (creatorSearch ? "!inner" : "") + "(display_name,account_type,player_verified,avatar_url,avatar_moderation_status)").eq("status", "approved").or(`expires_at.is.null,expires_at.gt.${now.toISOString()}`);
 }
 /** Fixed caller identity across multi-query reads; never return partial private state. */
 async function withFeedReadSession<T>(client:SupabaseClient,userId:string,read:(header:string,signal:AbortSignal)=>Promise<T>,cancel?:AbortSignal):Promise<T>{
@@ -344,7 +344,7 @@ export async function readFeedComments(client: SupabaseClient, postId: string, o
         const session = initial.data.session;
         if (controller.signal.aborted || initial.error || !session || session.user.id !== userId || !validFeedToken(session.access_token)) throw Error("Sign in again to read comments");
         const token = session.access_token;
-        const result = await client.from("feed_post_comments").select("id,author_id,parent_id,body,created_at,profiles:profiles!feed_post_comments_author_id_fkey(display_name,avatar_url,avatar_moderation_status)").eq("post_id", postId).order("created_at", {ascending:false}).order("id", {ascending:false}).range(offset, offset + 50).setHeader("Authorization", "Bearer " + token).abortSignal(controller.signal);
+        const result = await client.from("feed_post_comments").select("id,author_id,parent_id,body,created_at,profiles:profiles!feed_post_comments_author_id_fkey(display_name,account_type,player_verified,avatar_url,avatar_moderation_status)").eq("post_id", postId).order("created_at", {ascending:false}).order("id", {ascending:false}).range(offset, offset + 50).setHeader("Authorization", "Bearer " + token).abortSignal(controller.signal);
         if (result.error || !Array.isArray(result.data)) throw Error("Comments unavailable");
         const rows = result.data as unknown as FeedComment[];
         if (rows.length > 51 || rows.some(row => !row || !validCursor(row) || !uuid.test(row.author_id) || (row.parent_id !== null && !uuid.test(row.parent_id)) || typeof row.body !== "string") || new Set(rows.map(row=>row.id)).size !== rows.length) throw Error("Invalid comments");

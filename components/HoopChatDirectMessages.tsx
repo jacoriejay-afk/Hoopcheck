@@ -1,4 +1,6 @@
 "use client";
+import {MemberBadge} from "./MemberBadge";
+import {PublicPremiumBadge} from "./PremiumBadgeCase";
 import {useCallback,useEffect,useMemo,useRef,useState,type ReactNode} from "react";
 import Link from "next/link";
 import {useRouter,useSearchParams} from "next/navigation";
@@ -68,6 +70,8 @@ function DirectInbox({owner,online,peer}:{owner:string;online:boolean;peer?:stri
   <header style={{display:"flex",gap:12,alignItems:"center",flexWrap:"wrap"}}>
    {dm.thread?<button className="btn" type="button" onClick={()=>dm.choose("")}>Back to inbox</button>:<Link href="/messages" className="btn">Back to HoopChat</Link>}
    <h2 style={{margin:0}}>{online?dm.thread?.peer.display_name||"Direct Messages":"Direct Messages"}</h2>
+   {online&&dm.thread?<><MemberBadge role={dm.thread.peer.account_type} verified={dm.thread.peer.verified}/><PublicPremiumBadge profileId={dm.thread.peer.id}/>
+     {dm.thread.peer.team_label?<small className="hc-feed-tag-chip">{dm.thread.peer.team_label}</small>:null}</>:null}
   </header>
   {!online?<p role="alert">You’re offline. Reconnect before reading or sending messages.</p>:null}
   {dm.error?<div role="alert">{dm.error} {online?<button className="btn" type="button" onClick={()=>void dm.refresh()}>Refresh</button>:null}</div>:null}
@@ -93,7 +97,8 @@ function DirectInbox({owner,online,peer}:{owner:string;online:boolean;peer?:stri
    <h3>Inbox {dm.unread?("· "+dm.unread+" unread"):""}</h3>
    {dm.loading?<p role="status">Loading inbox…</p>:!dm.threads.length?<p>No direct messages yet. Find a member to start one.</p>:null}
    {dm.threads.map(row=><button type="button" className="btn" key={row.id} style={{textAlign:"left",display:"grid",padding:12,gap:4,minHeight:52}} onClick={()=>dm.choose(row.id)}>
-    <strong>{row.peer.display_name} {row.unread_count?("· "+row.unread_count+" unread"):""}</strong><span>{row.last_message_preview||"No messages yet"}</span>
+    <strong>{row.peer.display_name} {row.unread_count?("· "+row.unread_count+" unread"):""}</strong>
+    <span><MemberBadge role={row.peer.account_type} verified={row.peer.verified}/></span><span>{row.last_message_preview||"No messages yet"}</span>
    </button>)}
    {dm.olderInbox?<button className="btn" type="button" disabled={dm.loading} onClick={dm.loadNewerInbox}>Newer conversations</button>:null}
    {dm.moreInbox?<button className="btn" type="button" disabled={dm.loading} onClick={()=>void dm.loadOlderInbox()}>Older conversations</button>:null}
@@ -101,7 +106,7 @@ function DirectInbox({owner,online,peer}:{owner:string;online:boolean;peer?:stri
   </>:null}</>:<>
    {online&&dm.hasEarlier?<button className="btn" type="button" disabled={dm.older} onClick={()=>void dm.loadEarlier()}>Load earlier messages</button>:null}
    <ol aria-label="Direct messages" style={{display:"grid",gap:8,padding:0,listStyle:"none",margin:0}}>
-    {dm.rows.map(message=><li key={message.id} style={{justifySelf:message.sender_id===owner?"end":"start",border:"1px solid var(--border)",maxWidth:"85%",borderRadius:16,padding:12,overflowWrap:"anywhere",whiteSpace:"pre-wrap"}}>
+    {dm.rows.map(message=><li key={message.id} style={{justifySelf:message.sender_id===owner?"end":"start",border:"1px solid var(--border)",maxWidth:"85%",borderRadius:20,borderBottomRightRadius:message.sender_id===owner?6:20,borderBottomLeftRadius:message.sender_id===owner?20:6,background:message.sender_id===owner?"var(--surface-2, rgba(255, 90, 31, .14))":"var(--card, transparent)",padding:12,overflowWrap:"anywhere",whiteSpace:"pre-wrap"}}>
       {dmLinkParts(message.body).map((part,index)=>part.url?<a key={index} href={part.url} rel="noopener noreferrer" target="_blank">{part.text}</a>:<span key={index}>{part.text}</span>)}
       {webDmMediaEnabled&&message.attachments?.length?<DmMessageMedia client={supabase} owner={owner} messageId={message.id} attachments={message.attachments} onOpen={(attachment:DmMediaAttachment)=>{const index=conversationMedia.findIndex(item=>item.attachment.id===attachment.id);if(index>=0)setViewer({items:conversationMedia,index});}}/>:null}
       <small style={{display:"block"}}>{new Date(message.created_at).toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"})}</small>

@@ -1,3 +1,4 @@
+import { useDockScroll } from "../src/native/dockScroll";
 import { PlayerMarketShortcut } from "../components/PlayerMarketShortcut";
 import { searchLoadingPresentation } from "../src/native/directoryRouteLoading";
 import {mergeCachedSearchGroups,publicCachedSearchGroups} from "../src/native/searchPartialResults";
@@ -63,6 +64,7 @@ const directoryRowKey = (item: SearchListRow) => item.type === "result"
 const directoryRowType = (item: SearchListRow) => item.type;
 const EMPTY_SEARCH_GROUPS: SearchGroup[] = [];
 export default function SearchScreen() {
+  const dockScroll=useDockScroll();
   const theme = useEntryTheme();
   const type=useEditorialType();
   const {language}=useNativeLanguage();
@@ -246,6 +248,7 @@ export default function SearchScreen() {
         clearLabel={copy("Clear search")} onClear={()=>{setTerm("");setKind("all");setCountry("");setVerifiedOnly(false);setFiltersOpen(false);setCountryTerm("");}}/>
     </View>
     <FlashList
+      onScroll={dockScroll} scrollEventThrottle={32}
       style={{flex:1, maxWidth:700, width:"100%", alignSelf:"center"}}
       data={listRows}
       keyExtractor={directoryRowKey}

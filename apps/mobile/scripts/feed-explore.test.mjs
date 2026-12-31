@@ -21,9 +21,9 @@ test("Explore media and poll filters do not invent content",()=>{
 });
 test("Explore is downstream of existing account, expiry, block and saved gates",()=>{
   const feed=readFileSync(new URL("../app/feed.tsx",import.meta.url),"utf8");
-  assert.match(feed,/const posts = canRead && blocksVerified && rows\.scope === scope \? rows\.posts\.filter/);
+  assert.match(feed,/const posts = useMemo\(\(\) => canRead && blocksVerified && rows\.scope === scope \? rows\.posts\.filter/);
   assert.match(feed,/!blockedCreators\.ids\.includes\(post\.author_id\)/);
-  assert.match(feed,/const displayPosts = focusedPost \? posts\.filter\(post=>post\.id===linkedId\) : exploring \? posts\.filter/);
+  assert.match(feed,/const displayPosts = useMemo\(\(\) => focusedPost \? posts\.filter\(post=>post\.id===linkedId\) : exploring \? posts\.filter/);
   assert.match(feed,/visibleTimelineRows = preserveCoveredTimeline \? .* : displayPosts/);
   assert.match(feed,/data=\{visibleTimelineRows\}/);
   assert.match(feed,/const exploring = !reels && !savedOnly && explore\.owner === uid/);

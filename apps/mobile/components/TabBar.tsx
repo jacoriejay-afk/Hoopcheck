@@ -32,6 +32,7 @@ import { highlightRendererAvailable } from "../src/native/highlightExport";
 import { useIsNativeChromeHidden } from "../src/native/nativeChromeVisibility";
 import { hideMainDock, visibleMainDock, mainDockRoutes, mainDockSelection, usesFloatingMainDock, mainDockBottomGap } from "../src/native/mainDock";
 
+import {dockCompact,resetDockScroll} from "../src/native/dockScroll";
 import { effectiveDockLayout } from "../src/native/main-dock-preference";
 import { useMainDockPreference } from "../src/native/use-main-dock-preference";
 
@@ -79,6 +80,9 @@ export const TabBar=memo(function TabBar(){
   const number=useMemo(()=>new Intl.NumberFormat(language),[language]);
   const [lastCameraReadyOwner,setLastCameraReadyOwner]=useState<string|null>(null);
   const hidden=useIsNativeChromeHidden(),reduced=useMotionSetting(),haptic=useHaptics();
+  const floating=usesFloatingMainDock(path,Platform.OS);
+  const dockSize=useAnimatedStyle(()=>({width:(`${floating&&Platform.OS==="ios"&&!reduced?100-18*dockCompact.get():100}%`) as `${number}%`}));
+  useEffect(()=>{resetDockScroll();return()=>resetDockScroll();},[path]);
   const unread=useHoopChatUnread(loading?null:account?.user.id??null,offline);
   const {layout}=useMainDockPreference(!loading&&Platform.OS!=="web"?account?.user.id??null:null);
   const dockLayout=effectiveDockLayout(layout,!loading&&account?.features.canReadHoopFeed===true);
@@ -125,7 +129,6 @@ export const TabBar=memo(function TabBar(){
   const cameraUpgrade=!cameraStatus.busy&&!offline&&security.phase==="ready"&&account?.user.id===security.owner&&account?.tier==="free"&&account.hasPaidMembership===false&&privateCaptureAllowed("highlight",account.user.accountType,Platform.OS,nativeCameraEnabled,undefined,true)&&cameraSupported;
   const android=Platform.OS==="android";
   const split=!android;
-  const floating=usesFloatingMainDock(path,Platform.OS);
   const cameraFill=theme.button;
   const cameraInk=theme.onButton;
   const selected=mainDockSelection(path,dockLayout==="feed"||dockLayout==="chat-feed");
@@ -183,7 +186,7 @@ export const TabBar=memo(function TabBar(){
     ...(android?{backgroundColor:theme.chrome.gradient[0],borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:theme.border}:null),
   }}>
     {floating&&Platform.OS==="web"?<View testID="web-dock-backdrop" pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={[StyleSheet.absoluteFillObject,{backgroundColor:theme.background,opacity:.82}]}/>:null}
-    <View testID="native-tab-bar-content" pointerEvents="box-none" accessibilityRole="tablist" style={{flexDirection:"row",direction:nativeDirection(language),gap:split?8:0,width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center"}}>
+    <Animated.View testID="native-tab-bar-content" pointerEvents="box-none" accessibilityRole="tablist" style={[{flexDirection:"row",direction:nativeDirection(language),gap:split?8:0,maxWidth:chromeMaximumWidth,alignSelf:"center"},dockSize]}>
       {split?<View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants"
         style={[StyleSheet.absoluteFillObject,{flexDirection:"row",direction:nativeDirection(language),gap:8}]}>
         <GlassSurface navigation branded fixedBackdrop clearChrome testID="court-bottom-chrome" edgeTracer="dock" style={{borderRadius:32,borderWidth:StyleSheet.hairlineWidth,flex:4}}>{null}</GlassSurface>
@@ -193,7 +196,7 @@ export const TabBar=memo(function TabBar(){
         {tabs.filter(item=>!split||item.id!=="profile").map(renderTab)}
       </View>
       {split?<View pointerEvents="box-none" style={{flex:1,paddingVertical:4,paddingHorizontal:4}}>{tabs.filter(item=>item.id==="profile").map(renderTab)}</View>:null}
-    </View>
+    </Animated.View>
     {activeQuick?<Sheet open closeHandle={quickClose} onClose={finishQuickClose} title="Quick Court">{shortcuts[activeQuick.id].map(item=><Pressable key={item.label} accessibilityRole="link" onPress={()=>selectQuick(item.href)} style={({pressed})=>({minHeight:48,justifyContent:"center",borderBottomWidth:1,borderColor:theme.border,opacity:pressed?.65:1})}><Text style={{color:theme.foreground,fontSize:15,fontWeight:"700"}}>{localized(item.label)}</Text></Pressable>)}</Sheet>:null}
   </View>;
 });

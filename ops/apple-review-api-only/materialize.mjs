@@ -22,7 +22,7 @@ const pins = Object.freeze({
   "lib/server/apple/review-admission.ts": "b4a67060109d1ede4bd61a315abbd478f13b0db9",
   "lib/auth/apple-review-context.ts": "ca7167dd451203a0c3d76454177c72a399804ac9",
   "lib/auth/mfa-core.ts": "90d9586eff7609d91305273571be6359298c6074",
-  "lib/server/apple/review-only-proxy.ts": "e0564fd3dbfda2575313fe7efedfcab2a004a637",
+  "lib/server/apple/review-only-proxy.ts": "0afc28d504965f561703ccbce104764fd5b8d75d",
   "lib/server/apple/membership.ts": "ffa5259006c2f5bd0d420f41e2233c0238b6c9b5",
   "lib/server/apple/service.ts": "2b81a2829b4b824628e98220dc3e6f86e6180c03",
   "lib/server/apple/review-cohort-proof.ts": "cc1a79794122af23da1e7adaec091ed744beedcc",

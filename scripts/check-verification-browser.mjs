@@ -24,7 +24,7 @@ try {
     }
     await page.getByRole("heading", { name: "Return to HoopCheck" }).waitFor();
     assert.match(await page.locator("main").innerText(), /Returning does not confirm verification/);
-    assert.equal(await page.getByRole("button", { name: "Request Verification" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Submit for review" }).count(), 0);
     const returned = new URL(page.url());
     assert.equal(returned.origin, base.origin);
     assert.equal(returned.pathname, "/verification");
@@ -91,12 +91,13 @@ try {
     const page = await player.newPage();
     await page.goto(new URL(target, base).href);
     await page.getByRole("alert").filter({ hasText: "Unable to load the Verification Center" }).waitFor();
-    assert.equal(await page.getByRole("button", { name: "Request Verification" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Submit for review" }).count(), 0);
     profileAvailable = true;
     await page.getByRole("button", { name: "Retry verification" }).click();
     await page.getByRole("status").filter({ hasText: "Your last saved status is shown" }).waitFor();
+    await page.getByRole("button", { name: "Add basketball evidence" }).click();
     await page.getByRole("textbox", { name: /Proof \/ public basketball link/ }).fill("https://example.test/roster");
-    await page.getByRole("button", { name: "Request Verification" }).evaluate(button=>{
+    await page.getByRole("button", { name: "Submit for review" }).evaluate(button=>{
       const form=button.closest("form");
       assertForm(form);
       function assertForm(value){if(!value)throw Error("Missing verification form");}
@@ -109,7 +110,7 @@ try {
     assert.equal(submitted, 1);
     await page.reload();
     await page.getByRole("heading", { name: "Request under review" }).waitFor();
-    assert.equal(await page.getByRole("button", { name: "Request Verification" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Submit for review" }).count(), 0);
     console.log("PASS: profile retry, provider outage recovery, owner-bound submission and pending-state readback");
   } finally {
     await player.close();
@@ -117,3 +118,4 @@ try {
 } finally {
   await browser.close();
 }
+
