@@ -107,7 +107,9 @@ test("browser verification recovers from network errors and never displays a dif
  assert.match(page,/if\(submitLock\.current\|\|identityLock\.current\|\|status==="pending"\|\|status==="approved"\)return;/);
  assert.match(page,/finally\{identityLock\.current=false;setIdentityLoading\(false\);\}/);
  assert.match(page,/finally\{submitLock\.current=false;setSubmitting\(false\);\}/);
- assert.match(page,/<\/form>\} <\/>\}\s*\{message&&<p role="status">/);
+ assert.match(page,/aria-expanded=\{formOpen\}/);
+ assert.match(page,/style=\{\{display:formOpen\?"grid":"none",gap:12\}\}/);
+ assert.match(page,/<\/form>\}\s*<\/section>[\s\S]*?\{message&&<p role="status">/);
 });
 
 test("independent verification browser returns to verification after sign-in",()=>{
