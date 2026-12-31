@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import {createClient} from "@supabase/supabase-js";
 import {exportWorkerOrigin} from "../../../../lib/server/account-export-worker-guard.mjs";
 import {readBoundedOriginalResponse,singleMediaLimit} from "../../../../lib/server/account-export-media";
@@ -39,8 +40,8 @@ export async function GET(request:Request){
  }catch{return fail(404);}
 }
 
-// Attach media to a message the verified caller already authored. The response
-// only confirms quarantined bytes, never publication or moderation approval.
+// Attach media to a message authored by the verified caller. Verify file
+// identity without sending private content to a classifier.
 export async function POST(request:Request){
  if(!enabled())return fail(404);
  const token=request.headers.get("authorization")?.match(/^Bearer ([^\s]{1,16384})$/i)?.[1];
@@ -81,11 +82,18 @@ export async function POST(request:Request){
   await stored.body?.cancel().catch(()=>{});
   if(!stored.ok&&!mayAlreadyExist)return fail(503);
   if(signal.aborted||!enabled())return fail(503);
+  const identity=await createClient(url,service,{global:{fetch:scopedFetch},auth:{persistSession:false,autoRefreshToken:false}})
+   .rpc("hoopchat_private_group_media_object",{p_media:id}).abortSignal(signal);
+  if(identity.error||!identity.data?.id||typeof identity.data.version!=="string")return fail(409);
   target.pathname="/storage/v1/object/authenticated"+storagePath;
   const copy=await scopedFetch(target,{headers:{Authorization:"Bearer "+service,apikey:service,"Accept-Encoding":"identity"},cache:"no-store"});
   const readback=await readBoundedOriginalResponse(copy,Number(length),signal);
   const verified=new Uint8Array(await readback.arrayBuffer());
   if(verified.some((byte,index)=>byte!==data[index])||!await reserve()||signal.aborted||!enabled())return fail(409);
-  return Response.json({id,message,group,state:"pending_review"},{status:201,headers});
+  const digest=createHash("sha256").update(verified).digest("hex");
+  const finalized=await createClient(url,service,{global:{fetch:scopedFetch},auth:{persistSession:false,autoRefreshToken:false}})
+   .rpc("hoopchat_finalize_private_group_media",{p_media:id,p_object:identity.data.id,p_version:identity.data.version,p_digest:digest}).abortSignal(signal);
+  if(finalized.error||finalized.data!==true)return fail(409);
+  return Response.json({id,message,group,state:"available"},{status:201,headers});
  }catch{return fail(503);}
 }
