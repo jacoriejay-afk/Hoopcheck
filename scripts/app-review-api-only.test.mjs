@@ -83,6 +83,34 @@ test("Home/Feed gateway requires dedicated Preview, exact origin approval, no bo
  const res=await gateway.reviewOnlyProxy(new NextRequest(api+path,{method:"POST",headers:signed,body:"{}"}),async()=>{throw Error("body must not reach ordinary proxy");},env,now);
  assert.equal(res.status,403);assert.equal(f.calls(),1);
 });
+test("protected runtime HEAD matches the real preapproval and Test key fingerprints on the exact immutable deployment without any data access",async()=>{
+ const f=fixture(),host="hoopcheck-app-review-isolated-unitfinal-hoopcheck.vercel.app",alias="https://hoopcheck-app-review-isolated-preview-hoopcheck.vercel.app",path="/api/mobile/review/home-feed";
+ const did="dpl_UnitFinalFixture1234567890",nonce="b".repeat(64),expected="c".repeat(64);
+ const cfg={...env,VERCEL_PROJECT_ID:"prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz",VERCEL_DEPLOYMENT_ID:did,VERCEL_URL:host,
+  HOOPCHECK_APP_REVIEW_API_ORIGIN:alias,HOOPCHECK_APP_REVIEW_APPROVED_API_ORIGIN:alias,HOOPCHECK_APP_REVIEW_API_ORIGIN_APPROVAL_SHA256:expected,
+  // Readiness must not activate data-path switches or require a live lease.
+  HOOPCHECK_APP_REVIEW_BILLING_ENABLED:"false",HOOPCHECK_APP_REVIEW_COHORT_READY:"false",HOOPCHECK_APP_REVIEW_HOME_FEED_ENABLED:"false"};
+ const headers={"x-hoopcheck-review-runtime-challenge":nonce,"x-hoopcheck-review-runtime-preapproval-sha256":expected,
+  "x-hoopcheck-review-runtime-deployment-id":did,"x-hoopcheck-review-runtime-publishable-sha256":env.HOOPCHECK_APP_REVIEW_PUBLIC_KEY_SHA256,
+  "x-hoopcheck-review-runtime-service-sha256":env.HOOPCHECK_APP_REVIEW_SERVICE_KEY_SHA256};
+ const url="https://"+host+path;
+ const ok=await f.run(url,"HEAD",headers,cfg);
+ assert.equal(ok.status,204);assert.equal(ok.headers.get("x-hoopcheck-review-runtime-challenge"),nonce);
+ assert.match(ok.headers.get("cache-control"),/no-store/);assert.equal(await ok.text(),"");
+ for(const [k,v] of [["VERCEL_ENV","production"],["VERCEL_TARGET_ENV","production"],["VERCEL_PROJECT_ID","prj_foreign"],["VERCEL_DEPLOYMENT_ID","dpl_HJixjcK6wj4V7JY32i9LtGfCBBA8"],
+  ["VERCEL_URL","other.vercel.app"],["NEXT_PUBLIC_SUPABASE_URL",core.PRODUCTION_SUPABASE_ORIGIN],["APPLE_IAP_ENVIRONMENT","Production"],
+  ["HOOPCHECK_APP_REVIEW_API_ORIGIN_APPROVAL_SHA256","d".repeat(64)],["HOOPCHECK_APP_REVIEW_API_ORIGIN",api],
+  ["HOOPCHECK_APP_REVIEW_PUBLIC_KEY_SHA256","d".repeat(64)],["SUPABASE_SERVICE_ROLE_KEY","sb_secret_foreign"],["NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY","sb_publishable_other"],["STRIPE_SECRET_KEY","never-read"]]){
+  const bad=await f.run(url,"HEAD",headers,{...cfg,[k]:v});assert.equal(bad.status,403,k);assert.equal(bad.headers.get("x-hoopcheck-review-runtime-challenge"),null);
+ }
+ for(const h of [{}, {...headers,"x-hoopcheck-review-runtime-preapproval-sha256":"d".repeat(64)}, {...headers,"x-hoopcheck-review-runtime-challenge":"0".repeat(64)}, {...headers,authorization:"Bearer fixture"}, {...headers,cookie:"fixture=x"},{...headers,"x-hoopcheck-review-cohort":"fixture"}])
+  assert.equal((await f.run(url,"HEAD",h,cfg)).status,403);
+ for(const u of [alias+path,url+"?replay=true",url+"/","https://other.vercel.app"+path])
+  assert.equal((await f.run(u,"HEAD",headers,cfg)).status,403);
+ assert.equal((await f.run(url,"POST",headers,cfg)).status,403);
+ assert.equal((await f.run("https://"+host+"/api/membership","HEAD",headers,cfg)).status,403);
+ assert.equal(f.calls(),0);
+});
 test("actual dedicated wrapper delegates admitted calls to unchanged ordinary MFA proxy, never to a substitute grant",async()=>{
  const machine=await import(pathToFileURL(join(sourceRoot,"lib/server/dm-machine-oidc-header.mjs")));
  const appleMachine=await import(pathToFileURL(join(sourceRoot,"lib/server/apple-step6-machine-header.mjs")));
@@ -108,7 +136,7 @@ test("actual dedicated wrapper delegates admitted calls to unchanged ordinary MF
   assert.equal(res.status,401);assert.deepEqual([clients,mfa],[2,2]);
  }finally{for(const [k,v] of Object.entries(before))v===undefined?delete process.env[k]:process.env[k]=v;}
 });
-test("CAPTCHA is sole exact credential-free exception; no ordinary guard or network invocation",async()=>{
+test("CAPTCHA remains the sole challenge handler; no ordinary guard or network invocation",async()=>{
  const f=fixture(),p=api+"/auth/native-captcha";
  const ok=await f.run(p,"GET",{});assert.equal(ok.status,200);assert.equal(ok.headers.get("x-middleware-next"),"1");
  for(const [url,method,headers,config] of [

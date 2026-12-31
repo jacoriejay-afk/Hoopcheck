@@ -15,12 +15,12 @@ test("social navigation only links own or existing eligible public player profil
   assert.equal(socialAuthorDestination(null,"player",author,"player"),null);
   assert.equal(socialAuthorDestination(viewer,"player",author,"player",true),"official");
 });
-test("native dock keeps communities with Feed or Home and alerts with HoopChat",()=>{
+test("native dock keeps communities with Feed or Home and alerts separate from HoopChat",()=>{
   for(const path of ["/hoopgroups","/hoopgroups/abc","/team-hub/groups/abc"]){
     assert.equal(mainDockSelection(path,true),"feed");
     assert.equal(mainDockSelection(path,false),"home");
   }
-  assert.equal(mainDockSelection("/notifications"),"messages");
+  assert.equal(mainDockSelection("/notifications"),null);
 });
 
 test("native profile links and post pagination stay within Metro's shared roots",()=>{

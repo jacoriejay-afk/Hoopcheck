@@ -754,7 +754,7 @@ function OrdinaryFeedScreen({ initialReels = false, requestedReel = null }: Feed
   // Preserve the mounted list layout behind an opaque privacy cover during block revalidation.
   // Never reuse the prior list across owners, membership changes, or a failed block check.
   const preserveCoveredTimeline = canRead && !reels && !savedOnly && !exploring && !linkedId && !blocksVerified && blockedCreators.owner===uid && blockedCreators.version>=0 && !blockedCreators.failed && rows.scope===scope && rows.posts.length>0;
-  const posts = useMemo(()=>canRead && blocksVerified && rows.scope === scope ? rows.posts.filter(post =>
+  const posts = useMemo(() => canRead && blocksVerified && rows.scope === scope ? rows.posts.filter(post =>
     post.post_kind !== "story" &&
     (!post.expires_at || Date.parse(post.expires_at) > renderNow) &&
     !blockedCreators.ids.includes(post.author_id) &&
@@ -763,7 +763,7 @@ function OrdinaryFeedScreen({ initialReels = false, requestedReel = null }: Feed
       (hiddenReels.owner !== uid || !hiddenReels.ids.includes(post.id)) &&
       (mutedCreators.owner !== uid || !mutedCreators.ids.includes(post.author_id))
     )),
-  ) : [],[canRead,blocksVerified,rows,scope,renderNow,blockedCreators.ids,savedOnly,saved,reels,hiddenReels,mutedCreators,uid]);
+  ) : [], [canRead,blocksVerified,rows,scope,renderNow,blockedCreators.ids,savedOnly,saved,reels,hiddenReels,mutedCreators,uid]);
   const arrivalBaseline=useMemo(()=>arrivalHead?.scope===scope && arrivalHead.linkedId===linkedId
     ? withoutConfirmedFeedDeletions(arrivalHead.posts,confirmedDeletions,uid).filter(post=>post.post_kind!=="story"&&!blockedCreators.ids.includes(post.author_id)) : undefined,
   [arrivalHead,scope,linkedId,blockedCreators.ids,confirmedDeletions,uid]);
@@ -790,7 +790,7 @@ function OrdinaryFeedScreen({ initialReels = false, requestedReel = null }: Feed
     return feedDockRetap.register(uid,()=>feedRetapAction.current());
   },[focused,retap,scope,uid]);
 
-  const displayPosts=useMemo(()=>focusedPost?posts.filter(post=>post.id===linkedId):exploring?posts.filter(post=>(exploreTarget!=="mine"||post.author_id===uid)&&matchesFeedExplore(post,exploreFilter,exploreSearch,exploreTarget)):posts,[focusedPost,posts,linkedId,exploring,exploreTarget,uid,exploreFilter,exploreSearch]);
+  const displayPosts = useMemo(() => focusedPost ? posts.filter(post=>post.id===linkedId) : exploring ? posts.filter(post => (exploreTarget !== "mine" || post.author_id === uid) && matchesFeedExplore(post, exploreFilter, exploreSearch, exploreTarget)) : posts, [focusedPost,posts,linkedId,exploring,exploreTarget,uid,exploreFilter,exploreSearch]);
 
   // Use the exact authorized tail instead of treating an empty list as read.
   const tailId=displayPosts[displayPosts.length-1]?.id;

@@ -45,6 +45,7 @@ async function render(accountType, path, platform = "ios", unread = 0, hidden = 
     '../src/native/mfa': {useMfaSession:()=>{const state=React.useContext(Status);return {owner:state.securityOwner,phase:state.phase};}},
     '../src/native/hoopCamDockState': {hoopCamDockState},
     '../src/native/languageCopy': {nativeDirection},
+    '../src/native/dockScroll': {dockCompact:{get:()=>0},resetDockScroll:()=>{}},
     '../src/native/mainDock': {mainDockDestinations,visibleMainDock,mainDockRoutes,mainDockSelection,hideMainDock,usesFloatingMainDock,mainDockBottomGap},
     '../src/native/main-dock-preference': {effectiveDockLayout},
     '../src/native/use-main-dock-preference': {useMainDockPreference: owner=>({layout:owner?layout:'standard'})},
