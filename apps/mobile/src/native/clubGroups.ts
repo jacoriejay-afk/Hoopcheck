@@ -8,25 +8,31 @@ export function verifiedGroupCount(value: unknown): number | null {
 }
 
 export type ClubGroup = { team_id: string; group_name: string };
+export type ClubGroupSide = "all" | "mens" | "womens";
+function validSide(side: ClubGroupSide) { if (!["all", "mens", "womens"].includes(side)) throw new Error("Invalid club division"); }
+function matchesSide(row: {teams?: {basketball_type?: string} | null}, side: ClubGroupSide) { return side === "all" || row.teams?.basketball_type === side; }
 export type GroupPost = { id: string; team_id: string; author_id: string; body: string; image_url: string | null; is_pinned: boolean; created_at: string; profiles: { display_name: string | null } | null };
 export type GroupComment = { id: string; post_id: string; author_id: string; body: string; created_at: string; profiles: { display_name: string | null } | null };
 function validId(value: string) { if (!uuid.test(value)) throw new Error("Invalid group request"); }
 function deadline() { const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 15000); return { signal: controller.signal, clear: () => clearTimeout(timer) }; }
-export async function readClubGroups(client: SupabaseClient, search: string, page = 0) {
+export async function readClubGroups(client: SupabaseClient, search: string, page = 0, side: ClubGroupSide = "all") {
+  validSide(side);
   if (!Number.isSafeInteger(page) || page < 0 || page > 10000) throw new Error("Invalid group page");
   const timer = deadline();
   try {
     const term = search.slice(0, 120).replace(/[%_*\\(),.]/g, " ").trim();
-    let query = client.from("team_fan_groups").select("team_id,group_name").order("group_name").order("team_id").range(page * pageSize, page * pageSize + pageSize);
+    // Filter the canonical team division on the server before pagination.
+    let query = client.from("team_fan_groups").select(side === "all" ? "team_id,group_name" : "team_id,group_name,teams!inner(basketball_type)").order("group_name").order("team_id").range(page * pageSize, page * pageSize + pageSize);
+    if (side !== "all") query = query.eq("teams.basketball_type", side);
     if (term) query = query.ilike("group_name", `%${term}%`);
     const result = await query.abortSignal(timer.signal);
     if (result.error) throw new Error("Club groups could not load.");
-    const rows = (result.data ?? []) as ClubGroup[];
-    if (rows.some(row => !uuid.test(row.team_id) || typeof row.group_name !== "string")) throw new Error("Invalid group directory");
-    return { groups: rows.slice(0, pageSize), more: rows.length > pageSize };
+    const rows = (result.data ?? []) as unknown as (ClubGroup & {teams?: {basketball_type?: string} | null})[];
+    if (rows.some(row => !row || !uuid.test(row.team_id) || typeof row.group_name !== "string" || !matchesSide(row, side))) throw new Error("Invalid group directory");
+    return { groups: rows.slice(0, pageSize).map(({team_id,group_name})=>({team_id,group_name})), more: rows.length > pageSize };
   } finally { timer.clear(); }
 }
-export async function readClubGroupAccess(client: SupabaseClient, teamId: string, userId: string) {
+export async function readClubGroupAccess(client: SupabaseClient, teamId: string, userId: string, requireWomensMirror = false) {
   validId(teamId); validId(userId);
   const timer = deadline();
   try {
@@ -34,9 +40,11 @@ export async function readClubGroupAccess(client: SupabaseClient, teamId: string
       client.rpc("get_team_fan_group_summary", { p_team_id: teamId }).abortSignal(timer.signal),
       client.from("team_fan_group_members").select("user_id").eq("team_id", teamId).eq("user_id", userId).abortSignal(timer.signal).maybeSingle(),
       client.rpc("is_team_fan_group_moderator", { p_team_id: teamId }).abortSignal(timer.signal),
-      client.from("teams").select("name,basketball_type").eq("id", teamId).abortSignal(timer.signal).maybeSingle(),
+      client.from("teams").select("name,basketball_type,source").eq("id", teamId).abortSignal(timer.signal).maybeSingle(),
     ]);
     if (summary.error || member.error || moderator.error || typeof moderator.data !== "boolean") throw new Error("Group access could not be verified.");
+    // A link from womens_teams must resolve to its own mirror, not a colliding men’s club UUID.
+    if (requireWomensMirror && (team.error || team.data?.basketball_type !== "womens" || team.data?.source !== "womens_teams_mirror")) throw new Error("This women’s club group could not be verified.");
     const row = Array.isArray(summary.data) ? summary.data[0] : summary.data;
     if (!row || typeof row.group_name !== "string") throw new Error("This club group is unavailable.");
     const count = verifiedGroupCount(row.member_count);
@@ -120,8 +128,8 @@ export async function signedGroupImage(client: SupabaseClient, projectOrigin: st
 }
 
 /** Read only the viewer's memberships; never infer another member's identity. */
-export async function readJoinedClubGroups(client: SupabaseClient, userId: string, search: string, page = 0) {
-  validId(userId);
+export async function readJoinedClubGroups(client: SupabaseClient, userId: string, search: string, page = 0, side: ClubGroupSide = "all") {
+  validId(userId); validSide(side);
   if (!Number.isSafeInteger(page) || page < 0 || page > 10000) throw Error("Invalid group page");
   const timer = deadline();
   try {
@@ -129,15 +137,16 @@ export async function readJoinedClubGroups(client: SupabaseClient, userId: strin
     // caller's membership and group name before applying the page window.
     // RLS remains authoritative; never query or return other member identities.
     let query = client.from("team_fan_groups")
-      .select("team_id,group_name,team_fan_group_members!inner(user_id)")
+      .select(side === "all" ? "team_id,group_name,team_fan_group_members!inner(user_id)" : "team_id,group_name,team_fan_group_members!inner(user_id),teams!inner(basketball_type)")
       .eq("team_fan_group_members.user_id", userId)
       .order("group_name").order("team_id");
+    if (side !== "all") query = query.eq("teams.basketball_type", side);
     const term = search.slice(0, 120).replace(/[%_*\\(),.]/g, " ").trim();
     if (term) query = query.ilike("group_name", `%${term}%`);
     const result = await query.range(page * pageSize, page * pageSize + pageSize).abortSignal(timer.signal);
     if (timer.signal.aborted || result.error || !Array.isArray(result.data)) throw Error("Joined groups could not load.");
-    const rows = result.data as unknown as (ClubGroup & {team_fan_group_members: {user_id:string}[]})[];
-    if (rows.length > pageSize + 1 || rows.some(row => !row || !uuid.test(row.team_id) || typeof row.group_name !== "string" ||
+    const rows = result.data as unknown as (ClubGroup & {team_fan_group_members: {user_id:string}[]; teams?: {basketball_type?: string} | null})[];
+    if (rows.length > pageSize + 1 || rows.some(row => !row || !uuid.test(row.team_id) || typeof row.group_name !== "string" || !matchesSide(row, side) ||
       !Array.isArray(row.team_fan_group_members) || row.team_fan_group_members.length !== 1 ||
       row.team_fan_group_members[0]?.user_id !== userId) || new Set(rows.map(row => row.team_id)).size !== rows.length) throw Error("Invalid joined group directory");
     return { groups: rows.slice(0, pageSize).map(({team_id,group_name})=>({team_id,group_name})), more: rows.length > pageSize };
