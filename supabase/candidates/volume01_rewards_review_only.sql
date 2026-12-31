@@ -287,6 +287,27 @@ BEGIN
  END IF;
  RETURN (SELECT jsonb_build_object('badge',badge,'style',style) FROM hoopcheck_rewards.preferences WHERE owner_id=p_profile);
 END $$;
+-- Operator-only control. The first launch uses the server's UTC date.
+-- Pausing and resuming never reset the 90-day window or erase earned rewards.
+-- Privacy approval is recorded separately after the reviewed export and
+-- erasure integration has been installed and verified.
+CREATE FUNCTION hoopcheck_rewards.set_season_enabled(p_enabled boolean)
+RETURNS date LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE cfg hoopcheck_rewards.config%ROWTYPE;
+ today date:=(clock_timestamp() AT TIME ZONE 'UTC')::date;
+BEGIN
+ IF current_user<>'postgres' OR p_enabled IS NULL THEN
+  RAISE EXCEPTION 'Season operator required' USING ERRCODE='42501';
+ END IF;
+ SELECT * INTO STRICT cfg FROM hoopcheck_rewards.config WHERE singleton FOR UPDATE;
+ IF p_enabled AND (NOT cfg.privacy_reviewed OR (cfg.starts_on IS NOT NULL AND cfg.starts_on>today)) THEN
+  RAISE EXCEPTION 'Season release is not approved' USING ERRCODE='42501';
+ END IF;
+ UPDATE hoopcheck_rewards.config
+ SET enabled=p_enabled,starts_on=CASE WHEN p_enabled THEN coalesce(cfg.starts_on,today) ELSE cfg.starts_on END
+ WHERE singleton RETURNING starts_on INTO cfg.starts_on;
+ RETURN cfg.starts_on;
+END $$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA hoopcheck_rewards FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION hoopcheck_rewards.execute(text,text),hoopcheck_rewards.public_display(uuid) TO authenticated;
 CREATE FUNCTION public.volume01_rewards(p_action text,p_value text DEFAULT NULL) RETURNS jsonb

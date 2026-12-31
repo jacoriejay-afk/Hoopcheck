@@ -33,6 +33,23 @@ CREATE TABLE hoopcheck_reel_submission_private.work(post_id uuid,owner_id uuid,f
 CREATE FUNCTION hoopcheck_reel_submission_private.reviewable(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true $$;
 CREATE TABLE public.native2_arena_checkins(user_id uuid,status text,venue_id uuid,consent_recorded_at timestamptz,checked_in_at timestamptz);
 \ir ../candidates/volume01_rewards_review_only.sql
+-- Only the database operator can start or pause the season. A resume must
+-- retain the original UTC start, and privacy approval is required.
+DO $$ DECLARE d date; BEGIN
+ BEGIN
+  PERFORM hoopcheck_rewards.set_season_enabled(true);
+  RAISE EXCEPTION 'Unreviewed season launched';
+ EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ UPDATE hoopcheck_rewards.config SET privacy_reviewed=true;
+ d:=hoopcheck_rewards.set_season_enabled(true);
+ IF d<>(clock_timestamp() AT TIME ZONE 'UTC')::date THEN RAISE EXCEPTION 'Incorrect launch date'; END IF;
+ PERFORM hoopcheck_rewards.set_season_enabled(false);
+ IF hoopcheck_rewards.set_season_enabled(true) IS DISTINCT FROM d THEN RAISE EXCEPTION 'Season reset on resume'; END IF;
+ UPDATE hoopcheck_rewards.config SET enabled=false,privacy_reviewed=false,starts_on=NULL;
+ IF has_function_privilege('authenticated','hoopcheck_rewards.set_season_enabled(boolean)','EXECUTE')
+ OR has_function_privilege('service_role','hoopcheck_rewards.set_season_enabled(boolean)','EXECUTE')
+ THEN RAISE EXCEPTION 'Season operator function exposed'; END IF;
+END $$;
 INSERT INTO auth.users VALUES ('11111111-1111-4111-8111-111111111111'),('22222222-2222-4222-8222-222222222222');
 INSERT INTO public.profiles(id,account_type,moderation_status,agreed_to_terms,profile_visibility,display_name,bio,hometown,nationality,interests)
  VALUES ('11111111-1111-4111-8111-111111111111','fan','normal',true,'public','Test','Bio','Home','Country','Basketball'),
