@@ -94,8 +94,8 @@ const displayFont = localFont({
   adjustFontFallback: false,
 });
 const siteUrl = SITE_URL;
-const defaultTitle = "HoopCheck™ | The Global Basketball Platform";
-const defaultDescription = "Research basketball teams, leagues, coaches and players worldwide. Discover game schedules, firsthand player reviews and basketball communities on HoopCheck™.";
+const defaultTitle = "HoopCheck™ - Global Basketball Community & Player Research";
+const defaultDescription = "HoopCheck™ connects players, fans, coaches, agents and teams worldwide. Research basketball teams and leagues, discover player experiences and connect.";
 const socialImage = "/icons/hoopcheck-512.png";
 
 export const metadata: Metadata = {
@@ -154,7 +154,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     description: defaultDescription,
     slogan: "Know who you're signing with.",
     sameAs: ["https://www.instagram.com/_hoopcheck/"],
-    logo: new URL(socialImage, siteUrl).toString(),
+    founder: { "@type": "Person", "@id": `${siteUrl}/founder#person`, name: "Jacorie Archie", url: `${siteUrl}/founder` },
+    contactPoint: { "@type": "ContactPoint", contactType: "Customer support", email: "HoopCheck@outlook.com", url: `${siteUrl}/support` },
+    logo: { "@type": "ImageObject", url: new URL(socialImage, siteUrl).toString(), width: 512, height: 512 },
     image: new URL(socialImage, siteUrl).toString(),
   };
   const websiteJsonLd = {
@@ -162,7 +164,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     "@type": "WebSite",
     "@id": `${siteUrl}/#website`,
     name: "HoopCheck",
-    alternateName: "HoopCheck™",
+    alternateName: ["HoopCheck™", "hoopcheck.online"],
     url: siteUrl,
     description: defaultDescription,
     publisher: { "@id": `${siteUrl}/#organization` },
@@ -201,6 +203,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                 <Link href="/founder">Our Founder</Link>
                 <Link href="/company">Company</Link>
                 <Link href="/partners">Partnerships</Link>
+                <a href="https://www.instagram.com/_hoopcheck/" target="_blank" rel="noopener noreferrer">Official Instagram</a>
                 <span className="muted">Account required for member access.</span>
                 <Link href="/membership">Membership</Link>
               </div>

@@ -12,3 +12,27 @@ The V10 review-only candidate preserves the V5 worker behavior and adds a cumula
 - Review and activate the separate private-media SQL from #2002 only after Storage identity, access, blocking and removal checks pass. Keep content classification disabled for private media. Public moderation remains unchanged.
 
 No production policy, worker schedule, client flags, deployment or media provider is changed by this candidate.
+
+## Versioned API admission
+
+The API recognizes an explicit V10 scope and rejects it while
+`ACCOUNT_EXPORT_PRIVATE_CHAT_V10_ENABLED` is off. When separately released,
+it dispatches only to `account_export_job_v10` with the exact supported scope.
+The database wrapper is not installed by this source change. It must enforce
+verified ownership, preserve existing V5 jobs, reject V10 through legacy RPCs,
+and remain disabled until the full worker and private-media cleanup qualify.
+No production switch, SQL installation or deployment is included.
+
+## Review-only V10 admission
+
+The companion admission candidate requires the exact staged V10 worker and
+keeps the existing V5 policy and V9 lane unchanged. Its separate V10 switch
+starts off. Legacy responses are restricted to V5, and the versioned RPC
+drains an existing V5 job before admitting V10. The local synthetic fixture
+exercises the staged worker, owner boundaries, expiry, cancellation and
+switch revocation with mocked source projections.
+
+This is source preparation only. Before installation or activation, qualify
+the exact worker against the complete production-equivalent schema, prove
+private-media deletion and orphan cleanup, and verify client compatibility.
+No production policy, deployment, provider or shared Test is changed.

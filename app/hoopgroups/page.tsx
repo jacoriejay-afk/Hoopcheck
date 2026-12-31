@@ -547,7 +547,7 @@ export default function HoopGroupsPage() {
         <small>Start a reply</small>
       </div>}
       {commentActionsEnabled&&approved&&post.reply_to_id&&channel&&<GroupReplyActions key={userId+":"+post.id} owner={userId} channel={channel.id} parent={post.reply_to_id} comment={post.id}/>}
-      {!approved&&process.env.NEXT_PUBLIC_HOOPGROUPS_WITHDRAW_ENABLED==="true"&&scope&&own&&<button type="button"
+      {post.moderation_status==="pending"&&process.env.NEXT_PUBLIC_HOOPGROUPS_WITHDRAW_ENABLED==="true"&&scope&&own&&<button type="button"
         disabled={busy||postLoading||Boolean(postError)} onClick={()=>setWithdrawTarget({scope,id:post.id})}>Remove my post</button>}
     </article>;
   }

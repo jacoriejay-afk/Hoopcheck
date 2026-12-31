@@ -32,7 +32,8 @@ export default function ClubGroup() {
   const {language}=useNativeLanguage();
   const supporterDraftInput=useRef<TextInput>(null);
   const router = useRouter();
-  const { teamId: parameter, post, comment } = useLocalSearchParams<{ teamId?: string; post?:string; comment?:string }>();
+  const { teamId: parameter, post, comment, directory } = useLocalSearchParams<{ teamId?: string; post?:string; comment?:string; directory?:string }>();
+  const requireWomensMirror = directory === "women";
   const target = useMemo(() => commentActionsEnabled ? clubCommentTarget(post,comment) : null,[post,comment]);
   const teamId = typeof parameter === "string" ? parameter : "";
   const { account, loading: accountLoading, error: accountError, retry, refreshOnFocus } = useNativeAccount();
@@ -42,7 +43,7 @@ export default function ClubGroup() {
   const uid = account?.user.id;
   const canBrowse = Boolean(uid && active && !offline);
   const canJoin = account?.features.canUseFanGroups === true;
-  const scope = `${uid ?? ""}:${teamId}:${target?.post??""}:${target?.comment??""}`;
+  const scope = `${uid ?? ""}:${teamId}:${target?.post??""}:${target?.comment??""}:${requireWomensMirror ? "women" : "legacy"}`;
   const viewer = useRef({ scope, active: canBrowse });
   useLayoutEffect(() => { viewer.current = { scope, active: canBrowse }; }, [scope, canBrowse]);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -83,14 +84,14 @@ export default function ClubGroup() {
     activityReader.current?.cancel();setGroupActivity(null);
     setLoading(true); setError("");
     try {
-      const access = await readClubGroupAccess(supabase, teamId, uid);
+      const access = await readClubGroupAccess(supabase, teamId, uid, requireWomensMirror);
       const result = canReadPosts(access) ? await readClubGroupPosts(supabase, teamId, page, target?.post) : { posts: [], more: false };
       if (current !== generation.current || viewer.current.scope !== scope || !viewer.current.active) return;
       setSnapshot(previous => ({ scope, access, posts: page && previous?.scope === scope ? [...new Map([...previous.posts, ...result.posts].map(post => [post.id, post])).values()] : result.posts, page, more: result.more }));
       refreshActivity(access,current);
     } catch { if (current === generation.current) { setSnapshot(null); setError("Group access or posts could not load. Refresh to try again."); } }
     finally { if (current === generation.current) setLoading(false); }
-  }, [uid, canBrowse, teamId, scope, canReadPosts,target,refreshActivity]);
+  }, [uid, canBrowse, teamId, scope, canReadPosts,target,refreshActivity,requireWomensMirror]);
   useEffect(() => {
     const reader=createGroupActivityRefresh();activityReader.current=reader;setGroupActivity(null);
     setSnapshot(null); setOpenComments({}); setNotice(""); setError(""); setConfirmRemoval(null); setConfirmLeave(false);
@@ -100,19 +101,19 @@ export default function ClubGroup() {
     const poll = setInterval(() => {
       if (!uid || !canBrowse) return;
       const current = generation.current;
-      void readClubGroupAccess(supabase, teamId, uid).then(access => {
+      void readClubGroupAccess(supabase, teamId, uid, requireWomensMirror).then(access => {
         if (valid && current === generation.current && viewer.current.scope === scope) {setSnapshot(previous => previous?.scope === scope ? { ...previous, access, posts: canReadPosts(access) ? previous.posts : [], more: canReadPosts(access) && previous.more } : previous);refreshActivity(access,current); }
       }).catch(() => { if (valid && current === generation.current) { setSnapshot(null); setError("Group access could not be verified. Refresh to try again."); } });
     }, 30000);
     // This ref counts async request generations; it does not reference a mounted node.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     return () => { valid = false; reader.dispose(); if(activityReader.current===reader)activityReader.current=null; clearInterval(poll); generation.current++; };
-  }, [canBrowse, uid, teamId, scope, load, canReadPosts,refreshActivity]);
+  }, [canBrowse, uid, teamId, scope, load, canReadPosts,refreshActivity,requireWomensMirror]);
   const current = canBrowse && snapshot?.scope === scope ? snapshot : null;
   const access = current?.access;
   const participates = Boolean(canJoin && access?.member);
   async function act(action: GroupAction, values: { text?: string; postId?: string } = {}) {
-    if (!uid || !canBrowse || pending.current.has(scope)) return false;
+    if (!uid || !canBrowse || !access || pending.current.has(scope)) return false;
     pending.current.add(scope); setBusyScope(scope); setNotice("");
     try {
       await requireOnline();

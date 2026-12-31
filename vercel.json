@@ -2,6 +2,15 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
+      "review/media-private-chat-export-admission-20261231": false,
+      "fix/reviewed-logo-pinned-assets-20261231": false,
+      "review/f5-owner-release-condition-20261231": false,
+      "review/f5-rollback-only-20261231": false,
+      "data/reviewed-club-logos-20261231": false,
+      "fix/feed-autoplay-scrollport-20261231": false,
+      "fix/womens-fan-groups-20261231": false,
+      "review/role-bundles-20261231": false,
+      "review/app-review-guarded-ledger-install-20261231": false,
       "review/volume01-entry-mark-20261231": false,
       "review/app-review-viewer-metadata-20261231": false,
       "review/volume01-tipoff-completion-20261231": false,
@@ -289,6 +298,7 @@
       "review/story-audio-evidence-20261228": false,
       "review/reel-signed-delivery-qualification-20261229": false,
       "main": false,
+      "feat/hoopgroups-discussion-cards-20261231": false,
       "ops/apple-sandbox-device-preflight-20261221": false,
       "ops/hoopstories-mux-cleanup-20261221": false,
       "ops/hoopstories-mux-paid-smoke-20261221": false,
@@ -587,7 +597,11 @@
       "review/app-review-home-feed-protected-runner-20261230": false,
       "review/app-review-exact-origin-20261231": false,
       "review/app-review-home-feed-api-only-20261231": false,
-      "review/app-review-deployment-attestation-20261231": false
+      "review/app-review-deployment-attestation-20261231": false,
+      "review/native-isolated-signin-20261231": false,
+      "fix/private-chat-export-admission-20261231": false,
+      "review/private-media-release-evidence-20261231": false,
+      "fix/official-search-brand-identity-20261231": false
     }
   }
 }
