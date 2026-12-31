@@ -6,22 +6,36 @@ import HoopFeedPrivateMedia from "./HoopFeedPrivateMedia";
 type Entry = { element: HTMLDivElement; update: (active: boolean) => void };
 const entries = new Set<Entry>();
 let frame = 0;
+let selected: Entry | undefined;
 
 function updateViewport() {
   frame = 0;
-  const middle = window.innerHeight / 2;
+  // The visual viewport follows mobile browser chrome and pinch zoom.
+  const viewport = window.visualViewport;
+  const top = viewport?.offsetTop ?? 0;
+  const left = viewport?.offsetLeft ?? 0;
+  const height = viewport?.height ?? window.innerHeight;
+  const width = viewport?.width ?? window.innerWidth;
+  const bottom = top + height;
+  const right = left + width;
+  const middle = top + height / 2;
   let winner: Entry | undefined;
   let distance = Infinity;
   if (document.visibilityState === "visible" && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     for (const entry of entries) {
       const rect = entry.element.getBoundingClientRect();
-      const visible = Math.max(0, Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0));
-      if (!rect.width || !rect.height || visible < Math.min(rect.height, window.innerHeight) * 0.5) continue;
+      const visible = Math.max(0, Math.min(rect.bottom, bottom) - Math.max(rect.top, top));
+      const visibleWidth = Math.max(0, Math.min(rect.right, right) - Math.max(rect.left, left));
+      if (!rect.width || !rect.height || !visibleWidth || visible < Math.min(rect.height, height) * 0.5) continue;
       const candidate = Math.abs((rect.top + rect.bottom) / 2 - middle);
       if (candidate < distance) { winner = entry; distance = candidate; }
     }
   }
-  for (const entry of entries) entry.update(entry === winner);
+  if (selected === winner) return;
+  const previous = selected;
+  selected = winner;
+  previous?.update(false);
+  winner?.update(true);
 }
 
 function schedule() {
@@ -30,7 +44,9 @@ function schedule() {
 
 function register(entry: Entry) {
   if (!entries.size) {
-    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("scroll", schedule, { passive: true, capture: true });
+    window.visualViewport?.addEventListener("scroll", schedule, { passive: true });
+    window.visualViewport?.addEventListener("resize", schedule);
     window.addEventListener("resize", schedule);
     document.addEventListener("visibilitychange", schedule);
     window.matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", schedule);
@@ -42,9 +58,12 @@ function register(entry: Entry) {
   return () => {
     resize?.disconnect();
     entries.delete(entry);
+    if (selected === entry) selected = undefined;
     if (entries.size) schedule();
     else {
-      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("scroll", schedule, true);
+      window.visualViewport?.removeEventListener("scroll", schedule);
+      window.visualViewport?.removeEventListener("resize", schedule);
       window.removeEventListener("resize", schedule);
       document.removeEventListener("visibilitychange", schedule);
       window.matchMedia("(prefers-reduced-motion: reduce)").removeEventListener("change", schedule);

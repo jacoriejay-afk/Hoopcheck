@@ -176,15 +176,15 @@ function EnabledAttachmentComposer({ origin, owner, postId, parentId, text, onTe
     }catch{if(mounted.current&&active())setMessage("Could not confirm this submission. Check the comments before starting another.");}
     finally{clearTimeout(timeout);if(request.current===controller){request.current=null;if(mounted.current)setBusy(false);}}
   }
-  const control = {minHeight:44,minWidth:44,paddingHorizontal:8,justifyContent:"center"} as const;
+  const control = {minHeight:44,minWidth:44,paddingHorizontal:12,justifyContent:"center",borderRadius:18} as const;
   const label: TextStyle = {color:accent,fontWeight:"700"};
   return <View testID="feed-comment-attachment" style={{gap:8}}>
-    {checkingRestore?<Pressable accessibilityRole="button" style={control} onPress={restore}><Text style={label}>Restore pending attachment</Text></Pressable>:awaitingReceipt?<Pressable accessibilityRole="button" style={control} disabled={busy||disabled} onPress={()=>void checkRestartReceipt()}><Text style={label}>{busy?"Checking status…":"Check attachment status"}</Text></Pressable>:!selection ? <View style={{flexDirection:"row",flexWrap:"wrap"}}>
+    {checkingRestore?<Pressable accessibilityRole="button" style={control} onPress={restore}><Text style={label}>Restore pending attachment</Text></Pressable>:awaitingReceipt?<Pressable accessibilityRole="button" style={control} disabled={busy||disabled} onPress={()=>void checkRestartReceipt()}><Text style={label}>{busy?"Checking status…":"Check attachment status"}</Text></Pressable>:!selection ? <View accessibilityLabel="Comment attachments" style={{flexDirection:"row",flexWrap:"wrap",gap:6}}>
       {([["photo","Photo"],["gif","GIF"],["sticker","Sticker"]] as const).map(([kind,name]) =>
-        <Pressable key={kind} accessibilityRole="button" accessibilityLabel={"Attach "+name} disabled={disabled} style={{...control,flexDirection:"row",alignItems:"center",gap:4}} onPress={()=>void pick(kind)}><Ionicons accessible={false} name={kind==="photo"?"image-outline":kind==="gif"?"film-outline":"happy-outline"} size={18} color={accent}/><Text style={label}>{name}</Text></Pressable>)}
-    </View> : <View style={{gap:5}}>
-      {preview?<Image source={{uri:preview}} accessibilityLabel="Selected comment attachment" contentFit="contain" cachePolicy="none" style={{width:"100%",height:140,borderRadius:12}}/>:null}
-      <Text style={{color:foreground}}>{selection.kind === "gif" ? "GIF" : selection.kind === "sticker" ? "Sticker" : "Photo"} selected</Text>
+        <Pressable key={kind} accessibilityRole="button" accessibilityLabel={"Attach "+name} disabled={disabled} style={{...control,flexDirection:"row",alignItems:"center",gap:6,borderWidth:1,borderColor:muted}} onPress={()=>void pick(kind)}><Ionicons accessible={false} name={kind==="photo"?"image-outline":kind==="gif"?"film-outline":"happy-outline"} size={18} color={accent}/><Text style={label}>{name}</Text></Pressable>)}
+    </View> : <View style={{gap:8,alignSelf:"stretch",borderWidth:1,borderColor:muted,borderRadius:18,padding:10}}>
+      {preview?<Image source={{uri:preview}} accessibilityLabel="Selected comment attachment" contentFit="contain" cachePolicy="none" style={{width:"100%",maxWidth:320,height:140,alignSelf:"flex-start",borderRadius:12}}/>:null}
+      <Text accessibilityLiveRegion="polite" style={{color:foreground,fontWeight:"600"}}>{selection.kind === "gif" ? "GIF" : selection.kind === "sticker" ? "Sticker" : "Photo"} selected</Text>
       <TextInput accessibilityLabel="Write a comment with attachment" editable={!busy&&!attempt} maxLength={1000}
         value={caption} onChangeText={onText} placeholder="Add a caption (optional)" placeholderTextColor={muted} style={{color:foreground,minHeight:48,padding:8}} />
       <Pressable accessibilityRole="button" style={control} disabled={busy || disabled || result === "conflict"} onPress={()=>void submit()}>
