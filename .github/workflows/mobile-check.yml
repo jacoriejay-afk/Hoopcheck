@@ -3,6 +3,7 @@ name: Mobile App Checks
 on:
   pull_request:
     paths:
+      - ".github/workflows/app-review-home-feed-once.yml"
       - "apps/mobile/**"
       - "lib/auth/**"
       - "lib/billing/**"
