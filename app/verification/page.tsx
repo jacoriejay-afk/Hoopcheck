@@ -223,7 +223,7 @@ export default function VerificationPage() {
     <section className="dashboard-card" style={{marginTop:24}}>
       <h2>3. Verification result</h2>
       {status==="approved" ? <><p><VerifiedBadge label="Verified" /> Verified {accountType==="coach"?"Coach":"Player"}</p><p className="muted">Your professional verification is approved.</p></> :
-       status==="pending" ? <p role="status">Your request is under review. No further submission is needed.</p> :
+       status==="pending" ? <div><h3>Request under review</h3><p role="status">No further submission is needed.</p></div> :
        status==="rejected" ? <p role="status">Your request was not approved. You can update your evidence.</p> :
        <p className="muted">No approved professional verification yet.</p>}
       {message&&<p role="status">{message}</p>}
