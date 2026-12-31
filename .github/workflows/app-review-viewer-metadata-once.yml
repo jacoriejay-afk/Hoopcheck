@@ -1,0 +1,86 @@
+# One metadata-only identity binding for the existing Stage 2 credential.
+# Never dispatch automatically; no Test client, Preview probes, bypass secret,
+# qualification, token rotation, or deployment. Owner approval is required.
+name: App Review Viewer credential metadata once
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: hoopcheck-test-app-review-qualification
+  cancel-in-progress: false
+jobs:
+  attest:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.actor_id == '336123767'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: hoopcheck-app-review-isolated
+    steps:
+      - name: Bind existing fingerprint to Vercel identity without Test
+        shell: bash
+        env:
+          HC_APP_REVIEW_ENVIRONMENT_ID: ${{ vars.HC_APP_REVIEW_ENVIRONMENT_ID }}
+          HC_APP_REVIEW_QUALIFICATION_ENABLED: ${{ vars.HC_APP_REVIEW_QUALIFICATION_ENABLED }}
+          HC_APP_REVIEW_VERCEL_VIEWER_SHA256: ${{ vars.HC_APP_REVIEW_VERCEL_VIEWER_SHA256 }}
+          HC_APP_REVIEW_VERCEL_READ_TOKEN: ${{ secrets.HC_APP_REVIEW_VERCEL_READ_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          import {createHash} from 'node:crypto';
+          const e=process.env, check=v=>{if(!v)throw Error('held');};
+          const hash=v=>createHash('sha256').update(v).digest('hex');
+          const expected='3065dd5d96fedfe8846e7b8ec55f316f07a043584d95dfd1b62ffa3b287b9cff';
+          const name='HoopCheck App Review Viewer verification';
+          const uid='jyiUB26HQ05dUvyYii1XACzS', username='jacoriearchie22-5766';
+          const team='team_0qCKtROqKm5CDZQcPw2IKPUt',project='prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz';
+          const token=e.HC_APP_REVIEW_VERCEL_READ_TOKEN;
+          let phase='preflight',status=null;
+          const timestamp=v=>{
+            check((typeof v==='number'&&Number.isSafeInteger(v)) ||
+                (typeof v==='string'&&/^[0-9]{13}$/.test(v)));
+            const t=Number(v);check(t>=Date.UTC(2026,11,31,10,25)&&t<=Date.UTC(2027,0,1,11,0));return t;
+          };
+          async function get(path){
+            check(path==='/v5/user/tokens/current'||path==='/v2/user');
+            const url='https://api.vercel.com'+path;
+            const r=await fetch(url,{method:'GET',redirect:'error',cache:'no-store',
+              signal:AbortSignal.timeout(10000),headers:{authorization:'Bearer '+token,accept:'application/json'}});
+            status=r.status;
+            check(r.status===200&&!r.redirected&&r.url===url&&r.body);
+            const reader=r.body.getReader();let size=0;const chunks=[];
+            try{for(;;){const {done,value}=await reader.read();if(done)break;
+              size+=value.length;check(size<=262144);chunks.push(Buffer.from(value));}}
+            finally{await reader.cancel().catch(()=>{});}
+            return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+          }
+          try{
+            check(e.GITHUB_ACTIONS==='true'&&e.GITHUB_REPOSITORY==='jacoriejay-afk/Hoopcheck'&&
+              e.GITHUB_REPOSITORY_ID==='1398296057'&&e.GITHUB_EVENT_NAME==='workflow_dispatch'&&
+              e.GITHUB_REF==='refs/heads/main'&&e.GITHUB_ACTOR_ID==='336123767'&&e.GITHUB_RUN_ATTEMPT==='1'&&
+              e.HC_APP_REVIEW_ENVIRONMENT_ID==='32702899597'&&e.HC_APP_REVIEW_QUALIFICATION_ENABLED==='false'&&
+              /^[0-9]+$/.test(e.GITHUB_RUN_ID??'')&&/^[a-f0-9]{40}$/.test(e.GITHUB_SHA??''));
+            check(typeof token==='string'&&/^[A-Za-z0-9_-]{24,512}$/.test(token)&&
+              hash(token)===expected&&e.HC_APP_REVIEW_VERCEL_VIEWER_SHA256===expected);
+            phase='current-token-metadata';status=null;
+            const {token:m}=await get('/v5/user/tokens/current');
+            check(m&&m.name===name&&typeof m.id==='string'&&m.id.length>0&&m.id.length<=256&&
+              m.id!==token&&!m.revokedAt&&!m.leakedAt);
+            const createdAt=timestamp(m.createdAt),expiresAt=timestamp(m.expiresAt);
+            check(createdAt>=Date.UTC(2026,11,31,10,30)&&createdAt<=Date.UTC(2026,11,31,10,40)&&
+              expiresAt>createdAt&&expiresAt-createdAt<=86400000+60000&&expiresAt>Date.now());
+            const scopes=Array.isArray(m.scopes)?m.scopes:[];
+            const record={version:1,credentialSha256:expected,providerTokenIdSha256:hash(m.id),
+              tokenName:name,createdAt,expiresAt,providerProjectScopeMatch:m.projectId===project||scopes.some(s=>s?.projectId===project),
+              providerTeamScopeMatch:m.teamId===team||scopes.some(s=>s?.teamId===team),
+              qualificationEnabled:false,stage2RunId:'52958768876',runId:e.GITHUB_RUN_ID,runnerSourceRevision:e.GITHUB_SHA};
+            console.log('APP_REVIEW_VIEWER_TOKEN_METADATA '+JSON.stringify(record));
+            phase='authenticated-user';status=null;
+            const {user}=await get('/v2/user');
+            check(user&&(user.id??user.uid)===uid&&(user.uid===undefined||user.uid===uid)&&user.username===username);
+            const verified={...record,viewerUid:uid,viewerUsername:username,identityVerified:true};
+            const canonical=JSON.stringify(Object.fromEntries(Object.entries(verified).sort(([a],[b])=>a.localeCompare(b))));
+            console.log('APP_REVIEW_VIEWER_IDENTITY_EVIDENCE '+canonical);
+            console.log('APP_REVIEW_VIEWER_IDENTITY_EVIDENCE_SHA256 '+hash(canonical));
+          }catch{
+            console.log('APP_REVIEW_VIEWER_IDENTITY_HELD '+JSON.stringify({phase,httpStatus:status,qualificationEnabled:false}));
+            process.exitCode=1;
+          }
+          NODE
