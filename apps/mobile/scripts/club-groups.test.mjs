@@ -87,3 +87,20 @@ test('joined group directory fails closed for missing, other-account or duplicat
  await assert.rejects(readJoinedClubGroups(client(async()=>Response.json({message:'denied'},{status:403})),owner,'Fixture'));
  await assert.rejects(readJoinedClubGroups(client(async()=>{throw Error('must not query')}),owner,'Fixture',-1));
 });
+
+test('division filters apply before paging, including own joined memberships',async()=>{
+ const owner=id(500),calls=[];
+ const row={team_id:id(1),group_name:'Women Club',teams:{basketball_type:'womens'}};
+ const db=client(async input=>{const url=new URL(String(input));calls.push(url);return Response.json(url.searchParams.get('select').includes('team_fan_group_members')?[{...row,team_fan_group_members:[{user_id:owner}]}]:[row]);});
+ assert.deepEqual(await readClubGroups(db,'Women',1,'womens'),{groups:[{team_id:id(1),group_name:'Women Club'}],more:false});
+ assert.deepEqual(await readJoinedClubGroups(db,owner,'Women',1,'womens'),{groups:[{team_id:id(1),group_name:'Women Club'}],more:false});
+ for(const url of calls){assert.match(url.searchParams.get('select'),/teams!inner\(basketball_type\)/);assert.equal(url.searchParams.get('teams.basketball_type'),'eq.womens');assert.equal(url.searchParams.get('offset'),'24');}
+ assert.equal(calls[1].searchParams.get('team_fan_group_members.user_id'),'eq.'+owner);
+ await assert.rejects(readClubGroups(client(async()=>Response.json([{...row,teams:{basketball_type:'mens'}}])),'Women',0,'womens'),/Invalid group directory/);
+});
+test('women team profile fallback opens only the matching verified mirror',async()=>{
+ const dbFor=team=>client(async input=>{const table=new URL(String(input)).pathname.split('/').pop();return Response.json(table==='get_team_fan_group_summary'?[{group_name:'Club Group',member_count:0}]:table==='is_team_fan_group_moderator'?false:table==='team_fan_group_members'?null:team);});
+ const team={name:'Women Club',basketball_type:'womens',source:'womens_teams_mirror'};
+ assert.equal((await readClubGroupAccess(dbFor(team),id(1),id(30),true)).teamPath,'/womens/'+id(1));
+ for(const bad of [{...team,basketball_type:'mens'},{...team,source:'manual'},null])await assert.rejects(readClubGroupAccess(dbFor(bad),id(1),id(30),true),/women’s club group could not be verified/);
+});

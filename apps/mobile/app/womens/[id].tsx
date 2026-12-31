@@ -12,7 +12,7 @@ import { useNativeLanguage } from "../../src/native/NativeLanguageProvider";
 import { nativeDirection } from "../../src/native/languageCopy";
 import { DetailFacts } from "../../components/DetailFacts";
 import { firstPartyJsonFetch } from "../../src/native/firstPartyJsonFetch";
-import {ScopedFanGroupMembership} from "../../components/ScopedFanGroupMembership";
+import {ScopedFanGroupMembership,scopedFanMembershipEnabled} from "../../components/ScopedFanGroupMembership";
 import { OfficialReply } from "../../components/OfficialReply";
 import { WomensClaimHandoff } from "../../components/WomensClaimHandoff";
 import { TeamTrustIndex } from "../../components/TeamTrustIndex";
@@ -102,7 +102,7 @@ export default function WomensTeamScreen() {
           <Pressable accessibilityRole="link" onPress={()=>router.push({pathname:"/pre-sign",params:{directory:"women",teamId:current.id}})} style={touch}><Text style={link}>Pre-Sign Check for this club</Text></Pressable>
           <NativeClubClaim key={"claim:women:"+current.id} teamId={current.id} directory="women"/>
           <WomensClaimHandoff key={current.id} teamId={current.id} />
-          <ScopedFanGroupMembership directory="women" clubId={current.id}/>
+          {scopedFanMembershipEnabled ? <ScopedFanGroupMembership directory="women" clubId={current.id}/> : <Button secondary onPress={()=>router.push({pathname:"/team-hub/groups/[teamId]",params:{teamId:current.id,directory:"women"}})}>Club fan group</Button>}
           <DetailFacts label="Club details" facts={directoryClubFacts(current)}/>
           {leagueId ? <Button secondary onPress={()=>router.push({pathname:"/womens/leagues/[id]",params:{id:leagueId}})}>Open league profile</Button> : null}
           {website ? <Button secondary onPress={()=>void openDirectoryWebsite(website)}>Open website</Button> : null}
