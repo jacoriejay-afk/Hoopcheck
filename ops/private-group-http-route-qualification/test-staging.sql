@@ -135,6 +135,7 @@ BEGIN
  THEN RAISE EXCEPTION 'Test media gate did not enable'; END IF;
 END
 $$;
+NOTIFY pgrst, 'reload schema';
 COMMIT;
  OR p_group_id IS NULL OR p_message_id IS NULL OR p_media_id IS NULL THEN RETURN false; END IF;
  SELECT id INTO v_owner_id FROM auth.users WHERE email='hc-media-route-'||p_run_id||'-owner@example.invalid';
