@@ -24,5 +24,8 @@ jobs:
           HC_APP_REVIEW_ENVIRONMENT_ID: ${{ vars.HC_APP_REVIEW_ENVIRONMENT_ID }}
           HC_APP_REVIEW_QUALIFICATION_ENABLED: ${{ vars.HC_APP_REVIEW_QUALIFICATION_ENABLED }}
           HC_APP_REVIEW_VERCEL_READ_TOKEN: ${{ secrets.HC_APP_REVIEW_VERCEL_READ_TOKEN }}
+          HC_APP_REVIEW_VERCEL_VIEWER_SHA256: ${{ vars.HC_APP_REVIEW_VERCEL_VIEWER_SHA256 }}
+          HC_APP_REVIEW_ORIGIN_PREAPPROVAL: ${{ vars.HC_APP_REVIEW_ORIGIN_PREAPPROVAL }}
+          HC_APP_REVIEW_IMMUTABLE_STAGE2_TARGET: ${{ vars.HC_APP_REVIEW_IMMUTABLE_STAGE2_TARGET }}
           HC_APP_REVIEW_VERCEL_PROTECTION_BYPASS: ${{ secrets.HC_APP_REVIEW_VERCEL_PROTECTION_BYPASS }}
-        run: node ops/app-review-home-feed-qualification/stage2-readonly-attestation.mjs
+        run: node ops/app-review-home-feed-qualification/immutable-stage2-readonly-candidate.mjs
