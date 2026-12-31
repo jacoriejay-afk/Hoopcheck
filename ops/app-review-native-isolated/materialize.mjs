@@ -27,8 +27,8 @@ const json=v=>JSON.stringify(v,null,2)+'\n';
 const marker='return null; // REVIEWED_NATIVE_ORIGIN_PIN_NOT_AUTHORIZED';
 const entryPath='apps/mobile/review-isolated-entry.js';
 const signInPath='apps/mobile/review-isolated-sign-in.tsx';
-// Set only by a separate review of a newly provisioned isolated EAS project.
-const REVIEW_EAS_PROJECT_ID=null;
+// Dedicated Expo project; this exact pin requires independent source review.
+const REVIEW_EAS_PROJECT_ID='34dd928a-c4df-4d01-ba47-e7614814b4ad';
 const TEMPLATE_PATH='ops/app-review-native-isolated/sign-in.template.txt';
 const SIGN_IN_BLOB='23c334e65e9513e295a4d6c3b66ec61c0a242a91';
 export function verifyAttestation(attestation=B,publicKey=PUBLIC_TEST_KEY){
