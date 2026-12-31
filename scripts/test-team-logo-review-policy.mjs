@@ -47,3 +47,25 @@ test("women's league review is exact and cannot be reused across directories", (
   assert.deepEqual(reviewedEntryFor(league, { entries: [entry] }), entry);
   assert.equal(reviewedEntryFor(league, { entries: [approved] }), null);
 });
+
+test("a reviewed SVG-derived thumbnail must bind exact original, source and raster bytes", () => {
+  const entry = {
+    ...approved,
+    imageUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c9/Boca_escudo.svg/330px-Boca_escudo.svg.png",
+    originalSvgUrl: "https://upload.wikimedia.org/wikipedia/commons/c/c9/Boca_escudo.svg",
+    originalSvgSha1: "a".repeat(40),
+    sourcePage: "https://commons.wikimedia.org/wiki/File:Boca_escudo.svg",
+    rightsEvidenceUrl: "https://commons.wikimedia.org/wiki/File:Boca_escudo.svg",
+    assetSha256: "b".repeat(64), assetWidth: 330, assetHeight: 330, assetBytes: 2000,
+  };
+  assert.deepEqual(reviewedEntryFor(row, { entries: [entry] }), entry);
+  for (const patch of [
+    { originalSvgUrl: "https://example.com/Boca_escudo.svg" },
+    { originalSvgUrl: "https://upload.wikimedia.org/wikipedia/commons/c/c9/Other.svg" },
+    { sourcePage: approved.sourcePage }, { rightsEvidenceUrl: approved.rightsEvidenceUrl },
+    { originalSvgSha1: undefined }, { assetSha256: undefined },
+    { imageUrl: entry.imageUrl + "?other=1" },
+    { imageUrl: entry.imageUrl.replace("330px-", "660px-") },
+    { imageUrl: entry.imageUrl.replace("/c/c9/", "/d/d9/") },
+  ]) assert.equal(reviewedEntryFor(row, { entries: [{ ...entry, ...patch }] }), null, JSON.stringify(patch));
+});

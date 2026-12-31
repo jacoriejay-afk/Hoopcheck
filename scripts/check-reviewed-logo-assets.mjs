@@ -1,7 +1,7 @@
 // Network-only verification. No database or storage credentials, no writes.
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { reviewedEntryFor } from './team-logo-review-policy.mjs';
+import { reviewedEntryFor, validReviewedWikimediaThumbnail } from './team-logo-review-policy.mjs';
 const manifest = JSON.parse(await fs.readFile(new URL('./reviewed-team-logo-manifest.json', import.meta.url),'utf8'));
 const entries = manifest.entries;
 if (!Array.isArray(entries) || !entries.length) throw Error('No reviewed logo entries');
@@ -16,7 +16,7 @@ for (const entry of entries) {
     const png=extension.endsWith('.png');
     const jpeg=/\.jpe?g$/.test(extension);
     // JPEG is eligible only when independently decoded and explicitly byte-pinned.
-    if(url.protocol!=='https:' || url.hostname!=='upload.wikimedia.org' || url.port || (!png && !(jpeg && entry.assetSha256))) throw Error('Asset requires manual network verification');
+    if(url.protocol!=='https:' || url.port || url.username || url.password || url.search || url.hash || (url.hostname!=='upload.wikimedia.org' && !validReviewedWikimediaThumbnail(entry)) || (!png && !(jpeg && entry.assetSha256))) throw Error('Asset requires manual network verification');
     let info=checked.get(entry.imageUrl);
     if (!info) {
       const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(20000),headers:{'User-Agent':'HoopCheckLogoReview/1.0 (https://hoopcheck.online)'}});
