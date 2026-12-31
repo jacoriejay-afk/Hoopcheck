@@ -12,7 +12,7 @@ const JOB='qualify',STEP='Execute exact guarded App Review operation';
 const check=v=>{if(!v)throw Error('App Review protected runner held');};
 const numeric=x=>/^[1-9][0-9]{0,19}$/.test(x??'');
 const sha=x=>/^[a-f0-9]{40}$/.test(x??'');
-function protectedReview(token){
+function protectedReview(token,vercelToken){
  const root='https://api.github.com/repos/'+REPO;
  async function get(path){
   const url=root+path;
@@ -20,6 +20,19 @@ function protectedReview(token){
   check(r.status===200&&!r.redirected&&r.url===url&&r.headers.get('link')===null&&r.body);
   const reader=r.body.getReader();let bytes=0;const chunks=[];
   try {for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.length;check(bytes<=262144);chunks.push(Buffer.from(value));}}
+  finally{await reader.cancel().catch(()=>{});}
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+ }
+ // Read-only exact Vercel Management API calls. The token is never sent to
+ // an alias, generated deployment or Supabase and never needed for recovery.
+ async function getVercel(path){
+  check(typeof vercelToken==='string'&&vercelToken.length>20&&typeof path==='string'&&
+   /^\/(?:v4\/aliases\/|v13\/deployments\/|v9\/projects\/|v8\/deployments\/)[A-Za-z0-9_.?&=/-]+$/.test(path));
+  const url='https://api.vercel.com'+path;
+  const r=await fetch(url,{method:'GET',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),headers:{Authorization:'Bearer '+vercelToken,Accept:'application/json'}});
+  check(r.status===200&&!r.redirected&&r.url===url&&r.body);
+  const reader=r.body.getReader();let bytes=0;const chunks=[];
+  try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.length;check(bytes<=1048576);chunks.push(Buffer.from(value));}}
   finally{await reader.cancel().catch(()=>{});}
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
  }
@@ -36,7 +49,7 @@ function protectedReview(token){
   check(reviews.length===1&&reviews[0].state==='approved'&&String(reviews[0].user?.id)===ACTOR);
   // Read the exact environment's variables, never inherited repo/org vars or caller input.
   // Recovery must remain possible if the origin pin was revoked or removed.
-  const originPin=qualification?await readProtectedOriginPin(get,e,i.environmentId):null;
+  const originPin=qualification?await readProtectedOriginPin(get,e,i.environmentId,getVercel):null;
   return Object.freeze({run:i.run,sha:i.revision,environmentId:i.environmentId,actor:ACTOR,approved:true,adminBypass:false,originPin});
  };
  const originalCompleted=async i=>{
@@ -64,7 +77,7 @@ async function main(){
  try{
   const token=env.HC_APP_REVIEW_GITHUB_READ_TOKEN;
   check(typeof token==='string'&&token.length>20);
-  const review=protectedReview(token);
+  const review=protectedReview(token,env.HC_APP_REVIEW_VERCEL_READ_TOKEN);
   if(env.HC_APP_REVIEW_OPERATION==='recover'){
    // Separate owner-reviewed recovery dispatch, bound to one immutable
    // original TERMINAL run and its exact ledger. No actors or provider calls.

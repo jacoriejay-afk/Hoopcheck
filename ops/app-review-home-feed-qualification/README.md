@@ -72,20 +72,50 @@ must accept only the exact dormant cohort; no loosening of the empty-registry
 
 ## Exact independently approved isolated API origin
 
-Before a qualifier may run, an independent review must identify the exact isolated
-HTTPS API origin, verify its deployment serves only the Test project and no
-production credentials/data, and record an approval receipt bound to that exact
-origin, Test project and protected environment ID `32702899597`. Configure the
-**environment-scoped** variables `HC_APP_REVIEW_API_ORIGIN` and
-`HC_APP_REVIEW_API_ORIGIN_APPROVAL_SHA256` from that approved evidence, and bind the
-same origin and approval receipt digest in the immutable ledger (`api_origin`,
-`origin_reviewed`, `origin_approval_sha256`). No placeholder, wildcard, inherited
-repository/org variable, arbitrary origin or production endpoint is accepted.
-The protected runner reads these variables from the exact GitHub environment API,
-compares both values against the ledger before reserve and arm, and rechecks
-before issuing the signed lease. A missing, changed or mismatched pin fails closed.
-Recovery does not require the pin to remain configured. Qualification stays OFF
-until the independent security review and exact origin evidence exist.
+Before the final configured Preview is deployed, an independent reviewer
+preapproves the exact dedicated HTTPS alias, Vercel team/project, Test
+project, GitHub environment ID, source revision, source-manifest SHA-256 and
+SHA-1, and the independently verified Test publishable/service-key SHA-256
+digests. The preapproval JSON is canonical (sorted keys, compact JSON,
+version 1, exact fields in `origin-pin.mjs`); its SHA-256 is the runtime's
+`HOOPCHECK_APP_REVIEW_API_ORIGIN_APPROVAL_SHA256`. This is not final clearance.
+Vercel assigns deployment IDs at creation and snapshots settings, so embedding
+a receipt containing a future deployment ID would be circular.
+
+After that single configured Preview is READY, independently verify its exact
+immutable deployment ID/host, manifest and same Test credential digests,
+Preview-only configuration, runtime preapproval fingerprint, all-URL protection,
+exclusive/controlled alias writer and absence of production credentials. Record
+the final configuration evidence SHA-256 and a canonical final attestation
+(version 1, exact fields in `origin-pin.mjs`). It links to the preapproval by
+SHA-256, identifies the final deployment, and must not identify the earlier
+dark artifact. No live qualification is authorized by that configuration alone.
+
+Configure the exact protected GitHub environment's variables
+`HC_APP_REVIEW_API_ORIGIN`, `HC_APP_REVIEW_ORIGIN_PREAPPROVAL` (canonical JSON),
+`HC_APP_REVIEW_FINAL_DEPLOYMENT_ATTESTATION` (canonical JSON), and
+`HC_APP_REVIEW_API_ORIGIN_APPROVAL_SHA256` (SHA-256 of final attestation, not the
+runtime preapproval). The existing immutable permit's `api_origin`,
+`origin_reviewed`, `origin_approval_sha256` bind the final receipt, preserving
+its owner-approved independent evidence. No schema widening is needed.
+The new source-only workflow candidate also requires a separately approved
+least-privilege, short-lived, dedicated Vercel Management API read credential
+in the exact environment secret `HC_APP_REVIEW_VERCEL_READ_TOKEN`; no broad
+team credential may be substituted, and absent/insufficient scope holds.
+Do not install or create any credential from this source change.
+
+Before preflight, reserve, arm and again immediately before lease issuance,
+the protected runner fetches the exact scoped GitHub variables, checks the
+two digests and all packet bindings, obtains the real Vercel deployment and
+manifest bytes, checks the immutable deployment is READY Preview and the
+dedicated project remains unlinked and protected for all URLs, and re-reads
+the live alias mapping last. The final pin must match the immutable ledger.
+A wrong deployment, changed alias, redirect, absent manifest, configuration
+attestation mismatch or unavailable provider holds; post-arm drift enters the
+existing durable restoration path without issuing a lease. Recovery never
+requires a live Vercel token or origin pin. Provider checks are strictly GET,
+never deploy or alias mutations. The separate genuine signed actor/owner
+approval, Test registry/writer isolation and restoration prerequisites remain.
 
 The source packet now includes exact protected setup (`arm-review.mjs`),
 transaction-bound one-use ledger (`ledger.mjs`, rollback-only ledger install),
