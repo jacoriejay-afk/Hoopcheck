@@ -1,3 +1,4 @@
+import {useDockScroll} from "../src/native/dockScroll";
 import {useReviewHomeTextFeed} from "../src/native/useReviewHomeTextFeed";
 import { guardNativeExternalAction, guardNativeRawHttp, nativeRawCapabilityAllowed } from "../src/native/reviewRawEffects";
 import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
@@ -753,7 +754,7 @@ function OrdinaryFeedScreen({ initialReels = false, requestedReel = null }: Feed
   // Preserve the mounted list layout behind an opaque privacy cover during block revalidation.
   // Never reuse the prior list across owners, membership changes, or a failed block check.
   const preserveCoveredTimeline = canRead && !reels && !savedOnly && !exploring && !linkedId && !blocksVerified && blockedCreators.owner===uid && blockedCreators.version>=0 && !blockedCreators.failed && rows.scope===scope && rows.posts.length>0;
-  const posts = canRead && blocksVerified && rows.scope === scope ? rows.posts.filter(post =>
+  const posts = useMemo(()=>canRead && blocksVerified && rows.scope === scope ? rows.posts.filter(post =>
     post.post_kind !== "story" &&
     (!post.expires_at || Date.parse(post.expires_at) > renderNow) &&
     !blockedCreators.ids.includes(post.author_id) &&
@@ -762,7 +763,7 @@ function OrdinaryFeedScreen({ initialReels = false, requestedReel = null }: Feed
       (hiddenReels.owner !== uid || !hiddenReels.ids.includes(post.id)) &&
       (mutedCreators.owner !== uid || !mutedCreators.ids.includes(post.author_id))
     )),
-  ) : [];
+  ) : [],[canRead,blocksVerified,rows,scope,renderNow,blockedCreators.ids,savedOnly,saved,reels,hiddenReels,mutedCreators,uid]);
   const arrivalBaseline=useMemo(()=>arrivalHead?.scope===scope && arrivalHead.linkedId===linkedId
     ? withoutConfirmedFeedDeletions(arrivalHead.posts,confirmedDeletions,uid).filter(post=>post.post_kind!=="story"&&!blockedCreators.ids.includes(post.author_id)) : undefined,
   [arrivalHead,scope,linkedId,blockedCreators.ids,confirmedDeletions,uid]);
@@ -789,7 +790,7 @@ function OrdinaryFeedScreen({ initialReels = false, requestedReel = null }: Feed
     return feedDockRetap.register(uid,()=>feedRetapAction.current());
   },[focused,retap,scope,uid]);
 
-  const displayPosts = focusedPost ? posts.filter(post=>post.id===linkedId) : exploring ? posts.filter(post => (exploreTarget !== "mine" || post.author_id === uid) && matchesFeedExplore(post, exploreFilter, exploreSearch, exploreTarget)) : posts;
+  const displayPosts=useMemo(()=>focusedPost?posts.filter(post=>post.id===linkedId):exploring?posts.filter(post=>(exploreTarget!=="mine"||post.author_id===uid)&&matchesFeedExplore(post,exploreFilter,exploreSearch,exploreTarget)):posts,[focusedPost,posts,linkedId,exploring,exploreTarget,uid,exploreFilter,exploreSearch]);
 
   // Use the exact authorized tail instead of treating an empty list as read.
   const tailId=displayPosts[displayPosts.length-1]?.id;
@@ -833,6 +834,7 @@ function OrdinaryFeedScreen({ initialReels = false, requestedReel = null }: Feed
   },[uid,canRead,blocksVerified,loading,rows.scope,scope,reels,savedOnly,exploring,linkedId,blockedCreators.ids,language,checkStore]);
   // One native timeline decoder at a time. The existing post/blocks gate
   // supplies the authorized rows; never request an off-screen source.
+  const dockScroll=useDockScroll();
   const playbackViewport=useRef({offset:0,height:0});
   const [centerVideo,setCenterVideo]=useState<{scope:string;id?:string}>({scope:""});
   const centerSelection=useRef(centerVideo);
@@ -857,10 +859,11 @@ function OrdinaryFeedScreen({ initialReels = false, requestedReel = null }: Feed
   },[displayPosts,visible,scope]);
   useEffect(()=>{updateCenterVideo();},[updateCenterVideo]);
   const onPlaybackScroll=useCallback((event:import("react-native").NativeSyntheticEvent<import("react-native").NativeScrollEvent>)=>{
+    dockScroll(event);
     const {contentOffset,layoutMeasurement}=event.nativeEvent;
     playbackViewport.current={offset:contentOffset.y,height:layoutMeasurement.height};
     updateCenterVideo();
-  },[updateCenterVideo]);
+  },[updateCenterVideo,dockScroll]);
   const firstVisibleVideoId=activeTimelineVideo(displayPosts,visible.ids,Platform.OS!=="web"&&focused&&blocksVerified&&!reels&&commentPanel?.scope!==scope&&sharePanel?.scope!==scope&&visible.scope===scope);
   const activeFeedVideoId=firstVisibleVideoId?(centerVideo.scope===scope?centerVideo.id:firstVisibleVideoId):undefined;
   const commentPost=commentPanel?.scope===scope&&canRead&&blocksVerified&&!reels?displayPosts.find(post=>post.id===commentPanel.postId):undefined;

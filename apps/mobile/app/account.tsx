@@ -1,3 +1,4 @@
+import { useDockScroll } from "../src/native/dockScroll";
 import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import { Volume01Shortcut,useNativeVolume01Display } from "../components/Volume01Rewards";
 import { displayLabel,styleColor } from "../../../lib/rewards/volume01";
@@ -101,12 +102,13 @@ export default function AccountScreen() {
   const theme = useEntryTheme();
   const statLayout=profileStatsLayout(Math.min(width-insets.left-insets.right,680)-2*theme.spacing.lg,fontScale);
   const router = useRouter();
+  const dockScroll=useDockScroll();
   const { account, loading, error, retry } = useNativeAccount();
   // An account refresh can replace the rows with a loader. Keep only the
   // UI preference above that conditional, scoped to the verified owner.
   const [openSections, setOpenSections] = useState<{owner:string;titles:string[]}|null>(null);
   const owner = account?.user.id;
-  const defaultSections = ["Create", "Basketball tools", "Community", "Workspaces"];
+  const defaultSections = ["Create", "Basketball tools", "Community", "Workspaces", "Staff tools"];
   const sectionState = {
     expanded: (title:string) => Boolean(owner && (openSections?.owner === owner ? openSections.titles : defaultSections).includes(title)),
     toggle: (title:string) => {
@@ -238,7 +240,7 @@ export default function AccountScreen() {
         <Ionicons name="settings-outline" size={21} color={theme.chrome.ink}/>
       </Pressable>
     </OrangeIdentityHeader>
-    <ScrollView keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} refreshControl={<RefreshControl refreshing={loading&&appearanceRevision>0} onRefresh={()=>{retry();setAppearanceRevision(value=>value+1);}} tintColor={theme.foreground} colors={[theme.accent]}/>} contentContainerStyle={{direction:nativeDirection(language),paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm+headerInset,paddingBottom:frontPageBottomPadding(Platform.OS,insets.bottom,"/account"),gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
+    <ScrollView onScroll={dockScroll} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="never" automaticallyAdjustContentInsets={false} refreshControl={<RefreshControl refreshing={loading&&appearanceRevision>0} onRefresh={()=>{retry();setAppearanceRevision(value=>value+1);}} tintColor={theme.foreground} colors={[theme.accent]}/>} contentContainerStyle={{direction:nativeDirection(language),paddingHorizontal:theme.spacing.lg,paddingTop:theme.spacing.sm+headerInset,paddingBottom:frontPageBottomPadding(Platform.OS,insets.bottom,"/account"),gap:theme.spacing.sm,maxWidth:680,width:"100%",alignSelf:"center"}}>
       {loading&&!account?<Skeleton profile compact rows={1} label="Checking your HoopCheck account" />:account?<>
         <View style={{gap:theme.spacing.md,backgroundColor:theme.background}}>
           <View style={{gap:8}}>
@@ -359,6 +361,9 @@ export default function AccountScreen() {
           {account.features.canReadHoopFeed ? <AccountRow icon="grid-outline" title="HoopFeed" onPress={()=>router.push("/feed")}/> : null}
           {canWatchReels ? <AccountRow icon="film-outline" title="HoopReels" detail={nativeCuratedReelsEnabled?undefined:"Not available in this build"} onPress={()=>router.push("/reels")}/> : null}
           {canWatchReels && nativeCuratedReelsEnabled && accountType==="player"? <AccountRow icon="play-circle-outline" title="My published Reels" onPress={()=>router.push({pathname:"/players/[id]",params:{id:account.user.id,section:"reels"}})}/> : null}
+        </AccountSection>
+        <AccountSection title="Staff tools">
+          <AccountRow icon="shield-checkmark-outline" title="Staff access" detail="Admin Control Center · authenticator required" onPress={()=>router.push("/account/admin")} last/>
         </AccountSection>
         <AccountSection title="Saved & following">
           <AccountRow icon="bookmark-outline" title="Watchlist" detail="Saved teams, coaches and leagues with alert settings" onPress={()=>router.push("/account/watchlist")}/>
