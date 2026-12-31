@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 // install dependencies, run Next, change the input repository, or set keys.
 export const routes = Object.freeze({
   "app/api/mobile/review/cohort/route.ts": "c885dd2ac1c1b068a5e7e7f1a2128136777b16a8",
+  "app/api/mobile/review/home-feed/route.ts": "ef079fad94d75b89c3769eeab8496465816ea16e",
   "app/api/mobile/bootstrap/route.ts": "67aea819acce27132bd2e138886b7622d5d31658",
   "app/api/membership/route.ts": "c2dc981441471c06dcfb3e9890bbca0e06e845e3",
   "app/api/mobile/purchases/config/route.ts": "972131e49198bf232c36f8697e9a292347e05ece",
@@ -18,8 +19,10 @@ export const routes = Object.freeze({
 const pins = Object.freeze({
   ...routes,
   "proxy.ts": "c221504ab7dd8f3353652a2beeacf341b2a09953",
-  "lib/server/apple/review-admission.ts": "bf69dcee484fc609a3739a03c45810c28932bbc7",
-  "lib/server/apple/review-only-proxy.ts": "08a0eccf33a80150e4df570a93a11923644b217e",
+  "lib/server/apple/review-admission.ts": "b4a67060109d1ede4bd61a315abbd478f13b0db9",
+  "lib/auth/apple-review-context.ts": "ca7167dd451203a0c3d76454177c72a399804ac9",
+  "lib/auth/mfa-core.ts": "90d9586eff7609d91305273571be6359298c6074",
+  "lib/server/apple/review-only-proxy.ts": "e0564fd3dbfda2575313fe7efedfcab2a004a637",
   "lib/server/apple/membership.ts": "ffa5259006c2f5bd0d420f41e2233c0238b6c9b5",
   "lib/server/apple/service.ts": "2b81a2829b4b824628e98220dc3e6f86e6180c03",
   "lib/server/apple/review-cohort-proof.ts": "cc1a79794122af23da1e7adaec091ed744beedcc",
@@ -33,7 +36,7 @@ const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 // existing disabled schema. Adding another explicit false hold is not a runtime
 // change and must not invalidate otherwise exact functional source pins.
 const deploymentHoldPaths = ["vercel.json", "apps/mobile/vercel.json"];
-const requiredHoldBranches = ["main", "review/apple-review-api-only-runtime-20261228", "review/apple-review-materializer-scalar-reconcile-20261229"];
+const requiredHoldBranches = ["main", "review/apple-review-api-only-runtime-20261228", "review/apple-review-materializer-scalar-reconcile-20261229", "review/app-review-home-feed-api-only-20261231"];
 const expectedIgnoreCommand = "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"";
 function verifyDeploymentHold(bytes, expectedBlob) {
   if (!/^[0-9a-f]{40}$/.test(expectedBlob) || gitBlob(bytes)!==expectedBlob) throw Error("Review deployment hold blob mismatch.");
