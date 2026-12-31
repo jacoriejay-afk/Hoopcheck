@@ -18,7 +18,7 @@ const github=(p=pre,f=final,overrides={})=>async path=>{
 };
 const alias={alias:hostname,projectId:project,deploymentId,deployment:{id:deploymentId,url:deploymentHost},redirect:null,deletedAt:null};
 const dep={id:deploymentId,url:deploymentHost,project:{id:project},target:null,readyState:'READY'};
-const proj={id:project,accountId:team,name:'hoopcheck-app-review-isolated',ssoProtection:{enabled:true,deploymentType:'all'}};
+const proj={id:project,accountId:team,name:'hoopcheck-app-review-isolated',ssoProtection:{deploymentType:'all'}};
 const file={data:manifest.toString('base64')};
 const paths={
  alias:'/v4/aliases/'+hostname+'?projectId='+project+'&teamId='+team,
@@ -67,6 +67,13 @@ test('two-stage digest, finalized immutable deployment, exact manifest and live 
  await assert.rejects(readProtectedOriginPin(github(),env,'1',live()));
  await assert.rejects(readProtectedOriginPin(github(),env,id));
  await assert.rejects(readProtectedOriginPin(github(),env,id,live()));
+});
+test('raw Vercel all-deployments protection and normalized true both pass; null or explicit disabled fail',async()=>{
+ for(const protection of [{deploymentType:'all'},{enabled:true,deploymentType:'all'}])
+  assert.equal((await read(github(),live({p:{...proj,ssoProtection:protection}}))).deploymentId,deploymentId);
+ for(const protection of [undefined,null,{},[],{deploymentType:'preview'},{deploymentType:'all_except_custom_domains'},
+  {enabled:false,deploymentType:'all'},{enabled:null,deploymentType:'all'},{enabled:'true',deploymentType:'all'}])
+  await assert.rejects(read(github(),live({p:{...proj,ssoProtection:protection}})));
 });
 test('missing, forged, mismatched or dark-only receipt holds before Vercel calls',async()=>{
  const never=async()=>assert.fail('Vercel called without valid protected approvals');

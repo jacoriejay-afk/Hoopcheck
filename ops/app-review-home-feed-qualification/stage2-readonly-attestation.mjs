@@ -1,7 +1,7 @@
 // One exact Stage 2 evidence collection. No qualification, Test credential,
 // DB client, account lease, deployment change, or self-approval is available.
 import {createHash} from 'node:crypto';
-import {approvalDigest,protectedRuntimeProbe} from './origin-pin.mjs';
+import {approvalDigest,protectedRuntimeProbe,hasAllDeploymentProtection} from './origin-pin.mjs';
 
 const pre=Object.freeze({"githubEnvironmentId":"32702899597","origin":"https://hoopcheck-app-review-isolated-preview-hoopcheck.vercel.app","publishableKeySha256":"6bddc368ee10eab0e1effc80aeafd4762b1385a9684276a68ef3d90c5da9de2b","serviceKeySha256":"873d80223dfc71a5849efbf8d8c0ff8653cc63db52e6d52af55cc9c3c9c3632c","sourceManifestSha1":"6bb89b5b029575f5b7eaa692b20b1b46d58da623","sourceManifestSha256":"9f709e8092dafdf3c43078dac3c41b2d637c8753b9c25586b3fd87126c7f9eae","sourceRevision":"43bca5da74412a965f427ab6f8ae8b757ad0d3db","testProject":"oibsppyngtbfaitlxlvl","vercelProjectId":"prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz","vercelTeamId":"team_0qCKtROqKm5CDZQcPw2IKPUt","version":1});
 const expected='deb692c77e4d5227730ed5818698c11cecd70207d1159829d82e6407134adaf8';
@@ -53,7 +53,7 @@ async function main(){
   (d.projectId===undefined||d.projectId===pre.vercelProjectId)&&
   (d.project===undefined||d.project?.id===pre.vercelProjectId)&&d.target===null&&d.readyState==='READY');
  requireExact(p?.id===pre.vercelProjectId&&p.accountId===pre.vercelTeamId&&p.name==='hoopcheck-app-review-isolated'&&
-  p.ssoProtection?.enabled===true&&p.ssoProtection?.deploymentType==='all'&&p.link==null);
+  hasAllDeploymentProtection(p.ssoProtection)&&p.link==null);
  stage='uploaded-manifest';
  requireExact(typeof m?.data==='string'&&m.data.length<=524288&&/^[A-Za-z0-9+/]+={0,2}$/.test(m.data));
  const bytes=Buffer.from(m.data,'base64');
