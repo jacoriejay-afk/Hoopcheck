@@ -2,6 +2,7 @@
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { reviewedEntryFor, validReviewedWikimediaThumbnail } from './team-logo-review-policy.mjs';
+import { loadPinnedLogo } from './load-pinned-logo.mjs';
 const manifest = JSON.parse(await fs.readFile(new URL('./reviewed-team-logo-manifest.json', import.meta.url),'utf8'));
 const entries = manifest.entries;
 if (!Array.isArray(entries) || !entries.length) throw Error('No reviewed logo entries');
@@ -17,6 +18,11 @@ for (const entry of entries) {
     const jpeg=/\.jpe?g$/.test(extension);
     // JPEG is eligible only when independently decoded and explicitly byte-pinned.
     if(url.protocol!=='https:' || url.port || url.username || url.password || url.search || url.hash || (url.hostname!=='upload.wikimedia.org' && !validReviewedWikimediaThumbnail(entry)) || (!png && !(jpeg && entry.assetSha256))) throw Error('Asset requires manual network verification');
+    if (entry.assetSha256) {
+      const asset = await loadPinnedLogo(entry);
+      console.log(JSON.stringify({table:entry.table,id:entry.teamId,name:entry.teamName,status:"VERIFIED_PINNED_BYTES",width:asset.width,height:asset.height,bytes:asset.buffer.length,sha256:entry.assetSha256}));
+      continue;
+    }
     let info=checked.get(entry.imageUrl);
     if (!info) {
       const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(20000),headers:{'User-Agent':'HoopCheckLogoReview/1.0 (https://hoopcheck.online)'}});
