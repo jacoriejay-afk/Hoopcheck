@@ -71,7 +71,7 @@ try{
  `);
  // Supply only the columns referenced by the exact worker's ordinary projections.
  const tables=new Map();
- for(const m of candidate.matchAll(/FROM \(SELECT ([a-z_,\s]+) FROM ((?:public|private|hoop_dm_private|auth)\.\w+) WHERE (\w+)=(?:j\.owner_id|p_owner)(?:\s+AND [^)]*)?\) r/g)){
+ for(const m of candidate.matchAll(/FROM \(SELECT ([a-z_,\s]+) FROM ((?:public|private|hoop_dm_private|auth)\.\w+) WHERE (\w+)=(?:j\.owner_id|p_owner)(?:\s+AND [^)]*)?\s*\) r/g)){
   if(m[2]==='auth.users') continue;
   const cols=tables.get(m[2])||new Set();
   for(const col of m[1].split(',').map(x=>x.trim())) cols.add(col);
