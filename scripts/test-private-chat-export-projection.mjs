@@ -20,7 +20,7 @@ try{
  const a='00000000-0000-4000-8000-000000000001',b='00000000-0000-4000-8000-000000000002',c='00000000-0000-4000-8000-000000000003',m='00000000-0000-4000-8000-000000000004',n='00000000-0000-4000-8000-000000000005';
  await db.query('insert into hoop_dm_private.conversations values($1,$2,$3)',[c,a,b]);
  await db.query("insert into hoop_dm_private.messages values($1,$2,$3,'own',now()),($4,$2,$5,'other',now())",[m,c,a,n,b]);
- await db.query("insert into hoop_dm_private.message_attachments values($1,$2,$3,$4,'photo',42,null,now(),'private/path')",[a,m,c,a]);
+ await db.query("insert into hoop_dm_private.message_attachments values($1,$2,$3,$4,'photo',42,2.5,640,480,now(),'private/path')",[a,m,c,a]);
  const run=async(scope,owner)=>(await db.query('select * from hoopcheck_export_private.private_chat_v10_owned($1,$2)',[scope,owner])).rows;
  const scope='owned-records-v10-private-chat';
  assert.deepEqual(await run('owned-records-v5-comment-checks',a),[]);
@@ -28,6 +28,8 @@ try{
  assert.equal(rows.length,3);
  assert.equal(rows.find(r=>r.section==='basic_dm_sent_messages').payload.body,'own');
  assert.equal(rows.find(r=>r.section==='private_chat_scope_receipt').payload.dm_attachment_count,1);
+ assert.equal(rows.find(r=>r.section==='basic_dm_attachment_metadata').payload.width,640);
+ assert.equal(rows.find(r=>r.section==='basic_dm_attachment_metadata').payload.height,480);
  assert.doesNotMatch(JSON.stringify(rows),/private\/path|other/);
  assert.equal((await run(scope,b)).filter(r=>r.section==='basic_dm_attachment_metadata').length,0);
  await db.query('update hoop_dm_private.message_attachments set sender_id=$1',[b]);
