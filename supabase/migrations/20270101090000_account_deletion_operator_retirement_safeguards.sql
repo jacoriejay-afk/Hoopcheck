@@ -24,6 +24,7 @@ BEGIN
     OR to_regclass('hoopcheck_deletion_private.zero_financial_deletion_policy') IS NULL
     OR to_regprocedure('hoopcheck_deletion_private.zero_financial_subject_clear(uuid)') IS NULL
     OR to_regclass('public.admin_roles') IS NULL
+    OR to_regprocedure('hoopcheck_deletion_private.known_shared_cascade_clear(uuid)') IS NULL
   THEN
     RAISE EXCEPTION 'Deletion operator retirement prerequisites are unavailable';
   END IF;
@@ -344,6 +345,7 @@ DECLARE
     'shared_group_receipts','shared_group_scope_approvals','storage_cleanup_approvals'
   ];
   deleted_count integer;
+  relation_has_rows boolean;
 BEGIN
   actor := hoopcheck_deletion_private.current_deletion_operator();
   IF actor IS NULL OR p_request IS NULL THEN RETURN false; END IF;
@@ -405,7 +407,6 @@ BEGIN
         AND a.producer_coverage_sha256=coverage_sha
     )
     OR NOT coalesce(hoopcheck_deletion_private.zero_financial_subject_clear(owner_id),false)
-    OR to_regprocedure('hoopcheck_deletion_private.known_shared_cascade_clear(uuid)') IS NULL
     OR NOT coalesce(hoopcheck_deletion_private.known_shared_cascade_clear(owner_id),false)
     OR EXISTS (SELECT 1 FROM auth.users u WHERE u.id=owner_id)
     OR EXISTS (SELECT 1 FROM auth.sessions s WHERE s.user_id=owner_id)
@@ -434,8 +435,8 @@ BEGIN
     EXECUTE pg_catalog.format(
       'SELECT EXISTS(SELECT 1 FROM hoopcheck_deletion_private.%I WHERE request_id=$1)',
       relation_name
-    ) INTO STRICT deleted_count USING p_request;
-    IF deleted_count THEN RETURN false; END IF;
+    ) INTO STRICT relation_has_rows USING p_request;
+    IF relation_has_rows THEN RETURN false; END IF;
   END LOOP;
 
   -- Lock the rows that will be retired. Shared/provider/legal evidence is
