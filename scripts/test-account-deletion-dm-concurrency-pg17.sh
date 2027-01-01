@@ -66,6 +66,23 @@ psql_fixture -qAtc "GRANT EXECUTE ON FUNCTION hoopcheck_deletion_private.claim_a
 psql_fixture -qAtc "INSERT INTO public.account_deletion_requests VALUES ('11111111-1111-4111-8111-111111111111','33333333-3333-4333-8333-333333333333','processing',null,now()); INSERT INTO hoopcheck_deletion_private.worker_state VALUES ('11111111-1111-4111-8111-111111111111','hoopcheck-deletion-v1-owner-approved','55555555-5555-4555-8555-555555555555',now()+interval '1 hour',13)"
 expect_guard_hold 'Deletion intake or worker is not held'
 psql_fixture -qAtc "DELETE FROM hoopcheck_deletion_private.worker_state; DELETE FROM public.account_deletion_requests"
+# Exercise the Test packet only in this disposable CI cluster. The identity
+# substitution is confined to this fixture and the generated SQL rolls back.
+node --test ops/account-deletion-dm-test-install/compose.test.mjs
+psql_fixture -qAtc "INSERT INTO public.account_deletion_requests VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','pending',null,now()); INSERT INTO hoopcheck_deletion_private.worker_state VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','hoopcheck-deletion-v1-owner-approved',null,null,1)"
+fixture_system_id=$(psql_fixture -qAtc 'SELECT system_identifier FROM pg_control_system()')
+[[ "$fixture_system_id" =~ ^[0-9]+$ ]] || exit 1
+node --input-type=module - "$fixture_system_id" > "$tmp/rollback-packet.sql" <<'NODE'
+import {compose} from './ops/account-deletion-dm-test-install/compose.mjs';
+const sql=compose(), marker="'7720368535670470033'";
+if(sql.split(marker).length!==2) throw Error('Test identity boundary changed');
+process.stdout.write(sql.replace(marker,"'"+process.argv[2]+"'"));
+NODE
+psql_fixture -q < "$tmp/rollback-packet.sql"
+[[ "$(psql_fixture -qAtc "SELECT md5(prosrc) FROM pg_proc WHERE oid='hoopcheck_deletion_private.complete_account_deletion_worker(uuid,uuid,uuid)'::regprocedure")" == 4725af30d08d827727eaa92aecaddd82 ]] || exit 1
+[[ "$(psql_fixture -qAtc "SELECT count(*) FROM public.account_deletion_requests WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'")" == 1 ]] || exit 1
+psql_fixture -qAtc "DELETE FROM hoopcheck_deletion_private.worker_state WHERE request_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'; DELETE FROM public.account_deletion_requests WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'"
+
 psql_fixture -q < "$migration"
 psql_fixture -q <<'SQL'
 INSERT INTO public.account_deletion_requests VALUES

@@ -4,6 +4,8 @@ on:
     paths:
       - 'scripts/test-account-deletion-confirmed-dm-path-retirement.mjs'
       - 'scripts/fixtures/account-deletion-operator-guard.mjs'
+      - 'ops/account-deletion-dm-test-install/compose.mjs'
+      - 'ops/account-deletion-dm-test-install/compose.test.mjs'
       - 'scripts/test-account-deletion-dm-concurrency-pg17.sh'
       - 'supabase/migrations/20270101100000_account_deletion_confirmed_dm_retirement.sql'
       - 'supabase/migrations/20270101090000_account_deletion_operator_retirement_safeguards.sql'
