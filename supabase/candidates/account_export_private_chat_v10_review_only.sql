@@ -38,7 +38,7 @@ END $guard$;
 -- Owner-scoped account records added by V10. The account owner is supplied only
 -- by the verified job claim. Shared content, provider identifiers, raw storage
 -- paths, credentials and original media bytes are never projected here.
-CREATE FUNCTION hoopcheck_export_private.account_records_v10_owned(p_scope text,p_owner uuid)
+CREATE OR REPLACE FUNCTION hoopcheck_export_private.account_records_v10_owned(p_scope text,p_owner uuid)
 RETURNS TABLE(section text,payload jsonb) LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path='' AS $account_records$
 BEGIN
  IF p_scope IS DISTINCT FROM 'owned-records-v10-private-chat' THEN RETURN; END IF;
@@ -249,7 +249,7 @@ BEGIN
 END $account_records$;
 REVOKE ALL ON FUNCTION hoopcheck_export_private.account_records_v10_owned(text,uuid) FROM PUBLIC,anon,authenticated,service_role;
 
-CREATE FUNCTION hoopcheck_export_private.private_chat_v10_owned(p_scope text,p_owner uuid)
+CREATE OR REPLACE FUNCTION hoopcheck_export_private.private_chat_v10_owned(p_scope text,p_owner uuid)
 RETURNS TABLE(section text,payload jsonb) LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path='' AS $projection$
 DECLARE messages_count bigint; attachments_count bigint;
 BEGIN
