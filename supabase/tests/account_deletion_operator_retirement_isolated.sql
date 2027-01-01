@@ -316,19 +316,37 @@ SELECT retirement_fixture.seed_completed(
 INSERT INTO retirement_fixture.financial_links VALUES('60000000-0000-4000-8000-000000000001');
 
 SET ROLE authenticated;
-DO $retirement$
+DO $retire_early$
 BEGIN
   IF public.retire_completed_ordinary_account_deletion_request('00000000-0000-4000-8000-000000000030')
     THEN RAISE EXCEPTION 'Freeze was released before the access-token drain window'; END IF;
+END
+$retire_early$;
+RESET ROLE;
+
+DO $early_retirement_state$
+BEGIN
   IF NOT EXISTS(SELECT 1 FROM public.account_deletion_requests WHERE id='00000000-0000-4000-8000-000000000030')
     OR NOT EXISTS(SELECT 1 FROM hoopcheck_deletion_private.frozen_accounts WHERE request_id='00000000-0000-4000-8000-000000000030')
     THEN RAISE EXCEPTION 'Early retirement changed protected state'; END IF;
+END
+$early_retirement_state$;
 
-  UPDATE hoopcheck_deletion_private.frozen_accounts
-    SET frozen_at=pg_catalog.clock_timestamp()-interval '2 hours'
-    WHERE request_id='00000000-0000-4000-8000-000000000030';
+UPDATE hoopcheck_deletion_private.frozen_accounts
+  SET frozen_at=pg_catalog.clock_timestamp()-interval '2 hours'
+  WHERE request_id='00000000-0000-4000-8000-000000000030';
+
+SET ROLE authenticated;
+DO $retire_eligible$
+BEGIN
   IF NOT public.retire_completed_ordinary_account_deletion_request('00000000-0000-4000-8000-000000000030')
     THEN RAISE EXCEPTION 'Eligible ordinary request did not retire atomically'; END IF;
+END
+$retire_eligible$;
+RESET ROLE;
+
+DO $eligible_retirement_state$
+BEGIN
   IF EXISTS(SELECT 1 FROM public.account_deletion_requests WHERE id='00000000-0000-4000-8000-000000000030')
     OR EXISTS(SELECT 1 FROM hoopcheck_deletion_private.worker_state WHERE request_id='00000000-0000-4000-8000-000000000030')
     OR EXISTS(SELECT 1 FROM hoopcheck_deletion_private.worker_receipts WHERE request_id='00000000-0000-4000-8000-000000000030')
@@ -338,18 +356,29 @@ BEGIN
   IF NOT EXISTS(SELECT 1 FROM hoopcheck_deletion_private.minimized_completion_receipts
     WHERE policy_version='hoopcheck-deletion-v1-owner-approved')
     THEN RAISE EXCEPTION 'Unlinked minimized completion receipt was not preserved'; END IF;
-
-  IF public.retire_completed_ordinary_account_deletion_request('00000000-0000-4000-8000-000000000040')
-    OR NOT EXISTS(SELECT 1 FROM hoopcheck_deletion_private.shared_group_receipts WHERE request_id='00000000-0000-4000-8000-000000000040')
-    OR NOT EXISTS(SELECT 1 FROM public.account_deletion_requests WHERE id='00000000-0000-4000-8000-000000000040')
-    THEN RAISE EXCEPTION 'Shared-group evidence was not held'; END IF;
-
-  IF public.retire_completed_ordinary_account_deletion_request('00000000-0000-4000-8000-000000000060')
-    OR NOT EXISTS(SELECT 1 FROM public.account_deletion_requests WHERE id='00000000-0000-4000-8000-000000000060')
-    THEN RAISE EXCEPTION 'Financially linked account was not held'; END IF;
 END
-$retirement$;
+$eligible_retirement_state$;
+
+SET ROLE authenticated;
+DO $retirement_holds$
+BEGIN
+  IF public.retire_completed_ordinary_account_deletion_request('00000000-0000-4000-8000-000000000040')
+    THEN RAISE EXCEPTION 'Shared-group evidence did not hold retirement'; END IF;
+  IF public.retire_completed_ordinary_account_deletion_request('00000000-0000-4000-8000-000000000060')
+    THEN RAISE EXCEPTION 'Financially linked account did not hold retirement'; END IF;
+END
+$retirement_holds$;
 RESET ROLE;
+
+DO $held_retirement_state$
+BEGIN
+  IF NOT EXISTS(SELECT 1 FROM hoopcheck_deletion_private.shared_group_receipts WHERE request_id='00000000-0000-4000-8000-000000000040')
+    OR NOT EXISTS(SELECT 1 FROM public.account_deletion_requests WHERE id='00000000-0000-4000-8000-000000000040')
+    THEN RAISE EXCEPTION 'Shared-group evidence was not preserved'; END IF;
+  IF NOT EXISTS(SELECT 1 FROM public.account_deletion_requests WHERE id='00000000-0000-4000-8000-000000000060')
+    THEN RAISE EXCEPTION 'Financially linked request was not preserved'; END IF;
+END
+$held_retirement_state$;
 
 -- The existing Step 10 verifier composes with a separate lease-bound reward
 -- check. An absent schema passes; a partial schema blocks completion.
