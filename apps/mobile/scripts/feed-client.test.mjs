@@ -568,6 +568,26 @@ test('following uses the signed viewer graph, approved person posts and owner ar
   assert.equal(next,null);
   assert.equal(calls.length,3);
 });
+test('canonical account follows are included only with the reviewed client flag', async () => {
+  const followed=id(98);
+  const db=signedClient(async (input,options)=>{
+    const u=new URL(String(input));
+    assert.equal(new Headers(options.headers).get('Authorization'),'Bearer fixture-viewer');
+    if(u.pathname.endsWith('/follow_relationships')){
+      assert.equal(u.searchParams.get('target_type'),'in.(player,fan,account)');
+      return Response.json([{follower_id:uid,target_id:followed,target_type:'account'},{follower_id:uid,target_id:followed,target_type:'fan'}]);
+    }
+    if(u.pathname.endsWith('/feed_posts')){
+      assert.equal(u.searchParams.get('author_id'),`in.(${uid},${followed})`);
+      assert.equal(u.searchParams.get('status'),'eq.approved');
+      return Response.json([{...post(0),author_id:followed}]);
+    }
+    return Response.json([]);
+  });
+  assert.deepEqual((await readFollowingFeedPage(db,uid,undefined,now,undefined,true)).posts.map(p=>p.author_id),[followed]);
+  const dark=signedClient(async()=>Response.json([{follower_id:uid,target_id:followed,target_type:'account'}]));
+  await assert.rejects(readFollowingFeedPage(dark,uid,undefined,now,undefined,false),/Following unavailable/);
+});
 test('following lookup errors never fall back to unrelated posts', async () => {
   for (const body of [
     [{follower_id:id(99),target_id:id(98),target_type:'fan'}],

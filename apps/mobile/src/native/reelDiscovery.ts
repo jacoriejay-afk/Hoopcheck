@@ -13,12 +13,13 @@ export function reelDiscoveryOrder(posts:readonly CuratedNativeReel[],discovery:
  const rows=posts.map(post=>({id:post.id,created_at:post.createdAt,author_id:post.id,post}));
  return rankReels(rows,discovery.checks,followed,discovery.rankedAt).map(row=>row.post);
 }
-export function followedReelIds(posts:readonly CuratedNativeReel[],rows:unknown):string[]{
+export function followedReelIds(posts:readonly CuratedNativeReel[],rows:unknown,allowAccounts=false):string[]{
  if(!Array.isArray(rows)||rows.length>100)throw Error("Following unavailable.");
  const accountIds=new Set(posts.map(p=>p.authorId)),teams=new Set(posts.flatMap(p=>p.teamIds??[]));
  const users=new Set<string>(),clubs=new Set<string>();
+ const types=allowAccounts?["player","fan","team","account"]:["player","fan","team"];
  for(const row of rows){
-  if(!row||typeof row.target_id!=="string"||!["player","fan","team"].includes(row.target_type))throw Error("Following unavailable.");
+  if(!row||typeof row.target_id!=="string"||!types.includes(row.target_type))throw Error("Following unavailable.");
   if(row.target_type==="team"){if(!teams.has(row.target_id)&&!accountIds.has(row.target_id))throw Error("Following unavailable.");clubs.add(row.target_id);}
   else {if(!accountIds.has(row.target_id)&&!teams.has(row.target_id))throw Error("Following unavailable.");users.add(row.target_id);}
  }
