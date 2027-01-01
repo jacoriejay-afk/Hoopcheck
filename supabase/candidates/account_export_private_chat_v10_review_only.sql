@@ -5,16 +5,35 @@ BEGIN;
 SET LOCAL lock_timeout='4s';
 SET LOCAL statement_timeout='20s';
 LOCK TABLE hoopcheck_export_private.policy IN ACCESS EXCLUSIVE MODE;
-DO $guard$ BEGIN
- IF NOT EXISTS(SELECT FROM hoopcheck_export_private.policy WHERE singleton AND enabled AND scope_version='owned-records-v5-comment-checks')
+DO $guard$
+DECLARE fenced_test boolean:=false;
+BEGIN
+ -- A disabled empty Test baseline is staged only behind the released Test fence.
+ IF to_regclass('hoopcheck_v9_qualification_private.scheduler_fence') IS NOT NULL
+ OR to_regclass('hoopcheck_v9_qualification_private.permits') IS NOT NULL THEN
+  IF to_regclass('hoopcheck_v9_qualification_private.scheduler_fence') IS NULL
+  OR to_regclass('hoopcheck_v9_qualification_private.permits') IS NULL THEN
+   RAISE EXCEPTION 'Private chat export Test fence incomplete';
+  END IF;
+  EXECUTE 'SELECT EXISTS(SELECT FROM hoopcheck_v9_qualification_private.scheduler_fence WHERE singleton AND state=''released'') AND NOT EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits WHERE state<>''sealed'')'
+   INTO fenced_test;
+ END IF;
+ IF NOT EXISTS(SELECT FROM hoopcheck_export_private.policy WHERE singleton AND
+   ((enabled AND scope_version='owned-records-v5-comment-checks') OR
+    (NOT enabled AND scope_version IS NULL AND fenced_test)))
  OR NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_export_private.work_one()')
- AND md5(prosrc)='10995aee34cf78b7f7f7628e61d7ccd6' AND prosecdef AND pg_get_userbyid(proowner)='postgres'
- AND proconfig=ARRAY['search_path=""'])
+ AND md5(prosrc) IN ('10995aee34cf78b7f7f7628e61d7ccd6','c696c55083880fb5dd8779140c7ecee8')
+ AND prosecdef AND pg_get_userbyid(proowner)='postgres' AND proconfig=ARRAY['search_path=""'])
  OR to_regprocedure('hoop_dm_private.export_owned(text,uuid)') IS NULL
  OR to_regclass('hoop_dm_private.message_attachments') IS NULL
  OR to_regprocedure('hoopcheck_export_private.group_chat_owned(text,uuid)') IS NULL
  OR to_regprocedure('hoopcheck_export_private.chat_attachments_owned(text,uuid)') IS NULL
  THEN RAISE EXCEPTION 'Private chat export baseline changed'; END IF;
+ IF fenced_test THEN
+  UPDATE hoopcheck_export_private.policy SET scope_version='owned-records-v5-comment-checks',
+   max_rows=1000,download_ttl='7 days',max_attempts=3,retry_delay='1 hour',request_interval='24 hours'
+   WHERE singleton AND NOT enabled AND scope_version IS NULL;
+ END IF;
 END $guard$;
 CREATE FUNCTION hoopcheck_export_private.private_chat_v10_owned(p_scope text,p_owner uuid)
 RETURNS TABLE(section text,payload jsonb) LANGUAGE plpgsql STABLE SECURITY INVOKER SET search_path='' AS $projection$
@@ -46,23 +65,38 @@ CREATE OR REPLACE FUNCTION hoopcheck_export_private.work_one()
  SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-DECLARE pol hoopcheck_export_private.policy%ROWTYPE; j hoopcheck_export_private.jobs%ROWTYPE; n bigint; attachment_receipt jsonb; expired_id uuid;
+DECLARE pol hoopcheck_export_private.policy%ROWTYPE; j hoopcheck_export_private.jobs%ROWTYPE; n bigint; attachment_receipt jsonb; expired_id uuid; v10_on boolean:=false; test_guard_ok boolean;
 BEGIN
  IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' THEN RAISE EXCEPTION 'Worker required' USING ERRCODE='42501'; END IF;
+ -- Retain the isolated Test scheduler and permit fence whenever present.
+ IF to_regclass('hoopcheck_v9_qualification_private.scheduler_fence') IS NOT NULL
+ OR to_regclass('hoopcheck_v9_qualification_private.permits') IS NOT NULL THEN
+  IF to_regclass('hoopcheck_v9_qualification_private.scheduler_fence') IS NULL
+  OR to_regclass('hoopcheck_v9_qualification_private.permits') IS NULL THEN RETURN 'disabled'; END IF;
+  BEGIN
+   EXECUTE 'LOCK TABLE hoopcheck_v9_qualification_private.scheduler_fence,hoopcheck_v9_qualification_private.permits IN SHARE MODE NOWAIT';
+  EXCEPTION WHEN lock_not_available THEN RETURN 'disabled'; END;
+  EXECUTE 'SELECT EXISTS(SELECT FROM hoopcheck_v9_qualification_private.scheduler_fence WHERE singleton AND state IN (''off'',''released'')) AND NOT EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits WHERE state<>''sealed'')'
+   INTO test_guard_ok;
+  IF test_guard_ok IS NOT TRUE THEN RETURN 'disabled'; END IF;
+ END IF;
  SELECT * INTO STRICT pol FROM hoopcheck_export_private.policy WHERE singleton FOR SHARE;
+ IF to_regclass('hoopcheck_export_private.private_chat_v10_policy') IS NOT NULL THEN
+  EXECUTE 'SELECT enabled FROM hoopcheck_export_private.private_chat_v10_policy WHERE singleton FOR SHARE' INTO v10_on;
+ END IF;
  -- Expiration remains available after disabling new fulfillment.
  FOR expired_id IN SELECT id FROM hoopcheck_export_private.jobs WHERE state='ready' AND expires_at<=clock_timestamp() ORDER BY expires_at LIMIT 100 FOR UPDATE SKIP LOCKED LOOP
   PERFORM hoopcheck_export_private.expire_job(expired_id);
  END LOOP;
- IF NOT pol.enabled THEN RETURN 'disabled'; END IF;
- SELECT * INTO j FROM hoopcheck_export_private.jobs WHERE scope_version IS DISTINCT FROM 'owned-records-v9-comment-media' AND state='queued' AND next_attempt<=clock_timestamp() ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED;
+ IF NOT pol.enabled AND v10_on IS NOT TRUE THEN RETURN 'disabled'; END IF;
+ SELECT * INTO j FROM hoopcheck_export_private.jobs WHERE scope_version IS DISTINCT FROM 'owned-records-v9-comment-media' AND state='queued' AND next_attempt<=clock_timestamp() AND (pol.enabled OR scope_version='owned-records-v10-private-chat') ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED;
  IF NOT FOUND THEN RETURN 'idle'; END IF;
  -- Cleanup takes the owner fence BEFORE job rows. The snapshot already
  -- holds a job row, so try rather than wait and invert lock order.
  IF j.scope_version IN ('owned-records-v4-chat-attachments','owned-records-v5-comment-checks','owned-records-v10-private-chat')
   AND NOT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended(j.owner_id::text,17001))
  THEN RETURN 'idle'; END IF;
- IF j.scope_version IS DISTINCT FROM pol.scope_version
+ IF (j.scope_version IS DISTINCT FROM pol.scope_version AND NOT (j.scope_version='owned-records-v10-private-chat' AND v10_on IS TRUE))
  OR (j.scope_version IN ('owned-records-v2-attendance','owned-records-v3-group-chat','owned-records-v4-chat-attachments','owned-records-v5-comment-checks','owned-records-v10-private-chat') AND EXISTS(SELECT 1 FROM hoopcheck_deletion_private.frozen_accounts f WHERE f.owner_id=j.owner_id))
  OR NOT EXISTS(SELECT 1 FROM public.profiles p JOIN auth.users u ON u.id=p.id WHERE p.id=j.owner_id AND p.moderation_status IN ('normal','warned','flagged') AND u.email_confirmed_at IS NOT NULL)
  THEN

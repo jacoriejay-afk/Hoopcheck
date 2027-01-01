@@ -23,6 +23,11 @@ verified ownership, preserve existing V5 jobs, reject V10 through legacy RPCs,
 and remain disabled until the full worker and private-media cleanup qualify.
 No production switch, SQL installation or deployment is included.
 
+The staged worker recognizes the separate V10 gate while retaining the isolated
+Test scheduler fence whenever its tables exist. V10 can be exercised with V5
+still disabled in Test. Both Test permits must remain sealed and the Test fence
+must be released. The V10 switch defaults off and no scheduler is added.
+
 ## Review-only V10 admission
 
 The companion admission candidate requires the exact staged V10 worker and
