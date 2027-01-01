@@ -6,6 +6,7 @@ on:
       - '.github/workflows/account-export-v10-response-contract.yml'
       - 'supabase/candidates/account_export_v10_signed_qualification_review_only.sql'
       - 'supabase/candidates/account_export_v10_sponsor_projection_repair_review_only.sql'
+      - 'supabase/candidates/account_export_v10_catalog_hash_repair_review_only.sql'
   push:
     branches: [main]
     paths:
@@ -13,6 +14,7 @@ on:
       - '.github/workflows/account-export-v10-response-contract.yml'
       - 'supabase/candidates/account_export_v10_signed_qualification_review_only.sql'
       - 'supabase/candidates/account_export_v10_sponsor_projection_repair_review_only.sql'
+      - 'supabase/candidates/account_export_v10_catalog_hash_repair_review_only.sql'
 permissions:
   contents: read
 jobs:
@@ -58,3 +60,4 @@ jobs:
         run: |
           set -o pipefail
           node ops/account-export-v10-qualification/sponsor-projection-fixture.mjs | psql -X -v ON_ERROR_STOP=1
+      - run: node ops/account-export-v10-qualification/catalog-hash-fixture.mjs
