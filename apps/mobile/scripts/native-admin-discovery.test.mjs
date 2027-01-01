@@ -18,8 +18,8 @@ function fixture({level="aal2",staff=true,active=true,owner=false,confirmed=true
  }};
 }
 test("native Admin requires a staff role, confirmed email, active account session and AAL2",async()=>{
- assert.deepEqual(await run(fixture().ctx),{uid:"owner",owner:false});
- assert.deepEqual(await run(fixture({owner:true}).ctx),{uid:"owner",owner:true});
+ assert.deepEqual(await run(fixture().ctx),{uid:"owner",owner:false,admin:true});
+ assert.deepEqual(await run(fixture({owner:true}).ctx),{uid:"owner",owner:true,admin:true});
  for(const options of [{level:"aal1"},{staff:false},{active:false},{confirmed:false},{changed:true}]) {
   const f=fixture(options);assert.equal(await run(f.ctx),null);
   if(options.level==="aal1")assert.deepEqual(f.rpcCalls,[]);
@@ -32,55 +32,64 @@ test("Settings Admin entry opens its native screen and requires administrator ve
  assert.match(source,/useStaffAccess\(true\)[\s\S]*?router.push\("\/account\/admin"\)/);
  assert.match(screen,/<AdminDiscoveryWorkspace\/>/);
  assert.equal(await run(fixture({adminRole:"moderator"}).ctx,true),null);
- assert.deepEqual(await run(fixture().ctx,true),{uid:"owner",owner:false});
+ assert.deepEqual(await run(fixture().ctx,true),{uid:"owner",owner:false,admin:true});
  assert.match(source,/const current=uid&&checked\?\.uid===uid\?checked:null/);
 });
 
-test("native staff tools come first and remain available while web-only links are collapsed",()=>{
- const safety=readFileSync(new URL("../components/AdminSafetyCenter.tsx",import.meta.url),"utf8");
- assert.ok(source.indexOf('testID="native-admin-tools"')<source.indexOf('testID="admin-website-disclosure"'));
- assert.match(source,/<AdminSafetyCenter key=\{staff.uid\} showAccessState\/>/);
- assert.match(safety,/if\(!verified&&showAccessState&&!accessFailed\)return <Text accessibilityRole="progressbar"/);
- assert.match(source,/const \[websiteOwner,setWebsiteOwner\]=useState<string\|null>\(null\)/);
- assert.match(source,/const showWebsite=Boolean\(staff&&uid===staff.uid&&websiteOwner===staff.uid\)/);
- assert.match(source,/setOpening\(false\);setError\(""\);setWebsiteOwner\(null\);[\s\S]*?\},\[uid,staff\?\.uid\]\)/);
+test("administration opens the real controls first; diagnostics are optional",()=>{
+ assert.ok(source.indexOf('controlGroups.map(group')<source.indexOf('testID="admin-diagnostics-disclosure"'));
+ assert.match(source,/diagnosticOwner===staff.uid\?<AdminSafetyCenter key=\{staff.uid\} showAccessState\/>:null/);
  assert.match(source,/if\(!staff\)return[\s\S]*?testID="native-admin-tools"/);
- assert.match(source,/\{showWebsite\?<View testID="admin-website-tools"/);
- assert.doesNotMatch(source,/Open web Admin Control Center|openWebsite\("\/admin"\)|"\/admin\/safety-center"/);
-});
-
-test("only explicit website-only buttons use fixed paths after a fresh native check without auth handoff",()=>{
- const links=source.slice(source.indexOf("const staffLinks"),source.indexOf("type ToolPath"));
- assert.deepEqual([...links.matchAll(/"\/admin\/[a-z-]+"/g)].map(x=>x[0]),['"/admin/support"','"/admin/directory"','"/admin/reviews"','"/admin/hoopgroups"','"/admin/claims"']);
- assert.match(source,/const origin="https:\/\/hoopcheck\.online"/);
- assert.match(source,/if\(!staff\|\|!uid\|\|uid!==staff.uid\|\|!showWebsite\|\|active.current\)return/);
- assert.match(source,/if\(!staffLinks.some/);
- assert.match(source,/const fresh=await verifyStaff\(uid,controller.signal\)[\s\S]*?await guardNativeExternalAction\(\(\)=>Linking.openURL\(origin\+path\)\)/);
- assert.match(source,/\{title\} \(website\)<\/Button>/);
  assert.match(source,/staff.owner\?<Button secondary onPress=\{\(\)=>router.push\("\/account\/owner-hq"\)\}/);
+ assert.doesNotMatch(source,/Linking\.openURL|injectJavaScript|injectedJavaScript|sharedCookiesEnabled/);
+ assert.match(source,/setOpening\(false\);setError\(""\);setDiagnosticOwner\(null\)/);
 });
 
-const openGate=source.slice(source.indexOf("  async function openWebsite"),source.indexOf("  if(checking)"));
+const toolsCode=ts.transpileModule(source.slice(source.indexOf("const controlGroups"),source.indexOf("async function verifyStaff")),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
+const {controlGroups,canOpenTool}=new Function(toolsCode+";return {controlGroups,canOpenTool};")();
+const controls=controlGroups.flatMap(group=>group.tools);
+const administrator={uid:"owner",owner:false,admin:true},moderator={uid:"owner",owner:false,admin:false},owner={...administrator,owner:true};
+test("native menu exposes existing exact management paths by role",()=>{
+ const paths=controls.map(([,path])=>path);
+ assert.equal(new Set(paths).size,paths.length);
+ for(const expected of ["/admin/users","/admin/users?account_type=manager","/admin/verification","/admin/directory","/admin/directory/manage?kind=teams","/admin/directory/manage?kind=leagues","/admin/team-logos","/admin/league-logos","/admin/hoopgroups","/admin/reviews","/admin/support","/admin/privacy-requests","/admin/analytics","/owner-hq"])assert.ok(paths.includes(expected),expected);
+ for(const [,path,role] of controls){
+  assert.equal(canOpenTool(owner,path),true,path);
+  assert.equal(canOpenTool(administrator,path),role!=="owner",path);
+  assert.equal(canOpenTool(moderator,path),role==="staff",path);
+ }
+ for(const path of ["https://other.example","/admin/users?returnTo=https://other.example","//other.example","/admin/unknown"])assert.equal(canOpenTool(owner,path),false);
+});
+test("staff verification distinguishes moderators and admin-only requests",async()=>{
+ assert.deepEqual(await run(fixture({adminRole:"moderator"}).ctx),{uid:"owner",owner:false,admin:false});
+ assert.equal(await run(fixture({adminRole:"user"}).ctx),null);
+ assert.equal(await run(fixture({adminRole:"moderator"}).ctx,true),null);
+});
+
+const openGate=source.slice(source.indexOf("  async function openControl"),source.indexOf("  if(checking)"));
 const openCode=ts.transpileModule(openGate,{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-const pathsCode=ts.transpileModule(source.slice(source.indexOf("const staffLinks"),source.indexOf("type ToolPath")),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;
-const paths=new Function(pathsCode+";return staffLinks;")();
-const launch=new Function("ctx","path","with(ctx){"+openCode+";return openWebsite(path);}");
-function websiteFixture({uid="owner",staff={uid:"owner"},showWebsite=true,verified=true,switchDuringCheck=false}={}){
- const opened=[],checks=[],errors=[],active={current:null};
- return {opened,checks,errors,active,ctx:{uid,staff,showWebsite,active,staffLinks:paths,origin:"https://hoopcheck.online",
+const launch=new Function("ctx","path","with(ctx){"+openCode+";return openControl(path);}");
+function controlFixture({uid="owner",staff=owner,fresh=owner,changed=false,guardDenied=false,busy=false}={}){
+ const opened=[],checks=[],errors=[],active={current:busy?new AbortController():null};
+ return {opened,checks,errors,active,ctx:{uid,staff,active,canOpenTool,origin:"https://hoopcheck.online",
   AbortController,setTimeout,clearTimeout,setOpening(){},setError:e=>errors.push(e),
-  async verifyStaff(who,signal){checks.push(who);if(switchDuringCheck){active.current?.abort();active.current=null;assert.equal(signal.aborted,true);}return verified?{uid:who,owner:false}:null;},
-  guardNativeExternalAction:run=>run(),Linking:{openURL:async(url)=>{opened.push(url);}}
+  async verifyStaff(who,signal){checks.push(who);if(changed){active.current?.abort();active.current=null;}return fresh;},
+  guardNativeExternalAction:run=>guardDenied?Promise.reject(Error("Review capability held")):run(),
+  WebBrowser:{openBrowserAsync:async(url)=>{opened.push(url);}}
  }};
 }
-test("web launch handler cannot open Safari from collapsed, unauthorized, foreign or invalid controls",async()=>{
- for(const options of [{showWebsite:false},{staff:null},{uid:"another-user"},{verified:false},{switchDuringCheck:true}]){
-  const f=websiteFixture(options);await launch(f.ctx,"/admin/reviews");assert.deepEqual(f.opened,[]);
-  if(options.showWebsite===false||options.staff===null||options.uid==="another-user")assert.deepEqual(f.checks,[]);
- }
- const f=websiteFixture();for(const path of ["/admin","/admin/safety-center","https://other.example","/admin/users"])await launch(f.ctx,path);
- assert.deepEqual(f.opened,[]);assert.deepEqual(f.checks,[]);
+test("control opens canonical protected page inside app with no credentials",async()=>{
+ const f=controlFixture();await launch(f.ctx,"/admin/users?account_type=manager");
+ assert.deepEqual(f.checks,["owner"]);assert.deepEqual(f.opened,["https://hoopcheck.online/admin/users?account_type=manager"]);
+ assert.equal(f.active.current,null);
+ assert.match(openGate,/guardNativeExternalAction\(\(\)=>WebBrowser.openBrowserAsync\(origin\+path\)\)/);
 });
-test("explicit website action opens only the canonical allowlisted HTTPS route after fresh verification",async()=>{
- const f=websiteFixture();await launch(f.ctx,"/admin/reviews");assert.deepEqual(f.checks,["owner"]);assert.deepEqual(f.opened,["https://hoopcheck.online/admin/reviews"]);assert.equal(f.active.current,null);
+test("control rejects role drift, account switch, invalid path, duplicate press and isolated runtime",async()=>{
+ for(const options of [{staff:null},{uid:"other"},{staff:moderator},{fresh:moderator},{fresh:null},{fresh:{...owner,uid:"other"}},{changed:true},{guardDenied:true},{busy:true}]){
+  const f=controlFixture(options);await launch(f.ctx,"/admin/users");assert.deepEqual(f.opened,[],JSON.stringify(options));
+ }
+ for(const path of ["https://other.example","/admin/users?unreviewed=1","/admin/unknown"]){
+  const f=controlFixture();await launch(f.ctx,path);assert.deepEqual(f.opened,[]);assert.deepEqual(f.checks,[]);
+ }
+ const f=controlFixture({fresh:administrator});await launch(f.ctx,"/owner-hq");assert.deepEqual(f.opened,[]);
 });
