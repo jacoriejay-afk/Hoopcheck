@@ -58,6 +58,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   const [storyUnconfirmed,setStoryUnconfirmed]=useState(false);
   const [storyAudience,setStoryAudience]=useState<StoryAudience>("followers");
   const [storyPublished,setStoryPublished]=useState<{owner:string;audience:StoryAudience}|null>(null);
+  const [cameraFeedPublished,setCameraFeedPublished]=useState<{owner:string;postId:string|null}|null>(null);
   const [busy, setBusy] = useState(false); const [uploading, setUploading] = useState(false); const [message, setMessage] = useState(""); const [permissionDenied, setPermissionDenied] = useState(false); const [unconfirmed, setUnconfirmed] = useState(false);
   useEffect(()=>{onBusyChange?.(busy||cameraEditingBusy);return()=>onBusyChange?.(false);},[busy,cameraEditingBusy,onBusyChange]);
   useEffect(()=>{onSelectionChange?.(Boolean(video||photos.length));return()=>onSelectionChange?.(false);},[video,photos.length,onSelectionChange]);
@@ -136,7 +137,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   const originReviewRequired=photos.some(photo=>Boolean(photo.originHint))&&!readFeedDisclosure(caption);
   async function publishCameraStory(){
     const photo=photos[0];
-    if(!photoStoriesEnabled||!cameraPhoto||!canPublish||!enabled||!photo||photos.length!==1||working.current||unconfirmed||storyUnconfirmed||storyPublished||publicationBlocked||originReviewRequired)return;
+    if(!photoStoriesEnabled||!cameraPhoto||!canPublish||!enabled||!photo||photos.length!==1||working.current||unconfirmed||storyUnconfirmed||storyPublished||publicationBlocked||cameraFeedPublished||originReviewRequired)return;
     const epoch=generation.current,revision=captureScope.current.revision;
     const audience:StoryAudience=communityPhotoStoriesEnabled?storyAudience:"followers";
     const sameOwner=()=>epoch===generation.current&&captureScope.current.userId===userId;
@@ -158,7 +159,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   }
   async function publish() {
     if(localReelDraftOnly)return;
-    if (!canPublish || working.current || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || storyPublished || segmentsOpen) return;
+    if (!canPublish || working.current || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || storyPublished || cameraFeedPublished || segmentsOpen) return;
     if(originReviewRequired){setMessage("Review the AI-source metadata hint and add a disclosure before posting.");return;}
     if(reelSourceOnly&&(!publicationReceiptsEnabled||!video||photos.length||typeof video.durationMs!=="number"||!Number.isFinite(video.durationMs)||video.durationMs<=0||video.durationMs>60000)){setMessage("Choose a video of up to 60 seconds with a confirmed duration.");return;}
     const current = generation.current; working.current = true; setBusy(true); setUploading(true); if(cameraPhoto)setCameraPosting("feed"); setTransfer(null); setMessage("");
@@ -177,7 +178,12 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
       const postId=await sendWithPublicationReceipt(userId,publicationId=>publishMediaPost(process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim() || "https://hoopcheck.online", process.env.EXPO_PUBLIC_SUPABASE_URL || "", userId, authorization, caption, photos, uploadClip, abort.signal, { photoBody: expoPhotoBody, request: firstPartyMediaFetch, uploadVideo: (url, headers, clip, signal) => uploadVideoFile(url, headers, clip, signal, fraction => {
         if (current === generation.current && captureScope.current.enabled && !signal.aborted) setTransfer(fraction);
       }) }, location,publicationId,directoryTag),id=>{pendingMedia.current={owner:userId,id,coverMs,backedUp};});
-      if (current === generation.current && captureScope.current.enabled) { pendingMedia.current=null; setPhotos([]); setVideo(null); setMessage(rt("publishedSafety")); try{await onPublished(postId,reelSourceOnly?coverMs:undefined,backedUp);}catch{if(current===generation.current)setMessage(rt("recoveryPublished"));} }
+      if(current===generation.current&&captureScope.current.userId===userId&&cameraPhoto){
+        // A confirmed camera publication consumes this precise draft even if
+        // a foreground recheck temporarily disables navigation.
+        pendingMedia.current=null;setPhotos([]);setPreviousCameraPhoto(null);setVideo(null);
+        setCameraFeedPublished({owner:userId,postId});
+      }else if (current === generation.current && captureScope.current.enabled) { pendingMedia.current=null; setPhotos([]); setVideo(null); setMessage(rt("publishedSafety")); try{await onPublished(postId,reelSourceOnly?coverMs:undefined,backedUp);}catch{if(current===generation.current)setMessage(rt("recoveryPublished"));} }
     } catch (error) { if (current === generation.current) { const pending=error instanceof PublicationUnconfirmed||error instanceof PublicationRecoveryRequired||abort.signal.aborted;setMessage(pending?ct("publishFailed"):error instanceof Error?error.message:ct("captureRetry"));setUnconfirmed(pending); } }
     finally { clearTimeout(deadline); if (current === generation.current) { controller.current = null; working.current = false; setBusy(false); setUploading(false); setCameraPosting(null); setTransfer(null); } }
   }
@@ -212,7 +218,10 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
         // The receipt is for this exact draft, not another composer's request.
         // Never leave an already-published/removed draft ready to replay.
         setPhotos([]);setVideo(null);
-        if(state==="published"&&details?.postId){try{await onPublished(details.postId,reelSourceOnly?reserved.coverMs:undefined,reserved.backedUp);}catch{if(current===generation.current)setMessage(rt("recoveryPublished"));}}
+        if(state==="published"&&details?.postId){
+          if(cameraPhoto)setCameraFeedPublished({owner:userId,postId:details.postId});
+          else try{await onPublished(details.postId,reelSourceOnly?reserved.coverMs:undefined,reserved.backedUp);}catch{if(current===generation.current)setMessage(rt("recoveryPublished"));}
+        }
         else await onRefresh();
       }else if(state==="published")await onRefresh();
     }catch{if(current===generation.current)setMessage(ct("recoveryFailed"));}
@@ -220,7 +229,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   }
   const storyReturnStarted=useRef<string|null>(null);
   const finishStory=useCallback(()=>{
-    if(!storyPublished||storyPublished.owner!==userId||!enabled||cameraPhotoSuspended||busy||storyReturnStarted.current===userId)return;
+    if((storyPublished?.owner!==userId&&cameraFeedPublished?.owner!==userId)||!enabled||cameraPhotoSuspended||busy||storyReturnStarted.current===userId)return;
     const scope=captureScope.current.revision;
     const active=()=>captureScope.current.enabled&&captureScope.current.userId===userId&&captureScope.current.revision===scope&&AppState.currentState==="active";
     if(!active())return;
@@ -229,10 +238,10 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     // and must not wait on a separate feed refresh or upload.
     const retry=()=>{if(storyReturnStarted.current===userId)storyReturnStarted.current=null;};
     try {
-      const result=onPublished();
+      const result=cameraFeedPublished?.owner===userId?onPublished(cameraFeedPublished.postId):onPublished();
       void Promise.resolve(result).then(accepted=>{if(accepted===false)retry();},retry);
     } catch { retry(); }
-  },[storyPublished,userId,enabled,cameraPhotoSuspended,busy,onPublished]);
+  },[storyPublished,cameraFeedPublished,userId,enabled,cameraPhotoSuspended,busy,onPublished]);
   useEffect(()=>{finishStory();},[finishStory]);
   const primaryAction=canPublish&&!localReelDraftOnly?<Button disabled={busy || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || segmentsOpen || originReviewRequired || (!photos.length && !video) || (Boolean(video) && !caption.trim())} onPress={() => void publish()}>{cameraPosting==="feed"?nativeFeatureText(language,"Posting…"):busy?ct("checkingPublication"):reelSourceOnly?ct("postSource"):nativeFeatureText(language,"Post to HoopFeed")}</Button>:null;
   const publishFeedback=<>
@@ -246,11 +255,11 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     {message ? <Text selectable accessibilityRole="alert" style={{ color: theme.foreground }}>{message}</Text> : null}
   </>;
   // A confirmed Story consumes the draft. Its receipt must not depend on the cleared photo.
-  if(cameraPhoto&&storyPublished?.owner===userId)return cameraPhotoSuspended||!enabled?null:
+  if(cameraPhoto&&(storyPublished?.owner===userId||cameraFeedPublished?.owner===userId))return cameraPhotoSuspended||!enabled?null:
     <View testID="hoopcam-story-published" style={{flex:1,justifyContent:"center",paddingHorizontal:24,paddingBottom:Math.max(8,insets.bottom)}}>
       <GlassSurface navigation branded style={{padding:24,gap:16,alignItems:"center"}}>
         <Ionicons accessible={false} name="checkmark-circle" size={52} color={theme.accent}/>
-        <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{color:theme.foreground,fontSize:18,fontWeight:"700",textAlign:"center"}}>{storyPublished.audience==="community"?"Story published to eligible HoopCheck community members for 24 hours.":"Story published to followers for 24 hours."}</Text>
+        <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{color:theme.foreground,fontSize:18,fontWeight:"700",textAlign:"center"}}>{cameraFeedPublished?.owner===userId?rt("publishedSafety"):storyPublished?.audience==="community"?"Story published to eligible HoopCheck community members for 24 hours.":"Story published to followers for 24 hours."}</Text>
         <Button onPress={finishStory}>Continue to HoopFeed</Button>
       </GlassSurface>
     </View>;
