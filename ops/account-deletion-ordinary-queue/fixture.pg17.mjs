@@ -27,7 +27,14 @@ console.log(base);
 console.log("CREATE TABLE hoopcheck_deletion_private.config(singleton boolean primary key,request_enabled boolean not null);"+
  " INSERT INTO hoopcheck_deletion_private.config VALUES(true,false);"+
  " CREATE TABLE hoopcheck_deletion_private.ordinary_test_qualification_permit(closed_at timestamptz,expires_at timestamptz);"+
- " ALTER TABLE auth.users ADD COLUMN email text, ADD COLUMN raw_app_meta_data jsonb;"+
+ " ALTER TABLE auth.users ADD COLUMN email text, ADD COLUMN raw_app_meta_data jsonb, ADD COLUMN raw_user_meta_data jsonb;"+
+ " ALTER TABLE public.profiles ADD COLUMN username text, ADD COLUMN account_type text, ADD COLUMN terms_version text,"+
+ " ADD COLUMN birthdate date, ADD COLUMN gender text, ADD COLUMN agreed_to_terms boolean,"+
+ " ADD CONSTRAINT profiles_id_fkey FOREIGN KEY(id) REFERENCES auth.users(id) ON DELETE CASCADE;"+
+ " CREATE SCHEMA IF NOT EXISTS hoop_dm_private;"+
+ " CREATE TABLE IF NOT EXISTS hoop_dm_private.conversations(participant_a_id uuid,participant_b_id uuid,started_by uuid,last_message_sender_id uuid);"+
+ " CREATE TABLE IF NOT EXISTS hoop_dm_private.messages(sender_id uuid);"+
+ " CREATE TABLE retirement_fixture.synthetic_profile_reference(profile_id uuid REFERENCES public.profiles(id) ON DELETE CASCADE);"+
  " UPDATE hoopcheck_deletion_private.worker_config SET worker_enabled=false,policy_version='hoopcheck-deletion-v1-owner-approved' WHERE singleton;");
 console.log("SET check_function_bodies=off;\n"+finalizer+
  "\nREVOKE ALL ON FUNCTION hoopcheck_deletion_private.complete_account_deletion_worker(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;"+
@@ -48,9 +55,13 @@ console.log("INSERT INTO auth.users(id) VALUES('"+p.operator_id+"');"+
  " INSERT INTO auth.sessions(id,user_id) VALUES('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','"+p.operator_id+"');"+
  " INSERT INTO public.admin_roles(user_id,role) VALUES('"+p.operator_id+"','admin');");
 console.log(adjust(preflightSql(p)));
-console.log("INSERT INTO auth.users(id,email,raw_app_meta_data) VALUES('"+p.owner_id+"','ordinary-queue+"+
+const username="q"+p.fixture_id.replace(/-/g,"").slice(0,19);
+console.log("INSERT INTO auth.users(id,email,raw_app_meta_data,raw_user_meta_data) VALUES('"+p.owner_id+"','ordinary-queue+"+
  p.fixture_id+"@example.invalid',jsonb_build_object('hc_ordinary_queue_fixture','"+p.fixture_id+
- "','hc_ordinary_queue_run','"+p.run_id+"','hc_ordinary_queue_sha','"+p.sha+"'));");
+ "','hc_ordinary_queue_run','"+p.run_id+"','hc_ordinary_queue_sha','"+p.sha+
+ "'),jsonb_build_object('username','"+username+"','terms_version','synthetic-qualification-only'));"+
+ " INSERT INTO public.profiles(id,username,account_type,terms_version,birthdate,gender,agreed_to_terms) VALUES('"+p.owner_id+"','"+username+
+ "','fan','synthetic-qualification-only','1990-01-01','prefer_not_to_say',true);");
 console.log(adjust(seedSql(p)));
  // Claims are simulated only in this disconnected disposable PostgreSQL fixture.
 console.log("SELECT set_config('request.jwt.claims',jsonb_build_object('sub','"+p.operator_id+
@@ -69,7 +80,17 @@ console.log("INSERT INTO auth.identities(user_id) VALUES('"+p.owner_id+"');"+
  " INSERT INTO retirement_fixture.synthetic_reference VALUES('"+p.owner_id+"');"+
  " DO $test$ BEGIN BEGIN DELETE FROM auth.users WHERE id='"+p.owner_id+"';"+
  " RAISE EXCEPTION 'Referenced deletion unexpectedly passed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $test$;"+
- " DELETE FROM retirement_fixture.synthetic_reference WHERE user_id='"+p.owner_id+"';");
-console.log("DELETE FROM auth.users WHERE id='"+p.owner_id+"';");
+ " DELETE FROM retirement_fixture.synthetic_reference WHERE user_id='"+p.owner_id+"';"+
+ " INSERT INTO retirement_fixture.synthetic_profile_reference VALUES('"+p.owner_id+"');"+
+ " DO $test$ BEGIN BEGIN DELETE FROM auth.users WHERE id='"+p.owner_id+"';"+
+ " RAISE EXCEPTION 'Profile cascade unexpectedly passed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $test$;"+
+ " DELETE FROM retirement_fixture.synthetic_profile_reference WHERE profile_id='"+p.owner_id+"';"+
+ " INSERT INTO hoop_dm_private.conversations(participant_a_id,participant_b_id) VALUES('"+p.owner_id+"','"+p.operator_id+"');"+
+ " DO $test$ BEGIN BEGIN DELETE FROM auth.users WHERE id='"+p.owner_id+"';"+
+ " RAISE EXCEPTION 'Shared conversation deletion unexpectedly passed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $test$;"+
+ " DELETE FROM hoop_dm_private.conversations WHERE participant_a_id='"+p.owner_id+"';");
+console.log("DELETE FROM auth.users WHERE id='"+p.owner_id+"';"+
+ " DO $test$ BEGIN IF EXISTS(SELECT FROM public.profiles WHERE id='"+p.owner_id+"')"+
+ " THEN RAISE EXCEPTION 'Synthetic profile remained'; END IF; END $test$;");
 console.log("SELECT set_config('request.jwt.claims','',false);");
 console.log(adjust(preflightSql(p)));

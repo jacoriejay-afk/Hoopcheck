@@ -10,6 +10,7 @@ const hashes=[
 function need(ok){if(!ok) throw Error("Exact protected ordinary queue qualification held");}
 function q(id){need(uuid.test(id));return "'"+id+"'::uuid";}
 function email(p){return "ordinary-queue+"+p.fixture_id+"@example.invalid";}
+function fixtureUsername(p){need(uuid.test(p.fixture_id));return "q"+p.fixture_id.replace(/-/g,"").slice(0,19);}
 function marker(p){
  return "u.id="+q(p.owner_id)+" AND lower(u.email)='"+email(p)+"'"+
   " AND u.raw_app_meta_data->>'hc_ordinary_queue_fixture'='"+p.fixture_id+"'"+
@@ -90,6 +91,14 @@ export function cleanupSql(p){
   " OR (approved_by IS NOT NULL AND (approved_by<>"+q(p.operator_id)+
   " OR approval_scope IS DISTINCT FROM 'ordinary_zero_financial' OR policy_version IS DISTINCT FROM 'hoopcheck-deletion-v1-owner-approved'))))"+
   " THEN RAISE EXCEPTION 'Synthetic cleanup scope held'; END IF;\n"+
+  "IF EXISTS(SELECT FROM pg_catalog.pg_constraint k LEFT JOIN pg_catalog.pg_attribute a"+
+  " ON a.attrelid=k.confrelid AND a.attnum=k.confkey[1]"+
+  " WHERE k.contype='f' AND k.confrelid IN ('public.account_deletion_requests'::regclass,'hoopcheck_deletion_private.worker_state'::regclass)"+
+  " AND (cardinality(k.conkey)<>1 OR cardinality(k.confkey)<>1 OR NOT k.convalidated OR"+
+  " a.attname::text IS DISTINCT FROM CASE WHEN k.confrelid='public.account_deletion_requests'::regclass THEN 'id' ELSE 'request_id' END OR"+
+  " (k.confrelid='public.account_deletion_requests'::regclass AND k.conrelid='hoopcheck_deletion_private.worker_state'::regclass"+
+  " AND (k.confdeltype<>'r' OR NOT EXISTS(SELECT FROM pg_catalog.pg_attribute ca WHERE ca.attrelid=k.conrelid AND ca.attnum=k.conkey[1] AND ca.attname='request_id')))))"+
+  " THEN RAISE EXCEPTION 'Unexpected cleanup reference shape'; END IF;\n"+
   "FOR edge IN SELECT n.nspname AS ns,c.relname AS tab,a.attname AS col"+
   " FROM pg_catalog.pg_constraint k JOIN pg_catalog.pg_class c ON c.oid=k.conrelid"+
   " JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace"+
@@ -116,7 +125,9 @@ function exactUser(u,p){
  return u?.id===p.owner_id && u?.email?.toLowerCase()===email(p)
   && u?.role==="authenticated" && u?.app_metadata?.hc_ordinary_queue_fixture===p.fixture_id
   && u?.app_metadata?.hc_ordinary_queue_run===p.run_id
-  && u?.app_metadata?.hc_ordinary_queue_sha===p.sha;
+  && u?.app_metadata?.hc_ordinary_queue_sha===p.sha
+  && u?.user_metadata?.username===fixtureUsername(p)
+  && u?.user_metadata?.terms_version==="synthetic-qualification-only";
 }
 
 export async function qualifyWithAdapter(p,{query,password,request,signedApprove,fixtureLookup}){
@@ -126,7 +137,10 @@ export async function qualifyWithAdapter(p,{query,password,request,signedApprove
   createAttempted=true;
   const created=await request("/auth/v1/admin/users","POST",{
    id:p.owner_id,email:email(p),password:password(),email_confirm:true,
-   role:"authenticated",app_metadata:{hc_ordinary_queue_fixture:p.fixture_id,hc_ordinary_queue_run:p.run_id,hc_ordinary_queue_sha:p.sha}
+   role:"authenticated",app_metadata:{hc_ordinary_queue_fixture:p.fixture_id,hc_ordinary_queue_run:p.run_id,hc_ordinary_queue_sha:p.sha},
+   // Explicitly synthetic Test signup fields required by handle_new_user.
+   user_metadata:{account_type:"fan",username:fixtureUsername(p),birthdate:"1990-01-01",gender:"prefer_not_to_say",
+    agreed_to_terms:true,terms_accepted_at:new Date().toISOString(),terms_version:"synthetic-qualification-only"}
   });
   need(exactUser(created.user??created,p));
   await query(seedSql(p));seeded=true;
