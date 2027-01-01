@@ -55,7 +55,7 @@ for phase in install prepare ready recover; do
 done
 sha256sum "$work"/{install,prepare,ready,recover}.sql
 verify_sql() {
-  printf '%s  %s\\n' "$2" "$work/$1.sql" | sha256sum --check --status
+  printf '%s  %s\n' "$2" "$work/$1.sql" | sha256sum --check --status
 }
 verify_sql install "${HC_APPROVED_INSTALL_SHA256:?}"
 verify_sql prepare "${HC_APPROVED_PREPARE_SHA256:?}"
@@ -81,7 +81,7 @@ non-secret values below to that run and synthetic account.
 : "${HC_RUN_ID:?}" "${HC_FENCE:?}" "${HC_OWNER_ID:?}" "${HC_GITHUB_RUN:?}"
 bindings=(--set="run_id=$HC_RUN_ID" --set="fence=$HC_FENCE"
           --set="revision=$HC_MAIN_SHA" --set="github_run=$HC_GITHUB_RUN")
-PGSERVICE="$HC_TEST_PGSERVICE" psql -X --set=ON_ERROR_STOP=1 "${bindings[@]}" \\
+PGSERVICE="$HC_TEST_PGSERVICE" psql -X --set=ON_ERROR_STOP=1 "${bindings[@]}" \
   --set="owner_id=$HC_OWNER_ID" --file="$work/prepare.sql"
 ```
 
@@ -93,7 +93,7 @@ back the preflight journal and grants execution only if the proof succeeds.
 
 ```bash
 : "${HC_DRAIN_SHA256:?}"
-PGSERVICE="$HC_TEST_PGSERVICE" psql -X --set=ON_ERROR_STOP=1 "${bindings[@]}" \\
+PGSERVICE="$HC_TEST_PGSERVICE" psql -X --set=ON_ERROR_STOP=1 "${bindings[@]}" \
   --set="drain_sha256=$HC_DRAIN_SHA256" --file="$work/ready.sql"
 ```
 
@@ -109,7 +109,7 @@ connection and exact run bindings, hold the permit and revoke the temporary
 RPC grant using the reviewed recovery artifact.
 
 ```bash
-PGSERVICE="$HC_TEST_PGSERVICE" psql -X --set=ON_ERROR_STOP=1 "${bindings[@]}" \\
+PGSERVICE="$HC_TEST_PGSERVICE" psql -X --set=ON_ERROR_STOP=1 "${bindings[@]}" \
   --file="$work/recover.sql"
 ```
 
