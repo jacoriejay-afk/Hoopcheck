@@ -21,16 +21,17 @@ qualify private-group messaging again, or grant access by itself.
 
 No hosted installation or run is performed by merging this source. The SQL ends
 in ROLLBACK and must remain rollback-only in the repository. Installation needs
-a separately reviewed, project-bound Test operator procedure. Verify the exact
-Test project, current explicit Dot handoff, zero conflicting writers and open
+a separately reviewed, project-bound Test operator procedure. The SQL refuses any cluster other than the pinned Test cluster. Verify the
+exact Test project, current explicit Dot handoff, zero conflicting writers and open
 transactions, preserved unrelated sessions, and the $0 scope before installation.
 
 The protected operator must provision a fresh synthetic account with email
 `hc-private-media-<run UUID>@example.test`, seed only that account's DM and
 group media and orphan fixtures, and bind the permit to the exact main revision,
-GitHub run ID, fence and expiry. A protected environment with required reviewers
-must be configured before dispatch. Its secrets supply only the isolated Test
-service-role key and fence. The run UUID is an environment variable. The
+GitHub run ID, fence and expiry. The workflow reuses the existing `hoopcheck-privacy-isolated` environment and its
+`ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY` secret. Required reviewers must be
+verified before any credential is used. Supply the run UUID and non-secret
+fence UUID as dispatch inputs. The
 operator records exclusive ownership in the permit only after verifying the
 handoff. Creating the prepared permit freezes catalog and attachment writes.
 After that transaction commits, the protected operator must independently
@@ -52,7 +53,8 @@ hold. If closure cannot be reached, the protected operator must independently
 verify the grant, revoke it if needed, reconcile exact journal entries against
 Storage, and preserve the fence until reconciliation. Cancellation can prevent
 cleanup steps from running. The operator must verify workflow disablement,
-remove temporary environment secrets and confirm fixture cleanup and the
+remove any temporary setup credentials without changing the existing protected
+secret, and confirm fixture cleanup and the
 exclusive handoff before releasing Test. Never rerun the workflow or touch
 historical deletion requests to recover a partial run.
 
