@@ -12,7 +12,7 @@ try{
   create table hoopcheck_deletion_private.frozen_accounts(owner_id uuid primary key);
   create table hoop_dm_private.conversations(id uuid primary key, participant_a_id uuid,participant_b_id uuid);
   create table hoop_dm_private.messages(id uuid primary key, conversation_id uuid,sender_id uuid,body text,created_at timestamptz);
-  create table hoop_dm_private.message_attachments(id uuid primary key,message_id uuid,conversation_id uuid,sender_id uuid,kind text,size_bytes bigint,duration_seconds numeric,created_at timestamptz,storage_path text);
+  create table hoop_dm_private.message_attachments(id uuid primary key,message_id uuid,conversation_id uuid,sender_id uuid,kind text,size_bytes bigint,duration_seconds numeric,width integer,height integer,created_at timestamptz,storage_path text);
   create function hoop_dm_private.export_owned(s text,o uuid) returns table(section text,payload jsonb)
    language sql stable as $$select 'basic_dm_sent_messages'::text,jsonb_build_object('id',id,'body',body,'created_at',created_at) from hoop_dm_private.messages where sender_id=o and s='owned-records-v7-basic-dm'$$;
  `);
