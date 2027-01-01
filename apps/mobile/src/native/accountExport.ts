@@ -35,14 +35,18 @@ export function validateExportResponse(value:unknown,action:ExportAction,job:str
  }
  if(typeof value.expires_at!=="string"||!Number.isFinite(Date.parse(value.expires_at))||Date.parse(value.expires_at)<=now||after>value.row_count||!Array.isArray(value.rows)||value.rows.length!==Math.min(50,value.row_count-after))throw Error("Export page unavailable.");
  const rows=value.rows.map((row,i)=>{
-  if(!object(row)||row.ordinal!==after+i+1||typeof row.section!=="string"||!/^[a-z_]{1,64}$/.test(row.section)||!object(row.data))throw Error("Export page unavailable.");
+  if(!object(row)||row.ordinal!==after+i+1||typeof row.section!=="string"||!object(row.data))throw Error("Export page unavailable.");
+  const v10NamedSection=row.section==="account_scope_v10_receipt"||row.section==="volume01_rewards";
+  if(v10NamedSection?common.scope!==PRIVATE_CHAT_EXPORT_SCOPE:!/^[a-z_]{1,64}$/.test(row.section))throw Error("Export page unavailable.");
   if(row.section==="own_comment_attachments"&&
    (common.scope!==COMMENT_MEDIA_EXPORT_SCOPE||!validCommentMediaRecord(row.data)))throw Error("Export page unavailable.");
   if(row.section.startsWith("basic_dm_")){
    const data=row.data;
    if(common.scope!==basicDmScope&&common.scope!==PRIVATE_CHAT_EXPORT_SCOPE)throw Error("Export page unavailable.");
    if(row.section==="basic_dm_attachment_metadata"&&common.scope===PRIVATE_CHAT_EXPORT_SCOPE){
-    if(Object.keys(data).length!==5||typeof data.message_id!=="string"||!uuid.test(data.message_id)||
+    const dimensions=Object.hasOwn(data,"width")&&Object.hasOwn(data,"height");
+    const dimension=(n:unknown)=>n===null||(typeof n==="number"&&Number.isSafeInteger(n)&&n>0&&n<=2147483647);
+    if(Object.keys(data).length!==(dimensions?7:5)||(dimensions&&(!dimension(data.width)||!dimension(data.height)))||typeof data.message_id!=="string"||!uuid.test(data.message_id)||
      !["photo","video","voice"].includes(String(data.kind))||typeof data.bytes!=="number"||!Number.isSafeInteger(data.bytes)||data.bytes<1||data.bytes>104857600||
      !(data.duration_seconds===null||typeof data.duration_seconds==="number"&&Number.isFinite(data.duration_seconds)&&data.duration_seconds>=0)||
      typeof data.created_at!=="string"||!Number.isFinite(Date.parse(data.created_at)))throw Error("Export page unavailable.");

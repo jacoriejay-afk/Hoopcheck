@@ -158,6 +158,13 @@ test("private chat export requires explicit scope support and excludes storage l
  const snapshot={...base,scope,row_count:2,rows,next_after:null};
  assert.throws(()=>validateExportResponse(snapshot,"download",id,0,now));
  assert.deepEqual(validateExportResponse(snapshot,"download",id,0,now,false,true),{kind:"page",value:snapshot});
+ const expanded=structuredClone(snapshot);
+ Object.assign(expanded.rows[1].data,{width:640,height:480});
+ expanded.rows.push({ordinal:3,section:"account_scope_v10_receipt",data:{scope,account_wide_complete:true}},{ordinal:4,section:"volume01_rewards",data:{days:[]}});expanded.row_count=4;
+ assert.deepEqual(validateExportResponse(expanded,"download",id,0,now,false,true),{kind:"page",value:expanded});
+ const badDimensions=structuredClone(expanded);badDimensions.rows[1].data.width=0;assert.throws(()=>validateExportResponse(badDimensions,"download",id,0,now,false,true));
+ const missingDimension=structuredClone(expanded);delete missingDimension.rows[1].data.height;assert.throws(()=>validateExportResponse(missingDimension,"download",id,0,now,false,true));
+ const nonV10Receipt={...base,row_count:1,next_after:null,rows:[{ordinal:1,section:"account_scope_v10_receipt",data:{scope}}]};assert.throws(()=>validateExportResponse(nonV10Receipt,"download",id,0,now));
  const invalid=structuredClone(snapshot);invalid.rows[1].data.storage_path="private";
  assert.throws(()=>validateExportResponse(invalid,"download",id,0,now,false,true));
  let header;
