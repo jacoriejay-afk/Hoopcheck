@@ -40,7 +40,7 @@ import { motion } from "../src/motion/config";
 import { traceFlow, Sentry } from "../src/native/telemetry";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createForegroundHomeReset, createForegroundReturn, foregroundHomeResetSuspended, FOREGROUND_RETURN_EVENT, sameForegroundScope } from "../src/native/foregroundReturn";
+import { createForegroundHomeReset, createForegroundReturn, foregroundHomeResetSuspended, FOREGROUND_RETURN_EVENT, sameForegroundScope, scheduleForegroundReconciliation } from "../src/native/foregroundReturn";
 import { createSessionBootstrap, type StartupSession } from "../src/native/sessionBootstrap";
 import { Stack, useGlobalSearchParams, useNavigationContainerRef, usePathname, useRouter, useSegments, type ErrorBoundaryProps } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -134,19 +134,32 @@ function RootLayout() {
       const resetScope = homeScope(current);
       const shouldResetHome = classifyHomeReset(state, now, resetScope);
       if (!event && !shouldResetHome) return;
-      // Present the existing screen immediately; optional quiet revalidation
-      // happens only after native navigation and incoming intents have settled.
-      cancelRefresh = afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, () => {
-        if (AppState.currentState === "active" && sameForegroundScope(current, snapshot())) {
-          if (shouldResetHome && sameForegroundScope(resetScope, homeScope(snapshot())) && navigation.isReady() && navigation.getRootState()?.routeNames.includes("dashboard")) {
-            navigation.resetRoot({ index: 0, routes: [{ name: "dashboard" }] });
-            // A fresh start recomputes quiet state (badges, unread) as well:
-            // the return event fires on the reset path too.
-            if (event) DeviceEventEmitter.emit(FOREGROUND_RETURN_EVENT, event);
-            return;
-          }
-          if (event) DeviceEventEmitter.emit(FOREGROUND_RETURN_EVENT, event);
-        }
+      // Keep the visible screen while native navigation resumes. A frame can
+      // be delayed by iOS suspension; the fallback is bounded and cancellable.
+      cancelRefresh = scheduleForegroundReconciliation({
+        schedule: run => {
+          let done = false;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            clearTimeout(watchdog);
+            cancelFrame();
+            run();
+          };
+          const cancelFrame = afterStartupFrame(requestAnimationFrame, cancelAnimationFrame, finish);
+          const watchdog = setTimeout(finish, 250);
+          return () => { done = true; clearTimeout(watchdog); cancelFrame(); };
+        },
+        retry: run => {
+          const timer = setTimeout(run, 75);
+          return () => clearTimeout(timer);
+        },
+        current: () => AppState.currentState === "active" && sameForegroundScope(current, snapshot()),
+        wantsReset: () => shouldResetHome && sameForegroundScope(resetScope, homeScope(snapshot())),
+        navigationReady: () => navigation.isReady() && Boolean(navigation.getRootState()?.routeNames?.includes("dashboard")),
+        reset: () => { navigation.resetRoot({ index: 0, routes: [{ name: "dashboard" }] }); },
+        // Fresh Home and retained routes both recompute quiet state exactly once.
+        refresh: () => { if (event) DeviceEventEmitter.emit(FOREGROUND_RETURN_EVENT, event); },
       });
     });
     return () => { cancelRefresh?.(); inbound.remove(); subscription.remove(); };
