@@ -37,12 +37,14 @@ async function call(path,{method="POST",actor=null,admin=false,body,allowDeny=fa
  const headers={apikey:admin?svc:anon,Authorization:"Bearer "+(admin?svc:actor?.token??anon),Accept:"application/json"};
  const response=await fetch(u,{method,headers:{...headers,...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(15000)});
  must(!response.redirected&&response.url===u.href);
- if(allowDeny){must(!response.ok&&[400,401,403,404].includes(response.status));return null;}
- must(response.ok);
+ if(allowDeny){must(!response.ok&&(actor?.slot==="observer"?response.status===403:[401,403].includes(response.status)));}
+ else must(response.ok);
  if(response.status===204)return null;
  const reader=response.body?.getReader();must(reader);const chunks=[];let bytes=0;
  try{while(true){const n=await reader.read();if(n.done)break;must((bytes+=n.value.byteLength)<=max);chunks.push(Buffer.from(n.value));}}finally{await reader.cancel().catch(()=>{});}
- return bytes?JSON.parse(Buffer.concat(chunks).toString("utf8")):null;
+ const payload=bytes?JSON.parse(Buffer.concat(chunks).toString("utf8")):null;
+ if(allowDeny){must(payload?.code==="42501");return null;}
+ return payload;
 }
 async function broker(action){
  const b={p_permit:permit,p_run:run,p_revision:revision,p_action:action,p_owner:actors.owner.id,p_owner_session:actors.owner.session,p_observer:actors.observer.id,p_observer_session:actors.observer.session};
