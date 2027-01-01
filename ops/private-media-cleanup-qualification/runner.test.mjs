@@ -6,7 +6,7 @@ const runId="22222222-2222-4222-8222-222222222222";
 const fence="33333333-3333-4333-8333-333333333333";
 function fixture() {
   const objects=["hoop-dm-media","hoopchat-group-private"].map((bucket,i)=>({
-    bucket,ownerId,id:`44444444-4444-4444-8444-44444444444${i}`,
+    bucket,ownerId,runId,id:`44444444-4444-4444-8444-44444444444${i}`,
     path:`${ownerId}/synthetic-${i}`,version:"v1"}));
   const live=new Map(objects.map(o=>[o.bucket,{...o}]));
   let effects=0;
@@ -40,7 +40,7 @@ test("rejects production or nonzero spending before effects",async()=>{
 });
 test("rejects incomplete orphan inventory and foreign owner",async()=>{
   for(const mutate of [f=>{f.adapter.inventory=async()=>({complete:true,includesOrphans:false,runId,ownerId,objects:f.objects})},
-    f=>{f.objects[1].ownerId="foreign"}]){
+    f=>{f.objects[1].ownerId="foreign"}, f=>{f.objects[1].runId="foreign"}]){
     const f=fixture(); mutate(f); await assert.rejects(qualify(f.adapter)); assert.equal(f.effects(),0);
   }
 });
