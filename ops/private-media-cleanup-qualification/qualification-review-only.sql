@@ -10,6 +10,9 @@ BEGIN
  IF to_regclass('storage.objects') IS NULL OR to_regclass('auth.users') IS NULL
  OR to_regclass('hoop_dm_private.message_attachments') IS NULL
  OR to_regclass('hoopcheck_private_group.media') IS NULL
+ OR to_regclass('hoop_dm_private.messages') IS NULL OR to_regclass('hoop_dm_private.conversations') IS NULL
+ OR to_regclass('hoopcheck_private_group.groups') IS NULL OR to_regclass('hoopcheck_private_group.members') IS NULL
+ OR to_regclass('hoopcheck_private_group.messages') IS NULL
  OR NOT EXISTS (SELECT FROM pg_class WHERE oid='storage.objects'::regclass AND relrowsecurity)
  THEN RAISE EXCEPTION 'Private media prerequisites unavailable'; END IF;
 END $guard$;
@@ -23,6 +26,7 @@ CREATE TABLE hc_media_qual_private.permit (
  exclusive_confirmed boolean NOT NULL CHECK(exclusive_confirmed),
  frozen_at timestamptz NOT NULL DEFAULT clock_timestamp(), freeze_xid bigint NOT NULL DEFAULT txid_current(),
  drain_evidence text, drain_confirmed_at timestamptz,
+ recovery_evidence text CHECK(recovery_evidence ~ '^[a-f0-9]{64}$'),
  phase text NOT NULL CHECK(phase IN ('prepared','ready','active','verified','held','retired')),
  UNIQUE(owner_id)
 );
@@ -30,8 +34,9 @@ CREATE TABLE hc_media_qual_private.objects (
  run_id uuid NOT NULL REFERENCES hc_media_qual_private.permit(run_id),
  bucket text NOT NULL CHECK(bucket IN ('hoop-dm-media','hoopchat-group-private')),
  path text NOT NULL, id uuid NOT NULL, version text NOT NULL,
+ fixture_kind text NOT NULL CHECK(fixture_kind IN ('linked','orphan')),
  state text NOT NULL CHECK(state IN ('listed','deleting','deleted','verified')),
- PRIMARY KEY(run_id,bucket,path), UNIQUE(run_id,bucket,id,version)
+ UNIQUE(run_id,bucket,fixture_kind), PRIMARY KEY(run_id,bucket,path), UNIQUE(run_id,bucket,id,version)
 );
 CREATE UNIQUE INDEX hc_media_qual_one_open ON hc_media_qual_private.permit ((true)) WHERE phase<>'retired';
 ALTER TABLE hc_media_qual_private.permit ENABLE ROW LEVEL SECURITY;
@@ -64,6 +69,62 @@ LANGUAGE sql IMMUTABLE SET search_path='' AS $f$
   AND split_part(p,'/',2) ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}[.](jpg|m4a|pdf)$'
  ELSE false END
 $f$;
+-- Derive the fixture role from live application references, never from an
+-- operator-supplied label. An invalid or ambiguous reference fails closed.
+CREATE FUNCTION hc_media_qual_private.synthetic_peer(u uuid,peer uuid) RETURNS boolean
+LANGUAGE sql STABLE SET search_path='' AS $f$
+ SELECT EXISTS(SELECT FROM auth.users a JOIN auth.users b ON b.id=peer
+  WHERE a.id=u AND a.email ~ '^hc-private-media-[0-9a-f-]{36}@example[.]test$'
+   AND b.email=replace(a.email,'hc-private-media-','hc-private-media-peer-') AND b.id<>a.id)
+$f$;
+CREATE FUNCTION hc_media_qual_private.fixture_kind(b text,p text,oid uuid,v text,u uuid) RETURNS text
+LANGUAGE plpgsql STABLE SET search_path='' AS $f$
+DECLARE nd bigint; ng bigint;
+BEGIN
+ SELECT count(*) INTO nd FROM hoop_dm_private.message_attachments a
+ WHERE a.storage_path=p OR a.rendition_path=p;
+ SELECT count(*) INTO ng FROM hoopcheck_private_group.media a WHERE a.path=p;
+ IF nd=0 AND ng=0 THEN RETURN 'orphan'; END IF;
+ IF b='hoop-dm-media' AND nd=1 AND ng=0 AND EXISTS(
+  SELECT FROM hoop_dm_private.message_attachments a
+  JOIN hoop_dm_private.messages m ON m.id=a.message_id AND m.conversation_id=a.conversation_id
+   AND m.sender_id=a.sender_id
+  JOIN hoop_dm_private.conversations c ON c.id=a.conversation_id
+  WHERE (a.storage_path=p OR a.rendition_path=p) AND a.sender_id=u
+   AND a.id::text=split_part(p,'/',3) AND c.id::text=split_part(p,'/',1)
+   AND u IN (c.participant_a_id,c.participant_b_id)
+   AND hc_media_qual_private.synthetic_peer(u,CASE WHEN c.participant_a_id=u THEN c.participant_b_id ELSE c.participant_a_id END)
+ ) THEN RETURN 'linked'; END IF;
+ IF b='hoopchat-group-private' AND ng=1 AND nd=0 AND EXISTS(
+  SELECT FROM hoopcheck_private_group.media a
+  JOIN hoopcheck_private_group.messages m ON m.group_id=a.group_id AND m.id=a.message_id
+   AND m.sender_id=a.owner_id
+  JOIN hoopcheck_private_group.groups g ON g.id=a.group_id AND g.creator_id=u
+  WHERE a.path=p AND a.owner_id=u AND a.id::text=split_part(split_part(p,'/',2),'.',1)
+   AND a.state='approved' AND a.object_id=oid AND a.sha256 ~ '^[a-f0-9]{64}$'
+   AND EXISTS(SELECT FROM hoopcheck_private_group.members z WHERE z.group_id=g.id AND z.user_id=u)
+   AND NOT EXISTS(SELECT FROM hoopcheck_private_group.members z WHERE z.group_id=g.id
+    AND z.user_id<>u AND NOT hc_media_qual_private.synthetic_peer(u,z.user_id))
+   AND NOT EXISTS(SELECT FROM hoopcheck_private_group.messages z WHERE z.group_id=g.id
+    AND z.sender_id<>u AND NOT hc_media_qual_private.synthetic_peer(u,z.sender_id))
+   AND (NOT (to_jsonb(a) ? 'object_version') OR to_jsonb(a)->>'object_version'=v)
+ ) THEN RETURN 'linked'; END IF;
+ RETURN NULL;
+END $f$;
+-- Called only under the exclusive permit lock by the protected operator.
+CREATE FUNCTION hc_media_qual_private.inventory_ok(u uuid) RETURNS boolean
+LANGUAGE sql STABLE SET search_path='' AS $f$
+ WITH inventory AS (
+  SELECT s.*,hc_media_qual_private.fixture_kind(s.bucket_id,s.name,s.id,s.version,u) AS kind
+  FROM storage.objects s WHERE s.bucket_id IN ('hoop-dm-media','hoopchat-group-private')
+   AND hc_media_qual_private.belongs(s.bucket_id,s.name,s.owner_id,u)
+ )
+ SELECT count(*)=4 AND count(DISTINCT (bucket_id,kind))=4 AND
+  coalesce(bool_and(coalesce(owner_id=u::text AND hc_media_qual_private.valid_path(bucket_id,name,u)
+   AND id IS NOT NULL AND version IS NOT NULL AND length(version) BETWEEN 1 AND 256 AND version ~ '^[A-Za-z0-9._:-]+$'
+   AND archived_at IS NULL AND is_delete_marker IS FALSE AND kind IN ('linked','orphan'),false)),false)
+ FROM inventory
+$f$;
 CREATE FUNCTION hc_media_qual_private.guard_permit() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 BEGIN
@@ -72,7 +133,7 @@ BEGIN
  IF TG_OP='INSERT' THEN
   IF NEW.phase<>'prepared' OR NEW.expires_at<=clock_timestamp()
    OR NEW.expires_at>clock_timestamp()+interval '15 minutes'
-   OR NEW.drain_evidence IS NOT NULL OR NEW.drain_confirmed_at IS NOT NULL
+   OR NEW.drain_evidence IS NOT NULL OR NEW.drain_confirmed_at IS NOT NULL OR NEW.recovery_evidence IS NOT NULL
    OR NOT EXISTS(SELECT FROM auth.users WHERE id=NEW.owner_id
     AND email='hc-private-media-'||NEW.run_id::text||'@example.test')
   THEN RAISE EXCEPTION 'Synthetic permit unavailable'; END IF;
@@ -82,7 +143,16 @@ BEGIN
    IS DISTINCT FROM
    (OLD.run_id,OLD.fence,OLD.owner_id,OLD.revision,OLD.github_run,OLD.expires_at,OLD.exclusive_confirmed,OLD.frozen_at,OLD.freeze_xid)
   THEN RAISE EXCEPTION 'Qualification binding changed'; END IF;
-  IF OLD.phase='prepared' AND NEW.phase='ready' THEN
+  IF OLD.phase='held' AND NEW.phase='retired' THEN
+   IF NEW.recovery_evidence IS NULL OR OLD.recovery_evidence IS NOT NULL
+    OR (NEW.drain_evidence,NEW.drain_confirmed_at) IS DISTINCT FROM (OLD.drain_evidence,OLD.drain_confirmed_at)
+    OR (SELECT count(*) FROM hc_media_qual_private.objects WHERE run_id=OLD.run_id AND state='verified')<>4
+    OR EXISTS(SELECT FROM storage.objects s WHERE s.bucket_id IN ('hoop-dm-media','hoopchat-group-private')
+     AND hc_media_qual_private.belongs(s.bucket_id,s.name,s.owner_id,OLD.owner_id))
+   THEN RAISE EXCEPTION 'Verified recovery required'; END IF;
+  ELSIF NEW.recovery_evidence IS DISTINCT FROM OLD.recovery_evidence THEN
+   RAISE EXCEPTION 'Recovery evidence cannot change';
+  ELSIF OLD.phase='prepared' AND NEW.phase='ready' THEN
    -- Only the protected database operator can update this private row.
    -- The evidence must attest provider writer drain after the freeze committed.
    IF OLD.freeze_xid=txid_current() OR OLD.expires_at<=clock_timestamp()
@@ -157,9 +227,46 @@ CREATE TRIGGER hc_media_qual_dm AFTER INSERT OR UPDATE OR DELETE ON hoop_dm_priv
 FOR EACH ROW EXECUTE FUNCTION hc_media_qual_private.guard_attachment();
 CREATE TRIGGER hc_media_qual_group AFTER INSERT OR UPDATE OR DELETE ON hoopcheck_private_group.media
 FOR EACH ROW EXECUTE FUNCTION hc_media_qual_private.guard_attachment();
+-- Freeze the relationship context as well as attachment rows. This prevents a
+-- concurrent parent or membership change from changing the proven linkage.
+CREATE FUNCTION hc_media_qual_private.guard_scope() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE a jsonb; b jsonb; p hc_media_qual_private.permit; u text;
+BEGIN
+ IF TG_OP<>'INSERT' THEN a:=to_jsonb(OLD); END IF;
+ IF TG_OP<>'DELETE' THEN b:=to_jsonb(NEW); END IF;
+ IF current_setting('transaction_isolation')<>'read committed' THEN
+  RAISE EXCEPTION 'Unsupported qualification isolation'; END IF;
+ PERFORM pg_advisory_xact_lock_shared(781240,91);
+ FOR p IN SELECT * FROM hc_media_qual_private.permit WHERE phase<>'retired' LOOP
+  u:=p.owner_id::text;
+  IF (TG_TABLE_SCHEMA='hoop_dm_private' AND (
+    u IN (a->>'participant_a_id',a->>'participant_b_id',b->>'participant_a_id',b->>'participant_b_id',a->>'sender_id',b->>'sender_id')
+    OR EXISTS(SELECT FROM hoop_dm_private.conversations c WHERE c.id::text IN (a->>'conversation_id',b->>'conversation_id')
+     AND u IN (c.participant_a_id::text,c.participant_b_id::text))))
+   OR (TG_TABLE_SCHEMA='hoopcheck_private_group' AND (
+    u IN (a->>'creator_id',b->>'creator_id',a->>'user_id',b->>'user_id',a->>'sender_id',b->>'sender_id')
+    OR EXISTS(SELECT FROM hoopcheck_private_group.groups g WHERE
+     g.id::text IN (a->>'group_id',b->>'group_id') AND
+     (g.creator_id=p.owner_id OR EXISTS(SELECT FROM hoopcheck_private_group.members m
+       WHERE m.group_id=g.id AND m.user_id=p.owner_id)))))
+  THEN RAISE EXCEPTION 'Synthetic media context is frozen'; END IF;
+ END LOOP;
+ RETURN NULL;
+END $f$;
+CREATE TRIGGER hc_media_qual_dm_message AFTER INSERT OR UPDATE OR DELETE ON hoop_dm_private.messages
+FOR EACH ROW EXECUTE FUNCTION hc_media_qual_private.guard_scope();
+CREATE TRIGGER hc_media_qual_group_message AFTER INSERT OR UPDATE OR DELETE ON hoopcheck_private_group.messages
+FOR EACH ROW EXECUTE FUNCTION hc_media_qual_private.guard_scope();
+CREATE TRIGGER hc_media_qual_dm_conversation AFTER INSERT OR UPDATE OR DELETE ON hoop_dm_private.conversations
+FOR EACH ROW EXECUTE FUNCTION hc_media_qual_private.guard_scope();
+CREATE TRIGGER hc_media_qual_group_parent AFTER INSERT OR UPDATE OR DELETE ON hoopcheck_private_group.groups
+FOR EACH ROW EXECUTE FUNCTION hc_media_qual_private.guard_scope();
+CREATE TRIGGER hc_media_qual_group_member AFTER INSERT OR UPDATE OR DELETE ON hoopcheck_private_group.members
+FOR EACH ROW EXECUTE FUNCTION hc_media_qual_private.guard_scope();
 CREATE FUNCTION hc_media_qual_private.hooks_ok() RETURNS boolean
 LANGUAGE sql STABLE SET search_path='' AS $f$
- SELECT count(*)=4 FROM pg_trigger t
+ SELECT count(*)=9 FROM pg_trigger t
  WHERE NOT t.tgisinternal AND t.tgenabled IN ('O','A') AND
  ((t.tgtype=29 AND t.tgrelid='storage.objects'::regclass AND t.tgname='hc_media_qual_storage'
    AND t.tgfoid='hc_media_qual_private.guard_storage()'::regprocedure)
@@ -167,6 +274,12 @@ LANGUAGE sql STABLE SET search_path='' AS $f$
    AND t.tgfoid='hc_media_qual_private.guard_attachment()'::regprocedure)
  OR (t.tgtype=29 AND t.tgrelid='hoopcheck_private_group.media'::regclass AND t.tgname='hc_media_qual_group'
    AND t.tgfoid='hc_media_qual_private.guard_attachment()'::regprocedure)
+ OR (t.tgtype=29 AND t.tgfoid='hc_media_qual_private.guard_scope()'::regprocedure AND
+   ((t.tgrelid='hoop_dm_private.messages'::regclass AND t.tgname='hc_media_qual_dm_message')
+    OR (t.tgrelid='hoopcheck_private_group.messages'::regclass AND t.tgname='hc_media_qual_group_message')
+    OR (t.tgrelid='hoop_dm_private.conversations'::regclass AND t.tgname='hc_media_qual_dm_conversation')
+    OR (t.tgrelid='hoopcheck_private_group.groups'::regclass AND t.tgname='hc_media_qual_group_parent')
+    OR (t.tgrelid='hoopcheck_private_group.members'::regclass AND t.tgname='hc_media_qual_group_member')))
  OR (t.tgtype=31 AND t.tgrelid='hc_media_qual_private.permit'::regclass AND t.tgname='permit_guard'
    AND t.tgfoid='hc_media_qual_private.guard_permit()'::regprocedure))
 $f$;
@@ -174,7 +287,7 @@ CREATE FUNCTION public.hc_private_media_qual_control(
  p_action text,p_run uuid,p_fence uuid,p_revision text,p_github_run text,
  p_bucket text DEFAULT NULL,p_path text DEFAULT NULL,p_id uuid DEFAULT NULL,p_version text DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
-DECLARE p hc_media_qual_private.permit; o record; j jsonb; n integer; k integer;
+DECLARE p hc_media_qual_private.permit; o record; j jsonb; n integer; k integer; fk text;
 BEGIN
  PERFORM set_config('lock_timeout','2s',true);
  PERFORM hc_media_qual_private.lock_exclusive();
@@ -205,7 +318,7 @@ BEGIN
  IF NOT EXISTS(SELECT FROM auth.users WHERE id=p.owner_id
     AND email='hc-private-media-'||p.run_id::text||'@example.test') THEN RETURN NULL; END IF;
  IF p_action='consume' THEN
-  IF p.phase<>'ready' OR p.drain_evidence IS NULL OR p.drain_confirmed_at IS NULL
+  IF NOT hc_media_qual_private.inventory_ok(p.owner_id) OR p.phase<>'ready' OR p.drain_evidence IS NULL OR p.drain_confirmed_at IS NULL
    OR p.drain_confirmed_at<p.frozen_at OR EXISTS(SELECT FROM hc_media_qual_private.objects WHERE run_id=p_run) THEN RETURN NULL; END IF;
   FOR o IN SELECT s.* FROM storage.objects s WHERE s.bucket_id IN ('hoop-dm-media','hoopchat-group-private')
    AND hc_media_qual_private.belongs(s.bucket_id,s.name,s.owner_id,p.owner_id) LOOP
@@ -213,16 +326,13 @@ BEGIN
     OR o.id IS NULL OR o.version IS NULL OR (length(o.version)>256 OR o.version !~ '^[A-Za-z0-9._:-]+$')
     OR o.archived_at IS NOT NULL OR o.is_delete_marker IS DISTINCT FROM false
    THEN RAISE EXCEPTION 'Synthetic inventory unavailable'; END IF;
-   IF EXISTS(SELECT FROM hoop_dm_private.message_attachments a WHERE
-    (a.storage_path=o.name OR a.rendition_path=o.name) AND a.sender_id<>p.owner_id
-    AND o.bucket_id='hoop-dm-media')
-   OR EXISTS(SELECT FROM hoopcheck_private_group.media a WHERE a.path=o.name AND a.owner_id<>p.owner_id
-    AND o.bucket_id='hoopchat-group-private')
-   THEN RAISE EXCEPTION 'Foreign media reference'; END IF;
-   INSERT INTO hc_media_qual_private.objects VALUES(p_run,o.bucket_id,o.name,o.id,o.version,'listed');
+   fk:=hc_media_qual_private.fixture_kind(o.bucket_id,o.name,o.id,o.version,p.owner_id);
+   IF fk IS NULL THEN RAISE EXCEPTION 'Synthetic fixture reference unavailable'; END IF;
+   INSERT INTO hc_media_qual_private.objects(run_id,bucket,path,id,version,fixture_kind,state)
+    VALUES(p_run,o.bucket_id,o.name,o.id,o.version,fk,'listed');
   END LOOP;
   SELECT count(*),count(DISTINCT bucket) INTO n,k FROM hc_media_qual_private.objects WHERE run_id=p_run;
-  IF n NOT BETWEEN 2 AND 128 OR k<>2 THEN RAISE EXCEPTION 'Synthetic inventory incomplete'; END IF;
+  IF n<>4 OR k<>2 THEN RAISE EXCEPTION 'Synthetic inventory incomplete'; END IF;
   UPDATE hc_media_qual_private.permit SET phase='active' WHERE run_id=p_run;
   RETURN jsonb_build_object('project','oibsppyngtbfaitlxlvl','ownerId',p.owner_id,'runId',p.run_id,
    'fence',p.fence,'synthetic',true,'exclusive',true,'scope','private-media-cleanup-only','spendLimit',0);
@@ -233,12 +343,14 @@ BEGIN
   RETURN jsonb_build_object('current',true,'frozen',true,'writersDrained',true,'exclusive',true);
  ELSIF p_action='inventory' THEN
   SELECT jsonb_agg(jsonb_build_object('bucket',bucket,'path',path,'id',id,'version',version,
-   'ownerId',p.owner_id,'runId',p.run_id) ORDER BY bucket,path) INTO j
+   'ownerId',p.owner_id,'runId',p.run_id,'kind',fixture_kind) ORDER BY bucket,path) INTO j
    FROM hc_media_qual_private.objects WHERE run_id=p_run;
   RETURN jsonb_build_object('complete',true,'includesOrphans',true,'ownerId',p.owner_id,'runId',p.run_id,'objects',j);
  ELSIF p_action IN ('read','prepare','absence') THEN
   SELECT * INTO o FROM hc_media_qual_private.objects WHERE run_id=p_run AND bucket=p_bucket AND path=p_path;
   IF NOT FOUND THEN RETURN NULL; END IF;
+  IF hc_media_qual_private.fixture_kind(o.bucket,o.path,o.id,o.version,p.owner_id) IS DISTINCT FROM o.fixture_kind
+  THEN RETURN NULL; END IF;
   IF p_action='absence' THEN
    IF o.state<>'deleted' OR (o.id,o.version) IS DISTINCT FROM (p_id,p_version)
     OR EXISTS(SELECT FROM storage.objects s WHERE s.bucket_id=p_bucket AND s.name=p_path)
@@ -255,9 +367,11 @@ BEGIN
    UPDATE hc_media_qual_private.objects SET state='deleting' WHERE run_id=p_run AND bucket=p_bucket AND path=p_path;
   END IF;
   RETURN jsonb_build_object('bucket',o.bucket,'path',o.path,'id',o.id,'version',o.version,
-   'ownerId',p.owner_id,'runId',p.run_id);
+   'ownerId',p.owner_id,'runId',p.run_id,'kind',o.fixture_kind);
  ELSIF p_action='verify' THEN
-  IF EXISTS(SELECT FROM hc_media_qual_private.objects WHERE run_id=p_run AND state<>'verified')
+  IF EXISTS(SELECT FROM hc_media_qual_private.objects x WHERE run_id=p_run AND
+    hc_media_qual_private.fixture_kind(x.bucket,x.path,x.id,x.version,p.owner_id) IS DISTINCT FROM x.fixture_kind)
+   OR EXISTS(SELECT FROM hc_media_qual_private.objects WHERE run_id=p_run AND state<>'verified')
    OR NOT EXISTS(SELECT FROM hc_media_qual_private.objects WHERE run_id=p_run)
    OR EXISTS(SELECT FROM storage.objects s WHERE s.bucket_id IN ('hoop-dm-media','hoopchat-group-private')
     AND hc_media_qual_private.belongs(s.bucket_id,s.name,s.owner_id,p.owner_id))

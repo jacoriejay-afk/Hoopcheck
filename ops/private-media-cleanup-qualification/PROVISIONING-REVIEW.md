@@ -1,76 +1,112 @@
-# Private-media Test provisioning — operator review candidate
+# Protected private-media provisioning
 
-This is a source-only procedure for the existing
-`private-media-qualification.yml` and
-`qualification-review-only.sql`. It grants no access and performs no installation,
-dispatch or deployment. The SQL must remain rollback-only in the repository.
-A security reviewer must approve the exact project-bound installation and
-fixture procedure before any hosted action. If the protected operator cannot
-establish any proof below, stop and retain the hold.
+This is a source-only procedure for review. It does not install anything,
+approve a GitHub deployment or certify hosted Storage behavior. Obtain
+independent security review of this revision before use. The SQL candidate
+remains rollback-only in Git. The operator builds a separate installation
+in memory, with the RPC grant withheld until the ready transaction.
 
-## Scope and admission
+## Admission
 
-- Only the isolated project `oibsppyngtbfaitlxlvl` is in scope. Verify the
-  connection's project identity independently in the protected operator
-  console. Never use the production project or expose credentials in output.
-- Obtain a fresh explicit release from Dot. Verify zero conflicting permits,
-  writers and open transactions. Preserve unrelated sessions and work.
-- Pin the reviewed main commit and candidate SQL blob, the protected environment
-  `hoopcheck-privacy-isolated`, and its required reviewer
-  protections. Verify no admin bypass and confirm the approved $0 scope.
-- Require an approved protected operator able to install and restore the exact
-  reviewed SQL in Test. Do not apply the rollback candidate as a migration or
-  replace its transaction terminator in the repository. Review the separate
-  installation and rollback plan against the pinned blob before execution.
+Use the existing protected Test operator connection through libpq
+`PGSERVICE`. Do not put a connection string or credential in a file or command.
+The operator must have the reviewed main checkout and authenticated `gh`.
+Verify the environment `hoopcheck-privacy-isolated` has required reviewers,
+admin bypass off and main-only deployment. Verify fresh explicit Dot ownership,
+no conflicting permits, writers or open transactions, and preserve unrelated
+sessions. The database guard pins the Test cluster and requires `postgres`.
 
-## Prepare and authorize
+All four objects must belong to the same fresh
+`hc-private-media-<run UUID>@example.test` account. The DM requires a second
+synthetic peer `hc-private-media-peer-<run UUID>@example.test`. No real
+accounts or groups may be used. Create a real linked attachment and one
+unreferenced upload in each bucket through approved Auth and Storage paths.
+The group link must be approved and match the exact object ID and digest.
+The operator checks the relationships and current object identities.
 
-1. Use the protected operator's isolated Test connection to install only the
-   reviewed control, private journal and guards. Verify trigger definitions,
-   function ownership, RLS and revocations. The candidate includes an EXECUTE
-   grant to service_role, which must be omitted during installation. Grant
-   EXECUTE only in the protected transaction that authorizes the ready permit. Preserve preimages and the reviewed restoration plan.
-2. Create a fresh synthetic account matching
-   `hc-private-media-<run UUID>@example.test`. Seed only its private DM and
-   private-group fixtures, including unreferenced uploads. Verify exact
-   ownership, bucket, path, object ID and version using the approved Storage
-   interfaces. Never modify Storage catalog rows directly or use real users.
-3. Reuse the existing protected environment credential. Supply the non-secret
-   fence and run UUID as workflow dispatch inputs. Confirm the workflow is
-   pinned to main and the first attempt only. Never print the credential.
-4. Bind the permit to the exact reviewed main SHA and the one GitHub run ID.
-   Obtain the run ID from the protected pending-review dispatch. Do not approve
-   it until the permit is ready. The prepared permit must be committed before
-   the independent provider-writer drain is verified. Record the actual drain
-   evidence hash and transition to ready in a separate transaction. The permit
-   expires within 15 minutes. Do not fabricate evidence or extend an expired
-   permit. If the run cannot be bound safely, cancel and reconcile before
-   considering any further authorization.
-5. Verify the complete synthetic inventory, including orphans, and exclusive
-   ownership again. The independent reviewer may approve at most one protected
-   run. No retries, historical requests or provider spending.
+**Fixture creation remains held until an approved signed upload path is
+available.** Test's private-group media switch was observed off. Do not
+enable it globally, write Storage catalog rows directly, or invent an owner
+for a service-key upload. A protected fixture-creation and retirement method
+that preserves the existing gate needs independent review. Do not dispatch
+while this prerequisite is unresolved.
 
-## Close and release
+## One protected run
 
-- Require the workflow's exact-version removal, independent absence receipts,
-  final inventory absence and successful grant closure. Verify the temporary
-  RPC grant is revoked, workflow disabled, and any temporary setup credentials
-  removed. Preserve the existing protected environment credential. Reconcile the synthetic fixtures with the reviewed retirement
-  procedure and preserve the journal.
-- On any failure or uncertain result, retain the fence and journal, verify
-  grant closure independently, and use only the reviewed recovery procedure.
-  Do not rerun the workflow or remove the fence while effects are uncertain.
-- Verify no conflicting writers or open transactions and explicitly release
-  Test to Dot once safe. Keep V5/V9 live. Only a successful qualification and
-  the existing authorized $0 web-only release path permit V10 web activation.
-  Verify the deployed version. Backend V10, native builds, OTA and app submission
-  remain held.
+After fixture creation and review, generate fresh run and fence UUIDs, and
+record the actual synthetic owner ID and reviewed main SHA. Dispatch once
+with scope `synthetic-test-only`, the run UUID and fence. Leave the protected
+job awaiting reviewer approval. Identify its exact GitHub run ID and verify
+the pending environment. Do not approve it yet.
 
-## Review scope
+Create a private binding JSON file with these fields using the actual values
+`project` (the Test ref), `runId`, `fence`, `ownerId`, `revision` (40 hex
+characters) and `githubRun` (a string). The file contains no credentials.
+Use the same binding for every command below. The command checks the checkout
+SHA and the database cluster. Install, prepare and ready also verify the
+pending GitHub run and current main SHA.
 
-The reviewer must verify the actual installation and fixture steps, protected
-environment configuration, secure secret handling, run-ID binding and
-cancellation recovery before approving this procedure. The exact installation,
-fixture creation and recovery commands still require review. This document
-alone does not clear the protected run. This document alone
-is not evidence of hosted installation, reviewer approval or qualification.
+~~~sh
+node ops/private-media-cleanup-qualification/operator.mjs install "$BINDING" --execute --confirm-test-owned
+node ops/private-media-cleanup-qualification/operator.mjs prepare "$BINDING" --execute --confirm-test-owned
+~~~
+
+The prepared transaction freezes the synthetic context. After it commits,
+independently establish that pre-existing provider writers have drained.
+Record a private evidence JSON file with the same binding fields, `verifiedAt`
+in UTC, `providerWritersDrained: true` and a nonempty `reference` to the
+actual protected evidence. The file must be fresh and post-freeze. The script
+hashes the file and records the hash. Its assertion does not itself prove a
+provider drain.
+
+~~~sh
+node ops/private-media-cleanup-qualification/operator.mjs ready "$BINDING" --execute --confirm-test-owned --confirm-provider-drain --evidence "$DRAIN_EVIDENCE"
+node ops/private-media-cleanup-qualification/operator.mjs inspect "$BINDING"
+~~~
+
+Only the designated independent reviewer may approve the one pending run
+after the exact binding, drain and four fixtures are confirmed. The workflow
+uses the existing protected credential, removes exact versions, independently
+checks absence, revokes the grant and disables itself. No retry, provider
+spend or repeat V10 export qualification is authorized.
+
+## Containment and recovery
+
+If a run fails, is cancelled or is uncertain, keep Test held. Revoke the RPC
+grant and retain the fence and journal with the exact binding.
+
+~~~sh
+node ops/private-media-cleanup-qualification/operator.mjs hold "$BINDING" --execute --confirm-test-owned
+node ops/private-media-cleanup-qualification/operator.mjs inspect "$BINDING"
+~~~
+
+The hold command does not delete Storage objects. Reconcile each journal
+entry against independent provider version listings. Any remaining object
+requires the separately approved exact-version recovery procedure. Never
+use path-only deletion or rerun qualification. Once all four exact versions
+and all other synthetic versions are independently confirmed absent, record
+fresh private evidence with the binding fields, `verifiedAt`,
+`providerWritersDrained: true` and an `objects` array containing the four
+exact `bucket`, `path`, `id`, `version` and `independent_absent: true`
+receipts. Never construct evidence from SQL absence alone.
+
+~~~sh
+node ops/private-media-cleanup-qualification/operator.mjs recover "$BINDING" --execute --confirm-test-owned --confirm-provider-absence --evidence "$ABSENCE_EVIDENCE"
+node ops/private-media-cleanup-qualification/operator.mjs uninstall "$BINDING" --execute --confirm-test-owned
+~~~
+
+For a successful normal run, inspect and uninstall after retirement and grant
+closure. If installation committed but no permit was ever created, use
+`uninstall-empty` with the same flags. Uninstall removes the exact temporary
+triggers and public RPC and preserves the private journal. It refuses an open
+permit or active grant. If evidence is missing, keep the fence and seek
+protected operator reconciliation.
+
+Verify workflow disablement and retire only the reviewed synthetic fixtures
+and accounts through the approved procedure. Preserve the journal and existing
+environment secret. Verify no conflicting writers or open transactions and
+explicitly release Test to Dot. V10 web activation remains conditional on
+successful qualification and the existing authorized web-only release path.
+Keep V5/V9 live until then. Backend V10, OTA, new builds and submission remain
+held.
+

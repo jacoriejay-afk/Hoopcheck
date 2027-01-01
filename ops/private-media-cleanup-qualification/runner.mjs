@@ -7,21 +7,21 @@ const buckets = new Set(["hoop-dm-media", "hoopchat-group-private"]);
 const fail = () => { throw new Error("Private media qualification held"); };
 const check = x => { if (!x) fail(); };
 const key = o => JSON.stringify([o.bucket, o.path]);
-const identity = o => JSON.stringify([o.bucket, o.path, o.id, o.ownerId, o.version, o.runId]);
+const identity = o => JSON.stringify([o.bucket, o.path, o.id, o.ownerId, o.version, o.runId, o.kind]);
 
 function snapshot(objects, owner, runId) {
-  check(Array.isArray(objects) && objects.length > 0 && objects.length <= 128);
+  check(Array.isArray(objects) && objects.length === 4);
   const seen = new Set();
   return Object.freeze(objects.map(o => {
     check(o && o.runId === runId && buckets.has(o.bucket) && typeof o.id === "string" && uuid.test(o.id) &&
-      o.ownerId === owner && typeof o.version === "string" &&
+      o.ownerId === owner && (o.kind === 'linked' || o.kind === 'orphan') && typeof o.version === "string" &&
       o.version.length > 0 && o.version.length <= 1024 &&
       typeof o.path === "string" && o.path.length <= 1024 &&
       !/[\\\x00-\x1f\x7f]/.test(o.path) &&
       o.path.split("/").every(s => s && s !== "." && s !== ".."));
     check(!seen.has(key(o))); seen.add(key(o));
     return Object.freeze({bucket:o.bucket, path:o.path, id:o.id,
-      ownerId:o.ownerId, version:o.version, runId:o.runId});
+      ownerId:o.ownerId, version:o.version, runId:o.runId, kind:o.kind});
   }));
 }
 
@@ -49,7 +49,7 @@ export async function qualify(adapter) {
   check(inventory?.complete === true && inventory.includesOrphans === true &&
     inventory.runId === binding.runId && inventory.ownerId === binding.ownerId);
   const objects = snapshot(inventory.objects, binding.ownerId, binding.runId);
-  check(new Set(objects.map(o => o.bucket)).size === 2);
+  check(new Set(objects.map(o => JSON.stringify([o.bucket,o.kind]))).size === 4);
   // Validate the entire batch before the first destructive effect.
   for (const object of objects) {
     await guard();
