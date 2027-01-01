@@ -1,0 +1,133 @@
+// Source-only candidate. Never copy into an auto-deployed functions directory.
+// Supabase supplies these credentials directly to the Test Edge runtime.
+import postgres from "npm:postgres@3.4.7";
+import {signedHandler,TEST_ORIGIN} from "./handler.mjs";
+import {pins} from "./pins.mjs";
+const ref="oibsppyngtbfaitlxlvl";
+const system="7720368535670470033";
+function need(ok:unknown): asserts ok { if(!ok) throw Error("Qualification held"); }
+function defaultDbUrl(value:string){
+ const u=new URL(value);
+ need(["postgres:","postgresql:"].includes(u.protocol)&&u.pathname==="/postgres"&&!!u.password&&
+  ((u.hostname==="db."+ref+".supabase.co"&&decodeURIComponent(u.username)==="postgres")||
+   (u.hostname.endsWith(".pooler.supabase.com")&&decodeURIComponent(u.username)==="postgres."+ref))&&
+  ["","5432","6543"].includes(u.port)&&
+  [...u.searchParams.keys()].every(k=>k==="sslmode")&&
+  (!u.searchParams.has("sslmode")||["require","verify-full"].includes(u.searchParams.get("sslmode")!)));
+ return value;
+}
+async function connect(){
+ need(Deno.env.get("SUPABASE_URL")===TEST_ORIGIN);
+ const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+ need(typeof key==="string"&&key.length>=24);
+ const db=postgres(defaultDbUrl(Deno.env.get("SUPABASE_DB_URL")??""),{
+  ssl:"require",max:1,prepare:false,connect_timeout:10,idle_timeout:5
+ });
+ async function http(path:string,method="GET",body?:unknown,token=key){
+  return fetch(TEST_ORIGIN+path,{method,redirect:"error",signal:AbortSignal.timeout(15000),
+   headers:{apikey:key!,Authorization:"Bearer "+token,"Content-Type":"application/json"},
+   ...(body===undefined?{}:{body:JSON.stringify(body)})});
+ }
+ async function api(path:string,method="GET",body?:unknown,token=key){
+  const response=await http(path,method,body,token);
+  need(response.ok);
+  const text=await response.text();return text?JSON.parse(text):null;
+ }
+ async function query(statement:string){
+  // The existing reviewed SQL is a complete BEGIN/COMMIT or ROLLBACK batch.
+  // Execute one simple-protocol batch on a reserved connection; never accept SQL
+  // from the HTTP payload. Only the historical MD5 row is returned to the core.
+  const connection=await db.reserve();
+  try{
+   const results=await connection.unsafe(statement).simple();
+   const sets=Array.isArray(results[0])?results:[results];
+   const digest=sets.flat().filter((r:any)=>typeof r.md5==="string").map((r:any)=>r.md5);
+   need(digest.length<=1);
+   return digest[0]??"";
+  }catch{
+   try{await connection.unsafe("ROLLBACK").simple();}catch{}
+   throw Error("Protected SQL held");
+  }finally{connection.release();}
+ }
+ return {
+  verifyBearer:(token:string)=>api("/auth/v1/user","GET",undefined,token),
+  async claim(actor:any,expected:any){
+   // One atomic claim. Real Auth has already verified the token. Recheck its
+   // actual admin/session/freshness/MFA facts, never fabricate JWT claims.
+   const rows=await db`
+    UPDATE hoopcheck_deletion_private.signed_queue_qualification_permit p
+    SET state='running',claimed_at=clock_timestamp(),claimed_session_id=${actor.sessionId}::uuid
+    WHERE state='armed' AND operator_id=${actor.operatorId}::uuid
+      AND sha=${expected.sourceSha} AND browser_origin=${expected.browserOrigin}
+      AND expires_utc>clock_timestamp() AND expires_utc<=clock_timestamp()+interval '5 minutes'
+      AND current_user='postgres'
+      AND (SELECT system_identifier::text FROM pg_catalog.pg_control_system())=${system}
+      AND ${actor.authAt}::numeric BETWEEN extract(epoch FROM clock_timestamp())-300 AND extract(epoch FROM clock_timestamp())+5
+      AND EXISTS(SELECT FROM public.admin_roles ar WHERE ar.user_id=p.operator_id AND trim(lower(ar.role))='admin')
+      AND EXISTS(SELECT FROM auth.sessions s JOIN auth.users u ON u.id=s.user_id
+        WHERE s.id=${actor.sessionId}::uuid AND s.user_id=p.operator_id AND u.role='authenticated'
+        AND (s.not_after IS NULL OR s.not_after>clock_timestamp())
+        AND (u.banned_until IS NULL OR u.banned_until<=clock_timestamp()))
+      AND (${actor.aal}='aal2' OR NOT EXISTS(SELECT FROM auth.mfa_factors f WHERE f.user_id=p.operator_id AND f.status::text='verified'))
+      AND EXISTS(SELECT FROM hoopcheck_deletion_private.config WHERE singleton AND NOT request_enabled)
+      AND EXISTS(SELECT FROM hoopcheck_deletion_private.worker_config WHERE singleton AND NOT worker_enabled AND policy_version='hoopcheck-deletion-v1-owner-approved')
+      AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state WHERE lease_until>clock_timestamp())
+      AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.ordinary_test_qualification_permit WHERE closed_at IS NULL AND expires_at>clock_timestamp())
+      AND NOT EXISTS(SELECT FROM hoopcheck_app_review_private.lease_keys WHERE revoked_at IS NULL)
+      AND NOT EXISTS(SELECT FROM hoopcheck_app_review_qualification.permit WHERE expires_at>clock_timestamp() AND restored_at IS NULL)
+      AND NOT EXISTS(SELECT FROM hoopcheck_v10_qualification_private.permit WHERE expires_at>clock_timestamp() AND finished_at IS NULL)
+      AND NOT EXISTS(SELECT FROM hoopcheck_group_signed_fixture.permit WHERE expires_at>clock_timestamp() AND finished_at IS NULL)
+      AND NOT EXISTS(SELECT FROM hoopcheck_notification_qualification_private.permit WHERE expires_at>clock_timestamp() AND NOT proof_complete)
+      AND NOT EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits WHERE expires_at>clock_timestamp())
+      AND NOT EXISTS(SELECT FROM hoopcheck_dm_provider_fixture_private.permit WHERE expires_at>clock_timestamp())
+      AND NOT EXISTS(SELECT FROM hoopcheck_reel_submission_private.direct_mux_launch_permit WHERE expires_at>clock_timestamp() AND spent_at IS NULL)
+      AND NOT EXISTS(SELECT FROM hoopcheck_story_inspection.mux_test_permits WHERE expires_at>clock_timestamp() AND stopped_at IS NULL)
+      AND NOT EXISTS(SELECT FROM pg_stat_activity WHERE pid<>pg_backend_pid() AND datname=current_database() AND xact_start IS NOT NULL)
+    RETURNING run_id,sha,browser_origin,fixture_id,owner_id,request_id,operator_id,claimed_session_id,state,expires_utc::text`;
+   need(rows.length<=1);
+   return rows[0]??null;
+  },
+  qualification(token:string){
+   return {
+    query,password:()=>Array.from(crypto.getRandomValues(new Uint8Array(48)),x=>x.toString(16).padStart(2,"0")).join("")+"!Aa9",
+    request:api,
+    signedApprove:(id:string)=>api("/rest/v1/rpc/approve_ordinary_account_deletion_for_queue","POST",{p_request:id},token),
+    fixtureLookup:(id:string)=>http("/auth/v1/admin/users/"+id)
+   };
+  },
+  async verifyAbsence(p:any){
+   const absent=await http("/auth/v1/admin/users/"+p.owner_id);
+   need(absent.status===404);
+   const rows=await db`SELECT
+     NOT EXISTS(SELECT FROM auth.users WHERE id=${p.owner_id}::uuid OR lower(email)=${"ordinary-queue+"+p.fixture_id+"@example.invalid"})
+     AND NOT EXISTS(SELECT FROM auth.identities WHERE user_id=${p.owner_id}::uuid)
+     AND NOT EXISTS(SELECT FROM auth.sessions WHERE user_id=${p.owner_id}::uuid)
+     AND NOT EXISTS(SELECT FROM auth.refresh_tokens WHERE user_id=${p.owner_id})
+     AND NOT EXISTS(SELECT FROM public.account_deletion_requests WHERE id=${p.request_id}::uuid OR user_id=${p.owner_id}::uuid)
+     AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.worker_state WHERE request_id=${p.request_id}::uuid)
+     AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts WHERE owner_id=${p.owner_id}::uuid)
+     AND EXISTS(SELECT FROM hoopcheck_deletion_private.config WHERE singleton AND NOT request_enabled)
+     AND EXISTS(SELECT FROM hoopcheck_deletion_private.worker_config WHERE singleton AND NOT worker_enabled)
+     AS exact_absence`;
+   need(rows.length===1&&rows[0].exact_absence===true);
+  },
+  async finish(p:any,actor:any,state:string){
+   need(state==="cleaned");
+   const rows=await db`UPDATE hoopcheck_deletion_private.signed_queue_qualification_permit
+    SET state='cleaned',finished_at=clock_timestamp() WHERE run_id=${p.run_id} AND sha=${p.sha}
+    AND state='running' AND operator_id=${actor.operatorId}::uuid AND claimed_session_id=${actor.sessionId}::uuid
+    RETURNING run_id`;
+   need(rows.length===1);
+  },
+  async holdClaim(row:any,actor:any,expected:any){
+   need(/^[1-9][0-9]{5,}$/.test(row.run_id));
+   const rows=await db`UPDATE hoopcheck_deletion_private.signed_queue_qualification_permit
+    SET state='held' WHERE run_id=${row.run_id} AND sha=${expected.sourceSha}
+    AND browser_origin=${expected.browserOrigin} AND operator_id=${actor.operatorId}::uuid
+    AND claimed_session_id=${actor.sessionId}::uuid AND state='running' RETURNING run_id`;
+   need(rows.length===1);
+  },
+  close:()=>db.end({timeout:2})
+ };
+}
+Deno.serve(signedHandler(pins,connect));
