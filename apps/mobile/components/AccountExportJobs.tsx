@@ -10,10 +10,12 @@ import {useEntryTheme} from "../src/theme";
 import {supabase} from "../src/lib/supabase";
 import {readWithDeadline} from "../src/native/readDeadline";
 import {commentOriginalFilename,downloadCommentOriginal,loadCommentOriginals,type CommentOriginal,type CommentOriginals} from "../src/native/accountExportCommentMedia";
-import {COMMENT_MEDIA_EXPORT_SCOPE,requestDurableExport,type ExportAction,type ExportJob} from "../src/native/accountExport";
+import {COMMENT_MEDIA_EXPORT_SCOPE,PRIVATE_CHAT_EXPORT_SCOPE,requestDurableExport,type ExportAction,type ExportJob} from "../src/native/accountExport";
 
 import {loadExportMedia,downloadExportMediaToSink,type ExportMediaManifest,type ExportMediaItem} from "../src/native/accountExportMedia";
 const commentMediaV9=process.env.EXPO_PUBLIC_ACCOUNT_EXPORT_COMMENT_MEDIA_V9_ENABLED==="true";
+const privateChatV10=process.env.EXPO_PUBLIC_ACCOUNT_EXPORT_PRIVATE_CHAT_V10_ENABLED==="true";
+type ExportMode="standard"|"private-chat";
 const mediaEnabled=process.env.EXPO_PUBLIC_ACCOUNT_EXPORT_MEDIA_ENABLED==="true";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 const openCommentExports=new Set<string>();
@@ -29,6 +31,8 @@ function clearInterruptedCommentExports(){
 }
 export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}){
  const t=useEntryTheme();
+ const [selectedMode,setSelectedMode]=useState<ExportMode|null>(null);
+ const selectedModeRef=useRef<ExportMode|null>(null);
  const [job,setJob]=useState<ExportJob|null>(null),[after,setAfter]=useState<number|null>(0),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const [media,setMedia]=useState<ExportMediaManifest|null>(null),[transfer,setTransfer]=useState<number|null>(null);
  const [commentOriginals,setCommentOriginals]=useState<{value:CommentOriginals;page:number}|null>(null);
@@ -38,19 +42,20 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
   clearInterruptedCommentExports();
   const auth=supabase.auth.onAuthStateChange((event,session)=>{
    if(event==="SIGNED_OUT"||session?.user.id!==owner){
-    generation.current++;alive.current=false;current.current?.abort();requestId.current=null;
+    generation.current++;alive.current=false;current.current?.abort();requestId.current=null;selectedModeRef.current=null;setSelectedMode(null);
     setJob(null);setMedia(null);setCommentOriginals(null);setTransfer(null);setAfter(0);setMessage("");setBusy(false);
    }
   });
   const app=AppState.addEventListener("change",state=>{if(state!=="active"&&!sharing.current)current.current?.abort();});
   return()=>{alive.current=false;generation.current++;current.current?.abort();auth.data.subscription.unsubscribe();app.remove();};
  },[owner]);
- async function action(kind:ExportAction){
+ async function action(kind:ExportAction,requestedMode:ExportMode=selectedModeRef.current??"standard"){
   if(!alive.current||current.current||offline)return;
+  if((requestedMode==="private-chat"&&!privateChatV10)||(selectedModeRef.current!==null&&selectedModeRef.current!==requestedMode)||(selectedModeRef.current===null&&kind!=="request"))return;
   const id=job?.id??requestId.current??Crypto.randomUUID();
   const cursor=kind==="download"?after:0;
   if(cursor===null)return;
-  requestId.current=id;
+  selectedModeRef.current=requestedMode;setSelectedMode(requestedMode);requestId.current=id;
   const rev=generation.current,c=new AbortController();current.current=c;setBusy(true);setMessage("");
   const timer=setTimeout(()=>c.abort(),30000);
   const active=()=>alive.current&&generation.current===rev&&current.current===c&&!c.signal.aborted;
@@ -65,8 +70,9 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
     if(identity.error||identity.data.user?.id!==owner||latest.error||latest.data.session?.user.id!==owner||latest.data.session.access_token!==token||!active())throw Error("Account changed.");
    };
    await verify();
-   const result=await requestDurableExport(origin,token,kind,id,cursor,c.signal,firstPartyJsonFetch,commentMediaV9);
+   const result=await requestDurableExport(origin,token,kind,id,cursor,c.signal,firstPartyJsonFetch,requestedMode==="standard"&&commentMediaV9,requestedMode==="private-chat");
    await verify();
+   if(job&&(result.value.id!==job.id||result.value.scope!==job.scope))throw Error("Export scope changed.");
    if(result.kind==="page"){
     if(Platform.OS==="web"||!await Sharing.isAvailableAsync())throw Error("Private sharing unavailable.");
     await verify();
@@ -98,7 +104,7 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
   }
  }
  async function mediaAction(item?:ExportMediaItem,next=false){
-  if(!mediaEnabled||!alive.current||current.current||offline||job?.state!=="ready"||!job.expires_at||Date.parse(job.expires_at)<=Date.now())return;
+  if(!mediaEnabled||!alive.current||current.current||offline||job?.scope===PRIVATE_CHAT_EXPORT_SCOPE||job?.state!=="ready"||!job.expires_at||Date.parse(job.expires_at)<=Date.now())return;
   const id=job.id,expiry=job.expires_at,rev=generation.current,c=new AbortController();current.current=c;setBusy(true);setMessage("");
   const timer=setTimeout(()=>c.abort(),900000);
   const active=()=>alive.current&&generation.current===rev&&current.current===c&&!c.signal.aborted;
@@ -178,15 +184,19 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
  return <GlassCard style={{gap:10}}>
   <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800",fontSize:18}}>Personal data export</Text>
   <Text style={{color:t.muted}}>Request or resume a copy of selected personal records. This pilot is not complete privacy fulfillment. Saved or shared files may remain outside HoopCheck.</Text>
-  {!job?<Button disabled={offline||busy} onPress={()=>void action("request")}>Request or resume export</Button>:<View style={{gap:8}}>
+  {!job?<View style={{gap:8}}>
+   {selectedMode!=="private-chat"?<Button disabled={offline||busy} onPress={()=>void action("request","standard")}>Request or resume export</Button>:null}
+   {privateChatV10&&selectedMode!=="standard"?<><Text style={{color:t.muted}}>Includes your own private-chat text and attachment details, not original media. Existing exports must be finished or cancelled first.</Text><Button secondary disabled={offline||busy} onPress={()=>void action("request","private-chat")}>{selectedMode==="private-chat"?"Retry private-chat export":"Request or resume private-chat export"}</Button></>:null}
+  </View>:<View style={{gap:8}}>
    <Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>Status: {job.state} · {job.row_count} records</Text>
+   {selectedMode==="private-chat"?<Text style={{color:t.muted}}>{job.scope===PRIVATE_CHAT_EXPORT_SCOPE?"Private-chat record export":"Existing legacy export; private-chat records are not included."}</Text>:null}
    {job.expires_at?<Text style={{color:t.muted}}>Expires: {new Date(job.expires_at).toLocaleString()}</Text>:null}
    <Button secondary disabled={offline||busy} onPress={()=>void action("status")}>Refresh export status</Button>
    {job.state==="ready"?<>
     <Button disabled={offline||busy||after===null||Platform.OS==="web"} onPress={()=>void action("download")}>Save {after===0?"first":"next"} page</Button>
     <Button secondary disabled={busy} onPress={()=>setAfter(0)}>Restart page download</Button>
    </>:null}
-   {mediaEnabled&&job.state==="ready"?<View style={{gap:8}}>
+   {mediaEnabled&&job.scope!==PRIVATE_CHAT_EXPORT_SCOPE&&job.state==="ready"?<View style={{gap:8}}>
     <Text accessibilityRole="header" style={{color:t.foreground,fontWeight:"800"}}>Original media</Text>
     <Text style={{color:t.muted}}>Only individually approved files are available.</Text>
     <Button secondary disabled={offline||busy} onPress={()=>void mediaAction()}>Refresh approved originals</Button>
@@ -203,7 +213,7 @@ export function AccountExportJobs({owner,offline}:{owner:string;offline:boolean}
     {commentOriginals?.value.items.map(item=><Button key={item.id} disabled={offline||busy||Platform.OS==="web"} onPress={()=>void commentOriginalAction(item)}>Save comment original {item.id.slice(0,8)} ({Math.ceil(item.bytes/1024)} KB)</Button>)}
     {commentOriginals?.value.next_after?<Button secondary disabled={offline||busy||Platform.OS==="web"} onPress={()=>void commentOriginalAction(undefined,true)}>Next comment originals page</Button>:null}
    </View>:null}
-   {["queued","ready"].includes(job.state)?<Button secondary disabled={offline||busy} onPress={()=>void action("cancel")}>Cancel export</Button>:<Button secondary disabled={busy} onPress={()=>{setJob(null);setMedia(null);setCommentOriginals(null);setAfter(0);requestId.current=null;}}>New export</Button>}
+   {["queued","ready"].includes(job.state)?<Button secondary disabled={offline||busy} onPress={()=>void action("cancel")}>Cancel export</Button>:<Button secondary disabled={busy} onPress={()=>{setJob(null);setMedia(null);setCommentOriginals(null);setAfter(0);requestId.current=null;selectedModeRef.current=null;setSelectedMode(null);}}>New export</Button>}
   </View>}
   {busy?<Text accessibilityRole="progressbar" style={{color:t.muted}}>Working…</Text>:null}
   {message?<Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message}</Text>:null}

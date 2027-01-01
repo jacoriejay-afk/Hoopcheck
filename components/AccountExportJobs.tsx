@@ -3,13 +3,17 @@ import { useEffect,useRef,useState } from "react";
 import { supabase } from "../lib/supabase";
 import {loadExportMedia,downloadExportMediaToSink,type ExportMediaManifest,type ExportMediaItem} from "../apps/mobile/src/native/accountExportMedia";
 const commentMediaV9=process.env.NEXT_PUBLIC_ACCOUNT_EXPORT_COMMENT_MEDIA_V9_ENABLED==="true";
+const privateChatV10=process.env.NEXT_PUBLIC_ACCOUNT_EXPORT_PRIVATE_CHAT_V10_ENABLED==="true";
+type ExportMode="standard"|"private-chat";
 const mediaEnabled=process.env.NEXT_PUBLIC_ACCOUNT_EXPORT_MEDIA_ENABLED==="true";
 
 import {commentOriginalFilename,downloadCommentOriginal,loadCommentOriginals,type CommentOriginal,type CommentOriginals} from "../apps/mobile/src/native/accountExportCommentMedia";
-import {COMMENT_MEDIA_EXPORT_SCOPE,requestDurableExport,type ExportJob,type ExportAction} from "../apps/mobile/src/native/accountExport";
+import {COMMENT_MEDIA_EXPORT_SCOPE,PRIVATE_CHAT_EXPORT_SCOPE,requestDurableExport,type ExportJob,type ExportAction} from "../apps/mobile/src/native/accountExport";
 type Job=ExportJob;
 type Action=ExportAction;
 export default function AccountExportJobs({uid}:{uid:string}){
+ const [selectedMode,setSelectedMode]=useState<ExportMode|null>(null);
+ const selectedModeRef=useRef<ExportMode|null>(null);
  const [job,setJob]=useState<Job|null>(null),[after,setAfter]=useState<number|null>(0),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
  const [media,setMedia]=useState<ExportMediaManifest|null>(null),[transfer,setTransfer]=useState<number|null>(null);
  const [commentOriginals,setCommentOriginals]=useState<{value:CommentOriginals;page:number}|null>(null);
@@ -17,16 +21,17 @@ export default function AccountExportJobs({uid}:{uid:string}){
  useEffect(()=>{
   active.current=true;
   const sub=supabase.auth.onAuthStateChange((event,session)=>{
-   if(event==="SIGNED_OUT"||session?.user.id!==uid){active.current=false;current.current?.abort();setJob(null);setMedia(null);setCommentOriginals(null);setTransfer(null);setAfter(0);setMessage("");}
+   if(event==="SIGNED_OUT"||session?.user.id!==uid){active.current=false;current.current?.abort();key.current=null;selectedModeRef.current=null;setSelectedMode(null);setJob(null);setMedia(null);setCommentOriginals(null);setTransfer(null);setAfter(0);setMessage("");}
   });
   return()=>{active.current=false;current.current?.abort();sub.data.subscription.unsubscribe();};
  },[uid]);
- async function action(kind:Action){
+ async function action(kind:Action,requestedMode:ExportMode=selectedModeRef.current??"standard"){
   if(!active.current||current.current)return;
+  if((requestedMode==="private-chat"&&!privateChatV10)||(selectedModeRef.current!==null&&selectedModeRef.current!==requestedMode)||(selectedModeRef.current===null&&kind!=="request"))return;
   const id=job?.id??key.current??crypto.randomUUID();
-  key.current=id;
   const cursor=kind==="download"?after:0;
   if(cursor===null||(kind==="download"&&(job?.state!=="ready"||!job.expires_at||Date.parse(job.expires_at)<=Date.now())))return;
+  selectedModeRef.current=requestedMode;setSelectedMode(requestedMode);key.current=id;
   const c=new AbortController();current.current=c;setBusy(true);setMessage("");
   const timeout=setTimeout(()=>c.abort(),30000);
   try{
@@ -38,8 +43,9 @@ export default function AccountExportJobs({uid}:{uid:string}){
     if(verified.error||verified.data.user?.id!==uid||latest.error||latest.data.session?.user.id!==uid||latest.data.session.access_token!==token||!active.current||c.signal.aborted)throw Error("account");
    };
    await verify();
-   const result=await requestDurableExport(window.location.origin,token,kind,id,cursor,c.signal,undefined,commentMediaV9);
+   const result=await requestDurableExport(window.location.origin,token,kind,id,cursor,c.signal,undefined,requestedMode==="standard"&&commentMediaV9,requestedMode==="private-chat");
    await verify();
+   if(job&&(result.value.id!==job.id||result.value.scope!==job.scope))throw Error("Export scope changed.");
    if(result.kind==="page"){
     const value=result.value;
     if(Date.parse(value.expires_at)<=Date.now())throw Error("expired");
@@ -59,7 +65,7 @@ export default function AccountExportJobs({uid}:{uid:string}){
   finally{clearTimeout(timeout);if(current.current===c){current.current=null;if(active.current)setBusy(false);}}
  }
  async function mediaAction(item?:ExportMediaItem,next=false){
-  if(!mediaEnabled||!active.current||current.current||job?.state!=="ready"||!job.expires_at||Date.parse(job.expires_at)<=Date.now())return;
+  if(!mediaEnabled||!active.current||current.current||job?.scope===PRIVATE_CHAT_EXPORT_SCOPE||job?.state!=="ready"||!job.expires_at||Date.parse(job.expires_at)<=Date.now())return;
   const id=job.id,expiry=job.expires_at;
   const c=new AbortController();current.current=c;setBusy(true);setMessage("");
   const timer=setTimeout(()=>c.abort(),900000);
@@ -124,12 +130,16 @@ export default function AccountExportJobs({uid}:{uid:string}){
  return <section aria-label="Personal data export">
   <h2>Personal data export</h2>
   <p>Request and download an available copy of selected records. This pilot is not complete privacy-request fulfillment. Saved files may remain on your device.</p>
-  {!job?<button className="btn" disabled={busy} onClick={()=>void action("request")}>Request or resume export</button>:<>
+  {!job?<>
+   {selectedMode!=="private-chat"&&<button className="btn" disabled={busy} onClick={()=>void action("request","standard")}>Request or resume export</button>}
+   {privateChatV10&&selectedMode!=="standard"&&<><p>Includes your own private-chat text and attachment details, not original media. Existing exports must be finished or cancelled first.</p><button className="btn" disabled={busy} onClick={()=>void action("request","private-chat")}>{selectedMode==="private-chat"?"Retry private-chat export":"Request or resume private-chat export"}</button></>}
+  </>:<>
    <p role="status">Status: {job.state} · {job.row_count} records</p>
+   {selectedMode==="private-chat"&&<p>{job.scope===PRIVATE_CHAT_EXPORT_SCOPE?"Private-chat record export":"Existing legacy export; private-chat records are not included."}</p>}
    {job.expires_at&&<p>Download expires: {new Date(job.expires_at).toLocaleString()}</p>}
    <button className="btn" disabled={busy} onClick={()=>void action("status")}>Refresh export</button>
    {job.state==="ready"&&<><button className="btn" disabled={busy||after===null} onClick={()=>void action("download")}>Download {after===0?"first":"next"} page</button><button className="btn" disabled={busy} onClick={()=>setAfter(0)}>Restart download</button></>}
-   {mediaEnabled&&job.state==="ready"&&<section aria-label="Approved original media">
+   {mediaEnabled&&job.scope!==PRIVATE_CHAT_EXPORT_SCOPE&&job.state==="ready"&&<section aria-label="Approved original media">
     <h3>Original media</h3><p>Only individually approved files are available. Other files may require review.</p>
     <button className="btn" disabled={busy} onClick={()=>void mediaAction()}>Refresh approved originals</button>
     {transfer!==null&&<><p role="status">Downloading approved original · {transfer}%</p><button className="btn" onClick={()=>current.current?.abort()}>Cancel download</button></>}
@@ -145,7 +155,7 @@ export default function AccountExportJobs({uid}:{uid:string}){
     {commentOriginals?.value.items.map(item=><button key={item.id} className="btn" disabled={busy} onClick={()=>void commentOriginalAction(item)}>Download comment original {item.id.slice(0,8)} ({Math.ceil(item.bytes/1024)} KB)</button>)}
     {commentOriginals?.value.next_after&&<button className="btn" disabled={busy} onClick={()=>void commentOriginalAction(undefined,true)}>Next comment originals page</button>}
    </section>}
-   {["queued","ready"].includes(job.state)?<button className="btn" disabled={busy} onClick={()=>void action("cancel")}>Cancel export</button>:<button className="btn" disabled={busy} onClick={()=>{setJob(null);setMedia(null);setCommentOriginals(null);setAfter(0);key.current=null;}}>New export</button>}
+   {["queued","ready"].includes(job.state)?<button className="btn" disabled={busy} onClick={()=>void action("cancel")}>Cancel export</button>:<button className="btn" disabled={busy} onClick={()=>{setJob(null);setMedia(null);setCommentOriginals(null);setAfter(0);key.current=null;selectedModeRef.current=null;setSelectedMode(null);}}>New export</button>}
   </>}
   {message&&<p role="status">{message}</p>}
  </section>;
