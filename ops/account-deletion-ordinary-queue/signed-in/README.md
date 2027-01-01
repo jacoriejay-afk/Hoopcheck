@@ -73,11 +73,11 @@ tests are disconnected; they are not live Auth, Deno, SQL or cleanup proof.
 No qualification, installation, hosted deployment, fee or production switch
 change is authorized by this PR.
 
-## Atomic synthetic Auth cleanup
+## Atomic synthetic Auth and profile cleanup
 
-The review-only SQL includes a narrowly scoped Auth DELETE trigger. For an
+The synthetic signup supplies explicitly marked test-only fan profile fields required by the signup trigger. The review-only SQL includes a narrowly scoped Auth DELETE trigger. For an
 enrolled synthetic identity it rechecks the running permit, exact provenance,
-financial and shared guards in the DELETE transaction. It rejects profiles,
+financial and shared guards in the DELETE transaction. It permits only the exact marked synthetic fan profile after checking its inbound references and DM activity. It rejects
 sessions, admin roles and unknown referencing rows. Only the expected email
 identity may cascade, and its inbound foreign-key shape must be empty.
 Ordinary accounts are unaffected. The trigger and permit table require separate

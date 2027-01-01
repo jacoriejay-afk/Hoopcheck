@@ -29,6 +29,7 @@ test("SQL keeps gates off and cleanup is limited to an unclaimed tagged specimen
  }
  assert.match(seedSql(p),/zero_financial_subject_clear/);
  assert.match(verifySql(p),/ordinary_zero_financial/);
+ assert.match(cleanupSql(p),/Unexpected cleanup reference shape/);
  assert.match(cleanupSql(p),/next_step<>1/);
  assert.match(cleanupSql(p),/Synthetic request has retained evidence/);
  assert.match(cleanupSql(p),/DELETE FROM public.account_deletion_requests WHERE id=/);

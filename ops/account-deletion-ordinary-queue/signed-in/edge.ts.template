@@ -100,6 +100,7 @@ async function connect(){
    need(absent.status===404);
    const rows=await db`SELECT
      NOT EXISTS(SELECT FROM auth.users WHERE id=${p.owner_id}::uuid OR lower(email)=${"ordinary-queue+"+p.fixture_id+"@example.invalid"})
+     AND NOT EXISTS(SELECT FROM public.profiles WHERE id=${p.owner_id}::uuid)
      AND NOT EXISTS(SELECT FROM auth.identities WHERE user_id=${p.owner_id}::uuid)
      AND NOT EXISTS(SELECT FROM auth.sessions WHERE user_id=${p.owner_id}::uuid)
      AND NOT EXISTS(SELECT FROM auth.refresh_tokens WHERE user_id=${p.owner_id})
