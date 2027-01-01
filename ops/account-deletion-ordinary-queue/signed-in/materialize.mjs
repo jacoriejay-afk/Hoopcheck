@@ -6,12 +6,12 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path
 import { fileURLToPath } from "node:url";
 
 const pins = Object.freeze({
-  "qualification-core.mjs": "b05f7ecf0bef6a6ec7a4cd5ef4289596d4c1d19c",
+  "qualification-core.mjs": "54fd8b0228db318daf99384b01137c157dc7eb10",
   "signed-in/handler.mjs": "0058925871e9c8c64255fa427bf6a2deb6d70423",
   "signed-in/edge.ts.template": "2a329e45042439ab6851343872483e97016d5ff6",
   "signed-in/operator-panel.tsx.template": "986fdc22d5e335febfa976cb8e9e0095cdcddd12",
   "signed-in/public-contract.mjs": "df80afebc2fd8bf17b5109653656f3c0515b9834",
-  "signed-in/permit-review-only.sql": "b8d01d9089ada46a187392b9230f9096b549fcee"
+  "signed-in/permit-review-only.sql": "e78e24bf7a01406f25079c56d1f655f745d2b236"
 });
 const base = "ops/account-deletion-ordinary-queue/";
 const hash = (algorithm, bytes) => createHash(algorithm).update(bytes).digest("hex");
