@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { VOLUME01_MEMBERSHIP_COPY } from "../lib/rewards/volume01-membership-copy";
 import styles from "./Volume01FrontPage.module.css";
 
 const features = [
@@ -17,6 +18,8 @@ export default function Volume01FrontPage() {
         <span className={styles.detailsAction}>View season details <span aria-hidden="true">↗</span></span>
       </Link>
       <p>The first HoopCheck season is taking shape. Find your starting point in HoopCheck.</p>
+      <p>{VOLUME01_MEMBERSHIP_COPY.teaser}</p>
+      <Link href="/membership" className={`btn ${styles.membershipLink}`}>{VOLUME01_MEMBERSHIP_COPY.action}</Link>
     </div>
     <ul className={styles.features}>
       {features.map(({ label, description, href }) => <li key={href}><Link href={href}>

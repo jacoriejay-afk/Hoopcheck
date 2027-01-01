@@ -19,6 +19,7 @@ test("Volume 01 links only to established entry routes and labels held features 
  assert.match(banner,/Season preview:.*HoopStreak check-ins, HoopPoints and HoopPass rewards are planned for Volume 01/);
  assert.doesNotMatch(banner,/app store|google play|download now|available now|earn .*HP|live now/i);
  assert.doesNotMatch(banner,/supabase|fetch\(|process\.env/);
+ assert.match(banner,/<Link href="\/membership"/);
 });
 
 test("the season overview opens while the rewards rollout is held",()=>{
@@ -28,4 +29,12 @@ test("the season overview opens while the rewards rollout is held",()=>{
  const preview=screen.slice(screen.indexOf("function Volume01SeasonPreview"),screen.indexOf("export function Volume01WebScreen"));
  for(const field of ["EARNING","MILESTONES","SHOP"]) assert.match(preview,new RegExp(`\\b${field}\\b`));
  assert.doesNotMatch(preview,/<button|rewardsRequest/);
+ assert.match(preview,/<Volume01MembershipOptions\/>/);
+ assert.match(screen,/<Link href="\/membership"/);
+ assert.match(screen,/if\(!showPreview&&\(!volume01WebEnabled\|\|viewer!==owner\)\)return null/);
+ assert.match(read("../app/dashboard/page.tsx"), /<Volume01WebShortcut owner=\{authenticatedUserId\} showPreview\/>/);
+ assert.doesNotMatch(read("../app/profile/page.tsx"), /<Volume01WebShortcut[^>]*showPreview/);
+ const offer=read("../lib/rewards/volume01-membership-copy.ts");
+ assert.match(offer,/No separate Volume 01 purchase/);
+ assert.match(offer,/Season rewards have separate availability/);
 });

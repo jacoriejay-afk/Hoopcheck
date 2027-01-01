@@ -12,6 +12,7 @@ import { HoopIcon } from "../../components/HoopCheckUI";
 import MembershipExitFeedback from "../../components/MembershipExitFeedback";
 import MembershipComparison from "../../components/MembershipComparison";
 import { RoleBundleWorkspace } from "../../components/RoleBundleWorkspace";
+import { VOLUME01_MEMBERSHIP_COPY } from "../../lib/rewards/volume01-membership-copy";
 import { useLanguage } from "../../components/LanguageProvider";
 import { billingDisclosure, formatUsdReference } from "../../lib/billing/regional-display";
 import { BILLING_LABELS, PLAN_PRICES } from "../../lib/plan-comparison";
@@ -143,7 +144,7 @@ function MembershipContent() {
     void billingAction("checkout", "/api/stripe/webhook/create-checkout", { plan, interval, ...(code?.trim() ? { promoCode: code.trim() } : {}) });
   };
   return <main className="hc-membership-page" dir={alertDirection(language)}>
-    <section className="hero membership-hero"><div className="hc-remodel-membership-mark" aria-hidden="true"><HoopIcon name="shield-check" size={56}/></div><div className="eyebrow">HoopCheck Membership</div><h1>Membership</h1><p>Research teams, coaches and leagues through first-hand basketball experiences. Existing role, verification and moderation rules apply to every membership.</p><div className="hero-links">{managementReady ? <a href="#membership-controls">Manage my membership ↓</a> : null}<Link href="/search">Global Research Search →</Link></div></section>
+    <section className="hero membership-hero"><div className="hc-remodel-membership-mark" aria-hidden="true"><HoopIcon name="shield-check" size={56}/></div><div className="eyebrow">HoopCheck Membership</div><h1>Membership</h1><p>Research teams, coaches and leagues through first-hand basketball experiences. Existing role, verification and moderation rules apply to every membership.</p><p><strong>{VOLUME01_MEMBERSHIP_COPY.title}:</strong> {VOLUME01_MEMBERSHIP_COPY.teaser} {VOLUME01_MEMBERSHIP_COPY.terms}</p><div className="hero-links">{managementReady ? <a href="#membership-controls">Manage my membership ↓</a> : null}<Link href="/search">Global Research Search →</Link></div></section>
     {signupOfferOwner ? <section className="dashboard-card" aria-labelledby="signup-membership-title">
       <div className="eyebrow">OPTIONAL STEP</div>
       <h2 id="signup-membership-title">Choose how you want to use HoopCheck</h2>
