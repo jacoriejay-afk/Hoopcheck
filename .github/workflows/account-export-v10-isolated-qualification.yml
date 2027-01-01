@@ -1,0 +1,47 @@
+# REVIEW ONLY; no dispatch until separately approved exact run/permit, no automatic release.
+name: Exact isolated V10 export qualification
+on:
+  workflow_dispatch:
+    inputs:
+      permit:
+        description: Exact one-use isolated V10 permit UUID
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: account-export-private-isolated
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 &&
+      vars.HOOPCHECK_ACCOUNT_EXPORT_V10_QUALIFICATION_ENABLED == 'true' &&
+      vars.HOOPCHECK_ACCOUNT_EXPORT_V5_QUALIFICATION_ENABLED == '' &&
+      vars.HOOPCHECK_ACCOUNT_EXPORT_ISOLATED_RUN_ENABLED == '' &&
+      vars.ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED == '' &&
+      vars.HOOPCHECK_ISOLATED_ACCEPTANCE_PROJECT_REF == 'oibsppyngtbfaitlxlvl'
+    runs-on: ubuntu-latest
+    environment: hoopcheck-privacy-isolated
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Execute exact one-use Test V10 qualification
+        env:
+          V10_QUALIFICATION_ENABLED: 'true'
+          V10_ORDINARY_RUN_FLAG: ${{ vars.HOOPCHECK_ACCOUNT_EXPORT_ISOLATED_RUN_ENABLED }}
+          V10_MEDIA_FLAG: ${{ vars.ACCOUNT_EXPORT_MEDIA_WORKER_ENABLED }}
+          V10_V5_FLAG: ${{ vars.HOOPCHECK_ACCOUNT_EXPORT_V5_QUALIFICATION_ENABLED }}
+          V10_QUALIFICATION_PERMIT: ${{ inputs.permit }}
+          V10_QUALIFICATION_PROJECT_REF: oibsppyngtbfaitlxlvl
+          NEXT_PUBLIC_SUPABASE_URL: https://oibsppyngtbfaitlxlvl.supabase.co
+          ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY }}
+          V10_QUALIFICATION_ANON_KEY: ${{ vars.HOOPCHECK_D5_PREP_TEST_ANON_KEY }}
+        run: node ops/account-export-v10-qualification/runner.mjs
