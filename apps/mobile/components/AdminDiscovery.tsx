@@ -79,7 +79,8 @@ async function verifyStaff(uid:string, signal:AbortSignal, adminOnly=false){
   if(signal.aborted||before.assurance.expiresAt<=Date.now()||identity.error||identity.data.user?.id!==uid||
     !identity.data.user.email_confirmed_at||staff.error||staff.data!==true||active.error||active.data!==true||
     latest.error||latest.data.session?.user.id!==uid||latest.data.session.access_token!==before.token)return null;
-  if(admin.error||!["admin","moderator"].includes(admin.data)||adminOnly&&admin.data!=="admin")return null;
+  if(adminOnly&&(admin?.error||admin?.data!=="admin"))return null;
+  if(admin.error||!["admin","moderator"].includes(admin.data))return null;
   return {uid,owner:!owner.error&&owner.data===true,admin:admin.data==="admin"};
 }
 
