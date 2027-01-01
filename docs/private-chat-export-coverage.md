@@ -41,3 +41,19 @@ This is source preparation only. Before installation or activation, qualify
 the exact worker against the complete production-equivalent schema, prove
 private-media deletion and orphan cleanup, and verify client compatibility.
 No production policy, deployment, provider or shared Test is changed.
+
+## Expanded V10 account-record projection
+
+The review-only worker candidate now adds one owner-scoped account-record projection to the cumulative private-chat scope. It covers Auth contact fields through a strict allowlist (email and phone plus confirmation/creation timestamps), safe profile fields and profile notification preferences, user preferences, all owned Feed and FanFeed post details that contain no storage locators, post-media presence/count metadata, authored comments and reviews, Checks, likes, archives, poll votes and own story reactions, notifications, memberships, support and privacy requests, group/chat preferences and own messages, travel settings, watchlists, and owner-submitted verification or team requests. It reuses the existing V5/V9 rows for their original scope and replaces only V10's legacy subscription row with safe provider summaries from membership_sources and Google Play membership records. It never selects password hashes, Auth metadata, reviewer notes, payment tokens, transaction identifiers, arbitrary paths, signed URLs or media bytes.
+
+Owned media record metadata covers Feed and FanFeed presence/counts, HoopStories upload type/size/duration/state, HoopCam highlight state and limited identity-video timestamps. Original media remains excluded. Private DM and group attachment metadata stays separate from its original media bytes.
+
+The worker receipt now distinguishes the private-chat sub-scope from the approved account-record scope. A successful V10 job includes an account-scope receipt marked complete for that allowlisted record set. Any job exceeding the existing 1,000-row or 16 MiB bounds fails without publishing a partial export.
+
+Some owner-owned relations are present only in Production and are added by fixed dynamic SQL when the relation exists. They include team-feed posts, fan connection requests, season claims, team affiliations, coach and directory requests, and game picks. A present but incompatible relation causes the job to fail closed. Volume 01 rewards are included through the existing owner-scoped `hoopcheck_rewards.export_owned` snapshot when all five reward tables and that function are installed. The snapshot remains independent of the season's operational enable flag. A wholly absent reward schema is reported as absent, and a partial schema fails closed.
+
+## Current qualification boundary
+
+The production and Test schema audit is not yet parity-safe for a live V10 request. Production has the complete team_fanfeed_posts schema. Test has a partial relation with only id and image_url. Test also lacks several of the production-only owner relations listed above. The new projection code does not silently skip a partial relation, so an actual Test job would fail rather than export incomplete data. No source schema was changed to mask that mismatch.
+
+The V10 projection and account-admission candidates remain review-only. V10 production admission and the production worker are unchanged. The actual Test request still requires a signed, confirmed, active owner session with MFA. No production or Test write was made during this source pass.
