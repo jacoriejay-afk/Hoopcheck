@@ -148,39 +148,7 @@ begin
   return true;
  end if;
  if a.state='approved' then return a.object_id=p_object and a.sha256=p_digest; end if;
- if a.state<>'pending' or p_digest is null or p_digest !~ '^[a-f0-9]{64}
-ALTER FUNCTION public.hoopchat_review_private_group_media(uuid,uuid,text,boolean) OWNER TO postgres;
-REVOKE ALL ON FUNCTION public.hoopchat_review_private_group_media(uuid,uuid,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.hoopchat_review_private_group_media(uuid,uuid,text,boolean) TO service_role;
-
-DO $postrestore$
-BEGIN
- IF EXISTS(SELECT FROM hoopcheck_private_group.media_switch WHERE id=true AND enabled)
-  OR EXISTS(SELECT FROM hoopcheck_private_group.media)
-  OR EXISTS(SELECT FROM storage.objects WHERE bucket_id='hoopchat-group-private')
-  OR EXISTS(SELECT FROM hoopcheck_private_group.groups WHERE name LIKE 'Route qualification %')
-  OR EXISTS(SELECT FROM auth.users WHERE email LIKE 'hc-media-route-%@example.invalid')
-  OR to_regclass('hoopcheck_private_group.route_test_permit') IS NOT NULL
-  OR to_regprocedure('public.hoopchat_test_private_group_route_ready(text,text,uuid,uuid,uuid)') IS NOT NULL
-  OR to_regprocedure('public.hoopchat_test_private_group_route_begin(text,text,uuid,uuid,uuid)') IS NOT NULL
-  OR to_regprocedure('public.hoopchat_test_private_group_route_bind(text,text,uuid,uuid)') IS NOT NULL
-  OR to_regprocedure('public.hoopchat_test_private_group_route_cleanup(text,text)') IS NOT NULL
-  OR to_regprocedure('public.hoopchat_test_private_group_route_finalize(text,text)') IS NOT NULL
-  OR to_regprocedure('public.hoopchat_private_group_media_object(uuid)') IS NOT NULL
-  OR to_regprocedure('public.hoopchat_finalize_private_group_media(uuid,uuid,text,text)') IS NOT NULL
-  OR EXISTS(SELECT FROM information_schema.columns WHERE table_schema='hoopcheck_private_group'
-    AND table_name='media' AND column_name='object_version')
-  OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_reserve_private_group_media(uuid,uuid,uuid,text,integer)') AND md5(baseline.prosrc)='eb13e8712c769e4d75d728753be8cf80' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,authenticated=X/postgres}' AND baseline.provolatile='v' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
-  OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_may_upload_private_group_media(text,text)') AND md5(baseline.prosrc)='84d8e52ad6bd2501417421b95f9902c3' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,authenticated=X/postgres}' AND baseline.provolatile='s' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
-  OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_private_group_media_index(uuid,uuid[])') AND md5(baseline.prosrc)='c4ea9c74763ff6008444e863316fe4e6' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,authenticated=X/postgres}' AND baseline.provolatile='s' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
-  OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_resolve_private_group_media(uuid,uuid)') AND md5(baseline.prosrc)='e3e875e0a8f07b0c8ac2c0b34a712287' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,authenticated=X/postgres}' AND baseline.provolatile='s' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
-  OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_review_private_group_media(uuid,uuid,text,boolean)') AND md5(baseline.prosrc)='93aced5b39738ca8f3280b546dfd8131' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,service_role=X/postgres}' AND baseline.provolatile='v' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
- THEN RAISE EXCEPTION 'Test preimage restoration did not verify'; END IF;
-END
-$postrestore$;
-NOTIFY pgrst,'reload schema';
-COMMIT;
- or
+ if a.state<>'pending' or p_digest is null or p_digest !~ '^[a-f0-9]{64}$' or
     not exists(select 1 from storage.objects o where o.id=p_object and o.bucket_id='hoopchat-group-private' and o.name=a.path and
                o.owner_id=a.owner_id::text and o.metadata->>'mimetype'=a.mime and o.metadata->>'size'=a.bytes::text) then
   return false;
@@ -209,6 +177,11 @@ BEGIN
   OR to_regprocedure('public.hoopchat_finalize_private_group_media(uuid,uuid,text,text)') IS NOT NULL
   OR EXISTS(SELECT FROM information_schema.columns WHERE table_schema='hoopcheck_private_group'
     AND table_name='media' AND column_name='object_version')
+  OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_reserve_private_group_media(uuid,uuid,uuid,text,integer)') AND md5(baseline.prosrc)='eb13e8712c769e4d75d728753be8cf80' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,authenticated=X/postgres}' AND baseline.provolatile='v' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
+  OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_may_upload_private_group_media(text,text)') AND md5(baseline.prosrc)='84d8e52ad6bd2501417421b95f9902c3' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,authenticated=X/postgres}' AND baseline.provolatile='s' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
+  OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_private_group_media_index(uuid,uuid[])') AND md5(baseline.prosrc)='c4ea9c74763ff6008444e863316fe4e6' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,authenticated=X/postgres}' AND baseline.provolatile='s' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
+  OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_resolve_private_group_media(uuid,uuid)') AND md5(baseline.prosrc)='e3e875e0a8f07b0c8ac2c0b34a712287' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,authenticated=X/postgres}' AND baseline.provolatile='s' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
+  OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_review_private_group_media(uuid,uuid,text,boolean)') AND md5(baseline.prosrc)='93aced5b39738ca8f3280b546dfd8131' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,service_role=X/postgres}' AND baseline.provolatile='v' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
  THEN RAISE EXCEPTION 'Test preimage restoration did not verify'; END IF;
 END
 $postrestore$;
