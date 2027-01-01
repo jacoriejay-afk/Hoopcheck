@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "review/deletion-signed-queue-materializer-20270101": false,
+      "fix/private-media-protected-environment-reuse": false,
       "review/story-isolated-provider-cycle-guard-20270101": false,
       "fix/native-foreground-resume-reconciliation-20270101": false,
       "fix/canonical-person-share-20270101": false,

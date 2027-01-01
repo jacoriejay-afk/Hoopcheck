@@ -5,6 +5,8 @@ SET LOCAL lock_timeout = '3s';
 SET LOCAL statement_timeout = '20s';
 DO $guard$
 BEGIN
+ IF current_user<>'postgres' OR (SELECT system_identifier::text FROM pg_control_system()) IS DISTINCT FROM '7720368535670470033'
+ THEN RAISE EXCEPTION 'Isolated Test cluster required'; END IF;
  IF to_regclass('storage.objects') IS NULL OR to_regclass('auth.users') IS NULL
  OR to_regclass('hoop_dm_private.message_attachments') IS NULL
  OR to_regclass('hoopcheck_private_group.media') IS NULL

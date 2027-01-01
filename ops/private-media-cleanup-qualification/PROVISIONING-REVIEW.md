@@ -16,7 +16,7 @@ establish any proof below, stop and retain the hold.
 - Obtain a fresh explicit release from Dot. Verify zero conflicting permits,
   writers and open transactions. Preserve unrelated sessions and work.
 - Pin the reviewed main commit and candidate SQL blob, the protected environment
-  `hoopcheck-test-private-media-qualification`, and its required reviewer
+  `hoopcheck-privacy-isolated`, and its required reviewer
   protections. Verify no admin bypass and confirm the approved $0 scope.
 - Require an approved protected operator able to install and restore the exact
   reviewed SQL in Test. Do not apply the rollback candidate as a migration or
@@ -27,16 +27,17 @@ establish any proof below, stop and retain the hold.
 
 1. Use the protected operator's isolated Test connection to install only the
    reviewed control, private journal and guards. Verify trigger definitions,
-   function ownership, RLS, revocations and the absence of an unintended
-   EXECUTE grant. Preserve preimages and the reviewed restoration plan.
+   function ownership, RLS and revocations. The candidate includes an EXECUTE
+   grant to service_role, which must be omitted during installation. Grant
+   EXECUTE only in the protected transaction that authorizes the ready permit. Preserve preimages and the reviewed restoration plan.
 2. Create a fresh synthetic account matching
    `hc-private-media-<run UUID>@example.test`. Seed only its private DM and
    private-group fixtures, including unreferenced uploads. Verify exact
    ownership, bucket, path, object ID and version using the approved Storage
    interfaces. Never modify Storage catalog rows directly or use real users.
-3. Configure only the protected environment's scoped Test credential, fence and
-   run UUID using the approved secret-management path. Confirm the workflow is
-   pinned to main and the first attempt only. Do not publish values.
+3. Reuse the existing protected environment credential. Supply the non-secret
+   fence and run UUID as workflow dispatch inputs. Confirm the workflow is
+   pinned to main and the first attempt only. Never print the credential.
 4. Bind the permit to the exact reviewed main SHA and the one GitHub run ID.
    Obtain the run ID from the protected pending-review dispatch. Do not approve
    it until the permit is ready. The prepared permit must be committed before
@@ -53,8 +54,8 @@ establish any proof below, stop and retain the hold.
 
 - Require the workflow's exact-version removal, independent absence receipts,
   final inventory absence and successful grant closure. Verify the temporary
-  RPC grant is revoked, workflow disabled, and temporary secrets and variables
-  removed. Reconcile the synthetic fixtures with the reviewed retirement
+  RPC grant is revoked, workflow disabled, and any temporary setup credentials
+  removed. Preserve the existing protected environment credential. Reconcile the synthetic fixtures with the reviewed retirement
   procedure and preserve the journal.
 - On any failure or uncertain result, retain the fence and journal, verify
   grant closure independently, and use only the reviewed recovery procedure.
@@ -69,5 +70,7 @@ establish any proof below, stop and retain the hold.
 
 The reviewer must verify the actual installation and fixture steps, protected
 environment configuration, secure secret handling, run-ID binding and
-cancellation recovery before approving this procedure. This document alone
+cancellation recovery before approving this procedure. The exact installation,
+fixture creation and recovery commands still require review. This document
+alone does not clear the protected run. This document alone
 is not evidence of hosted installation, reviewer approval or qualification.
