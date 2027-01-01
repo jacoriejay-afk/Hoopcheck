@@ -71,7 +71,7 @@ try{
  `);
  // Supply only the columns referenced by the exact worker's ordinary projections.
  const tables=new Map();
- for(const m of candidate.matchAll(/FROM \(SELECT ([\\s\\S]*?) FROM ((?:public|private|hoop_dm_private|auth)\\.\\w+) WHERE (\\w+)=(?:j\\.owner_id|p_owner)\\) r/g)){
+ for(const m of candidate.matchAll(/FROM \(SELECT ([\s\S]*?) FROM ((?:public|private|hoop_dm_private|auth)\.\w+) WHERE (\w+)=(?:j\.owner_id|p_owner)\) r/g)){
   if(m[2]==='auth.users') continue;
   const cols=tables.get(m[2])||new Set();
   for(const col of m[1].split(',').map(x=>x.trim())) cols.add(col);
@@ -108,11 +108,11 @@ try{
  await q('update hoopcheck_export_private.policy set enabled=true');
  await q("insert into auth.users(id,email,phone,created_at,email_confirmed_at,phone_confirmed_at) values($1,'a@example.test','+15550000001',now(),now(),null),($2,'b@example.test','+15550000002',now(),now(),null)",[a,b]);
  await q("insert into public.profiles(id,display_name,moderation_status) values($1,'A','normal'),($2,'B','normal')",[a,b]);
-  await q("update public.profiles set notification_preferences='{' || '\"feed\":true}' where id=$1",[a]);
+  await q("update public.profiles set notification_preferences='{"feed":true}'::jsonb where id=$1",[a]);
   await q("insert into public.user_preferences(user_id,language,notifications_enabled,reduced_motion,theme,updated_at) values($1,'en',true,false,'dark',now()),($2,'fr',false,true,'light',now())",[a,b]);
   await q("insert into public.fan_feed_checks(post_id,user_id,created_at) values($1,$2,now()),($3,$4,now())",[job5,a,job10,b]);
   await q("insert into public.team_fanfeed_posts(id,team_id,author_id,body,status,created_at,updated_at,image_url) values($1,$2,$3,'owned team post','published',now(),now(),'private/team/path'),($4,$2,$5,'other team post','published',now(),now(),'private/other/path')",[job5,other,a,job10,b]);
-  await q("insert into public.feed_posts(id,author_id,body,status,created_at,post_kind,image_urls,image_url,video_url,topic_tag,game_day_team,game_day_opponent,game_day_score_for,game_day_score_against,shared_post_id,club_id,womens_club_id,league_id,womens_league_id,is_pinned,pinned_at,community_pinned_at,community_visible) values($1,$2,'own feed post','published',now(),'post','[\\\"secret-storage-path\\\"]'::jsonb,'secret-image-path','secret-video-path','tag','home','away',88,81,$3,$4,$4,$4,$4,false,null,null,true)",[job5,a,job10,other]);
+  await q("insert into public.feed_posts(id,author_id,body,status,created_at,post_kind,image_urls,image_url,video_url,topic_tag,game_day_team,game_day_opponent,game_day_score_for,game_day_score_against,shared_post_id,club_id,womens_club_id,league_id,womens_league_id,is_pinned,pinned_at,community_pinned_at,community_visible) values($1,$2,'own feed post','published',now(),'post','[\"secret-storage-path\"]'::jsonb,'secret-image-path','secret-video-path','tag','home','away',88,81,$3,$4,$4,$4,$4,false,null,null,true)",[job5,a,job10,other]);
  await q("insert into hoop_dm_private.conversations values($1,$2,$3)",[other,a,b]);
  await q("insert into hoop_dm_private.messages(id,sender_id,body,conversation_id) values($1,$2,'A private',$5),($3,$4,'B private',$5)",[job5,a,job10,b,other]);
  await q("insert into hoop_dm_private.message_attachments(id,message_id,conversation_id,sender_id,kind,size_bytes) values($1,$2,$3,$4,'photo',1024),($5,$6,$3,$7,'voice',2048)",[a,job5,other,a,b,job10,b]);
