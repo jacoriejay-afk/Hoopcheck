@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 const {PGlite}=await import(process.env.HOOPCHECK_PGLITE_MODULE||'@electric-sql/pglite');
 const sql=await readFile(new URL('../supabase/candidates/account_export_private_chat_v10_review_only.sql',import.meta.url),'utf8');
-const start=sql.indexOf('CREATE FUNCTION hoopcheck_export_private.private_chat_v10_owned');
+const start=sql.indexOf('CREATE OR REPLACE FUNCTION hoopcheck_export_private.private_chat_v10_owned');
 const end=sql.indexOf('REVOKE ALL ON FUNCTION hoopcheck_export_private.private_chat_v10_owned');
 assert.ok(start>0&&end>start);
 const db=new PGlite();

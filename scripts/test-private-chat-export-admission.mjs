@@ -93,6 +93,9 @@ try{
  }
  assert.ok(tables.size>20);
  tables.get('public.profiles').add('moderation_status');
+ tables.get('public.profiles').add('avatar_url');
+ for(const column of ['image_urls','image_url','video_url'])tables.get('public.feed_posts').add(column);
+ for(const column of ['image_url','video_url'])tables.get('public.fan_feed_posts').add(column);
  for(const [table,cols] of tables){
   const ddl=[...cols].map(c=>c+' '+(c==='id'||c.endsWith('_id')?'uuid':['image_urls','poll_options','notification_preferences'].includes(c)?'jsonb':c.endsWith('_at')?'timestamptz':['enabled','notifications_enabled','reduced_motion','notify','follow','alert_reviews','alert_ratings','alert_updates','muted','alert_trust_score','alert_roster_spots','alert_pay_warning','verified','is_pinned','community_visible','is_adult','player_verified','profile_claimed','professional_experience','selected_team_verified','coach_verified','current_country_public'].includes(c)?'boolean':['game_day_score_for','game_day_score_against','pin_rank','size_bytes','declared_duration_ms'].includes(c)?'integer':'text')).join(',');
   await db.exec('create table '+table+'('+ddl+');');
