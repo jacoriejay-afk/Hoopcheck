@@ -122,7 +122,11 @@ try{
  await q("update hoopcheck_export_private.policy set enabled=false,request_interval=interval '0 seconds'");
  await q('update hoopcheck_export_private.private_chat_v10_policy set enabled=true');
  assert.equal((await rpc('request',job10)).scope,'owned-records-v10-private-chat');
+ // The legacy route is closed while V5 is off, and rejects V10 even when V5 is enabled.
+ await assert.rejects(legacyCall('status',job10),/Export disabled/);
+ await q('update hoopcheck_export_private.policy set enabled=true');
  await assert.rejects(legacyCall('status',job10),/Compatible export client/);
+ await q('update hoopcheck_export_private.policy set enabled=false');
  assert.equal(await work(),'ready');
  const v10=await rpc('download',job10);
  assert.ok(v10.rows.some(r=>r.section==='basic_dm_sent_messages'&&r.data.body==='A private'));
