@@ -72,8 +72,16 @@ test("cancelled, malformed and redirected responses fail before delivery",async(
 });
 test("web and native use shared contract and verified session before releasing data",()=>{
  const web=read("components/AccountExportJobs.tsx"),native=read("apps/mobile/components/AccountExportJobs.tsx");
- assert.ok(web.includes("await requestDurableExport(window.location.origin,token,kind,id,cursor,c.signal,undefined,commentMediaV9)"));
- assert.ok(native.includes("await requestDurableExport(origin,token,kind,id,cursor,c.signal,firstPartyJsonFetch,commentMediaV9)"));
+ assert.ok(web.includes('await requestDurableExport(window.location.origin,token,kind,id,cursor,c.signal,undefined,requestedMode==="standard"&&commentMediaV9,requestedMode==="private-chat")'));
+ assert.ok(native.includes('await requestDurableExport(origin,token,kind,id,cursor,c.signal,firstPartyJsonFetch,requestedMode==="standard"&&commentMediaV9,requestedMode==="private-chat")'));
+ for(const client of [web,native]){
+  assert.ok(client.includes('selectedModeRef.current!==null&&selectedModeRef.current!==requestedMode'));
+  assert.ok(client.includes('privateChatV10&&selectedMode!=="standard"'));
+  assert.ok(client.includes('result.value.id!==job.id||result.value.scope!==job.scope'));
+  assert.ok(client.includes('job.scope!==PRIVATE_CHAT_EXPORT_SCOPE'));
+  assert.ok(client.includes('job.scope===COMMENT_MEDIA_EXPORT_SCOPE'));
+  assert.ok(client.includes('Existing legacy export; private-chat records are not included.'));
+ }
  assert.ok(web.indexOf("await verify();")<web.indexOf("await requestDurableExport("));
  assert.ok(web.indexOf("await verify();",web.indexOf("await requestDurableExport("))<web.indexOf("URL.createObjectURL"));
  assert.ok(web.includes("Date.parse(value.expires_at)<=Date.now()"));
@@ -82,7 +90,7 @@ test("web and native use shared contract and verified session before releasing d
 });
 test("worker remains disabled and manual export intake is not represented as fulfillment",()=>{
  const env=read(".env.example");
- for(const k of ["ACCOUNT_EXPORT_FULFILLMENT_ENABLED","ACCOUNT_EXPORT_WORKER_ENABLED","NEXT_PUBLIC_ACCOUNT_EXPORT_FULFILLMENT_ENABLED","EXPO_PUBLIC_ACCOUNT_EXPORT_FULFILLMENT_ENABLED","PRIVACY_HISTORY_EXPORT_ENABLED"])assert.ok(env.split("\n").includes(k+"=false"));
+ for(const k of ["ACCOUNT_EXPORT_FULFILLMENT_ENABLED","ACCOUNT_EXPORT_WORKER_ENABLED","NEXT_PUBLIC_ACCOUNT_EXPORT_FULFILLMENT_ENABLED","EXPO_PUBLIC_ACCOUNT_EXPORT_FULFILLMENT_ENABLED","ACCOUNT_EXPORT_PRIVATE_CHAT_V10_ENABLED","NEXT_PUBLIC_ACCOUNT_EXPORT_PRIVATE_CHAT_V10_ENABLED","EXPO_PUBLIC_ACCOUNT_EXPORT_PRIVATE_CHAT_V10_ENABLED","PRIVACY_HISTORY_EXPORT_ENABLED"])assert.ok(env.split("\n").includes(k+"=false"));
  assert.ok(read("app/privacy-center/page.tsx").includes("A submitted request is not a completed export."));
  const manual=read("apps/mobile/app/account/privacy-center.tsx");
  assert.match(manual,/type==="export"\?<Text[^>]*>\{copy\("exportReview"\)\}<\/Text>:null/);
