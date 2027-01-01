@@ -1,0 +1,79 @@
+name: Private media qualification
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Protected qualification scope
+        required: true
+        type: choice
+        default: hold
+        options:
+          - hold
+          - synthetic-test-only
+permissions:
+  contents: read
+concurrency:
+  group: hoopcheck-test-private-media-qualification
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: >-
+      github.repository == 'jacoriejay-afk/Hoopcheck' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
+      inputs.scope == 'synthetic-test-only'
+    environment: hoopcheck-test-private-media-qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Verify protected environment
+        id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/environments/hoopcheck-test-private-media-qualification" |
+            jq -e 'any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length > 0))' >/dev/null
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install isolated dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix ops/private-media-cleanup-qualification/provider
+      - name: Qualify synthetic media
+        if: steps.guard.outcome == 'success'
+        env:
+          HC_MEDIA_QUAL_RUN_ID: ${{ vars.HC_MEDIA_QUAL_RUN_ID }}
+          HC_MEDIA_QUAL_FENCE: ${{ secrets.HC_MEDIA_QUAL_FENCE }}
+          HC_MEDIA_QUAL_SERVICE_ROLE_KEY: ${{ secrets.HC_MEDIA_QUAL_SERVICE_ROLE_KEY }}
+        run: node ops/private-media-cleanup-qualification/provider/qualify.mjs
+      - name: Close temporary grant and reconcile the fence
+        if: always() && steps.guard.outcome == 'success'
+        env:
+          HC_MEDIA_QUAL_RUN_ID: ${{ vars.HC_MEDIA_QUAL_RUN_ID }}
+          HC_MEDIA_QUAL_FENCE: ${{ secrets.HC_MEDIA_QUAL_FENCE }}
+          HC_MEDIA_QUAL_SERVICE_ROLE_KEY: ${{ secrets.HC_MEDIA_QUAL_SERVICE_ROLE_KEY }}
+        run: node ops/private-media-cleanup-qualification/provider/close.mjs
+  disable:
+    needs: qualify
+    if: >-
+      always() && github.repository == 'jacoriejay-afk/Hoopcheck' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
+      inputs.scope == 'synthetic-test-only'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Disable qualification workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/actions/workflows/private-media-qualification.yml"
+          gh api --method PUT "$endpoint/disable"
+          gh api "$endpoint" | jq -e '.state == "disabled_manually"' >/dev/null
