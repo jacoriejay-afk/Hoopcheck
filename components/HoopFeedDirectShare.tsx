@@ -4,6 +4,8 @@ import {createClient} from "@supabase/supabase-js";
 import {supabaseUrl,supabaseKey} from "../lib/supabase";
 import {verified,assertCurrentScope} from "../lib/verified-scope";
 import {HoopIcon} from "./HoopCheckUI";
+import {followAccountsEnabled} from "../lib/follow-account-web-contract";
+import {eligibleShareConnection} from "../lib/hoopfeed/share-connection";
 const uuid=(v:unknown):v is string=>typeof v==="string"&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 type Choice={id:string;label:string;role?:string};
 export default function HoopFeedDirectShare({owner,postId,onClose,onPost}:{owner:string;postId?:string;onClose:()=>void;onPost:(id:string)=>void}){
@@ -24,7 +26,7 @@ export default function HoopFeedDirectShare({owner,postId,onClose,onPost}:{owner
      const list=new Map<string,Choice>();
      for(const raw of result.data as unknown[]){
        if(!raw||typeof raw!=="object")continue;const r=raw as Record<string,unknown>;
-       if(postId){if(!uuid(r.id)||r.id===owner||r.target_id!==r.id||!["player","fan"].includes(String(r.target_type)))continue;list.set(r.id,{id:r.id,label:typeof r.display_name==="string"&&r.display_name.trim()?r.display_name:"HoopCheck member",role:String(r.target_type)});}
+       if(postId){if(!uuid(r.id)||!eligibleShareConnection(r,owner,followAccountsEnabled))continue;list.set(r.id,{id:r.id,label:typeof r.display_name==="string"&&r.display_name.trim()?r.display_name:"HoopCheck member",role:followAccountsEnabled?String(r.account_type):String(r.target_type)});}
        else if(r.recipient_id===owner&&uuid(r.post_id)){list.set(r.post_id,{id:r.post_id,label:"Shared HoopFeed post"});}
      }
      setRows([...list.values()]);setStatus(list.size?"":postId?"No eligible connections found.":"No accessible shared posts.");
