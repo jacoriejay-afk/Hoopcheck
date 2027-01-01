@@ -20,7 +20,7 @@ BEGIN
  IF NOT EXISTS(SELECT FROM hoopcheck_export_private.policy WHERE singleton AND scope_version='owned-records-v5-comment-checks'
    AND (enabled OR (NOT enabled AND fenced_test)))
  OR NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_export_private.work_one()')
-   AND md5(prosrc)='99dc5c74a4d0500c5a6bdc5c7b8830fd' AND prosecdef
+   AND md5(prosrc)='92764299e9e4c8c5dce07060c5086826' AND prosecdef
    AND pg_get_userbyid(proowner)='postgres' AND proconfig=ARRAY['search_path=""'])
  OR NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('public.account_export_job(text,uuid,bigint)')
    AND md5(prosrc)='822550b4020f83483bc780fe041bd401' AND NOT prosecdef
