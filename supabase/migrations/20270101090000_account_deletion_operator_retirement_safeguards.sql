@@ -392,7 +392,7 @@ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=''
 AS $approve$
 DECLARE
   actor uuid;
-  owner_id uuid;
+  v_owner_id uuid;
   status_value text;
   scheduled_at timestamptz;
   existing_step integer;
@@ -404,15 +404,15 @@ BEGIN
   actor := hoopcheck_deletion_private.current_deletion_operator();
   IF actor IS NULL OR p_request IS NULL THEN RETURN false; END IF;
 
-  SELECT r.user_id INTO owner_id
+  SELECT r.user_id INTO v_owner_id
   FROM public.account_deletion_requests r WHERE r.id=p_request;
-  IF NOT FOUND OR owner_id IS NULL THEN RETURN false; END IF;
-  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(owner_id::text,17001));
+  IF NOT FOUND OR v_owner_id IS NULL THEN RETURN false; END IF;
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_owner_id::text,17001));
 
   SELECT r.status,r.scheduled_for
     INTO status_value,scheduled_at
   FROM public.account_deletion_requests r
-  WHERE r.id=p_request AND r.user_id=owner_id
+  WHERE r.id=p_request AND r.user_id=v_owner_id
   FOR UPDATE;
   IF NOT FOUND OR status_value IS DISTINCT FROM 'pending'
     OR scheduled_at IS NULL OR scheduled_at>pg_catalog.clock_timestamp()
@@ -422,7 +422,7 @@ BEGIN
       SELECT 1 FROM hoopcheck_deletion_private.worker_config c
       WHERE c.singleton AND c.policy_version='hoopcheck-deletion-v1-owner-approved'
     )
-    OR NOT coalesce(hoopcheck_deletion_private.zero_financial_subject_clear(owner_id),false)
+    OR NOT coalesce(hoopcheck_deletion_private.zero_financial_subject_clear(v_owner_id),false)
   THEN RETURN false; END IF;
 
   SELECT w.next_step,w.fence,w.lease_until,w.approved_by,w.approval_scope
@@ -553,7 +553,7 @@ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=''
 AS $retire$
 DECLARE
   actor uuid;
-  owner_id uuid;
+  v_owner_id uuid;
   request_status text;
   completed_at_value timestamptz;
   version text;
@@ -578,17 +578,17 @@ BEGIN
   actor := hoopcheck_deletion_private.current_deletion_operator();
   IF actor IS NULL OR p_request IS NULL THEN RETURN false; END IF;
 
-  SELECT r.user_id INTO owner_id
+  SELECT r.user_id INTO v_owner_id
   FROM public.account_deletion_requests r WHERE r.id=p_request;
-  IF NOT FOUND OR owner_id IS NULL THEN RETURN false; END IF;
-  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(owner_id::text,17001));
+  IF NOT FOUND OR v_owner_id IS NULL THEN RETURN false; END IF;
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_owner_id::text,17001));
 
   SELECT r.status,r.completed_at,w.policy_version,f.frozen_at
     INTO request_status,completed_at_value,version,freeze_at
   FROM public.account_deletion_requests r
   JOIN hoopcheck_deletion_private.worker_state w ON w.request_id=r.id
   JOIN hoopcheck_deletion_private.frozen_accounts f ON f.request_id=r.id AND f.owner_id=r.user_id
-  WHERE r.id=p_request AND r.user_id=owner_id
+  WHERE r.id=p_request AND r.user_id=v_owner_id
   FOR UPDATE OF r,w,f;
   IF NOT FOUND OR request_status IS DISTINCT FROM 'completed'
     OR completed_at_value IS NULL OR NOT pg_catalog.isfinite(completed_at_value)
@@ -634,16 +634,16 @@ BEGIN
       WHERE a.request_id=p_request AND a.policy_version=version
         AND a.producer_coverage_sha256=coverage_sha
     )
-    OR NOT coalesce(hoopcheck_deletion_private.zero_financial_subject_clear(owner_id),false)
-    OR NOT coalesce(hoopcheck_deletion_private.known_shared_cascade_clear(owner_id),false)
-    OR NOT coalesce(hoopcheck_deletion_private.volume01_reward_owner_rows_absent(owner_id),false)
-    OR EXISTS (SELECT 1 FROM auth.users u WHERE u.id=owner_id)
-    OR EXISTS (SELECT 1 FROM auth.sessions s WHERE s.user_id=owner_id)
-    OR EXISTS (SELECT 1 FROM auth.refresh_tokens t WHERE t.user_id=owner_id::text)
-    OR EXISTS (SELECT 1 FROM auth.identities i WHERE i.user_id=owner_id)
-    OR EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=owner_id)
+    OR NOT coalesce(hoopcheck_deletion_private.zero_financial_subject_clear(v_owner_id),false)
+    OR NOT coalesce(hoopcheck_deletion_private.known_shared_cascade_clear(v_owner_id),false)
+    OR NOT coalesce(hoopcheck_deletion_private.volume01_reward_owner_rows_absent(v_owner_id),false)
+    OR EXISTS (SELECT 1 FROM auth.users u WHERE u.id=v_owner_id)
+    OR EXISTS (SELECT 1 FROM auth.sessions s WHERE s.user_id=v_owner_id)
+    OR EXISTS (SELECT 1 FROM auth.refresh_tokens t WHERE t.user_id=v_owner_id::text)
+    OR EXISTS (SELECT 1 FROM auth.identities i WHERE i.user_id=v_owner_id)
+    OR EXISTS (SELECT 1 FROM public.profiles p WHERE p.id=v_owner_id)
     OR EXISTS (SELECT 1 FROM hoopcheck_deletion_private.dm_media_cleanup_paths d
-      WHERE d.request_id=p_request OR d.owner_id=owner_id)
+      WHERE d.request_id=p_request OR d.owner_id=v_owner_id)
   THEN RETURN false; END IF;
 
   IF EXISTS (
@@ -678,9 +678,9 @@ BEGIN
   DELETE FROM hoopcheck_deletion_private.worker_receipts v WHERE v.request_id=p_request;
   DELETE FROM hoopcheck_deletion_private.completion_delivery d WHERE d.request_id=p_request;
   DELETE FROM hoopcheck_deletion_private.frozen_accounts f
-    WHERE f.request_id=p_request AND f.owner_id=owner_id;
+    WHERE f.request_id=p_request AND f.owner_id=v_owner_id;
   DELETE FROM hoopcheck_deletion_private.worker_state w WHERE w.request_id=p_request;
-  DELETE FROM public.account_deletion_requests r WHERE r.id=p_request AND r.user_id=owner_id;
+  DELETE FROM public.account_deletion_requests r WHERE r.id=p_request AND r.user_id=v_owner_id;
   GET DIAGNOSTICS deleted_count = ROW_COUNT;
   IF deleted_count<>1 THEN
     RAISE EXCEPTION 'Ordinary account deletion retirement lost its locked request'
