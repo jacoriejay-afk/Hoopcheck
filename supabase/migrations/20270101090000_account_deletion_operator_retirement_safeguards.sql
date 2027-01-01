@@ -25,6 +25,9 @@ BEGIN
     OR to_regprocedure('hoopcheck_deletion_private.zero_financial_subject_clear(uuid)') IS NULL
     OR to_regclass('public.admin_roles') IS NULL
     OR to_regprocedure('hoopcheck_deletion_private.known_shared_cascade_clear(uuid)') IS NULL
+    OR NOT EXISTS (SELECT 1 FROM hoopcheck_deletion_private.worker_config c WHERE c.singleton AND NOT c.worker_enabled)
+    OR (to_regclass('hoopcheck_deletion_private.config') IS NOT NULL
+        AND EXISTS (SELECT 1 FROM hoopcheck_deletion_private.config c WHERE c.singleton AND c.request_enabled))
   THEN
     RAISE EXCEPTION 'Deletion operator retirement prerequisites are unavailable';
   END IF;
@@ -112,7 +115,7 @@ $approval_constraint$;
 -- current admin role and AAL2 where that operator has verified MFA.
 CREATE OR REPLACE FUNCTION hoopcheck_deletion_private.current_deletion_operator()
 RETURNS uuid
-LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=''
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=''
 AS $operator$
 DECLARE
   actor uuid := auth.uid();
