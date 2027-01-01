@@ -160,7 +160,7 @@ export async function readProfileFeedPage(client: SupabaseClient, viewerId: stri
 
 const FOLLOWING_LIMIT = 500;
 const AUTHORS_PER_QUERY = 80;
-const followingTypes = ["player", "fan"] as const;
+const legacyFollowingTypes = ["player", "fan"] as const;
 
 // Postgres timestamps can have sub-millisecond precision. Preserve it when
 // merging bounded query batches so the next page uses the exact server cursor.
@@ -172,8 +172,9 @@ function compareRecentFeedPosts(a: FeedPost, b: FeedPost) {
 }
 
 /** Read the owner's person follows and their already-readable posts. No generic-feed fallback. */
-export async function readFollowingFeedPage(client: SupabaseClient, userId: string, cursor?: FeedCursor, now = new Date(), cancel?:AbortSignal) {
+export async function readFollowingFeedPage(client: SupabaseClient, userId: string, cursor?: FeedCursor, now = new Date(), cancel?:AbortSignal, allowAccounts=process.env.EXPO_PUBLIC_HOOPCHECK_FOLLOW_REQUESTS_ENABLED==="true") {
   if (!uuid.test(userId) || (cursor && !validCursor(cursor))) throw Error("Invalid following request");
+  const followingTypes: readonly string[] = allowAccounts ? [...legacyFollowingTypes, "account"] : legacyFollowingTypes;
   return withFeedReadSession(client, userId, async (header, signal) => {
     const followResult = await client.from("follow_relationships").select("follower_id,target_type,target_id")
       .eq("follower_id", userId).in("target_type", [...followingTypes]).limit(FOLLOWING_LIMIT + 1)

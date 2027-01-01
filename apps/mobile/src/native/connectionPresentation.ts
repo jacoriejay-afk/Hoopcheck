@@ -6,8 +6,10 @@ export function visibleConnections(input: unknown, accountType: string, canonica
   if (!Array.isArray(input)) throw new Error("Connections unavailable");
   return input.filter((row): row is PublicConnection => Boolean(row && typeof row === "object" && typeof row.target_id === "string" && uuid.test(row.target_id) && ["team", "fan", "player"].includes(row.target_type) && (accountType !== "fan" || ["team", "fan"].includes(row.target_type)))).map(row => ({ target_type: row.target_type, target_id: row.target_id, id: typeof row.id === "string" && uuid.test(row.id) ? row.id : null, display_name: typeof row.display_name === "string" ? row.display_name.slice(0, 200) : null, account_type: typeof row.account_type === "string" ? row.account_type : null }));
 }
-export function connectionPath(row: PublicConnection, viewerType: string): string | null {
+export function connectionPath(row: PublicConnection, viewerType: string, peopleEnabled=false): string | null {
   if (row.target_type === "team") return `/teams/${row.target_id}`;
+  // The People card reauthorizes its destination and exposes no richer role-specific data.
+  if (peopleEnabled && ["fan","player","account"].includes(row.target_type) && ["player","fan","coach","agent","scout","manager","club_admin"].includes(row.account_type ?? "") && uuid.test(row.id || row.target_id)) return `/people/${row.id || row.target_id}`;
   if (row.target_type === "fan") return `/fans/${row.id || row.target_id}`;
   if (["player","coach","agent","scout","manager","club_admin"].includes(viewerType) && row.target_type === "player" && row.account_type === "player") return `/players/${row.id || row.target_id}`;
   return null;
@@ -48,7 +50,7 @@ function canonicalConnections(input:unknown,viewerType:string,owner?:string):Pub
   if(!owner&&row.target_type==="team"){if(!seen.has("team:"+row.target_id)){seen.add("team:"+row.target_id);result.push({target_type:"team",target_id:row.target_id,id:null,account_type:null,display_name:typeof row.display_name==="string"?row.display_name.slice(0,200):null});}continue;}
   if(!["player","fan","account"].includes(row.target_type)||typeof row.id!=="string"||!uuid.test(row.id)||(owner?row.target_id!==owner||row.id===owner:row.id!==row.target_id))continue;
   const role=row.account_type;
-  const type=role==="fan"?"fan":role==="player"&&["player","coach","agent","scout","manager","club_admin"].includes(viewerType)?"player":["coach","agent","scout","manager","club_admin"].includes(role)?"account":null;
+  const type=role==="fan"?"fan":role==="player"&&["player","coach","agent","scout","manager","club_admin"].includes(viewerType)?"player":["player","coach","agent","scout","manager","club_admin"].includes(role)?"account":null;
   if(!type||seen.has(row.id))continue;seen.add(row.id);
   result.push({target_type:type,target_id:row.id,id:row.id,account_type:role,display_name:typeof row.display_name==="string"?row.display_name.slice(0,200):null});
  }return result;

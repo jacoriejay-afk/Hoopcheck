@@ -52,3 +52,5 @@ test("canonical own graph accepts actual account roles, deduplicates historical 
  assert.equal(followers.length,1);
  assert.equal(followers[0].target_id,other);
 });
+
+test("canonical graph shows a fan's actual player connection without opening restricted research",()=>{const player={...row("player"),id,target_id:id};const rows=visibleConnections([player],"fan",true);assert.equal(rows.length,1);assert.equal(rows[0].target_type,"account");assert.equal(connectionPath(rows[0],"fan"),null);assert.equal(connectionPath(rows[0],"fan",true),`/people/${id}`);assert.equal(connectionPath({...rows[0],account_type:"unknown"},"fan",true),null);assert.equal(connectionPath(row("team"),"fan",true),`/teams/${id}`);});
