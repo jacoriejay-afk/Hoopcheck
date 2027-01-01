@@ -137,7 +137,7 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   const originReviewRequired=photos.some(photo=>Boolean(photo.originHint))&&!readFeedDisclosure(caption);
   async function publishCameraStory(){
     const photo=photos[0];
-    if(!photoStoriesEnabled||!cameraPhoto||!canPublish||!enabled||!photo||photos.length!==1||working.current||unconfirmed||storyUnconfirmed||storyPublished||publicationBlocked||cameraFeedPublished||originReviewRequired)return;
+    if(!photoStoriesEnabled||!cameraPhoto||!canPublish||!enabled||!photo||photos.length!==1||working.current||unconfirmed||storyUnconfirmed||storyPublished||publicationBlocked||originReviewRequired||cameraFeedPublished)return;
     const epoch=generation.current,revision=captureScope.current.revision;
     const audience:StoryAudience=communityPhotoStoriesEnabled?storyAudience:"followers";
     const sameOwner=()=>epoch===generation.current&&captureScope.current.userId===userId;
