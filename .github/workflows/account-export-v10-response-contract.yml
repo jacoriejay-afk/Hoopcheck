@@ -4,17 +4,32 @@ on:
     paths:
       - 'ops/account-export-v10-qualification/**'
       - '.github/workflows/account-export-v10-response-contract.yml'
+      - 'supabase/candidates/account_export_v10_signed_qualification_review_only.sql'
   push:
     branches: [main]
     paths:
       - 'ops/account-export-v10-qualification/**'
       - '.github/workflows/account-export-v10-response-contract.yml'
+      - 'supabase/candidates/account_export_v10_signed_qualification_review_only.sql'
 permissions:
   contents: read
 jobs:
   response-contract:
     runs-on: ubuntu-latest
     timeout-minutes: 3
+    services:
+      postgres:
+        image: docker.io/library/postgres@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
+        env:
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,3 +38,12 @@ jobs:
         with:
           node-version: 22
       - run: node --test ops/account-export-v10-qualification/http-response.test.mjs
+      - name: Verify the actual binding predicate on synthetic PostgreSQL rows
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: fixture-only
+          PGDATABASE: fixture
+        run: |
+          set -o pipefail
+          node ops/account-export-v10-qualification/broker-binding-fixture.mjs | psql -X -v ON_ERROR_STOP=1
