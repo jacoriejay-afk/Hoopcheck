@@ -1,8 +1,10 @@
 // REVIEW ONLY; one protected Test-only V10 run. No production calls or logs of data/tokens.
-import {randomBytes,createHmac} from "node:crypto";
+import {randomBytes} from "node:crypto";
 import {keyContract,REF,ORIGIN} from "../account-export-v5-qualification/admission.mjs";
+import {factorCredentials,totp,totpWaitMs} from "./mfa.mjs";
 const e=process.env,scope="owned-records-v10-private-chat",uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
-const must=x=>{if(!x)throw Error("Exact V10 qualification held")};
+let safeStatus="none",safeFailure="none";
+const must=x=>{if(!x){if(safeFailure==="none")safeFailure="guard";throw Error("Exact V10 qualification held")}};
 const permit=e.V10_QUALIFICATION_PERMIT,run=Number(e.GITHUB_RUN_ID),revision=e.GITHUB_SHA,svc=e.ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY,anon=e.V10_QUALIFICATION_ANON_KEY;
 must(e.GITHUB_REPOSITORY_ID==="1398296057"&&e.GITHUB_ACTOR_ID==="336123767"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1"&&e.GITHUB_REF==="refs/heads/main"&&Number.isSafeInteger(run)&&run>0&&/^[0-9a-f]{40}$/.test(revision??"")&&uuid.test(permit??"")&&e.V10_QUALIFICATION_ENABLED==="true"&&e.V10_QUALIFICATION_PROJECT_REF===REF&&e.NEXT_PUBLIC_SUPABASE_URL===ORIGIN);
 must(["V10_ORDINARY_RUN_FLAG","V10_MEDIA_FLAG","V10_V5_FLAG","ACCOUNT_DELETION_PRIVATE_SERVICE_ROLE_KEY","STRIPE_SECRET_KEY","APPLE_IAP_PRIVATE_KEY","MUX_TOKEN_ID","MUX_TOKEN_SECRET"].every(k=>!e[k]));
@@ -14,13 +16,9 @@ function claims(token,a,aal){
  must(typeof token==="string");const c=JSON.parse(Buffer.from(token.split(".")[1],"base64url"));
  must(c.sub===a.id&&c.role==="authenticated"&&c.aal===aal&&c.is_anonymous!==true&&!c.client_id&&uuid.test(c.session_id??""));a.session=c.session_id;a.token=token;
 }
-function totp(secret){
- must(typeof secret==="string"&&/^[A-Z2-7]{16,128}$/i.test(secret));
- const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZ234567",bytes=[];let acc=0,bits=0;
- for(const c of secret.toUpperCase()){acc=(acc<<5)|alphabet.indexOf(c);bits+=5;if(bits>=8){bits-=8;bytes.push((acc>>bits)&255);}}
- const counter=Buffer.alloc(8);counter.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));
- const h=createHmac("sha1",Buffer.from(bytes)).update(counter).digest(),off=h[19]&15;
- return String((h.readUInt32BE(off)&0x7fffffff)%1000000).padStart(6,"0");
+async function waitForTotpWindow(){
+ const delay=totpWaitMs(Date.now(),8000);
+ if(delay>0) await new Promise(resolve=>setTimeout(resolve,delay));
 }
 async function call(path,{method="POST",actor=null,admin=false,body,allowDeny=false,max=1048576}={}){
  const u=new URL(path,ORIGIN);
@@ -35,10 +33,13 @@ async function call(path,{method="POST",actor=null,admin=false,body,allowDeny=fa
  ||(!admin&&method==="POST"&&u.pathname==="/rest/v1/rpc/account_export_job_v10"&&job&&body.p_job===job&&body.p_supported_scope===scope&&(actor?.slot==="owner"||body.p_action==="status"));
  must(allowed);
  const headers={apikey:admin?svc:anon,Authorization:"Bearer "+(admin?svc:actor?.token??anon),Accept:"application/json"};
- const response=await fetch(u,{method,headers:{...headers,...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(15000)});
+ let response;
+ try{response=await fetch(u,{method,headers:{...headers,...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(15000)});}
+ catch{safeFailure="transport";throw Error("Exact V10 request held");}
  must(!response.redirected&&response.url===u.href);
+ safeStatus=String(response.status);
  if(allowDeny){must(!response.ok&&(actor?.slot==="observer"?response.status===403:[401,403].includes(response.status)));}
- else must(response.ok);
+ else if(!response.ok){safeFailure="http";throw Error("Exact V10 request held");}
  if(response.status===204)return null;
  const reader=response.body?.getReader();must(reader);const chunks=[];let bytes=0;
  try{while(true){const n=await reader.read();if(n.done)break;must((bytes+=n.value.byteLength)<=max);chunks.push(Buffer.from(n.value));}}finally{await reader.cancel().catch(()=>{});}
@@ -51,16 +52,23 @@ async function broker(action){
  return call("/rest/v1/rpc/account_export_v10_qualification_once",{admin:true,body:b});
 }
 async function actorSetup(a){
- stage="synthetic "+a.slot;
+ stage="synthetic "+a.slot+" create";
  let password=randomBytes(32).toString("base64url")+"!Aa1";
  const created=await call("/auth/v1/admin/users",{admin:true,body:{email:email(a),password,email_confirm:true,app_metadata:{hc_v10_fixture_permit:permit,hc_v10_fixture_slot:a.slot}}});
  const u=created?.user??created;must(uuid.test(u?.id??"")&&u.email===email(a));a.id=u.id;
+ stage="synthetic "+a.slot+" password sign-in";
  const logged=await call("/auth/v1/token?grant_type=password",{body:{email:email(a),password}});password=null;must(logged.user?.id===a.id);claims(logged.access_token,a,"aal1");
- const factor=await call("/auth/v1/factors",{actor:a,max:524288,body:{factor_type:"totp",friendly_name:"V10 isolated fixture"}});
- must(uuid.test(factor?.id??""));a.factor=factor.id;
- if(Date.now()%30000>27000)await new Promise(resolve=>setTimeout(resolve,31000-Date.now()%30000));
+ stage="synthetic "+a.slot+" MFA enrollment";
+ const enrollment=await call("/auth/v1/factors",{actor:a,max:524288,body:{factor_type:"totp",friendly_name:"V10 isolated fixture"}});
+ stage="synthetic "+a.slot+" MFA enrollment response";
+ const factor=factorCredentials(enrollment);a.factor=factor.id;
+ stage="synthetic "+a.slot+" MFA challenge";
+ await waitForTotpWindow();
  const start=await call("/auth/v1/factors/"+a.factor+"/challenge",{actor:a,body:{}});must(uuid.test(start?.id??""));
- const verified=await call("/auth/v1/factors/"+a.factor+"/verify",{actor:a,body:{challenge_id:start.id,code:totp(factor.totp?.secret)}});claims(verified.access_token,a,"aal2");
+ stage="synthetic "+a.slot+" MFA verification";
+ await waitForTotpWindow();
+ const verified=await call("/auth/v1/factors/"+a.factor+"/verify",{actor:a,body:{challenge_id:start.id,code:totp(factor.secret)}});claims(verified.access_token,a,"aal2");
+ stage="synthetic "+a.slot+" signed-session readback";
  const current=await call("/auth/v1/user",{actor:a,method:"GET"});must((current?.user??current)?.id===a.id);
 }
 const rpc=(actor,action,after=0,allowDeny=false)=>call("/rest/v1/rpc/account_export_job_v10",{actor,body:{p_action:action,p_job:job,p_after:after,p_supported_scope:scope},allowDeny});
@@ -101,7 +109,7 @@ async function main(){
  }catch{
   if(reserved&&!disarmed){try{await broker("disarm")}catch{}}
   try{await cleanup()}catch{}
-  console.error("HOLD V10 qualification at "+stage+"; independently verify disarm, actors and permit; no retry; no secrets or payload logged.");process.exitCode=1;
+  console.error("HOLD V10 qualification at "+stage+" ("+safeFailure+", HTTP "+safeStatus+"); independently verify disarm, actors and permit; no retry; no secrets or payload logged.");process.exitCode=1;
  }
 }
 await main();
