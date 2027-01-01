@@ -74,7 +74,7 @@ CREATE TRIGGER v10_qualification_job_guard BEFORE INSERT ON hoopcheck_export_pri
 
 CREATE FUNCTION public.account_export_v10_qualification_once(p_permit uuid,p_run bigint,p_revision text,p_action text,p_owner uuid DEFAULT NULL,p_owner_session uuid DEFAULT NULL,p_observer uuid DEFAULT NULL,p_observer_session uuid DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
-DECLARE p hoopcheck_v10_qualification_private.permit%ROWTYPE; j hoopcheck_export_private.jobs%ROWTYPE; outcome text; v record;
+DECLARE p hoopcheck_v10_qualification_private.permit%ROWTYPE; j hoopcheck_export_private.jobs%ROWTYPE; outcome text;
 BEGIN
  IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role' OR p_action NOT IN('reserve','bind','work','disarm','finish') THEN RAISE EXCEPTION 'Qualification held' USING ERRCODE='42501'; END IF;
  LOCK TABLE hoopcheck_export_private.private_chat_v10_policy IN SHARE ROW EXCLUSIVE MODE NOWAIT;
@@ -109,10 +109,10 @@ BEGIN
   OR EXISTS(SELECT FROM public.profiles WHERE id IN(p_owner,p_observer))
   OR EXISTS(SELECT FROM public.admin_roles WHERE user_id IN(p_owner,p_observer))
   OR EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts WHERE owner_id IN(p_owner,p_observer))
-  OR EXISTS(SELECT FROM (VALUES(p_owner,p_owner_session,'owner'),(p_observer,p_observer_session,'observer')) v(o,sid,slot) WHERE NOT EXISTS(
-   SELECT FROM auth.users u JOIN auth.sessions s ON s.user_id=u.id AND s.id=v.sid WHERE u.id=v.o
-   AND u.email='export-v10-'||p.id::text||'-'||v.slot||'@example.invalid' AND u.email_confirmed_at IS NOT NULL
-   AND u.raw_app_meta_data->>'hc_v10_fixture_permit'=p.id::text AND u.raw_app_meta_data->>'hc_v10_fixture_slot'=v.slot
+  OR EXISTS(SELECT FROM (VALUES(p_owner,p_owner_session,'owner'),(p_observer,p_observer_session,'observer')) fixture_actor(o,sid,slot) WHERE NOT EXISTS(
+   SELECT FROM auth.users u JOIN auth.sessions s ON s.user_id=u.id AND s.id=fixture_actor.sid WHERE u.id=fixture_actor.o
+   AND u.email='export-v10-'||p.id::text||'-'||fixture_actor.slot||'@example.invalid' AND u.email_confirmed_at IS NOT NULL
+   AND u.raw_app_meta_data->>'hc_v10_fixture_permit'=p.id::text AND u.raw_app_meta_data->>'hc_v10_fixture_slot'=fixture_actor.slot
    AND u.role='authenticated' AND NOT coalesce(u.is_anonymous,false) AND s.aal::text='aal2' AND (s.not_after IS NULL OR s.not_after>clock_timestamp()) AND s.oauth_client_id IS NULL))
   THEN RAISE EXCEPTION 'Exact signed synthetic actors held'; END IF;
   INSERT INTO public.profiles(id,display_name,account_type,profile_visibility,moderation_status) VALUES(p_owner,'V10-SYNTHETIC-OWNER','fan','private','normal'),(p_observer,'V10-SYNTHETIC-OBSERVER','fan','private','normal');
