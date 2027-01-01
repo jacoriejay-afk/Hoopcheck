@@ -6,10 +6,21 @@ SET LOCAL lock_timeout='4s';
 SET LOCAL statement_timeout='20s';
 LOCK TABLE hoopcheck_export_private.policy IN ACCESS EXCLUSIVE MODE;
 DO $guard$
+DECLARE fenced_test boolean:=false;
 BEGIN
- IF NOT EXISTS(SELECT FROM hoopcheck_export_private.policy WHERE singleton AND enabled AND scope_version='owned-records-v5-comment-checks')
+ IF to_regclass('hoopcheck_v9_qualification_private.scheduler_fence') IS NOT NULL
+ OR to_regclass('hoopcheck_v9_qualification_private.permits') IS NOT NULL THEN
+  IF to_regclass('hoopcheck_v9_qualification_private.scheduler_fence') IS NULL
+  OR to_regclass('hoopcheck_v9_qualification_private.permits') IS NULL THEN
+   RAISE EXCEPTION 'Private chat export Test fence incomplete';
+  END IF;
+  EXECUTE 'SELECT EXISTS(SELECT FROM hoopcheck_v9_qualification_private.scheduler_fence WHERE singleton AND state=''released'') AND NOT EXISTS(SELECT FROM hoopcheck_v9_qualification_private.permits WHERE state<>''sealed'')'
+   INTO fenced_test;
+ END IF;
+ IF NOT EXISTS(SELECT FROM hoopcheck_export_private.policy WHERE singleton AND scope_version='owned-records-v5-comment-checks'
+   AND (enabled OR (NOT enabled AND fenced_test)))
  OR NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_export_private.work_one()')
-   AND md5(prosrc)='aac2063cbc68aec548d3c74aee392de5' AND prosecdef
+   AND md5(prosrc)='99dc5c74a4d0500c5a6bdc5c7b8830fd' AND prosecdef
    AND pg_get_userbyid(proowner)='postgres' AND proconfig=ARRAY['search_path=""'])
  OR NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('public.account_export_job(text,uuid,bigint)')
    AND md5(prosrc)='822550b4020f83483bc780fe041bd401' AND NOT prosecdef
@@ -29,18 +40,7 @@ INSERT INTO hoopcheck_export_private.private_chat_v10_policy VALUES(true,false);
 ALTER TABLE hoopcheck_export_private.private_chat_v10_policy ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON hoopcheck_export_private.private_chat_v10_policy FROM PUBLIC,anon,authenticated,service_role;
 
--- Allow the staged worker to process V10 independently of the V5 policy.
--- Lock the switch while publishing a V10 snapshot so revocation serializes.
-DO $worker$
-DECLARE definition text; needle text:='IF j.scope_version IS DISTINCT FROM pol.scope_version';
-BEGIN
- SELECT pg_get_functiondef('hoopcheck_export_private.work_one()'::regprocedure) INTO definition;
- IF length(definition)-length(replace(definition,needle,''))<>length(needle)
- THEN RAISE EXCEPTION 'Unexpected worker condition'; END IF;
- definition:=replace(definition,needle,needle ||
-  ' AND NOT (j.scope_version=''owned-records-v10-private-chat'' AND EXISTS(SELECT FROM hoopcheck_export_private.private_chat_v10_policy WHERE singleton AND enabled FOR SHARE))');
- EXECUTE definition;
-END $worker$;
+-- Worker already enforces the separately locked V10 gate and Test fence.
 
 -- Legacy clients can only receive their original scope. Any changes made by
 -- owner_action before a scope mismatch are rolled back with the exception.
@@ -65,9 +65,11 @@ BEGIN
  THEN RAISE EXCEPTION 'Invalid export action'; END IF;
  uid:=hoopcheck_export_private.verified_owner();
  SELECT * INTO STRICT pol FROM hoopcheck_export_private.policy WHERE singleton FOR SHARE;
- IF NOT pol.enabled OR pol.scope_version IS DISTINCT FROM 'owned-records-v5-comment-checks'
+ IF pol.scope_version IS DISTINCT FROM 'owned-records-v5-comment-checks'
  THEN RAISE EXCEPTION 'Export disabled' USING ERRCODE='42501'; END IF;
  SELECT enabled INTO v10_on FROM hoopcheck_export_private.private_chat_v10_policy WHERE singleton FOR SHARE;
+ IF NOT pol.enabled AND v10_on IS NOT TRUE
+ THEN RAISE EXCEPTION 'Export disabled' USING ERRCODE='42501'; END IF;
  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(uid::text,771));
  IF hoopcheck_export_private.verified_owner() IS DISTINCT FROM uid
  THEN RAISE EXCEPTION 'Export unavailable' USING ERRCODE='42501'; END IF;
