@@ -27,7 +27,12 @@ BEGIN
    AND pg_get_userbyid(proowner)='postgres' AND proconfig=ARRAY['search_path=""'])
  OR NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_export_private.owner_action(text,uuid,bigint)')
    AND md5(prosrc)='81485c8022914260ed76c429b8cd5af1')
- OR to_regprocedure('hoopcheck_export_private.private_chat_v10_owned(text,uuid)') IS NULL
+ OR NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_export_private.account_records_v10_owned(text,uuid)')
+   AND md5(prosrc)='5ffa94c3b30fdb94c222852abf2f70ee' AND NOT prosecdef
+   AND pg_get_userbyid(proowner)='postgres' AND proconfig=ARRAY['search_path=""'])
+ OR NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_export_private.private_chat_v10_owned(text,uuid)')
+   AND md5(prosrc)='6d177368b7785ac24bd2df683035ce95' AND NOT prosecdef
+   AND pg_get_userbyid(proowner)='postgres' AND proconfig=ARRAY['search_path=""'])
  OR to_regclass('hoopcheck_export_private.private_chat_v10_policy') IS NOT NULL
  THEN RAISE EXCEPTION 'Private chat export admission baseline changed'; END IF;
 END $guard$;
