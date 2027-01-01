@@ -2,6 +2,10 @@ name: Account deletion completion retention PG17 fixture
 on:
   pull_request:
     paths:
+      - 'scripts/test-account-deletion-dm-concurrency-pg17.sh'
+      - 'scripts/test-account-deletion-confirmed-dm-path-retirement.mjs'
+      - 'supabase/candidates/account_deletion_confirmed_dm_path_retirement_review_only.sql'
+      - 'supabase/migrations/20261223130000_deletion_dm_media_cleanup_bridge.sql'
       - '.github/workflows/account-deletion-completion-retention-fixture.yml'
       - 'supabase/candidates/account_deletion_completion_receipt_retention_review_only.sql'
       - 'supabase/candidates/tests/account-deletion-completion-retention-pg17.sh'
@@ -104,6 +108,10 @@ jobs:
           node-version: 22
       - name: Rehearse synthetic interruption and incomplete finalization
         run: node --test supabase/candidates/tests/account-deletion-interruption-chain.test.mjs
+      - name: Rehearse DM retirement under concurrent writers in disposable PostgreSQL 17
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        run: bash scripts/test-account-deletion-dm-concurrency-pg17.sh
   signed-deletion-bearer:
     if: github.repository == 'jacoriejay-afk/Hoopcheck' && github.event_name == 'pull_request' && github.event.repository.private == false
     needs: isolated
