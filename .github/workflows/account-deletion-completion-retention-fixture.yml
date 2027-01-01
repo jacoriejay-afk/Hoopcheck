@@ -9,6 +9,8 @@ on:
       - 'lib/server/account-deletion-orchestrator.ts'
       - 'supabase/candidates/account_deletion_retirement_inventory_review_only.sql'
       - 'supabase/tests/account_deletion_retirement_inventory_isolated.sql'
+      - 'supabase/tests/account_deletion_operator_retirement_isolated.sql'
+      - 'supabase/migrations/20270101090000_account_deletion_operator_retirement_safeguards.sql'
       - 'scripts/test-account-deletion-retirement-inventory.mjs'
       - 'scripts/fixtures/export/deletion-bearer-acceptance.mjs'
       - 'supabase/candidates/appstore_deletion_account_freeze.sql'
@@ -56,6 +58,17 @@ jobs:
           docker cp supabase/candidates/account_deletion_retirement_inventory_review_only.sql "$FIXTURE_CONTAINER:/tmp/retirement/candidates/"
           docker cp supabase/tests/account_deletion_retirement_inventory_isolated.sql "$FIXTURE_CONTAINER:/tmp/retirement/tests/"
           docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_retirement_inventory_fixture -f /tmp/retirement/tests/account_deletion_retirement_inventory_isolated.sql
+      - name: Rehearse operator queue and atomic retirement safeguards in disposable PostgreSQL 17
+        env:
+          FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          docker exec "$FIXTURE_CONTAINER" mkdir -p /tmp/deletion_retirement/candidates /tmp/deletion_retirement/migrations /tmp/deletion_retirement/tests
+          docker exec "$FIXTURE_CONTAINER" createdb -U postgres hoopcheck_deletion_retirement_safeguards_fixture
+          docker cp supabase/candidates/appstore_deletion_worker_state.sql "$FIXTURE_CONTAINER:/tmp/deletion_retirement/candidates/"
+          docker cp supabase/migrations/20270101090000_account_deletion_operator_retirement_safeguards.sql "$FIXTURE_CONTAINER:/tmp/deletion_retirement/migrations/"
+          docker cp supabase/tests/account_deletion_operator_retirement_isolated.sql "$FIXTURE_CONTAINER:/tmp/deletion_retirement/tests/"
+          docker exec "$FIXTURE_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d hoopcheck_deletion_retirement_safeguards_fixture -f /tmp/deletion_retirement/tests/account_deletion_operator_retirement_isolated.sql
       - name: Moderation retention isolated test
         env:
           FIXTURE_CONTAINER: ${{ job.services.postgres.id }}
