@@ -57,3 +57,6 @@
 .arrow { grid-column: 2; grid-row: 1; color: var(--hc-accent-text); }
 .preview { font-size: .8rem; }
 .preview strong { color: var(--hc-foreground); }
+
+.membershipLink { justify-self: start; min-height: 44px; margin-block: .25rem; text-align: center; }
+.membershipLink:focus-visible { outline: 2px solid var(--hc-focus-ring); outline-offset: 3px; }

@@ -1,4 +1,4 @@
-import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
+import { guardNativeExternalAction, nativeRawCapabilityAllowed } from "../src/native/reviewRawEffects";
 import {useForegroundHomeResetProtection} from "../src/native/useForegroundHomeResetProtection";
 import { membershipAccessText } from "../../../lib/mobile-copy/membership-access-copy";
 import { accountStatusText, type AccountStatusKey } from "../../../lib/mobile-copy/account-status-copy";
@@ -11,6 +11,7 @@ import { nativeFeatureText } from "../src/native/featureCopy";
 import { MembershipExitFeedback } from "../components/MembershipExitFeedback";
 import { MembershipPreview } from "../components/MembershipPreview";
 import { RoleBundleWorkspace } from "../components/RoleBundleWorkspace";
+import { VOLUME01_MEMBERSHIP_COPY } from "../../../lib/rewards/volume01-membership-copy";
 import { Reveal } from "../components/Motion";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Linking, Platform, Pressable, ScrollView, View } from "react-native";
@@ -206,6 +207,7 @@ export default function MembershipScreen() {
       {apple&&membership?.provider==="manual"?<Text style={muted}>Your current access is granted by HoopCheck. Apple subscriptions lists purchases billed through Apple.</Text>:null}
       {membership?.provider === "stripe" ? <><Text style={muted}>Your membership is billed through Stripe.</Text><Button secondary onPress={() => router.push({ pathname: "/account/support", params: { topic: "billing" } })}>{ft("Get billing help")}</Button></> : null}
       </GlassCard>
+      {nativeRawCapabilityAllowed("first-party-api")?<View style={{gap:5}}><Text accessibilityRole="header" style={{color:theme.foreground,fontWeight:"700",fontSize:18}}>{VOLUME01_MEMBERSHIP_COPY.title}</Text><Text style={muted}>{VOLUME01_MEMBERSHIP_COPY.teaser}</Text><Text style={muted}>{VOLUME01_MEMBERSHIP_COPY.terms}</Text></View>:null}
       <MembershipPreview showPlanComparison />
       {!loading && scopedAccount && tier ? <RoleBundleWorkspace role={scopedAccount.user.accountType} tier={tier} owner={scopedAccount.user.id} /> : null}
       {(apple&&products.length>0||android&&playRows.length>0)&&<Text style={muted}>{billingDisclosure(language,"store")}</Text>}

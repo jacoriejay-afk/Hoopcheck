@@ -8,6 +8,8 @@ import { AppText as Text } from "./AppText";
 import { BrandHeading } from "./BrandHeading";
 import { GlassSurface } from "./GlassSurface";
 import { useEntryTheme } from "../src/theme";
+import { nativeRawCapabilityAllowed } from "../src/native/reviewRawEffects";
+import { VOLUME01_MEMBERSHIP_COPY } from "../../../lib/rewards/volume01-membership-copy";
 import { useEditorialType } from "../src/editorialType";
 import { useHaptics } from "../src/native/haptics";
 import { useNativeAccount } from "../src/native/useNativeAccount";
@@ -24,11 +26,16 @@ function useOwner(owner:string|null,active:boolean){
 }
 export function Volume01Shortcut({owner,active,iconOnly=false}:{owner:string;active:boolean;iconOnly?:boolean}){
  const router=useRouter(),theme=useEntryTheme(),haptic=useHaptics();
- const {state}=useOwner(owner,active);
- if(!volume01NativeEnabled||!active)return null;
- return <Pressable accessibilityRole="button" accessibilityLabel={state?`Volume 01 rewards, ${state.streak} day streak, ${state.points} points`:"Volume 01 rewards"} onPress={()=>{haptic("tab");router.push("/account/rewards");}} style={({pressed})=>({minHeight:44,minWidth:44,paddingHorizontal:iconOnly?3:12,paddingVertical:6,flexDirection:"row",alignItems:"center",justifyContent:iconOnly?"center":"space-between",gap:5,borderRadius:theme.radius.control,backgroundColor:iconOnly?"transparent":theme.surface,borderWidth:iconOnly?0:StyleSheet.hairlineWidth,borderColor:theme.border,opacity:pressed?.7:1})}>
-  <Ionicons name="flame" color={theme.accentText} size={22}/>
-  <Text style={{color:theme.accentText,fontWeight:"700",fontSize:iconOnly?13:15}}>{iconOnly?(state?.streak??""):(state?`VOL. 01 · TIP-OFF · ${state.points} HP`:"VOL. 01 · TIP-OFF")}</Text>
+ // Discovery is navigation only; isolated App Review and disabled reward reads remain fenced.
+ const ordinary=nativeRawCapabilityAllowed("first-party-api");
+ const {state}=useOwner(owner,active&&ordinary);
+ if(!ordinary||!active)return null;
+ return <Pressable accessibilityRole="link" testID="volume01-discovery" accessibilityLabel={state?`Volume 01 rewards, ${state.streak} day streak, ${state.points} points`:"Volume 01 Tip-Off, memberships and season details"} onPress={()=>{haptic("tab");router.push("/account/rewards");}} style={({pressed})=>({minHeight:44,minWidth:44,paddingHorizontal:iconOnly?3:12,paddingVertical:6,flexDirection:"row",alignItems:"center",justifyContent:iconOnly?"center":"space-between",gap:5,borderRadius:theme.radius.control,backgroundColor:iconOnly?"transparent":theme.surface,borderWidth:iconOnly?0:StyleSheet.hairlineWidth,borderColor:theme.border,opacity:pressed?.7:1})}>
+  <Ionicons accessible={false} name="flame" color={theme.accentText} size={22}/>
+  {iconOnly?<Text style={{color:theme.accentText,fontWeight:"700",fontSize:13}}>{state?.streak??"V1"}</Text>:<View style={{flex:1,minWidth:0,gap:2}}>
+   <Text style={{color:theme.accentText,fontWeight:"700",fontSize:15}}>{state?`VOL. 01 · TIP-OFF · ${state.points} HP`:"VOL. 01 · TIP-OFF"}</Text>
+   <Text style={{color:theme.muted,...theme.type.caption}}>Memberships &amp; season details</Text>
+  </View>}
   {!iconOnly&&<Ionicons name="chevron-forward" color={theme.muted} size={18}/>}
  </Pressable>;
 }
@@ -43,6 +50,22 @@ export function Volume01ProfileDisplay({viewer,profile,active,children}:{viewer:
  return label||color?<View style={{alignSelf:"flex-start",flexDirection:"row",alignItems:"center",gap:6,borderWidth:1,borderRadius:18,borderColor:color||theme.accentText,paddingHorizontal:9,paddingVertical:4}}>
   <Ionicons name="ribbon-outline" size={16} color={color||theme.accentText}/><Text style={{color:theme.foreground,fontWeight:"700",fontSize:12}}>VOL. 01 · {label||STYLES.find(s=>s.id===display?.style)?.label}</Text>
  </View>:null;
+}
+function Volume01MembershipOptions(){
+ const theme=useEntryTheme(),router=useRouter();
+ // Navigation cannot grant a membership or prepare a purchase.
+ if(!nativeRawCapabilityAllowed("first-party-api"))return null;
+ return <View style={{gap:7,paddingTop:10,borderTopWidth:StyleSheet.hairlineWidth,borderColor:theme.border}}>
+  <Text accessibilityRole="header" style={{color:theme.foreground,fontWeight:"700",fontSize:18}}>{VOLUME01_MEMBERSHIP_COPY.title}</Text>
+  <Text style={{color:theme.muted,...theme.type.body}}>{VOLUME01_MEMBERSHIP_COPY.pro}</Text>
+  <Text style={{color:theme.muted,...theme.type.body}}>{VOLUME01_MEMBERSHIP_COPY.premium}</Text>
+  <Text style={{color:theme.muted,...theme.type.caption}}>{VOLUME01_MEMBERSHIP_COPY.terms}</Text>
+  <Pressable testID="volume01-membership-options" accessibilityRole="link" onPress={()=>router.push("/membership")}
+    style={({pressed})=>({minHeight:44,justifyContent:"center",alignItems:"center",padding:theme.spacing.sm,borderRadius:theme.radius.control,
+      borderWidth:StyleSheet.hairlineWidth,borderColor:theme.accent,backgroundColor:theme.accentSurface,opacity:pressed?.7:1})}>
+   <Text style={{color:theme.accentText,fontWeight:"700",textAlign:"center"}}>{VOLUME01_MEMBERSHIP_COPY.action}</Text>
+  </Pressable>
+ </View>;
 }
 export function Volume01RewardsScreen(){
  const theme=useEntryTheme(),insets=useSafeAreaInsets(),router=useRouter(),haptic=useHaptics();
@@ -63,6 +86,7 @@ export function Volume01RewardsScreen(){
      <Pressable accessibilityRole="link" onPress={()=>router.replace("/sign-in")} style={{minHeight:44,justifyContent:"center"}}><Text style={{color:theme.accentText,fontWeight:"700"}}>Sign in to open your HoopPass</Text></Pressable>:<>
       <Text style={body}>Rewards could not be verified yet.</Text>{action("Try again")}
      </>}
+    <Volume01MembershipOptions/>
    </GlassSurface>
    <View style={card}>
     <Text accessibilityRole="header" style={heading}>How to earn HoopPoints</Text>
@@ -95,6 +119,7 @@ export function Volume01RewardsScreen(){
    {action(state.checkedIn?"Checked in today":"Daily check-in · +10 HP",{action:"checkin",value:null},state.checkedIn||state.status!=="active")}
    {action("Refresh earned activity",{action:"sync",value:null},state.status!=="active")}
    {error&&<Text accessibilityRole="alert" style={body}>Could not verify your change. Refresh and try again.</Text>}
+   <Volume01MembershipOptions/>
   </GlassSurface>
   <View style={card}><Text accessibilityRole="header" style={heading}>Weekly challenge</Text><Text style={body}>Check in on 5 days this volume week · +100 HP</Text><View accessibilityRole="progressbar" accessibilityValue={{min:0,max:5,now:Math.min(5,state.weekly)}} style={{height:7,borderRadius:4,backgroundColor:theme.chip,overflow:"hidden"}}><View style={{height:7,width:`${Math.min(100,state.weekly*20)}%`,backgroundColor:theme.accent}}/></View><Text style={body}>{Math.min(state.weekly,5)} / 5 check-ins</Text></View>
   <View style={card}><Text accessibilityRole="header" style={heading}>HoopPass · seasonal collection</Text>{MILESTONES.map(m=><View key={m.id} style={{flexDirection:"row",alignItems:"center",gap:9,paddingVertical:5}}><Ionicons name={state.unlocks.includes(m.id)?"ribbon":"lock-closed-outline"} size={24} color={state.unlocks.includes(m.id)?theme.accentText:theme.muted}/><View style={{flex:1}}><Text style={{color:theme.foreground,fontWeight:"700"}}>{m.days} days · {m.label}</Text><Text style={body}>{m.bonus}</Text></View>{state.unlocks.includes(m.id)&&action(state.badge===m.id?"Remove":"Display",{action:"badge",value:state.badge===m.id?null:m.id})}</View>)}

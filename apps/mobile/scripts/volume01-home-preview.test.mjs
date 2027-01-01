@@ -3,7 +3,7 @@ import test from "node:test";
 import {readFileSync} from "node:fs";
 const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
 
-test("Native Home removes planned release copy from signed-in Home and retains both gated rewards shortcuts",()=>{
+test("Native Home removes planned release copy from signed-in Home and retains both compact rewards discovery shortcuts",()=>{
  const dashboard=read("../app/dashboard.tsx");
  assert.doesNotMatch(dashboard,/Volume01HomePreview/);
  assert.match(dashboard,/currentAccount&&width>=400&&<Volume01Shortcut/);
@@ -27,4 +27,10 @@ test("the native destination shows the season details before rewards open",()=>{
  assert.ok(preview);
  for(const field of ["EARNING","MILESTONES","SHOP"]) assert.match(preview,new RegExp(`\\b${field}\\b`));
  assert.doesNotMatch(preview,/action:"(?:checkin|redeem|protect)"/);
+ assert.match(preview,/<Volume01MembershipOptions\/>/);
+ assert.match(screen,/useVolume01\(\{enabled:volume01NativeEnabled/);
+ assert.match(screen,/if\(!ordinary\|\|!active\)return null/);
+ assert.match(screen,/router\.push\("\/membership"\)/);
+ assert.match(screen,/if\(!nativeRawCapabilityAllowed\("first-party-api"\)\)return null/);
+ assert.match(read("../app/account.tsx"), /<Volume01Shortcut /);
 });
