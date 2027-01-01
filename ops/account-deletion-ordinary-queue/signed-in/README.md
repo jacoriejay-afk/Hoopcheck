@@ -88,3 +88,19 @@ If local validation fails after the atomic claim, the handler attempts to
 hold that exact claimed row using its operator, session, source and origin.
 An interrupted database connection can still leave a running permit. Independent
 recovery remains mandatory before any retry or handoff.
+
+## Offline assembly
+
+The pinned materializer reads the exact checked-out Git commit, verifies the
+reviewed blob hashes, and writes a new directory outside the checkout. It
+produces a web overlay, a separate Edge bundle, a rollback-only SQL review file,
+and a SHA-256 manifest. It never deploys, installs, contacts Test, or arms a
+permit. The web overlay requires the corresponding reviewed application base.
+
+Run `node ops/account-deletion-ordinary-queue/signed-in/materialize.mjs NEW_DIRECTORY REVIEWED_ORIGIN`.
+The origin must first be independently verified as the exact immutable,
+protected Test deployment. Syntax validation alone cannot establish that fact.
+The manifest explicitly withholds deployment and installation authorization.
+The focused PR check uses a synthetic origin without contacting it and checks
+the assembled Edge entry point with Deno. This does not prove hosted runtime,
+Auth, SQL installation, or qualification.
