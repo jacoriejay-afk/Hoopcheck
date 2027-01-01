@@ -32,7 +32,11 @@ GitHub run ID, fence and expiry. A protected environment with required reviewers
 must be configured before dispatch. Its secrets supply only the isolated Test
 service-role key and fence. The run UUID is an environment variable. The
 operator records exclusive ownership in the permit only after verifying the
-handoff. No credentials or permit are included here.
+handoff. Creating the prepared permit freezes catalog and attachment writes.
+After that transaction commits, the protected operator must independently
+confirm that pre-existing provider writers have drained and record the evidence
+hash while moving the permit to ready. The SQL enforces this ordering. No
+credentials or permit are included here.
 
 The workflow checks the environment's required reviewers, the Test project
 binding and the pinned permit. It never creates a permit or enables bucket

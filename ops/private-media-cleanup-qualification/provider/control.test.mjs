@@ -29,13 +29,15 @@ test("isolated SQL control enforces exact synthetic cleanup and retains the jour
   await db.exec(sql.replace(/ROLLBACK;\s*$/,"COMMIT;"));
   await db.query("INSERT INTO auth.users VALUES ($1,$2)",[owner,"hc-private-media-"+run+"@example.test"]);
   await db.query("INSERT INTO storage.objects VALUES ($1,'hoop-dm-media',$2,$3,'v1',NULL,false),($4,'hoopchat-group-private',$5,$3,'v1',NULL,false)",[id1,path1,owner,id2,path2]);
-  await db.query("INSERT INTO hc_media_qual_private.permit VALUES ($1,$2,$3,$4,$5,clock_timestamp()+interval '5 minutes',true,'prepared')",[run,fence,owner,revision,githubRun]);
+  await db.query("INSERT INTO hc_media_qual_private.permit(run_id,fence,owner_id,revision,github_run,expires_at,exclusive_confirmed,phase) VALUES ($1,$2,$3,$4,$5,clock_timestamp()+interval '5 minutes',true,'prepared')",[run,fence,owner,revision,githubRun]);
   const call=async(action,b=null,p=null,id=null,v=null)=>{
    const r=await db.query("SELECT public.hc_private_media_qual_control($1,$2,$3,$4,$5,$6,$7,$8,$9) AS data",
     [action,run,fence,revision,githubRun,b,p,id,v]);return r.rows[0].data;
   };
   await assert.rejects(db.query("UPDATE storage.objects SET version='v2' WHERE id=$1",[id1]),/frozen/);
   await assert.rejects(db.query("INSERT INTO hoop_dm_private.message_attachments VALUES ($1,$2,NULL)",[owner,path1]),/frozen/);
+  assert.equal(await call("consume"),null);
+  await db.query("UPDATE hc_media_qual_private.permit SET phase='ready',drain_evidence=$1",["b".repeat(64)]);
   assert.equal(await call("consume",null,null,null,null).then(x=>x.synthetic),true);
   assert.equal(await call("consume"),null);
   const inv=await call("inventory");
@@ -72,10 +74,11 @@ test("rejects foreign inventory and keeps the freeze after expiry",async()=>{
   await db.exec(sql.replace(/ROLLBACK;\s*$/,"COMMIT;"));
   await db.query("INSERT INTO auth.users VALUES ($1,$2)",[owner,"hc-private-media-"+run+"@example.test"]);
   await db.query("INSERT INTO storage.objects VALUES ($1,'hoop-dm-media',$2,'foreign','v1',NULL,false)",[id1,path1]);
-  await db.query("INSERT INTO hc_media_qual_private.permit VALUES ($1,$2,$3,$4,$5,clock_timestamp()+interval '1 second',true,'prepared')",[run,fence,owner,revision,githubRun]);
+  await db.query("INSERT INTO hc_media_qual_private.permit(run_id,fence,owner_id,revision,github_run,expires_at,exclusive_confirmed,phase) VALUES ($1,$2,$3,$4,$5,clock_timestamp()+interval '1 second',true,'prepared')",[run,fence,owner,revision,githubRun]);
+  await db.query("UPDATE hc_media_qual_private.permit SET phase='ready',drain_evidence=$1",["b".repeat(64)]);
   await assert.rejects(db.query("SELECT public.hc_private_media_qual_control('consume',$1,$2,$3,$4)",[run,fence,revision,githubRun]),/inventory/);
   const r=await db.query("SELECT phase FROM hc_media_qual_private.permit");
-  assert.equal(r.rows[0].phase,"prepared");
+  assert.equal(r.rows[0].phase,"ready");
   await new Promise(resolve=>setTimeout(resolve,1200));
   assert.equal((await db.query("SELECT public.hc_private_media_qual_control('consume',$1,$2,$3,$4) AS data",[run,fence,revision,githubRun])).rows[0].data,null);
   await assert.rejects(db.query("DELETE FROM storage.objects WHERE id=$1",[id1]),/frozen/);

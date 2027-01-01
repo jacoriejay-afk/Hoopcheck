@@ -19,7 +19,9 @@ CREATE TABLE hc_media_qual_private.permit (
  github_run text NOT NULL CHECK(github_run ~ '^[1-9][0-9]{0,19}$'),
  expires_at timestamptz NOT NULL,
  exclusive_confirmed boolean NOT NULL CHECK(exclusive_confirmed),
- phase text NOT NULL CHECK(phase IN ('prepared','active','verified','held','retired')),
+ frozen_at timestamptz NOT NULL DEFAULT clock_timestamp(), freeze_xid bigint NOT NULL DEFAULT txid_current(),
+ drain_evidence text, drain_confirmed_at timestamptz,
+ phase text NOT NULL CHECK(phase IN ('prepared','ready','active','verified','held','retired')),
  UNIQUE(owner_id)
 );
 CREATE TABLE hc_media_qual_private.objects (
@@ -68,18 +70,32 @@ BEGIN
  IF TG_OP='INSERT' THEN
   IF NEW.phase<>'prepared' OR NEW.expires_at<=clock_timestamp()
    OR NEW.expires_at>clock_timestamp()+interval '15 minutes'
+   OR NEW.drain_evidence IS NOT NULL OR NEW.drain_confirmed_at IS NOT NULL
    OR NOT EXISTS(SELECT FROM auth.users WHERE id=NEW.owner_id
     AND email='hc-private-media-'||NEW.run_id::text||'@example.test')
   THEN RAISE EXCEPTION 'Synthetic permit unavailable'; END IF;
+  NEW.frozen_at:=clock_timestamp(); NEW.freeze_xid:=txid_current();
  ELSE
-  IF (NEW.run_id,NEW.fence,NEW.owner_id,NEW.revision,NEW.github_run,NEW.expires_at,NEW.exclusive_confirmed)
+  IF (NEW.run_id,NEW.fence,NEW.owner_id,NEW.revision,NEW.github_run,NEW.expires_at,NEW.exclusive_confirmed,NEW.frozen_at,NEW.freeze_xid)
    IS DISTINCT FROM
-   (OLD.run_id,OLD.fence,OLD.owner_id,OLD.revision,OLD.github_run,OLD.expires_at,OLD.exclusive_confirmed)
-   OR NOT ((OLD.phase='prepared' AND NEW.phase='active')
-    OR (OLD.phase='active' AND NEW.phase='verified')
-    OR (OLD.phase='verified' AND NEW.phase='retired')
-    OR (OLD.phase IN ('prepared','active','verified') AND NEW.phase='held'))
-  THEN RAISE EXCEPTION 'Invalid qualification transition'; END IF;
+   (OLD.run_id,OLD.fence,OLD.owner_id,OLD.revision,OLD.github_run,OLD.expires_at,OLD.exclusive_confirmed,OLD.frozen_at,OLD.freeze_xid)
+  THEN RAISE EXCEPTION 'Qualification binding changed'; END IF;
+  IF OLD.phase='prepared' AND NEW.phase='ready' THEN
+   -- Only the protected database operator can update this private row.
+   -- The evidence must attest provider writer drain after the freeze committed.
+   IF OLD.freeze_xid=txid_current() OR OLD.expires_at<=clock_timestamp()
+    OR NEW.drain_evidence IS NULL OR NEW.drain_evidence !~ '^[a-f0-9]{64}$'
+    OR NEW.drain_confirmed_at IS NOT NULL
+   THEN RAISE EXCEPTION 'Post-freeze writer drain evidence required'; END IF;
+   NEW.drain_confirmed_at:=clock_timestamp();
+  ELSE
+   IF (NEW.drain_evidence,NEW.drain_confirmed_at) IS DISTINCT FROM (OLD.drain_evidence,OLD.drain_confirmed_at)
+    OR NOT ((OLD.phase='ready' AND NEW.phase='active')
+     OR (OLD.phase='active' AND NEW.phase='verified')
+     OR (OLD.phase='verified' AND NEW.phase='retired')
+     OR (OLD.phase IN ('prepared','ready','active','verified') AND NEW.phase='held'))
+   THEN RAISE EXCEPTION 'Invalid qualification transition'; END IF;
+  END IF;
  END IF;
  RETURN CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END;
 END $f$;
@@ -167,7 +183,7 @@ BEGIN
  -- Close even on failure or expiry. Keep the write fence on any uncertainty.
  -- The definer revokes the temporary RPC grant in the same transaction.
  IF p_action='close' THEN
-  IF p.phase NOT IN ('prepared','active','verified') THEN RETURN NULL; END IF;
+  IF p.phase NOT IN ('prepared','ready','active','verified') THEN RETURN NULL; END IF;
   IF p.phase='verified' AND hc_media_qual_private.hooks_ok()
    AND NOT EXISTS(SELECT FROM hc_media_qual_private.objects WHERE run_id=p_run AND state<>'verified')
    AND NOT EXISTS(SELECT FROM storage.objects s WHERE s.bucket_id IN ('hoop-dm-media','hoopchat-group-private')
@@ -187,7 +203,8 @@ BEGIN
  IF NOT EXISTS(SELECT FROM auth.users WHERE id=p.owner_id
     AND email='hc-private-media-'||p.run_id::text||'@example.test') THEN RETURN NULL; END IF;
  IF p_action='consume' THEN
-  IF p.phase<>'prepared' OR EXISTS(SELECT FROM hc_media_qual_private.objects WHERE run_id=p_run) THEN RETURN NULL; END IF;
+  IF p.phase<>'ready' OR p.drain_evidence IS NULL OR p.drain_confirmed_at IS NULL
+   OR p.drain_confirmed_at<p.frozen_at OR EXISTS(SELECT FROM hc_media_qual_private.objects WHERE run_id=p_run) THEN RETURN NULL; END IF;
   FOR o IN SELECT s.* FROM storage.objects s WHERE s.bucket_id IN ('hoop-dm-media','hoopchat-group-private')
    AND hc_media_qual_private.belongs(s.bucket_id,s.name,s.owner_id,p.owner_id) LOOP
    IF o.owner_id IS DISTINCT FROM p.owner_id::text OR NOT coalesce(hc_media_qual_private.valid_path(o.bucket_id,o.name,p.owner_id),false)
@@ -208,7 +225,8 @@ BEGIN
   RETURN jsonb_build_object('project','oibsppyngtbfaitlxlvl','ownerId',p.owner_id,'runId',p.run_id,
    'fence',p.fence,'synthetic',true,'exclusive',true,'scope','private-media-cleanup-only','spendLimit',0);
  END IF;
- IF p.phase<>'active' THEN RETURN NULL; END IF;
+ IF p.phase<>'active' OR p.drain_evidence IS NULL OR p.drain_confirmed_at IS NULL
+  OR p.drain_confirmed_at<p.frozen_at THEN RETURN NULL; END IF;
  IF p_action='assert' THEN
   RETURN jsonb_build_object('current',true,'frozen',true,'writersDrained',true,'exclusive',true);
  ELSIF p_action='inventory' THEN
