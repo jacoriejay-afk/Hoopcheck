@@ -11,6 +11,13 @@ const id1="44444444-4444-4444-8444-444444444441",id2="44444444-4444-4444-8444-44
 const conv="55555555-5555-4555-8555-555555555555";
 const media="66666666-6666-4666-8666-666666666666";
 const path1=conv+"/"+owner+"/"+media+"/audio.m4a",path2=owner+"/"+media+".jpg";
+async function fixtureSql(db){
+ const sql=await readFile(new URL("../qualification-review-only.sql",import.meta.url),"utf8");
+ assert.ok(sql.includes("SELECT system_identifier::text FROM pg_control_system()"));
+ assert.ok(sql.includes("'7720368535670470033'"));
+ return sql.replace("(SELECT system_identifier::text FROM pg_control_system())","'local-pglite-fixture'::text")
+  .replace("7720368535670470033","local-pglite-fixture");
+}
 test("isolated SQL control enforces exact synthetic cleanup and retains the journal",async()=>{
  const db=new PGlite();
  try{
@@ -23,7 +30,7 @@ test("isolated SQL control enforces exact synthetic cleanup and retains the jour
    CREATE TABLE hoop_dm_private.message_attachments(sender_id uuid,storage_path text,rendition_path text);
    CREATE SCHEMA hoopcheck_private_group;
    CREATE TABLE hoopcheck_private_group.media(owner_id uuid,path text);`);
-  const sql=await readFile(new URL("../qualification-review-only.sql",import.meta.url),"utf8");
+  const sql=await fixtureSql(db);
   assert.match(sql,/ROLLBACK;\s*$/);
   // The only commit is in this disposable in-memory PostgreSQL instance.
   await db.exec(sql.replace(/ROLLBACK;\s*$/,"COMMIT;"));
@@ -70,7 +77,7 @@ test("rejects foreign inventory and keeps the freeze after expiry",async()=>{
    CREATE TABLE hoop_dm_private.message_attachments(sender_id uuid,storage_path text,rendition_path text);
    CREATE SCHEMA hoopcheck_private_group;
    CREATE TABLE hoopcheck_private_group.media(owner_id uuid,path text);`);
-  const sql=await readFile(new URL("../qualification-review-only.sql",import.meta.url),"utf8");
+  const sql=await fixtureSql(db);
   await db.exec(sql.replace(/ROLLBACK;\s*$/,"COMMIT;"));
   await db.query("INSERT INTO auth.users VALUES ($1,$2)",[owner,"hc-private-media-"+run+"@example.test"]);
   await db.query("INSERT INTO storage.objects VALUES ($1,'hoop-dm-media',$2,'foreign','v1',NULL,false)",[id1,path1]);
