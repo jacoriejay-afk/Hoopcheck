@@ -137,6 +137,22 @@ RETURNS boolean LANGUAGE sql VOLATILE SECURITY INVOKER SET search_path='' AS $$
 $$;
 REVOKE ALL ON FUNCTION hoopcheck_deletion_private.known_shared_cascade_clear(uuid) FROM PUBLIC,anon,authenticated,service_role;
 
+CREATE OR REPLACE FUNCTION hoopcheck_deletion_private.verify_known_account_absence(
+  p_request uuid,p_owner uuid,p_fence uuid
+) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path='' AS $ SELECT true $;
+REVOKE ALL ON FUNCTION hoopcheck_deletion_private.verify_known_account_absence(uuid,uuid,uuid)
+  FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_deletion_private.verify_known_account_absence(uuid,uuid,uuid)
+  TO service_role;
+CREATE OR REPLACE FUNCTION public.verify_approved_deletion_known_absence(
+  p_request uuid,p_owner uuid,p_fence uuid
+) RETURNS boolean LANGUAGE sql SECURITY INVOKER SET search_path=''
+AS $ SELECT hoopcheck_deletion_private.verify_known_account_absence(p_request,p_owner,p_fence) $;
+REVOKE ALL ON FUNCTION public.verify_approved_deletion_known_absence(uuid,uuid,uuid)
+  FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.verify_approved_deletion_known_absence(uuid,uuid,uuid)
+  TO service_role;
+
 \ir ../migrations/20270101090000_account_deletion_operator_retirement_safeguards.sql
 
 DO $defaults$
@@ -334,3 +350,49 @@ BEGIN
 END
 $retirement$;
 RESET ROLE;
+
+-- The existing Step 10 verifier composes with a separate lease-bound reward
+-- check. An absent schema passes; a partial schema blocks completion.
+INSERT INTO auth.users(id) VALUES('70000000-0000-4000-8000-000000000001');
+INSERT INTO public.account_deletion_requests(id,user_id,status,scheduled_for)
+VALUES('00000000-0000-4000-8000-000000000070',
+ '70000000-0000-4000-8000-000000000001','processing',now());
+INSERT INTO hoopcheck_deletion_private.worker_state(
+ request_id,policy_version,approved_at,approved_by,approval_scope,fence,lease_until,next_step
+) VALUES(
+ '00000000-0000-4000-8000-000000000070','hoopcheck-deletion-v1-owner-approved',now(),
+ '00000000-0000-4000-8000-000000000001','ordinary_zero_financial',
+ '00000000-0000-4000-8000-000000000071',now()+interval '5 minutes',10
+);
+INSERT INTO hoopcheck_deletion_private.worker_receipts(request_id,step_number,receipt)
+SELECT '00000000-0000-4000-8000-000000000070',n,'step_'||n FROM generate_series(1,9) n;
+INSERT INTO hoopcheck_deletion_private.frozen_accounts(owner_id,request_id)
+VALUES('70000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000070');
+DELETE FROM auth.users WHERE id='70000000-0000-4000-8000-000000000001';
+UPDATE hoopcheck_deletion_private.worker_config SET worker_enabled=true WHERE singleton;
+SELECT set_config('request.jwt.claims','{"role":"service_role"}',false);
+SET ROLE service_role;
+DO $reward_absent$
+BEGIN
+  IF NOT public.verify_approved_deletion_known_absence(
+    '00000000-0000-4000-8000-000000000070',
+    '70000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000071'
+  ) THEN RAISE EXCEPTION 'Never-installed Volume 01 schema did not pass Step 10'; END IF;
+END
+$reward_absent$;
+RESET ROLE;
+CREATE SCHEMA hoopcheck_rewards;
+CREATE TABLE hoopcheck_rewards.days(owner_id uuid,day date,protected boolean);
+SET ROLE service_role;
+DO $reward_partial$
+BEGIN
+  IF public.verify_approved_deletion_known_absence(
+    '00000000-0000-4000-8000-000000000070',
+    '70000000-0000-4000-8000-000000000001',
+    '00000000-0000-4000-8000-000000000071'
+  ) THEN RAISE EXCEPTION 'Partial Volume 01 schema passed Step 10'; END IF;
+END
+$reward_partial$;
+RESET ROLE;
+UPDATE hoopcheck_deletion_private.worker_config SET worker_enabled=false WHERE singleton;
