@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {factorCredentials,totp,totpWaitMs} from '../ops/account-export-v10-qualification/mfa.mjs';
+const mfaSecret='GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+const mfaId='11111111-1111-4111-8111-111111111111';
+assert.equal(totp(mfaSecret,59000),'287082');
+assert.deepEqual(factorCredentials({id:mfaId,totp:{secret:mfaSecret}}),{id:mfaId,secret:mfaSecret});
+assert.deepEqual(factorCredentials({data:{factor:{id:mfaId,totp:{secret:mfaSecret}}}}),{id:mfaId,secret:mfaSecret});
+assert.equal(totpWaitMs(59000,8000),1100);
+assert.equal(totpWaitMs(50000,8000),0);
+
 const {PGlite}=await import(process.env.HOOPCHECK_PGLITE_MODULE||'@electric-sql/pglite');
 const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
 const candidate=await read('supabase/candidates/account_export_private_chat_v10_review_only.sql');
