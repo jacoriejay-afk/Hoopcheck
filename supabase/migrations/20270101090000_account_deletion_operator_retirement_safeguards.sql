@@ -25,6 +25,8 @@ BEGIN
     OR to_regprocedure('hoopcheck_deletion_private.zero_financial_subject_clear(uuid)') IS NULL
     OR to_regclass('public.admin_roles') IS NULL
     OR to_regprocedure('hoopcheck_deletion_private.known_shared_cascade_clear(uuid)') IS NULL
+    OR to_regprocedure('hoopcheck_deletion_private.verify_known_account_absence(uuid,uuid,uuid)') IS NULL
+    OR to_regprocedure('public.verify_approved_deletion_known_absence(uuid,uuid,uuid)') IS NULL
     OR NOT EXISTS (SELECT 1 FROM hoopcheck_deletion_private.worker_config c WHERE c.singleton AND NOT c.worker_enabled)
     OR (to_regclass('hoopcheck_deletion_private.config') IS NOT NULL
         AND EXISTS (SELECT 1 FROM hoopcheck_deletion_private.config c WHERE c.singleton AND c.request_enabled))
@@ -92,6 +94,216 @@ AS $function$
 $function$;
 REVOKE ALL ON FUNCTION hoopcheck_deletion_private.completion_retirement_production_inventory_matches()
   FROM PUBLIC,anon,authenticated,service_role;
+
+
+-- Five Volume 01 owner tables are checked independently of season/config flags.
+-- Schema absence is accepted only as an absent feature. Any partial or drifted
+-- schema, broader grants, changed FK/owner/RLS contract, or surviving owner row
+-- fails closed. No reward rows are mutated here.
+CREATE OR REPLACE FUNCTION hoopcheck_deletion_private.volume01_reward_owner_rows_absent(p_owner uuid)
+RETURNS boolean
+LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path=''
+AS $reward$
+DECLARE
+  schema_oid oid;
+  schema_owner oid;
+  actual_tables text[];
+  valid_shape boolean;
+BEGIN
+  IF p_owner IS NULL THEN RETURN false; END IF;
+  SELECT n.oid,n.nspowner INTO schema_oid,schema_owner
+  FROM pg_catalog.pg_namespace n WHERE n.nspname='hoopcheck_rewards';
+  IF NOT FOUND THEN RETURN true; END IF;
+
+  IF pg_catalog.pg_get_userbyid(schema_owner) IS DISTINCT FROM 'postgres'
+    OR NOT pg_catalog.has_schema_privilege('authenticated',schema_oid,'USAGE')
+    OR pg_catalog.has_schema_privilege('authenticated',schema_oid,'CREATE')
+    OR pg_catalog.has_schema_privilege('anon',schema_oid,'USAGE')
+    OR pg_catalog.has_schema_privilege('service_role',schema_oid,'USAGE')
+    OR EXISTS (
+      SELECT 1 FROM pg_catalog.aclexplode(
+        coalesce(
+          (SELECT n.nspacl FROM pg_catalog.pg_namespace n WHERE n.oid=schema_oid),
+          pg_catalog.acldefault('n'::"char",schema_owner)
+        )
+      ) a WHERE a.grantee=0 AND a.privilege_type IN ('USAGE','CREATE')
+    )
+  THEN RETURN false; END IF;
+
+  SELECT array_agg(c.relname::text ORDER BY c.relname::text) INTO actual_tables
+  FROM pg_catalog.pg_class c
+  WHERE c.relnamespace=schema_oid AND c.relkind IN ('r','p','v','m','f');
+  IF actual_tables IS DISTINCT FROM ARRAY[
+    'config','days','ledger','preferences','protection_used','unlocks'
+  ]::text[] THEN RETURN false; END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_class c
+    WHERE c.relnamespace=schema_oid AND c.relkind='r'
+      AND (pg_catalog.pg_get_userbyid(c.relowner) IS DISTINCT FROM 'postgres'
+        OR NOT c.relrowsecurity OR c.relforcerowsecurity
+        OR c.relacl::text IS DISTINCT FROM '{postgres=arwdDxtm/postgres}')
+  ) OR EXISTS (
+    SELECT 1 FROM pg_catalog.pg_class c
+    WHERE c.relnamespace=schema_oid AND c.relkind='r'
+      AND (
+        pg_catalog.has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR pg_catalog.has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+        OR pg_catalog.has_table_privilege('service_role',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+      )
+  ) THEN RETURN false; END IF;
+
+  WITH expected(table_name,column_name,udt_name,is_nullable) AS (
+    VALUES
+      ('config','singleton','bool','NO'),('config','enabled','bool','NO'),
+      ('config','privacy_reviewed','bool','NO'),('config','starts_on','date','YES'),
+      ('config','reel_rewards','bool','NO'),('config','arena_rewards','bool','NO'),
+      ('days','owner_id','uuid','NO'),('days','day','date','NO'),('days','protected','bool','NO'),
+      ('ledger','owner_id','uuid','NO'),('ledger','kind','text','NO'),
+      ('ledger','source_key','text','NO'),('ledger','points','int4','NO'),
+      ('ledger','created_at','timestamptz','NO'),
+      ('unlocks','owner_id','uuid','NO'),('unlocks','reward_id','text','NO'),
+      ('unlocks','earned_at','timestamptz','NO'),
+      ('preferences','owner_id','uuid','NO'),('preferences','badge','text','YES'),
+      ('preferences','style','text','YES'),('preferences','rank_opt_in','bool','NO'),
+      ('protection_used','owner_id','uuid','NO'),('protection_used','day','date','NO')
+  ), actual AS (
+    SELECT c.table_name::text,c.column_name::text,c.udt_name::text,c.is_nullable::text
+    FROM information_schema.columns c WHERE c.table_schema='hoopcheck_rewards'
+  )
+  SELECT NOT EXISTS(SELECT * FROM actual EXCEPT ALL SELECT * FROM expected)
+     AND NOT EXISTS(SELECT * FROM expected EXCEPT ALL SELECT * FROM actual)
+  INTO valid_shape;
+  IF NOT coalesce(valid_shape,false) THEN RETURN false; END IF;
+
+  WITH expected(table_name,key_columns) AS (
+    VALUES
+      ('config',ARRAY['singleton']::name[]),
+      ('days',ARRAY['owner_id','day']::name[]),
+      ('ledger',ARRAY['owner_id','kind','source_key']::name[]),
+      ('unlocks',ARRAY['owner_id','reward_id']::name[]),
+      ('preferences',ARRAY['owner_id']::name[]),
+      ('protection_used',ARRAY['owner_id']::name[])
+  ), actual AS (
+    SELECT c.relname::text,
+      ARRAY(SELECT a.attname FROM pg_catalog.unnest(k.conkey) WITH ORDINALITY AS x(attnum,pos)
+        JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid AND a.attnum=x.attnum ORDER BY x.pos)
+    FROM pg_catalog.pg_constraint k
+    JOIN pg_catalog.pg_class c ON c.oid=k.conrelid
+    WHERE k.contype='p' AND c.relnamespace=schema_oid
+  )
+  SELECT NOT EXISTS(SELECT * FROM actual EXCEPT ALL SELECT * FROM expected)
+     AND NOT EXISTS(SELECT * FROM expected EXCEPT ALL SELECT * FROM actual)
+  INTO valid_shape;
+  IF NOT coalesce(valid_shape,false) THEN RETURN false; END IF;
+
+  WITH expected(child_schema,child_name,child_keys,parent_schema,parent_name,parent_keys,
+                update_action,delete_action,validated,is_deferrable,init_deferred) AS (
+    VALUES
+      ('hoopcheck_rewards','days',ARRAY['owner_id']::name[],'auth','users',ARRAY['id']::name[],'a'::"char",'c'::"char",true,false,false),
+      ('hoopcheck_rewards','ledger',ARRAY['owner_id']::name[],'auth','users',ARRAY['id']::name[],'a'::"char",'c'::"char",true,false,false),
+      ('hoopcheck_rewards','unlocks',ARRAY['owner_id']::name[],'auth','users',ARRAY['id']::name[],'a'::"char",'c'::"char",true,false,false),
+      ('hoopcheck_rewards','preferences',ARRAY['owner_id']::name[],'auth','users',ARRAY['id']::name[],'a'::"char",'c'::"char",true,false,false),
+      ('hoopcheck_rewards','preferences',ARRAY['owner_id','badge']::name[],'hoopcheck_rewards','unlocks',ARRAY['owner_id','reward_id']::name[],'a'::"char",'c'::"char",true,false,false),
+      ('hoopcheck_rewards','preferences',ARRAY['owner_id','style']::name[],'hoopcheck_rewards','unlocks',ARRAY['owner_id','reward_id']::name[],'a'::"char",'c'::"char",true,false,false),
+      ('hoopcheck_rewards','protection_used',ARRAY['owner_id']::name[],'auth','users',ARRAY['id']::name[],'a'::"char",'c'::"char",true,false,false)
+  ), actual AS (
+    SELECT cn.nspname::text,c.relname::text,
+      ARRAY(SELECT a.attname FROM pg_catalog.unnest(k.conkey) WITH ORDINALITY AS x(attnum,pos)
+        JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid AND a.attnum=x.attnum ORDER BY x.pos),
+      pn.nspname::text,p.relname::text,
+      ARRAY(SELECT a.attname FROM pg_catalog.unnest(k.confkey) WITH ORDINALITY AS x(attnum,pos)
+        JOIN pg_catalog.pg_attribute a ON a.attrelid=p.oid AND a.attnum=x.attnum ORDER BY x.pos),
+      k.confupdtype,k.confdeltype,k.convalidated,k.condeferrable,k.condeferred
+    FROM pg_catalog.pg_constraint k
+    JOIN pg_catalog.pg_class c ON c.oid=k.conrelid
+    JOIN pg_catalog.pg_namespace cn ON cn.oid=c.relnamespace
+    JOIN pg_catalog.pg_class p ON p.oid=k.confrelid
+    JOIN pg_catalog.pg_namespace pn ON pn.oid=p.relnamespace
+    WHERE k.contype='f' AND (cn.nspname='hoopcheck_rewards' OR pn.nspname='hoopcheck_rewards')
+  )
+  SELECT NOT EXISTS(SELECT * FROM actual EXCEPT ALL SELECT * FROM expected)
+     AND NOT EXISTS(SELECT * FROM expected EXCEPT ALL SELECT * FROM actual)
+  INTO valid_shape;
+  IF NOT coalesce(valid_shape,false) THEN RETURN false; END IF;
+
+  LOCK TABLE hoopcheck_rewards.config,hoopcheck_rewards.days,hoopcheck_rewards.ledger,
+    hoopcheck_rewards.unlocks,hoopcheck_rewards.preferences,hoopcheck_rewards.protection_used
+    IN SHARE MODE NOWAIT;
+  RETURN
+    NOT EXISTS(SELECT 1 FROM hoopcheck_rewards.days WHERE owner_id=p_owner)
+    AND NOT EXISTS(SELECT 1 FROM hoopcheck_rewards.ledger WHERE owner_id=p_owner)
+    AND NOT EXISTS(SELECT 1 FROM hoopcheck_rewards.unlocks WHERE owner_id=p_owner)
+    AND NOT EXISTS(SELECT 1 FROM hoopcheck_rewards.preferences WHERE owner_id=p_owner)
+    AND NOT EXISTS(SELECT 1 FROM hoopcheck_rewards.protection_used WHERE owner_id=p_owner);
+EXCEPTION WHEN lock_not_available THEN
+  RETURN false;
+END
+$reward$;
+REVOKE ALL ON FUNCTION hoopcheck_deletion_private.volume01_reward_owner_rows_absent(uuid)
+  FROM PUBLIC,anon,authenticated,service_role;
+
+CREATE OR REPLACE FUNCTION hoopcheck_deletion_private.verify_volume01_owner_erasure_absence(
+  p_request uuid,p_owner uuid,p_fence uuid
+) RETURNS boolean
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=''
+AS $reward_verify$
+BEGIN
+  IF auth.jwt()->>'role' IS DISTINCT FROM 'service_role'
+    OR p_request IS NULL OR p_owner IS NULL OR p_fence IS NULL
+  THEN RETURN false; END IF;
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_owner::text,17001));
+  IF NOT EXISTS (
+    SELECT 1 FROM public.account_deletion_requests r
+    JOIN hoopcheck_deletion_private.worker_state w ON w.request_id=r.id
+    JOIN hoopcheck_deletion_private.frozen_accounts f ON f.request_id=r.id AND f.owner_id=r.user_id
+    WHERE r.id=p_request AND r.user_id=p_owner AND r.status='processing'
+      AND w.fence=p_fence AND w.next_step=10
+  ) OR NOT coalesce(public.assert_account_deletion_worker(p_request,p_owner,p_fence),false)
+    OR EXISTS(SELECT 1 FROM auth.users u WHERE u.id=p_owner)
+    OR EXISTS(SELECT 1 FROM auth.sessions s WHERE s.user_id=p_owner)
+    OR EXISTS(SELECT 1 FROM auth.identities i WHERE i.user_id=p_owner)
+    OR NOT coalesce(hoopcheck_deletion_private.volume01_reward_owner_rows_absent(p_owner),false)
+    OR NOT coalesce(public.assert_account_deletion_worker(p_request,p_owner,p_fence),false)
+  THEN RETURN false; END IF;
+  RETURN true;
+END
+$reward_verify$;
+REVOKE ALL ON FUNCTION hoopcheck_deletion_private.verify_volume01_owner_erasure_absence(uuid,uuid,uuid)
+  FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION hoopcheck_deletion_private.verify_volume01_owner_erasure_absence(uuid,uuid,uuid)
+  TO service_role;
+
+CREATE OR REPLACE FUNCTION public.verify_approved_deletion_known_absence(p_request uuid,p_owner uuid,p_fence uuid)
+RETURNS boolean LANGUAGE sql SECURITY INVOKER SET search_path=''
+AS $known_wrapper$
+  SELECT coalesce(hoopcheck_deletion_private.verify_known_account_absence(p_request,p_owner,p_fence),false)
+     AND coalesce(hoopcheck_deletion_private.verify_volume01_owner_erasure_absence(p_request,p_owner,p_fence),false)
+$known_wrapper$;
+REVOKE ALL ON FUNCTION public.verify_approved_deletion_known_absence(uuid,uuid,uuid)
+  FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.verify_approved_deletion_known_absence(uuid,uuid,uuid)
+  TO service_role;
+
+DO $known_absence_preflight$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_proc p
+    WHERE p.oid=to_regprocedure('hoopcheck_deletion_private.verify_known_account_absence(uuid,uuid,uuid)')
+      AND p.proowner='postgres'::regrole AND p.prosecdef
+      AND p.proconfig=ARRAY['search_path=""']
+      AND p.proacl::text='{postgres=X/postgres,service_role=X/postgres}'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_proc p
+    WHERE p.oid=to_regprocedure('public.verify_approved_deletion_known_absence(uuid,uuid,uuid)')
+      AND p.proowner='postgres'::regrole AND NOT p.prosecdef
+      AND p.proconfig=ARRAY['search_path=""']
+      AND p.proacl::text='{postgres=X/postgres,service_role=X/postgres}'
+  ) THEN
+    RAISE EXCEPTION 'Existing exact account-absence verifier boundary is unavailable';
+  END IF;
+END
+$known_absence_preflight$;
 
 ALTER TABLE hoopcheck_deletion_private.worker_state
   ADD COLUMN IF NOT EXISTS approved_by uuid,
@@ -416,6 +628,7 @@ BEGIN
     )
     OR NOT coalesce(hoopcheck_deletion_private.zero_financial_subject_clear(owner_id),false)
     OR NOT coalesce(hoopcheck_deletion_private.known_shared_cascade_clear(owner_id),false)
+    OR NOT coalesce(hoopcheck_deletion_private.volume01_reward_owner_rows_absent(owner_id),false)
     OR EXISTS (SELECT 1 FROM auth.users u WHERE u.id=owner_id)
     OR EXISTS (SELECT 1 FROM auth.sessions s WHERE s.user_id=owner_id)
     OR EXISTS (SELECT 1 FROM auth.refresh_tokens t WHERE t.user_id=owner_id::text)
