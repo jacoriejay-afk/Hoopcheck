@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
+import {operatorGuardFixture,assertReviewedFinalizer} from "./fixtures/account-deletion-operator-guard.mjs";
 const {PGlite}=await import(process.env.HOOPCHECK_DISPOSABLE_PGLITE_MODULE??"@electric-sql/pglite");
 const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
 const writer=read("../supabase/migrations/20261222110200_deletion_completion_receipt_writer.sql");
 const bridge=read("../supabase/migrations/20261223130000_deletion_dm_media_cleanup_bridge.sql");
 const candidate=read("../supabase/candidates/account_deletion_confirmed_dm_path_retirement_review_only.sql");
+const migration=read("../supabase/migrations/20270101100000_account_deletion_confirmed_dm_retirement.sql");
 const req="11111111-1111-4111-8111-111111111111",foreignReq="22222222-2222-4222-8222-222222222222",
  owner="33333333-3333-4333-8333-333333333333",other="44444444-4444-4444-8444-444444444444",
  fence="55555555-5555-4555-8555-555555555555",policy="hoopcheck-deletion-v1-owner-approved";
@@ -51,7 +53,23 @@ test("exact installed finalizer independently verifies and atomically retires on
   // Rehearsal must roll back by default.
   await exec(candidate);
   assert.equal(await hash(),"4725af30d08d827727eaa92aecaddd82");
-  await exec(candidate.replace(/ROLLBACK;\s*$/,"COMMIT;"));
+  // The real migration must hold on open gates or operator-catalog drift.
+  assertReviewedFinalizer();
+  await exec(operatorGuardFixture());
+  const held=async(pattern)=>{await assert.rejects(()=>exec(migration),pattern);await exec("ROLLBACK");};
+  await exec("UPDATE hoopcheck_deletion_private.config SET request_enabled=true");
+  await held(/Deletion intake or worker is not held/);
+  await exec("UPDATE hoopcheck_deletion_private.config SET request_enabled=false; UPDATE hoopcheck_deletion_private.worker_config SET worker_enabled=true");
+  await held(/Deletion intake or worker is not held/);
+  await exec("UPDATE hoopcheck_deletion_private.worker_config SET worker_enabled=false; REVOKE EXECUTE ON FUNCTION hoopcheck_deletion_private.claim_account_deletion_worker() FROM service_role");
+  await held(/Exact deletion operator safeguard held/);
+  await exec("GRANT EXECUTE ON FUNCTION hoopcheck_deletion_private.claim_account_deletion_worker() TO service_role");
+  await exec(`INSERT INTO public.account_deletion_requests VALUES ('${req}','${owner}','processing',null,now());
+    INSERT INTO hoopcheck_deletion_private.worker_state VALUES ('${req}','${policy}','${fence}',now()+interval '1 hour',1);`);
+  await held(/Deletion intake or worker is not held/);
+  await exec(`DELETE FROM hoopcheck_deletion_private.worker_state WHERE request_id='${req}'; DELETE FROM public.account_deletion_requests WHERE id='${req}';`);
+  assert.equal(await hash(),"4725af30d08d827727eaa92aecaddd82");
+  await exec(migration);
   assert.notEqual(await hash(),"4725af30d08d827727eaa92aecaddd82");
   assert.equal((await query("select has_function_privilege('anon','hoopcheck_deletion_private.complete_account_deletion_worker(uuid,uuid,uuid)','execute') anon,has_function_privilege('authenticated','hoopcheck_deletion_private.complete_account_deletion_worker(uuid,uuid,uuid)','execute') authenticated,has_function_privilege('service_role','hoopcheck_deletion_private.complete_account_deletion_worker(uuid,uuid,uuid)','execute') service"))[0].anon,false);
   assert.equal((await query("select has_function_privilege('authenticated','hoopcheck_deletion_private.complete_account_deletion_worker(uuid,uuid,uuid)','execute') ok"))[0].ok,false);
@@ -125,3 +143,4 @@ test("exact installed finalizer independently verifies and atomically retires on
   await assert.rejects(()=>exec(candidate));await exec("ROLLBACK").catch(()=>{});
  }finally{await db.close();}
 });
+

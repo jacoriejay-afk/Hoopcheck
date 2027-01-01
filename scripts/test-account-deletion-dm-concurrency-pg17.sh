@@ -40,12 +40,33 @@ console.log(slice('supabase/migrations/20261223130000_deletion_dm_media_cleanup_
 console.log(`CREATE FUNCTION public.complete_account_deletion_worker(p_request uuid,p_owner uuid,p_fence uuid) RETURNS boolean LANGUAGE sql SECURITY INVOKER SET search_path='' AS $$ SELECT hoopcheck_deletion_private.complete_account_deletion_worker(p_request,p_owner,p_fence) $$;
 REVOKE ALL ON FUNCTION public.complete_account_deletion_worker(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.complete_account_deletion_worker(uuid,uuid,uuid) TO service_role;`);
-const candidate=read('supabase/candidates/account_deletion_confirmed_dm_path_retirement_review_only.sql');
-if(!/ROLLBACK;\s*$/.test(candidate)) throw Error('Rollback-only candidate changed');
-// This conversion is confined to the disposable CI database.
-console.log(candidate.replace(/ROLLBACK;\s*$/,'COMMIT;'));
+// Verify that the guarded migration preserves the reviewed finalizer.
+const migration=read('supabase/migrations/20270101100000_account_deletion_confirmed_dm_retirement.sql');
+if(!/COMMIT;\s*$/.test(migration)) throw Error('Guarded migration boundary changed');
 NODE
+# Only the disposable CI database receives these catalog scaffolds.
+node scripts/fixtures/account-deletion-operator-guard.mjs > "$tmp/operator-guard.sql"
 psql_fixture -q < "$tmp/setup.sql"
+psql_fixture -q < "$tmp/operator-guard.sql"
+migration=supabase/migrations/20270101100000_account_deletion_confirmed_dm_retirement.sql
+expect_guard_hold() {
+  local reason=$1
+  if psql_fixture -q < "$migration" > "$tmp/guard-output" 2>&1; then
+    echo 'Migration unexpectedly passed a held guard' >&2; exit 1
+  fi
+  grep -Fq "$reason" "$tmp/guard-output" || { cat "$tmp/guard-output" >&2; exit 1; }
+}
+psql_fixture -qAtc "UPDATE hoopcheck_deletion_private.config SET request_enabled=true"
+expect_guard_hold 'Deletion intake or worker is not held'
+psql_fixture -qAtc "UPDATE hoopcheck_deletion_private.config SET request_enabled=false; UPDATE hoopcheck_deletion_private.worker_config SET worker_enabled=true"
+expect_guard_hold 'Deletion intake or worker is not held'
+psql_fixture -qAtc "UPDATE hoopcheck_deletion_private.worker_config SET worker_enabled=false; REVOKE EXECUTE ON FUNCTION hoopcheck_deletion_private.claim_account_deletion_worker() FROM service_role"
+expect_guard_hold 'Exact deletion operator safeguard held'
+psql_fixture -qAtc "GRANT EXECUTE ON FUNCTION hoopcheck_deletion_private.claim_account_deletion_worker() TO service_role"
+psql_fixture -qAtc "INSERT INTO public.account_deletion_requests VALUES ('11111111-1111-4111-8111-111111111111','33333333-3333-4333-8333-333333333333','processing',null,now()); INSERT INTO hoopcheck_deletion_private.worker_state VALUES ('11111111-1111-4111-8111-111111111111','hoopcheck-deletion-v1-owner-approved','55555555-5555-4555-8555-555555555555',now()+interval '1 hour',13)"
+expect_guard_hold 'Deletion intake or worker is not held'
+psql_fixture -qAtc "DELETE FROM hoopcheck_deletion_private.worker_state; DELETE FROM public.account_deletion_requests"
+psql_fixture -q < "$migration"
 psql_fixture -q <<'SQL'
 INSERT INTO public.account_deletion_requests VALUES
  ('11111111-1111-4111-8111-111111111111','33333333-3333-4333-8333-333333333333','processing',null,now()),
@@ -112,3 +133,4 @@ DO $$ BEGIN
  THEN RAISE EXCEPTION 'Unexpected completion or unrelated ledger change'; END IF;
 END $$;
 SQL
+
