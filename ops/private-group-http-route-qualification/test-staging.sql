@@ -3,6 +3,8 @@
 -- The workflow must independently verify the service-role JWT project ref.
 -- This permit is single-use and limits every temporary media operation to one
 -- deterministic group/message/media tuple and two synthetic participants.
+-- Existing Test sessions are preserved. Session checks and cleanup are limited
+-- to the two run-specific synthetic participants.
 BEGIN;
 SET LOCAL lock_timeout='4s';
 SET LOCAL statement_timeout='30s';
@@ -21,7 +23,7 @@ BEGIN
     OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_resolve_private_group_media(uuid,uuid)') AND md5(baseline.prosrc)='e3e875e0a8f07b0c8ac2c0b34a712287' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,authenticated=X/postgres}' AND baseline.provolatile='s' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
     OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_review_private_group_media(uuid,uuid,text,boolean)') AND md5(baseline.prosrc)='93aced5b39738ca8f3280b546dfd8131' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,service_role=X/postgres}' AND baseline.provolatile='v' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
     OR to_regclass('hoopcheck_private_group.route_test_permit') IS NOT NULL
-    OR EXISTS(SELECT FROM auth.sessions WHERE not_after IS NULL OR not_after>clock_timestamp())
+
     OR EXISTS(SELECT FROM auth.users WHERE email IN
       ('hc-media-route-@RUN_ID@-owner@example.invalid','hc-media-route-@RUN_ID@-outsider@example.invalid'))
     OR EXISTS(SELECT FROM hoopcheck_private_group.groups WHERE name='Route qualification @RUN_ID@')
@@ -78,7 +80,7 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $func
   AND to_regprocedure('public.hoopchat_finalize_private_group_media(uuid,uuid,text,text)') IS NOT NULL
   AND NOT EXISTS(SELECT FROM hoopcheck_private_group.media)
   AND NOT EXISTS(SELECT FROM storage.objects WHERE bucket_id='hoopchat-group-private')
-  AND NOT EXISTS(SELECT FROM auth.sessions WHERE not_after IS NULL OR not_after>clock_timestamp())
+
   AND NOT EXISTS(SELECT FROM auth.users WHERE email IN
    ('hc-media-route-'||p_run_id||'-owner@example.invalid','hc-media-route-'||p_run_id||'-outsider@example.invalid'))
   AND NOT EXISTS(SELECT FROM hoopcheck_private_group.groups WHERE name='Route qualification '||p_run_id);
@@ -95,9 +97,7 @@ BEGIN
  WHERE permit.singleton AND permit.project_ref='oibsppyngtbfaitlxlvl' AND permit.run_id=p_run_id
   AND permit.head_sha=p_head_sha AND permit.pr_number=2031 AND permit.group_id=p_group_id
   AND permit.message_id=p_message_id AND permit.media_id=p_media_id AND permit.state='staged'
-  AND permit.expires_at>clock_timestamp()
-  AND NOT EXISTS(SELECT FROM auth.sessions AS session
-    WHERE session.not_after IS NULL OR session.not_after>clock_timestamp());
+  AND permit.expires_at>clock_timestamp();
  GET DIAGNOSTICS v_rows=ROW_COUNT;
  RETURN v_rows=1;
 END
@@ -126,11 +126,11 @@ BEGIN
       AND owner_profile.profile_visibility='private' AND owner_profile.moderation_status='normal')
     OR NOT EXISTS(SELECT FROM public.profiles AS outsider_profile WHERE outsider_profile.id=p_outsider_id
       AND outsider_profile.profile_visibility='private' AND outsider_profile.moderation_status='normal')
-    OR (SELECT count(*) FROM auth.sessions AS session
-        WHERE session.not_after IS NULL OR session.not_after>clock_timestamp())<>2
-    OR EXISTS(SELECT FROM auth.sessions AS session WHERE
-        (session.not_after IS NULL OR session.not_after>clock_timestamp())
-        AND session.user_id NOT IN (p_owner_id,p_outsider_id))
+     -- Keep unrelated Test sessions untouched. Only the two new fixture accounts may have live sessions.
+     OR (SELECT count(*) FROM auth.sessions AS session WHERE session.user_id=p_owner_id
+         AND (session.not_after IS NULL OR session.not_after>clock_timestamp()))<>1
+     OR (SELECT count(*) FROM auth.sessions AS session WHERE session.user_id=p_outsider_id
+         AND (session.not_after IS NULL OR session.not_after>clock_timestamp()))<>1
     OR EXISTS(SELECT FROM hoopcheck_private_group.groups WHERE id=permit.group_id OR name='Route qualification '||p_run_id)
     OR EXISTS(SELECT FROM hoopcheck_private_group.media)
     OR EXISTS(SELECT FROM storage.objects WHERE bucket_id='hoopchat-group-private')
