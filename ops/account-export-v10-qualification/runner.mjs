@@ -2,6 +2,7 @@
 import {randomBytes} from "node:crypto";
 import {keyContract,REF,ORIGIN} from "../account-export-v5-qualification/admission.mjs";
 import {factorCredentials,totp,totpWaitMs} from "./mfa.mjs";
+import {readJsonResponse,ResponseContractError} from "./http-response.mjs";
 const e=process.env,scope="owned-records-v10-private-chat",uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 let safeStatus="none",safeFailure="none";
 const must=x=>{if(!x){if(safeFailure==="none")safeFailure="guard";throw Error("Exact V10 qualification held")}};
@@ -36,14 +37,14 @@ async function call(path,{method="POST",actor=null,admin=false,body,allowDeny=fa
  let response;
  try{response=await fetch(u,{method,headers:{...headers,...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"error",cache:"no-store",signal:AbortSignal.timeout(15000)});}
  catch{safeFailure="transport";throw Error("Exact V10 request held");}
- must(!response.redirected&&response.url===u.href);
  safeStatus=String(response.status);
+ if(response.redirected||response.url!==u.href){safeFailure="response_origin";throw Error("Exact V10 request held");}
  if(allowDeny){must(!response.ok&&(actor?.slot==="observer"?response.status===403:[401,403].includes(response.status)));}
  else if(!response.ok){safeFailure="http";throw Error("Exact V10 request held");}
  if(response.status===204)return null;
- const reader=response.body?.getReader();must(reader);const chunks=[];let bytes=0;
- try{while(true){const n=await reader.read();if(n.done)break;must((bytes+=n.value.byteLength)<=max);chunks.push(Buffer.from(n.value));}}finally{await reader.cancel().catch(()=>{});}
- const payload=bytes?JSON.parse(Buffer.concat(chunks).toString("utf8")):null;
+ let payload;
+ try{payload=await readJsonResponse(response,max);}
+ catch(error){safeFailure=error instanceof ResponseContractError?error.code:"response_read";throw Error("Exact V10 request held");}
  if(allowDeny){must(payload?.code==="42501");return null;}
  return payload;
 }
@@ -59,7 +60,9 @@ async function actorSetup(a){
  stage="synthetic "+a.slot+" password sign-in";
  const logged=await call("/auth/v1/token?grant_type=password",{body:{email:email(a),password}});password=null;must(logged.user?.id===a.id);claims(logged.access_token,a,"aal1");
  stage="synthetic "+a.slot+" MFA enrollment";
- const enrollment=await call("/auth/v1/factors",{actor:a,max:524288,body:{factor_type:"totp",friendly_name:"V10 isolated fixture"}});
+ // Supabase includes an SVG rectangle for every QR module in this response.
+ // Bound this one response separately while retaining the smaller default.
+ const enrollment=await call("/auth/v1/factors",{actor:a,max:4*1024*1024,body:{factor_type:"totp",friendly_name:"V10 isolated fixture"}});
  stage="synthetic "+a.slot+" MFA enrollment response";
  const factor=factorCredentials(enrollment);a.factor=factor.id;
  stage="synthetic "+a.slot+" MFA challenge";
