@@ -108,7 +108,7 @@ try{
  await q('update hoopcheck_export_private.policy set enabled=true');
  await q("insert into auth.users(id,email,phone,created_at,email_confirmed_at,phone_confirmed_at) values($1,'a@example.test','+15550000001',now(),now(),null),($2,'b@example.test','+15550000002',now(),now(),null)",[a,b]);
  await q("insert into public.profiles(id,display_name,moderation_status) values($1,'A','normal'),($2,'B','normal')",[a,b]);
-  await q("update public.profiles set notification_preferences='{"feed":true}'::jsonb where id=$1",[a]);
+  await q("update public.profiles set notification_preferences='{\"feed\":true}'::jsonb where id=$1",[a]);
   await q("insert into public.user_preferences(user_id,language,notifications_enabled,reduced_motion,theme,updated_at) values($1,'en',true,false,'dark',now()),($2,'fr',false,true,'light',now())",[a,b]);
   await q("insert into public.fan_feed_checks(post_id,user_id,created_at) values($1,$2,now()),($3,$4,now())",[job5,a,job10,b]);
   await q("insert into public.team_fanfeed_posts(id,team_id,author_id,body,status,created_at,updated_at,image_url) values($1,$2,$3,'owned team post','published',now(),now(),'private/team/path'),($4,$2,$5,'other team post','published',now(),now(),'private/other/path')",[job5,other,a,job10,b]);
