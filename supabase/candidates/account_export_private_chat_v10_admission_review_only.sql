@@ -20,7 +20,7 @@ BEGIN
  IF NOT EXISTS(SELECT FROM hoopcheck_export_private.policy WHERE singleton AND scope_version='owned-records-v5-comment-checks'
    AND (enabled OR (NOT enabled AND fenced_test)))
  OR NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_export_private.work_one()')
-   AND md5(prosrc)='92764299e9e4c8c5dce07060c5086826' AND prosecdef
+   AND md5(prosrc)='3d52973c14ea26f21610ffce2048fe57' AND prosecdef
    AND pg_get_userbyid(proowner)='postgres' AND proconfig=ARRAY['search_path=""'])
  OR NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('public.account_export_job(text,uuid,bigint)')
    AND md5(prosrc)='822550b4020f83483bc780fe041bd401' AND NOT prosecdef
@@ -28,7 +28,7 @@ BEGIN
  OR NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_export_private.owner_action(text,uuid,bigint)')
    AND md5(prosrc)='81485c8022914260ed76c429b8cd5af1')
  OR NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_export_private.account_records_v10_owned(text,uuid)')
-   AND md5(prosrc)='5ffa94c3b30fdb94c222852abf2f70ee' AND NOT prosecdef
+   AND md5(prosrc)='031af4691093f6e08585a82f41724c49' AND NOT prosecdef
    AND pg_get_userbyid(proowner)='postgres' AND proconfig=ARRAY['search_path=""'])
  OR NOT EXISTS(SELECT FROM pg_proc WHERE oid=to_regprocedure('hoopcheck_export_private.private_chat_v10_owned(text,uuid)')
    AND md5(prosrc)='6d177368b7785ac24bd2df683035ce95' AND NOT prosecdef
