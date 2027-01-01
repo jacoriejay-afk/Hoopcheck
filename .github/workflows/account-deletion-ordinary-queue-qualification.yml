@@ -48,6 +48,12 @@ jobs:
           system_id=$(psql -X -qAt -v ON_ERROR_STOP=1 -c 'SELECT system_identifier FROM pg_control_system()')
           node ops/account-deletion-ordinary-queue/fixture.pg17.mjs "$system_id" > "$RUNNER_TEMP/ordinary-fixture.sql"
           psql -X -q -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/ordinary-fixture.sql" > /dev/null
+      - name: Assemble offline signed-queue overlay and type-check Edge
+        run: |
+          set -euo pipefail
+          node --test ops/account-deletion-ordinary-queue/signed-in/materialize.test.mjs
+          node ops/account-deletion-ordinary-queue/signed-in/materialize.mjs "$RUNNER_TEMP/hc-signed-queue-overlay" https://hoopcheck-synthetic-check.vercel.app
+          npm exec --yes --package=deno@2.4.4 -- deno check --no-config --no-lock "$RUNNER_TEMP/hc-signed-queue-overlay/edge/ordinary-queue-signed-qualification/index.ts"
   protected-qualification:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == 'jacoriejay-afk' && vars.HC_TEST_ORDINARY_QUEUE_ENABLED == 'true'
     environment: hoopcheck-privacy-isolated
