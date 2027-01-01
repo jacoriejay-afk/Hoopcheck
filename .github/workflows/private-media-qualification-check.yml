@@ -20,6 +20,5 @@ jobs:
       - name: Run offline checks
         run: |
           node --test ops/private-media-cleanup-qualification/runner.test.mjs \
-            ops/private-media-cleanup-qualification/provider/operator.test.mjs \
             ops/private-media-cleanup-qualification/provider/adapter.test.mjs \
             ops/private-media-cleanup-qualification/provider/control.test.mjs

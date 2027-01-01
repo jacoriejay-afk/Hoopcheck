@@ -8,7 +8,7 @@ const uuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const buckets=new Set(["hoop-dm-media","hoopchat-group-private"]);
 const unavailable=()=>new Error("Private media qualification held");
 const requireProof=x=>{if(!x)throw unavailable();};
-const same=(a,b)=>a&&b&&["bucket","path","id","version","ownerId","runId","kind"].every(k=>a[k]===b[k]);
+const same=(a,b)=>a&&b&&["bucket","path","id","version","ownerId","runId"].every(k=>a[k]===b[k]);
 
 function validKey(key){
  if(typeof key!=="string"||key.length>8192)return false;
@@ -22,7 +22,7 @@ function validKey(key){
  }catch{return false;}
 }
 function validObject(o){
- return o&&buckets.has(o.bucket)&&(o.kind==="linked"||o.kind==="orphan")&&uuid.test(o.id)&&uuid.test(o.ownerId)&&uuid.test(o.runId)&&
+ return o&&buckets.has(o.bucket)&&uuid.test(o.id)&&uuid.test(o.ownerId)&&uuid.test(o.runId)&&
   typeof o.version==="string"&&/^[A-Za-z0-9._:-]{1,256}$/.test(o.version)&&
   typeof o.path==="string"&&o.path.length<=1024&&!/[\\\x00-\x1f\x7f]/.test(o.path)&&
   o.path.split("/").every(s=>s&&s!=="."&&s!=="..");

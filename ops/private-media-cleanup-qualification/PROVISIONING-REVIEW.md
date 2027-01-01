@@ -1,112 +1,143 @@
-# Protected private-media provisioning
+# Private-media Test provisioning — independent review required
 
-This is a source-only procedure for review. It does not install anything,
-approve a GitHub deployment or certify hosted Storage behavior. Obtain
-independent security review of this revision before use. The SQL candidate
-remains rollback-only in Git. The operator builds a separate installation
-in memory, with the RPC grant withheld until the ready transaction.
+This is a source-only candidate. No installation, dispatch, qualification or
+deployment follows from merging it. The repository SQL remains rollback-only.
+The generated operator SQL is a separate artifact requiring independent approval.
 
 ## Admission
 
-Use the existing protected Test operator connection through libpq
-`PGSERVICE`. Do not put a connection string or credential in a file or command.
-The operator must have the reviewed main checkout and authenticated `gh`.
-Verify the environment `hoopcheck-privacy-isolated` has required reviewers,
-admin bypass off and main-only deployment. Verify fresh explicit Dot ownership,
-no conflicting permits, writers or open transactions, and preserve unrelated
-sessions. The database guard pins the Test cluster and requires `postgres`.
+Use only the isolated project `oibsppyngtbfaitlxlvl`. The SQL also pins the
+Test database system identifier. Verify the project and connection independently.
+Obtain a fresh explicit Dot release to Data Export and verify exclusive ownership,
+zero conflicting writers and open transactions, preserved unrelated sessions and
+the $0 limit. Verify the protected environment
+`hoopcheck-privacy-isolated` has required reviewers and no admin bypass.
+Pin the reviewed main SHA, SQL and generator, exact generated SQL hashes,
+synthetic owner, run UUID, fence and first-attempt GitHub run ID. Reuse the
+existing protected credential without printing it. No production access is in scope.
 
-All four objects must belong to the same fresh
-`hc-private-media-<run UUID>@example.test` account. The DM requires a second
-synthetic peer `hc-private-media-peer-<run UUID>@example.test`. No real
-accounts or groups may be used. Create a real linked attachment and one
-unreferenced upload in each bucket through approved Auth and Storage paths.
-The group link must be approved and match the exact object ID and digest.
-The operator checks the relationships and current object identities.
+## Required fixtures
 
-**Fixture creation remains held until an approved signed upload path is
-available.** Test's private-group media switch was observed off. Do not
-enable it globally, write Storage catalog rows directly, or invent an owner
-for a service-key upload. A protected fixture-creation and retirement method
-that preserves the existing gate needs independent review. Do not dispatch
-while this prerequisite is unresolved.
+Before preparing the permit, use separately reviewed synthetic-only account and
+signed application/Storage provisioning. Create one fresh owner named
+`hc-private-media-<run UUID>@example.test`. All four objects must belong to
+that owner. In each of `hoop-dm-media` and `hoopchat-group-private`, create
+one actual linked message attachment and one unreferenced upload. The DM
+attachment must match its message sender, conversation, attachment ID and primary
+path. The group attachment must be approved and match its message sender,
+media ID, path, object ID, object version and recorded SHA-256. Verify the exact object ID and
+version through the approved Storage interface. Do not write Storage catalog
+rows directly. The DM peer must be a separately reviewed synthetic account named
+`hc-private-media-peer-<run UUID>@example.test` with no owned media. The group
+must be owned by the synthetic owner and contain only that owner and, if
+needed, the matching synthetic peer. Never use a real account.
 
-## One protected run
+The Test schema previously lacked `hoopcheck_private_group.media.object_version`.
+The installation now checks for this text column and refuses to proceed if it
+is missing. A separately reviewed version-binding prerequisite is required
+before installation; do not substitute an object ID or enable the group media
+gate globally. The exact Storage version and checksum must be independently
+verified during fixture provisioning.
 
-After fixture creation and review, generate fresh run and fence UUIDs, and
-record the actual synthetic owner ID and reviewed main SHA. Dispatch once
-with scope `synthetic-test-only`, the run UUID and fence. Leave the protected
-job awaiting reviewer approval. Identify its exact GitHub run ID and verify
-the pending environment. Do not approve it yet.
+The fixture creation and retirement procedure must be independently reviewed
+before use. This candidate does not create accounts or upload files. If no
+reviewed synthetic-only provisioning procedure exists, stop before dispatch.
 
-Create a private binding JSON file with these fields using the actual values
-`project` (the Test ref), `runId`, `fence`, `ownerId`, `revision` (40 hex
-characters) and `githubRun` (a string). The file contains no credentials.
-Use the same binding for every command below. The command checks the checkout
-SHA and the database cluster. Install, prepare and ready also verify the
-pending GitHub run and current main SHA.
+## Materialize and verify the exact SQL
 
-~~~sh
-node ops/private-media-cleanup-qualification/operator.mjs install "$BINDING" --execute --confirm-test-owned
-node ops/private-media-cleanup-qualification/operator.mjs prepare "$BINDING" --execute --confirm-test-owned
-~~~
+Run from the reviewed clean main checkout in the protected operator environment.
+Use an existing independently verified Test libpq service. Do not put passwords
+or service-role keys in commands, logs or these variables. The approved hash
+variables below come from the independent review of the generated files.
 
-The prepared transaction freezes the synthetic context. After it commits,
-independently establish that pre-existing provider writers have drained.
-Record a private evidence JSON file with the same binding fields, `verifiedAt`
-in UTC, `providerWritersDrained: true` and a nonempty `reference` to the
-actual protected evidence. The file must be fresh and post-freeze. The script
-hashes the file and records the hash. Its assertion does not itself prove a
-provider drain.
+```bash
+set -euo pipefail
+umask 077
+: "${HC_MAIN_SHA:?}" "${HC_TEST_PGSERVICE:?}"
+test "$(git rev-parse HEAD)" = "$HC_MAIN_SHA"
+git diff --quiet
+git diff --cached --quiet
+work=$(mktemp -d)
+generator=ops/private-media-cleanup-qualification/provider/prepare-operator-sql.mjs
+for phase in install prepare ready recover; do
+  node "$generator" "$phase" > "$work/$phase.sql"
+done
+sha256sum "$work"/{install,prepare,ready,recover}.sql
+verify_sql() {
+  printf '%s  %s\n' "$2" "$work/$1.sql" | sha256sum --check --status
+}
+verify_sql install "${HC_APPROVED_INSTALL_SHA256:?}"
+verify_sql prepare "${HC_APPROVED_PREPARE_SHA256:?}"
+verify_sql ready "${HC_APPROVED_READY_SHA256:?}"
+verify_sql recover "${HC_APPROVED_RECOVER_SHA256:?}"
+```
 
-~~~sh
-node ops/private-media-cleanup-qualification/operator.mjs ready "$BINDING" --execute --confirm-test-owned --confirm-provider-drain --evidence "$DRAIN_EVIDENCE"
-node ops/private-media-cleanup-qualification/operator.mjs inspect "$BINDING"
-~~~
+Review the exact generated SQL, fixture procedure, bindings and recovery plan
+before any following command. Installation requires a fresh schema and leaves
+the control RPC ungranted. A failed command stops the procedure.
 
-Only the designated independent reviewer may approve the one pending run
-after the exact binding, drain and four fixtures are confirmed. The workflow
-uses the existing protected credential, removes exact versions, independently
-checks absence, revokes the grant and disables itself. No retry, provider
-spend or repeat V10 export qualification is authorized.
+```bash
+PGSERVICE="$HC_TEST_PGSERVICE" psql -X --set=ON_ERROR_STOP=1 --file="$work/install.sql"
+```
 
-## Containment and recovery
+Verify installed function ownership, RLS, trigger definitions and denied RPC
+execution. Provision the reviewed fixtures. Through the existing protected
+workflow, obtain one pending-review first-attempt run ID on the pinned main SHA.
+Do not approve the run yet. Never rerun or dispatch a second attempt. Bind the
+non-secret values below to that run and synthetic account.
 
-If a run fails, is cancelled or is uncertain, keep Test held. Revoke the RPC
-grant and retain the fence and journal with the exact binding.
+```bash
+: "${HC_RUN_ID:?}" "${HC_FENCE:?}" "${HC_OWNER_ID:?}" "${HC_GITHUB_RUN:?}"
+bindings=(--set="run_id=$HC_RUN_ID" --set="fence=$HC_FENCE"
+          --set="revision=$HC_MAIN_SHA" --set="github_run=$HC_GITHUB_RUN")
+PGSERVICE="$HC_TEST_PGSERVICE" psql -X --set=ON_ERROR_STOP=1 "${bindings[@]}" \
+  --set="owner_id=$HC_OWNER_ID" --file="$work/prepare.sql"
+```
 
-~~~sh
-node ops/private-media-cleanup-qualification/operator.mjs hold "$BINDING" --execute --confirm-test-owned
-node ops/private-media-cleanup-qualification/operator.mjs inspect "$BINDING"
-~~~
+The committed prepared permit freezes the synthetic owner, linked messages, DM conversation and group membership and ownership. Independently drain
+pre-existing provider writers after that commit and verify the drain. Record
+the real evidence SHA-256 in `HC_DRAIN_SHA256`. The next transaction checks the
+exact bound permit and preflights all four fixtures using a savepoint. It rolls
+back the preflight journal and grants execution only if the proof succeeds.
 
-The hold command does not delete Storage objects. Reconcile each journal
-entry against independent provider version listings. Any remaining object
-requires the separately approved exact-version recovery procedure. Never
-use path-only deletion or rerun qualification. Once all four exact versions
-and all other synthetic versions are independently confirmed absent, record
-fresh private evidence with the binding fields, `verifiedAt`,
-`providerWritersDrained: true` and an `objects` array containing the four
-exact `bucket`, `path`, `id`, `version` and `independent_absent: true`
-receipts. Never construct evidence from SQL absence alone.
+```bash
+: "${HC_DRAIN_SHA256:?}"
+PGSERVICE="$HC_TEST_PGSERVICE" psql -X --set=ON_ERROR_STOP=1 "${bindings[@]}" \
+  --set="drain_sha256=$HC_DRAIN_SHA256" --file="$work/ready.sql"
+```
 
-~~~sh
-node ops/private-media-cleanup-qualification/operator.mjs recover "$BINDING" --execute --confirm-test-owned --confirm-provider-absence --evidence "$ABSENCE_EVIDENCE"
-node ops/private-media-cleanup-qualification/operator.mjs uninstall "$BINDING" --execute --confirm-test-owned
-~~~
+The independent reviewer may now approve the single protected run. The runner
+checks exact object identity/version and independent Storage and catalog absence.
+No spending or unrelated qualification is authorized.
 
-For a successful normal run, inspect and uninstall after retirement and grant
-closure. If installation committed but no permit was ever created, use
-`uninstall-empty` with the same flags. Uninstall removes the exact temporary
-triggers and public RPC and preserves the private journal. It refuses an open
-permit or active grant. If evidence is missing, keep the fence and seek
-protected operator reconciliation.
+## Recovery and release
 
-Verify workflow disablement and retire only the reviewed synthetic fixtures
-and accounts through the approved procedure. Preserve the journal and existing
-environment secret. Verify no conflicting writers or open transactions and
-explicitly release Test to Dot. V10 web activation remains conditional on
-successful qualification and the existing authorized web-only release path.
-Keep V5/V9 live until then. Backend V10, OTA, new builds and submission remain
-held.
+On failure, cancellation or uncertain closure, stop. Do not rerun, delete
+objects manually or remove the fence. With the same independently verified Test
+connection and exact run bindings, hold the permit and revoke the temporary
+RPC grant using the reviewed recovery artifact.
 
+```bash
+PGSERVICE="$HC_TEST_PGSERVICE" psql -X --set=ON_ERROR_STOP=1 "${bindings[@]}" \
+  --file="$work/recover.sql"
+```
+
+Recovery requires the exact installed control and permit and preserves the
+journal and fence. If installation succeeded but no permit was created, do not
+force recovery. Independently verify that execution is still revoked and no
+permit exists. If any binding or proof differs, retain the hold for review.
+Reconcile each journaled identity and version through approved Storage
+interfaces. Retire synthetic fixtures only through the separately reviewed
+procedure after absence and safety are established.
+
+On success, verify the closed and retired permit, all four independent absence
+receipts and revoked RPC execution. On either outcome verify workflow
+disablement, restore temporary permissions, preserve the existing protected
+credential and journal, and confirm no conflicting writers or open transactions.
+Explicitly release Test to Dot when safe. Remove the local generated artifacts
+with `rm -f -- "$work"/{install,prepare,ready,recover}.sql; rmdir -- "$work"`
+after evidence has been retained.
+
+V5/V9 stay live. Only a successful qualification and the existing authorized
+$0 web-only release path permit V10 web rollout. Backend V10 activation, native
+builds, OTA and app submission remain held.

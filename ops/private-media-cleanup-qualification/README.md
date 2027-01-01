@@ -15,12 +15,7 @@ qualify private-group messaging again, or grant access by itself.
 - Offline SDK request tests and disposable PostgreSQL tests. Run
   `npm ci --ignore-scripts --prefix ops/private-media-cleanup-qualification/provider`
   from the repository root, then run
-  `node --test ops/private-media-cleanup-qualification/runner.test.mjs ops/private-media-cleanup-qualification/provider/operator.test.mjs ops/private-media-cleanup-qualification/provider/*.test.mjs`.
-
-The operator procedure and remaining fixture-creation hold are documented in
-[PROVISIONING-REVIEW.md](./PROVISIONING-REVIEW.md). The required inventory is
-exactly one linked attachment and one orphan in each bucket, all owned by the
-same synthetic account.
+  `node --test ops/private-media-cleanup-qualification/runner.test.mjs ops/private-media-cleanup-qualification/provider/*.test.mjs`.
 
 ## Protected setup and release
 
@@ -39,6 +34,10 @@ verified before any credential is used. Supply the run UUID and non-secret
 fence UUID as dispatch inputs. The
 operator records exclusive ownership in the permit only after verifying the
 handoff. Creating the prepared permit freezes catalog and attachment writes.
+The SQL also checks the group media object-version column before installation.
+The linked group fixture must match its exact object ID and version, and the
+DM and group relationships must be restricted to the matching synthetic
+accounts. See PROVISIONING-REVIEW.md for the held prerequisites.
 After that transaction commits, the protected operator must independently
 confirm that pre-existing provider writers have drained and record the evidence
 hash while moving the permit to ready. The SQL enforces this ordering. No
