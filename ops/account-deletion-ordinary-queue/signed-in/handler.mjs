@@ -68,27 +68,27 @@ export function signedHandler(pins,connect,now=Date.now){
    bytes+=decoder.decode();
   }catch{return reply(origin,400,{status:"held"});}
   if(bytes!=='{"action":"qualify"}')return reply(origin,400,{status:"held"});
-  let runtime, permit, claimed=false;
+  let runtime, permit, claimedRow, actor;
   try{
    runtime=await connect();
    const token=auth.slice(7);
    const user=await runtime.verifyBearer(token);
-   const actor=verifiedOperator(token,user,now());
+   actor=verifiedOperator(token,user,now());
    // The adapter atomically checks exact Test cluster, live admin + MFA + fresh
    // session, exclusive one-use permit and expiry before changing state.
    const row=await runtime.claim(actor,pins);
    if(!row)return reply(origin,403,{status:"held"});
-   claimed=true;permit=checkedPermit(row,actor,pins,now());
+   claimedRow=row;permit=checkedPermit(row,actor,pins,now());
    const adapter=runtime.qualification(token);
    await qualifyWithAdapter(permit,adapter);
    await runtime.verifyAbsence(permit);
    await runtime.finish(permit,actor,"cleaned");
-   claimed=false;
+   claimedRow=null;
    return reply(origin,200,{status:"qualified_and_cleaned"});
   }catch{
    // A lost response or unexpected error never licenses a second run. Leave a
    // durable held/running marker and require exact recovery outside this route.
-   if(claimed&&permit&&runtime)try{await runtime.hold(permit)}catch{}
+   if(claimedRow&&actor&&runtime)try{await runtime.holdClaim(claimedRow,actor,pins)}catch{}
    return reply(origin,409,{status:"held"});
   }finally{
    if(runtime)try{await runtime.close()}catch{}

@@ -37,7 +37,7 @@ function mock({failApproval=false,deny=false,failAbsence=false}={}){
   };},
   verifyAbsence:async p=>{assert.equal(p.owner_id,permit.owner_id);calls.push("absence");if(failAbsence)throw Error("failed");},
   finish:async(p,actor,state)=>{assert.equal(state,"cleaned");calls.push("finish");},
-  hold:async()=>{calls.push("hold");},close:async()=>{calls.push("close");}
+  holdClaim:async(row,actor,expected)=>{calls.push("hold");assert.equal(row.run_id,permit.run_id);assert.equal(actor.operatorId,user.id);assert.deepEqual(expected,pins);},close:async()=>{calls.push("close");}
  };
  return {calls,connect:async()=>runtime};
 }
@@ -74,4 +74,11 @@ test("failed independent absence blocks completion",async()=>{
 test("denied permit never creates a fixture",async()=>{
  const m=mock({deny:true});assert.equal((await signedHandler(pins,m.connect,()=>now)(req())).status,403);
  assert.deepEqual(m.calls,["verify","claim","close"]);
+});
+
+test("a claim that expires before local validation is held without creating a fixture",async()=>{
+ const m=mock();let reads=0;
+ const handler=signedHandler(pins,m.connect,()=>++reads===1?now:now+300000);
+ assert.equal((await handler(req())).status,409);
+ assert.deepEqual(m.calls,["verify","claim","hold","close"]);
 });

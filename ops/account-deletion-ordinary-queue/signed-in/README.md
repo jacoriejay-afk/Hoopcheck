@@ -72,3 +72,19 @@ and obtain exact deployment/installation authorization. The focused Node
 tests are disconnected; they are not live Auth, Deno, SQL or cleanup proof.
 No qualification, installation, hosted deployment, fee or production switch
 change is authorized by this PR.
+
+## Atomic synthetic Auth cleanup
+
+The review-only SQL includes a narrowly scoped Auth DELETE trigger. For an
+enrolled synthetic identity it rechecks the running permit, exact provenance,
+financial and shared guards in the DELETE transaction. It rejects profiles,
+sessions, admin roles and unknown referencing rows. Only the expected email
+identity may cascade, and its inbound foreign-key shape must be empty.
+Ordinary accounts are unaffected. The trigger and permit table require separate
+reviewed installation and removal in Test only. The disposable PostgreSQL CI
+fixture checks rejection of financial and unexpected references.
+
+If local validation fails after the atomic claim, the handler attempts to
+hold that exact claimed row using its operator, session, source and origin.
+An interrupted database connection can still leave a running permit. Independent
+recovery remains mandatory before any retry or handoff.

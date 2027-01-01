@@ -32,6 +32,18 @@ console.log("CREATE TABLE hoopcheck_deletion_private.config(singleton boolean pr
 console.log("SET check_function_bodies=off;\n"+finalizer+
  "\nREVOKE ALL ON FUNCTION hoopcheck_deletion_private.complete_account_deletion_worker(uuid,uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;"+
  " GRANT EXECUTE ON FUNCTION hoopcheck_deletion_private.complete_account_deletion_worker(uuid,uuid,uuid) TO service_role; RESET check_function_bodies;");
+
+const candidate=read("ops/account-deletion-ordinary-queue/signed-in/permit-review-only.sql");
+if(!candidate.startsWith("-- This is a disconnected review candidate") || !candidate.endsWith("ROLLBACK;\n")) throw Error("Permit candidate changed");
+// Materialize only in the disposable local PostgreSQL service.
+console.log(candidate.replaceAll("'7720368535670470033'","'"+process.argv[2]+"'").replace(/ROLLBACK;\s*$/,"COMMIT;"));
+console.log("ALTER TABLE auth.identities ADD COLUMN provider text NOT NULL DEFAULT 'email';"+
+ " CREATE TABLE retirement_fixture.synthetic_reference(user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE);");
+console.log("INSERT INTO hoopcheck_deletion_private.signed_queue_qualification_permit"+
+ " (run_id,sha,browser_origin,fixture_id,owner_id,request_id,operator_id,expires_utc,claimed_at,claimed_session_id,state) VALUES("+
+ "'"+p.run_id+"','"+p.sha+"','https://isolated-review-test.vercel.app','"+p.fixture_id+"','"+p.owner_id+"','"+p.request_id+"','"+p.operator_id+
+ "',clock_timestamp()+interval '4 minutes',clock_timestamp(),'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','running');");
+
 console.log("INSERT INTO auth.users(id) VALUES('"+p.operator_id+"');"+
  " INSERT INTO auth.sessions(id,user_id) VALUES('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','"+p.operator_id+"');"+
  " INSERT INTO public.admin_roles(user_id,role) VALUES('"+p.operator_id+"','admin');");
@@ -48,6 +60,16 @@ console.log("SELECT set_config('request.jwt.claims',jsonb_build_object('sub','"+
  p.request_id+"') IS DISTINCT FROM true THEN RAISE EXCEPTION 'Fixture approval failed'; END IF; END $$; RESET ROLE;");
 console.log(adjust(verifySql(p)));
 console.log(adjust(cleanupSql(p)));
+
+console.log("INSERT INTO auth.identities(user_id) VALUES('"+p.owner_id+"');"+
+ " INSERT INTO retirement_fixture.financial_links VALUES('"+p.owner_id+"');"+
+ " DO $test$ BEGIN BEGIN DELETE FROM auth.users WHERE id='"+p.owner_id+"';"+
+ " RAISE EXCEPTION 'Financial deletion unexpectedly passed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $test$;"+
+ " DELETE FROM retirement_fixture.financial_links WHERE owner_id='"+p.owner_id+"';"+
+ " INSERT INTO retirement_fixture.synthetic_reference VALUES('"+p.owner_id+"');"+
+ " DO $test$ BEGIN BEGIN DELETE FROM auth.users WHERE id='"+p.owner_id+"';"+
+ " RAISE EXCEPTION 'Referenced deletion unexpectedly passed'; EXCEPTION WHEN insufficient_privilege THEN NULL; END; END $test$;"+
+ " DELETE FROM retirement_fixture.synthetic_reference WHERE user_id='"+p.owner_id+"';");
 console.log("DELETE FROM auth.users WHERE id='"+p.owner_id+"';");
 console.log("SELECT set_config('request.jwt.claims','',false);");
 console.log(adjust(preflightSql(p)));

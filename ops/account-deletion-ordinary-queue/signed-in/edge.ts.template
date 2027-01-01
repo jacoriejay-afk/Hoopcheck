@@ -119,9 +119,13 @@ async function connect(){
     RETURNING run_id`;
    need(rows.length===1);
   },
-  async hold(p:any){
-   await db`UPDATE hoopcheck_deletion_private.signed_queue_qualification_permit
-    SET state='held' WHERE run_id=${p.run_id} AND sha=${p.sha} AND state='running'`;
+  async holdClaim(row:any,actor:any,expected:any){
+   need(/^[1-9][0-9]{5,}$/.test(row.run_id));
+   const rows=await db`UPDATE hoopcheck_deletion_private.signed_queue_qualification_permit
+    SET state='held' WHERE run_id=${row.run_id} AND sha=${expected.sourceSha}
+    AND browser_origin=${expected.browserOrigin} AND operator_id=${actor.operatorId}::uuid
+    AND claimed_session_id=${actor.sessionId}::uuid AND state='running' RETURNING run_id`;
+   need(rows.length===1);
   },
   close:()=>db.end({timeout:2})
  };
