@@ -17,6 +17,7 @@ import { Button } from "../src/primitives";
 import { useEntryTheme } from "../src/theme";
 import { useNativeAccount } from "../src/native/useNativeAccount";
 import { useActiveScreen } from "../src/native/useActiveScreen";
+import { FOREGROUND_RETURN_EVENT, shouldRefreshOnForeground, type ForegroundReturn } from "../src/native/foregroundReturn";
 import { supabase } from "../src/lib/supabase";
 import { visibleConnections, type PublicConnection } from "../src/native/connectionPresentation";
 import { readBasketballSide, readLiveGames } from "../src/native/liveGames";
@@ -102,8 +103,8 @@ function OrdinaryHomeCourtside({refreshVersion=0,onRefreshFinished,afterFixtures
   const fullGames=account?.features.canUseLiveGameHub===true;
   const scope=`${uid}:${role}:${gameAccess}:${feedAccess}:${fullGames}`;
   useEffect(()=>{
-    const listener=DeviceEventEmitter.addListener("hoopcheck:foreground-return",(result:{owner:string;window:string;returnedAt:number})=>{
-      if(!uid||result.owner!==uid||(result.window!=="medium"&&result.window!=="long"))return;
+    const listener=DeviceEventEmitter.addListener(FOREGROUND_RETURN_EVENT,(result:ForegroundReturn)=>{
+      if(!shouldRefreshOnForeground(result,uid??null))return;
       if(gameAccess)setClockMs(result.returnedAt);
       setRevision(v=>v+1);
     });

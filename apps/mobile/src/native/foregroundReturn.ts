@@ -70,3 +70,35 @@ export function suspendForegroundHomeReset(){
   const key={};homeResetSuspensions.add(key);return ()=>{homeResetSuspensions.delete(key);};
 }
 export function foregroundHomeResetSuspended(){return homeResetSuspensions.size>0;}
+
+// Native restoration can deliver an active event before the navigation container
+// has registered its routes. Keep a single cancellable reconciliation through
+// that window, never letting a later link, identity, or user navigation be reset.
+type ForegroundReconciliation = {
+  schedule: (run: () => void) => () => void;
+  retry: (run: () => void) => () => void;
+  current: () => boolean;
+  wantsReset: () => boolean;
+  navigationReady: () => boolean;
+  reset: () => void;
+  refresh: () => void;
+};
+export function scheduleForegroundReconciliation(steps: ForegroundReconciliation, maxRetries = 40) {
+  let finished = false, retries = 0;
+  let cancelPending: (() => void) | undefined;
+  const run = () => {
+    if (finished || !steps.current()) { finished = true; return; }
+    if (steps.wantsReset()) {
+      if (!steps.navigationReady()) {
+        if (retries++ < maxRetries) { cancelPending = steps.retry(run); return; }
+        // Never leave refresh waiting forever on an unavailable navigator.
+      } else {
+        steps.reset();
+      }
+    }
+    finished = true;
+    steps.refresh();
+  };
+  cancelPending = steps.schedule(run);
+  return () => { finished = true; cancelPending?.(); };
+}

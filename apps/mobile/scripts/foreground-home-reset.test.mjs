@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {classifyForegroundAbsence,createForegroundHomeReset,createForegroundReturn,foregroundHomeResetSuspended,sameForegroundScope,shouldRefreshOnForeground,suspendForegroundHomeReset} from "../src/native/foregroundReturn.ts";
+import {classifyForegroundAbsence,createForegroundHomeReset,createForegroundReturn,foregroundHomeResetSuspended,sameForegroundScope,shouldRefreshOnForeground,suspendForegroundHomeReset,scheduleForegroundReconciliation} from "../src/native/foregroundReturn.ts";
 
 const context={owner:"fixture-owner",pathname:"/feed",routeVersion:1};
 const noon=new Date(2026,11,19,12).getTime();
@@ -141,7 +141,9 @@ test("root keeps pending/delivered links and settles the navigation frame before
   assert.doesNotMatch(root,/paramsKey !== "\{\}" \|\| foregroundHomeResetSuspended\(\)/);
   assert.match(root,/blocked: current.blocked \|\| foregroundHomeResetSuspended\(\)/);
   assert.match(root,/Linking\.addEventListener\("url",[\s\S]*?routeVersion: resumeState\.current\.routeVersion \+ 1[\s\S]*?cancelRefresh\?\.\(\)/);
-  assert.match(root,/cancelRefresh = afterStartupFrame[\s\S]*?sameForegroundScope\(resetScope, homeScope\(snapshot\(\)\)\)[\s\S]*?navigation\.resetRoot\(/);
+  assert.match(root,/cancelRefresh = scheduleForegroundReconciliation[\s\S]*?afterStartupFrame[\s\S]*?sameForegroundScope\(resetScope, homeScope\(snapshot\(\)\)\)[\s\S]*?navigation\.resetRoot\(/);
+  assert.match(root,/navigationReady: \(\) => navigation\.isReady\(\)/);
+  assert.match(root,/watchdog = setTimeout\(finish, 250\)/);
   // The reset path also emits the return event, so badges and unread
   // recompute on a fresh start instead of carrying stale counts.
   assert.match(root,/navigation\.resetRoot\(\{ index: 0, routes: \[\{ name: "dashboard" \}\] \}\);[\s\S]*?DeviceEventEmitter\.emit\(FOREGROUND_RETURN_EVENT, event\)/);
@@ -165,4 +167,36 @@ test("midnight does not cause short-resume revalidation",()=>{
   next("background",before,context);
   const event=next("active",before+60000,context);
   assert.equal(event.window,"long");assert.equal(shouldRefreshOnForeground(event,context.owner),false);
+});
+
+function reconciliationFixture({ready=false,current=true,resetWanted=true,maxRetries=3}={}){
+ const queue=[]; const calls=[];
+ const schedule=run=>{const item={run,cancelled:false};queue.push(item);return()=>{item.cancelled=true;};};
+ const cancel=scheduleForegroundReconciliation({schedule,retry:schedule,current:()=>current,wantsReset:()=>resetWanted,navigationReady:()=>ready,reset:()=>calls.push("reset"),refresh:()=>calls.push("refresh")},maxRetries);
+ return {calls,cancel,ready:()=>{ready=true;},stale:()=>{current=false;},protect:()=>{resetWanted=false;},step:()=>{const item=queue.shift();if(item&&!item.cancelled)item.run();},pending:()=>queue.length};
+}
+test("resume waits for a navigator that registers after iOS becomes active",()=>{
+ const f=reconciliationFixture();
+ f.step();f.step();assert.deepEqual(f.calls,[]);f.ready();f.step();
+ assert.deepEqual(f.calls,["reset","refresh"]);assert.equal(f.pending(),0);
+});
+test("new route, account or background cancels a delayed reset",()=>{
+ for(const interrupt of ["stale","cancel"]){
+  const f=reconciliationFixture();f.step();f[interrupt]();f.ready();f.step();
+  assert.deepEqual(f.calls,[]);
+ }
+});
+test("unsaved work appearing after scheduling vetoes reset but permits quiet refresh",()=>{
+ const f=reconciliationFixture();f.step();f.protect();f.step();assert.deepEqual(f.calls,["refresh"]);
+});
+test("short return or unavailable navigator does not block quiet refresh indefinitely",()=>{
+ const short=reconciliationFixture({resetWanted:false});short.step();assert.deepEqual(short.calls,["refresh"]);
+ const delayed=reconciliationFixture({maxRetries:2});delayed.step();delayed.step();delayed.step();
+ assert.deepEqual(delayed.calls,["refresh"]);assert.equal(delayed.pending(),0);
+});
+test("Home uses the same exact two-minute threshold, rather than the five-minute classification",()=>{
+ const home=readFileSync(new URL("../components/HomeCourtside.tsx",import.meta.url),"utf8");
+ assert.match(home,/DeviceEventEmitter\.addListener\(FOREGROUND_RETURN_EVENT,\(result:ForegroundReturn\)=>\{\s*if\(!shouldRefreshOnForeground\(result,uid\?\?null\)\)return/);
+ const next=createForegroundReturn();next("background",noon,context);
+ assert.equal(shouldRefreshOnForeground(next("active",noon+120000,context),context.owner),true);
 });
