@@ -1,0 +1,9 @@
+{
+  "name": "hoopcheck-private-media-qualification-provider",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": { "@supabase/supabase-js": "2.116.0" },
+  "devDependencies": { "@electric-sql/pglite": "0.3.15" }
+}

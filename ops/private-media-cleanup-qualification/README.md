@@ -1,34 +1,63 @@
 # Private media cleanup qualification
 
-Source-only orchestration and offline tests. This package is not a hosted
-qualification or a deployable privileged worker. It has no credentials,
-network client, workflow dispatch or default adapter.
+This package prepares one isolated, synthetic-only qualification for DM and
+private-group Storage cleanup. It does not activate V10, modify production,
+qualify private-group messaging again, or grant access by itself.
 
-Run the offline tests with `node --test ops/private-media-cleanup-qualification/runner.test.mjs`.
+## Included
 
-## Protected adapter requirements
+- A pinned, separate Supabase SDK and exact-version Storage adapter. The app's
+  dependency tree is unchanged.
+- A rollback-only SQL candidate with a single-use permit, synthetic-owner
+  inventory including orphan objects, write guards and a durable journal.
+- A protected manual workflow that defaults to hold, rejects reruns, closes its
+  temporary RPC grant and disables itself after an authorized dispatch.
+- Offline SDK request tests and disposable PostgreSQL tests. Run
+  `npm ci --ignore-scripts --prefix ops/private-media-cleanup-qualification/provider`
+  from the repository root, then run
+  `node --test ops/private-media-cleanup-qualification/runner.test.mjs ops/private-media-cleanup-qualification/provider/*.test.mjs`.
 
-Before any hosted run, independently review and pin an adapter that:
+## Protected setup and release
 
-- Verifies the protected, single-use permit against the exact isolated project,
-  synthetic owner and run, exclusive Test ownership and zero spending.
-  Consume the permit durably and reject replay.
-- Verifies frozen writes and drained writers at the actual effect boundary.
-  The adapter must enforce this even if the process stalls after a guard.
-- Inventories the exact synthetic owner's DM and group Storage objects,
-  including unreferenced uploads. Bind each object to the run and verify its
-  catalog identity, owner and non-null version. Never accept client paths.
-- Removes only the exact identity/version under a still-current fence. A
-  path-only Storage remove is insufficient. If the provider cannot enforce
-  this condition, hold the run until a reviewed write fence and identity
-  guarantee are available.
-- Uses independent catalog and Storage readback for absence, and checks the
-  full inventory again for orphan objects. No signed URLs or paths in logs.
-- Maintains a durable, restricted recovery record for partial failure and
-  restores temporary grants and gates on success or failure. Independently
-  verifies cleanup before releasing Test. No automatic retry or historical
-  deletion requests.
+No hosted installation or run is performed by merging this source. The SQL ends
+in ROLLBACK and must remain rollback-only in the repository. Installation needs
+a separately reviewed, project-bound Test operator procedure. Verify the exact
+Test project, current explicit Dot handoff, zero conflicting writers and open
+transactions, preserved unrelated sessions, and the $0 scope before installation.
 
-The adapter must be reviewed and installed through the existing protected
-environment. Offline fixture results do not establish provider behavior.
-V5/V9 remain unchanged and V10 backend activation is outside this package.
+The protected operator must provision a fresh synthetic account with email
+`hc-private-media-<run UUID>@example.test`, seed only that account's DM and
+group media and orphan fixtures, and bind the permit to the exact main revision,
+GitHub run ID, fence and expiry. A protected environment with required reviewers
+must be configured before dispatch. Its secrets supply only the isolated Test
+service-role key and fence. The run UUID is an environment variable. The
+operator records exclusive ownership in the permit only after verifying the
+handoff. No credentials or permit are included here.
+
+The workflow checks the environment's required reviewers, the Test project
+binding and the pinned permit. It never creates a permit or enables bucket
+versioning. The catalog guards serialize against permit changes and allow only
+the exact journaled version to be deleted. Storage must independently confirm
+one current version and the absence of every version. Multiple versions,
+missing metadata, foreign references or an unsupported API hold the run.
+No path-only deletion is used. The journal retains exact paths privately.
+
+The close step revokes the temporary RPC grant in the same transaction as
+retirement. On uncertainty it retains the write fence and journal and reports a
+hold. If closure cannot be reached, the protected operator must independently
+verify the grant, revoke it if needed, reconcile exact journal entries against
+Storage, and preserve the fence until reconciliation. Cancellation can prevent
+cleanup steps from running. The operator must verify workflow disablement,
+remove temporary environment secrets and confirm fixture cleanup and the
+exclusive handoff before releasing Test. Never rerun the workflow or touch
+historical deletion requests to recover a partial run.
+
+## Limits
+
+The PostgreSQL tests use a local fixture schema and the SDK tests use simulated
+HTTP. They do not prove hosted Storage behavior, physical object removal, or
+that the deployed Storage service invokes the catalog triggers in the expected
+order. The protected qualification must establish those properties in Test.
+The candidate does not remove application message rows or real accounts.
+Synthetic fixture retirement and any web-only V10 rollout remain subject to
+their existing reviewed procedures and evidence.
