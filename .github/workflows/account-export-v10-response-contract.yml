@@ -1,0 +1,25 @@
+name: V10 response contract (offline)
+on:
+  pull_request:
+    paths:
+      - 'ops/account-export-v10-qualification/**'
+      - '.github/workflows/account-export-v10-response-contract.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ops/account-export-v10-qualification/**'
+      - '.github/workflows/account-export-v10-response-contract.yml'
+permissions:
+  contents: read
+jobs:
+  response-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test ops/account-export-v10-qualification/http-response.test.mjs
