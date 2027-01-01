@@ -88,12 +88,36 @@ test("a confirmed HoopCam Story renders an owner-scoped receipt after clearing t
   const upload=composer.slice(composer.indexOf("async function publishCameraStory"),composer.indexOf("async function publish()"));
   assert.match(upload,/await publishPhotoStory\([\s\S]*?if\(sameOwner\(\)\)\{setPhotos\(\[\]\);setPreviousCameraPhoto\(null\);setStoryPublished\(\{owner:userId,audience\}\);\}/);
   assert.match(upload,/working\.current\|\|unconfirmed\|\|storyUnconfirmed\|\|storyPublished/);
-  const receiptAt=composer.indexOf("if(cameraPhoto&&storyPublished?.owner===userId)");
+  const receiptAt=composer.indexOf("if(cameraPhoto&&(storyPublished?.owner===userId||cameraFeedPublished?.owner===userId))");
   const reviewAt=composer.indexOf("if(cameraPhoto&&photos[0])");
   assert.ok(receiptAt>=0&&receiptAt<reviewAt,"confirmed receipt must render before any photo-dependent branch");
   const receipt=composer.slice(receiptAt,composer.indexOf("const editPhoto",receiptAt));
   assert.doesNotMatch(receipt,/photos\[|photo\.uri|publishCameraStory\(/);
   assert.match(receipt,/cameraPhotoSuspended\|\|!enabled\?null/);
-  assert.match(receipt,/captureScope\.current\.enabled&&captureScope\.current\.userId===userId\)return onPublished\(\)/);
+  assert.match(receipt,/onPress=\{finishStory\}/);
+  assert.match(composer,/const active=\(\)=>captureScope\.current\.enabled&&captureScope\.current\.userId===userId&&captureScope\.current\.revision===scope&&AppState\.currentState==="active"/);
+  assert.match(composer,/const result=cameraFeedPublished\?\.owner===userId\?onPublished\(cameraFeedPublished\.postId\):onPublished\(\);[\s\S]*?if\(accepted===false\)retry\(\)/);
+  assert.match(composer,/captureScope\.current\.userId===userId&&cameraPhoto\)\{[\s\S]*?pendingMedia\.current=null;setPhotos\(\[\]\);[\s\S]*?setCameraFeedPublished\(\{owner:userId,postId\}\)/);
+  assert.match(composer,/storyPublished \|\| cameraFeedPublished \|\| segmentsOpen/);
+  assert.match(composer,/useEffect\(\(\)=>\{finishStory\(\);\},\[finishStory\]\)/);
   assert.match(receipt,/Continue to HoopFeed/);
+});
+
+test("confirmed native Story removal continues or closes rather than incorrectly requesting retry",()=>{
+ const stories=read("components/PhotoStories.tsx");
+ const remove=stories.slice(stories.indexOf("async function remove(post:Story)"),stories.indexOf("const visible=rows.filter"));
+ assert.match(remove,/await deleteOwnedFeedPost\(supabase,uid,post.id\);/);
+ assert.match(remove,/if\(initialEntry.current===post.id\)initialEntry.current=undefined/);
+ assert.match(remove,/storyVisible\(row,removedAt\)&&!verifiedBlocks.current.includes\(row.author_id\)/);
+ assert.match(remove,/if\(nextStory&&nextStory.id!==post.id\)\{setSelected\(nextStory.id\);setNow\(removedAt\);setMessage\(""\);\}\s*else close\(\)/);
+ assert.match(remove,/catch\{if\(alive.current\)setMessage\("Removal could not be confirmed/);
+});
+
+test("confirmed rendered video cannot post again while navigation waits for foreground access",()=>{
+ const pub=read("components/HoopCamFeedPublisher.tsx"),capture=read("components/PrivateVideoCapture.tsx");
+ assert.match(pub,/confirmedRef.current=true;[\s\S]*?remember\(null\);setConfirmedPost/);
+ assert.match(pub,/working.current\|\|confirmedRef.current\|\|uncertain/);
+ assert.match(pub,/if\(onPublished\(confirmedPost.id,confirmedPost.tagAfter\)===false\)returnStarted.current=false/);
+ assert.match(pub,/if\(confirmedPost\)return <View testID="hoopcam-video-published"/);
+ assert.match(capture,/if\(!id\|\|!current\(generation.current\)\)return false;if\(selected==="feed"\)return completeFeed/);
 });

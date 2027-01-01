@@ -429,13 +429,14 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  }
  function completeFeed(postId?:string|null,tagAfter=false){
    const id=reelSourceHint(postId);
-   if(!current(generation.current))return;
+   if(!current(generation.current))return false;
    if(id)stageFeedCameraReceipt(owner,id);
    if(id&&tagAfter)router.navigate({pathname:"/feed",params:{post:id,tagPost:"1"}});
    else if(storyEntry&&!id)router.navigate({pathname:"/feed",params:{stories:"1"}});
    else if(fromFeed&&router.canGoBack())router.back();
    else router.navigate("/feed");
    clear();
+   return true;
   }
   const holdPlayback=useCallback((handle:HoopCamPreviewHandle|null)=>{playback.current=handle;},[]);
   const accessPending=<View style={{flex:1,padding:t.spacing.lg,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{validating?"Checking account…":"Reconnect and verify access to continue your private draft."}</Text><Button secondary disabled={validating} onPress={retryAccess}>Retry account access</Button></View>;
@@ -480,7 +481,7 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
    canFeed={canUseFeedDestination} canReel={canCreateReel} canStory={canUseStoryDestination} onDestination={value=>{if(!lock.current&&!pendingPublication&&!storyLocked)setDestination(value);}}
    claimAction={()=>{if(lock.current||!current(generation.current))return false;lock.current=true;setBusy(true);return true;}} releaseAction={()=>{lock.current=false;if(mounted.current)setBusy(false);}} actionBusy={busy} actionMessage={message} storyLocked={storyLocked} storyConfirmed={confirmedStoryReceipt===branded}
    onStory={()=>void submitVideoStory(branded)} onSavePrivate={()=>void draftAction("save")} onShareOutside={()=>void highlightAction("share")}
-   caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} authorizeRecovery={readCurrentOwnerToken} onClose={()=>{if(lock.current||pendingPublication||storyLocked)return;discardBranded();setBranded(null);setConfirmedStoryReceipt(null);setStoryPendingReceipt(null);setDestination(null);setMessage("");setPlayhead({durationSeconds:0,currentSeconds:0});}} onPublished={(postId,tagAfter)=>{const id=reelSourceHint(postId);if(!id||!current(generation.current))return;if(selected==="feed"){completeFeed(id,tagAfter);return;}router.navigate({pathname:"/account/creator-studio",params:{post:id}});clear();setMessage(reelEditorText(language,"publishedSafety"));}}/></>;
+   caption={publishCaption} setCaption={setPublishCaption} pendingId={pendingPublication} onReserved={setPendingPublication} authorize={()=>authorizeFeed(branded)} authorizeRecovery={readCurrentOwnerToken} onClose={()=>{if(lock.current||pendingPublication||storyLocked)return;discardBranded();setBranded(null);setConfirmedStoryReceipt(null);setStoryPendingReceipt(null);setDestination(null);setMessage("");setPlayhead({durationSeconds:0,currentSeconds:0});}} onPublished={(postId,tagAfter)=>{const id=reelSourceHint(postId);if(!id||!current(generation.current))return false;if(selected==="feed")return completeFeed(id,tagAfter);router.navigate({pathname:"/account/creator-studio",params:{post:id}});clear();setMessage(reelEditorText(language,"publishedSafety"));return true;}}/></>;
  }
 
   if(!accessVerified)return accessPending;

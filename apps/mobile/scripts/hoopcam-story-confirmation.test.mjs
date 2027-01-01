@@ -5,14 +5,14 @@ import {test} from "node:test";
 const composer=readFileSync(new URL("../components/MediaPostComposer.tsx",import.meta.url),"utf8");
 const implementation=composer.slice(composer.indexOf("  async function publishCameraStory(){"),composer.indexOf("  async function publish() {")).replace("const audience:StoryAudience=", "const audience=");
 class PublicationUnconfirmed extends Error {}
-async function run({policy,chosen="community",fail,changeOwner=false,hide=false,canPublish=true,storyPublished=null}){
+async function run({policy,chosen="community",fail,changeOwner=false,hide=false,canPublish=true,storyPublished=null,cameraFeedPublished=null}){
  const photo={uri:"file:/camera.jpg"},scope={enabled:true,userId:"owner",revision:1};
  const seen={requests:0,redirects:0,confirmations:[],messages:[],uncertain:[],cleared:0,posting:[],destinations:[]};
  const execute=new Function("ctx", "with(ctx){"+implementation+";return publishCameraStory();}");
  await execute({
   photoStoriesEnabled:true,communityPhotoStoriesEnabled:policy,storyAudience:chosen,
   cameraPhoto:photo,canPublish,enabled:true,photos:[photo],working:{current:false},
-  unconfirmed:false,storyUnconfirmed:false,storyPublished,publicationBlocked:false,originReviewRequired:false,
+  unconfirmed:false,storyUnconfirmed:false,storyPublished,cameraFeedPublished,publicationBlocked:false,originReviewRequired:false,
   generation:{current:1},captureScope:{current:scope},userId:"owner",controller:{current:null},
   setBusy(){},setUploading(){},setCameraPosting(v){seen.posting.push(v)},setMessage(v){seen.messages.push(v)},caption:"story",
   AbortController,setTimeout,clearTimeout,PublicationUnconfirmed,process:{env:{}},
@@ -33,7 +33,7 @@ test("HoopCam publishes to followers only without community policy, and retains 
  assert.deepEqual(seen.destinations,[]);
  assert.deepEqual(seen.posting,["story",null]);
  assert.deepEqual(seen.confirmations,[{owner:"owner",audience:"followers"}]);
- assert.match(composer,/if\(cameraPhoto&&storyPublished\?\.owner===userId\)return cameraPhotoSuspended\|\|!enabled\?null/);
+ assert.match(composer,/if\(cameraPhoto&&\(storyPublished\?\.owner===userId\|\|cameraFeedPublished\?\.owner===userId\)\)return cameraPhotoSuspended\|\|!enabled\?null/);
 });
 test("HoopCam community Story is policy-gated and still has no direct auto-post or access bypass",async()=>{
  const seen=await run({policy:true});
@@ -62,6 +62,9 @@ test("a confirmed draft cannot publish a second Story",async()=>{
  const seen=await run({policy:true,storyPublished:{owner:"owner",audience:"community"}});
  assert.equal(seen.requests,0);
  assert.deepEqual(seen.posting,[]);
+ const confirmedFeed=await run({policy:true,cameraFeedPublished:{owner:"owner",postId:"exact-confirmed-post"}});
+ assert.equal(confirmedFeed.requests,0);
+ assert.deepEqual(confirmedFeed.posting,[]);
 });
 
 test("photo review offers one guarded decision; selection alone never publishes",()=>{

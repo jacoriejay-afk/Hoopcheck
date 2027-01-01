@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { createHash } from "node:crypto";
-import { acknowledgePhotoStory } from "../../../../lib/hoopfeed/photo-story-ack";
+import { acknowledgePhotoStory, schedulePublicationActivity } from "../../../../lib/hoopfeed/photo-story-ack";
 import { canPinPermanentProfilePost } from "../../../../lib/hoopfeed/profile-pins";
 import {isLegacyGifOnlyReply} from "../../../../apps/mobile/src/native/replyGifs";
 import { createClient } from "@supabase/supabase-js";
@@ -717,7 +717,8 @@ export async function POST(request: Request) {
         () => console.error("HoopFeed post-response Story activity could not be recorded"));
       return NextResponse.json(receipt);
     }
-    await recordActivity();
+    schedulePublicationActivity(task => after(task), recordActivity,
+      () => console.error("HoopFeed post-response activity could not be recorded"));
     return NextResponse.json({ allowed:true,...publishedReceipt });
   } catch (error: any) {
     console.error("HoopFeed moderation request failed:", error);
