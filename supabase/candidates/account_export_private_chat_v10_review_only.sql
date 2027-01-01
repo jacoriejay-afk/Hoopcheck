@@ -204,9 +204,23 @@ BEGIN
  FROM public.fan_feed_posts p WHERE p.author_id=p_owner
  UNION ALL
  SELECT 'account_scope_v10_receipt'::text,jsonb_build_object(
-  'scope',p_scope,'account_wide_complete',true,'original_media_included',false,
-  'private_chat_text_included',true,'attachment_metadata_included',true,
-  'storage_paths_included',false,'credentials_or_provider_secrets_included',false,
+  'scope',p_scope,
+  'account_wide_complete',
+   (to_regclass('public.team_fanfeed_posts') IS NOT NULL AND to_regclass('public.fan_connection_requests') IS NOT NULL
+    AND to_regclass('public.player_team_season_claims') IS NOT NULL AND to_regclass('public.player_team_affiliations') IS NOT NULL
+    AND to_regclass('public.coach_team_requests') IS NOT NULL AND to_regclass('public.directory_team_requests') IS NOT NULL
+    AND to_regclass('public.game_winner_picks') IS NOT NULL),
+  'optional_sources_present',jsonb_build_object(
+   'team_fanfeed_posts',to_regclass('public.team_fanfeed_posts') IS NOT NULL,
+   'fan_connection_requests',to_regclass('public.fan_connection_requests') IS NOT NULL,
+   'player_team_season_claims',to_regclass('public.player_team_season_claims') IS NOT NULL,
+   'player_team_affiliations',to_regclass('public.player_team_affiliations') IS NOT NULL,
+   'coach_team_requests',to_regclass('public.coach_team_requests') IS NOT NULL,
+   'directory_team_requests',to_regclass('public.directory_team_requests') IS NOT NULL,
+   'game_winner_picks',to_regclass('public.game_winner_picks') IS NOT NULL),
+  'original_media_included',false,'private_chat_text_included',true,
+  'attachment_metadata_included',true,'storage_paths_included',false,
+  'credentials_or_provider_secrets_included',false,
   'account_record_scope_version','owned-records-v10-private-chat');
 
  -- Production-only account tables are included by exact owner when installed.
@@ -409,6 +423,10 @@ BEGIN
    THEN RAISE EXCEPTION 'Export attachment receipt or total byte bound not verified'; END IF;
   END IF;
   IF j.scope_version='owned-records-v10-private-chat' THEN
+   SELECT r.payload INTO STRICT attachment_receipt FROM hoopcheck_export_private.records r
+    WHERE r.job_id=j.id AND r.section='account_scope_v10_receipt';
+   IF (attachment_receipt->>'account_wide_complete') IS DISTINCT FROM 'true'
+   THEN RAISE EXCEPTION 'Account record source inventory incomplete'; END IF;
    SELECT r.payload INTO STRICT attachment_receipt FROM hoopcheck_export_private.records r
     WHERE r.job_id=j.id AND r.section='private_chat_scope_receipt';
    IF (attachment_receipt->>'dm_message_count')::bigint<>(SELECT count(*) FROM hoopcheck_export_private.records WHERE job_id=j.id AND section='basic_dm_sent_messages')
