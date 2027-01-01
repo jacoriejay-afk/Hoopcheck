@@ -111,19 +111,52 @@ DO $$ DECLARE s jsonb; BEGIN
  IF (s->>'streak')::integer<>2 OR (s->>'points')::integer<>10 OR (s->>'protectionAvailable')::boolean THEN RAISE EXCEPTION 'Bad protection: %',s; END IF;
  PERFORM public.volume01_rewards('protect',NULL);
  IF (public.volume01_rewards('status',NULL)->>'points')::integer<>10 THEN RAISE EXCEPTION 'Protection replay'; END IF;
+ -- Create an actual subject preference row so all five owner tables are exercised.
+ PERFORM public.volume01_rewards('rank','on');
+ IF (public.volume01_rewards('export',NULL)->'preferences'->>'rank_opt_in')::boolean IS DISTINCT FROM true
+ THEN RAISE EXCEPTION 'Reward preference missing from owner export'; END IF;
 END $$;
 RESET ROLE;
 INSERT INTO hoopcheck_deletion_private.frozen_accounts VALUES('22222222-2222-4222-8222-222222222222');
 SET ROLE authenticated;
 DO $$ BEGIN
  BEGIN PERFORM public.volume01_rewards('sync',NULL); RAISE EXCEPTION 'Frozen writes permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+ BEGIN PERFORM public.volume01_rewards('export',NULL); RAISE EXCEPTION 'Frozen export permitted'; EXCEPTION WHEN insufficient_privilege THEN NULL; END;
 END $$;
 RESET ROLE;
-DELETE FROM auth.users WHERE id='22222222-2222-4222-8222-222222222222';
-DO $$ BEGIN
- IF EXISTS(SELECT FROM hoopcheck_rewards.ledger WHERE owner_id='22222222-2222-4222-8222-222222222222')
- OR EXISTS(SELECT FROM hoopcheck_rewards.days WHERE owner_id='22222222-2222-4222-8222-222222222222')
- OR EXISTS(SELECT FROM hoopcheck_rewards.unlocks WHERE owner_id='22222222-2222-4222-8222-222222222222')
- OR EXISTS(SELECT FROM hoopcheck_rewards.protection_used WHERE owner_id='22222222-2222-4222-8222-222222222222')
- THEN RAISE EXCEPTION 'Reward rows survived deletion'; END IF;
+-- Test only: prove the subject has data in every owned reward table before
+-- deleting the fixture Auth row, then directly read back each table. Preserve
+-- the unrelated owner's exact reward data; this is not live deletion-worker proof.
+DO $$
+DECLARE
+ subject constant uuid := '22222222-2222-4222-8222-222222222222';
+ survivor constant uuid := '11111111-1111-4111-8111-111111111111';
+ survivor_before jsonb;
+ deleted_rows bigint;
+BEGIN
+ IF NOT EXISTS(SELECT FROM hoopcheck_rewards.ledger WHERE owner_id=subject)
+ OR NOT EXISTS(SELECT FROM hoopcheck_rewards.days WHERE owner_id=subject)
+ OR NOT EXISTS(SELECT FROM hoopcheck_rewards.unlocks WHERE owner_id=subject)
+ OR NOT EXISTS(SELECT FROM hoopcheck_rewards.preferences WHERE owner_id=subject)
+ OR NOT EXISTS(SELECT FROM hoopcheck_rewards.protection_used WHERE owner_id=subject)
+ THEN RAISE EXCEPTION 'Subject reward privacy fixture incomplete'; END IF;
+ survivor_before := hoopcheck_rewards.export_owned(survivor);
+ IF jsonb_array_length(survivor_before->'ledger')=0
+ OR jsonb_array_length(survivor_before->'days')=0
+ OR jsonb_array_length(survivor_before->'unlocks')=0
+ OR survivor_before->'preferences' IS NULL OR survivor_before->'preferences'='null'::jsonb
+ THEN RAISE EXCEPTION 'Unrelated owner reward fixture incomplete'; END IF;
+ DELETE FROM auth.users WHERE id=subject;
+ GET DIAGNOSTICS deleted_rows = ROW_COUNT;
+ IF deleted_rows<>1 OR EXISTS(SELECT FROM auth.users WHERE id=subject)
+ THEN RAISE EXCEPTION 'Subject Auth deletion was not verified'; END IF;
+ IF EXISTS(SELECT FROM hoopcheck_rewards.ledger WHERE owner_id=subject)
+ OR EXISTS(SELECT FROM hoopcheck_rewards.days WHERE owner_id=subject)
+ OR EXISTS(SELECT FROM hoopcheck_rewards.unlocks WHERE owner_id=subject)
+ OR EXISTS(SELECT FROM hoopcheck_rewards.preferences WHERE owner_id=subject)
+ OR EXISTS(SELECT FROM hoopcheck_rewards.protection_used WHERE owner_id=subject)
+ THEN RAISE EXCEPTION 'Reward rows survived Auth deletion'; END IF;
+ IF NOT EXISTS(SELECT FROM auth.users WHERE id=survivor)
+ OR hoopcheck_rewards.export_owned(survivor) IS DISTINCT FROM survivor_before
+ THEN RAISE EXCEPTION 'Unrelated owner reward data changed'; END IF;
 END $$;
