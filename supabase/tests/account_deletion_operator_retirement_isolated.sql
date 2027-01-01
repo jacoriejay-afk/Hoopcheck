@@ -262,6 +262,14 @@ BEGIN
 END
 $seed$;
 
+SELECT set_config('request.jwt.claims',
+  jsonb_build_object(
+    'role','authenticated','sub','00000000-0000-4000-8000-000000000001',
+    'session_id','00000000-0000-4000-8000-000000000002',
+    'is_anonymous',false,'aal','aal1',
+    'amr',jsonb_build_array(jsonb_build_object('method','password','timestamp',floor(extract(epoch FROM clock_timestamp()))::bigint::text))
+  )::text,false);
+
 INSERT INTO public.account_deletion_requests(id,user_id,scheduled_for) VALUES
  ('00000000-0000-4000-8000-000000000030','30000000-0000-4000-8000-000000000001',now()-interval '1 minute'),
  ('00000000-0000-4000-8000-000000000040','40000000-0000-4000-8000-000000000001',now()-interval '1 minute'),
