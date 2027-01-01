@@ -181,14 +181,19 @@ BEGIN
   actor := hoopcheck_deletion_private.current_deletion_operator();
   IF actor IS NULL OR p_request IS NULL THEN RETURN false; END IF;
 
-  SELECT r.user_id,r.status,r.scheduled_for
-    INTO owner_id,status_value,scheduled_at
-  FROM public.account_deletion_requests r WHERE r.id=p_request FOR UPDATE;
+  SELECT r.user_id INTO owner_id
+  FROM public.account_deletion_requests r WHERE r.id=p_request;
+  IF NOT FOUND OR owner_id IS NULL THEN RETURN false; END IF;
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(owner_id::text,17001));
+
+  SELECT r.status,r.scheduled_for
+    INTO status_value,scheduled_at
+  FROM public.account_deletion_requests r
+  WHERE r.id=p_request AND r.user_id=owner_id
+  FOR UPDATE;
   IF NOT FOUND OR status_value IS DISTINCT FROM 'pending'
     OR scheduled_at IS NULL OR scheduled_at>pg_catalog.clock_timestamp()
   THEN RETURN false; END IF;
-
-  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(owner_id::text,17001));
   IF NOT coalesce(hoopcheck_deletion_private.completion_retirement_production_inventory_matches(),false)
     OR NOT EXISTS (
       SELECT 1 FROM hoopcheck_deletion_private.worker_config c
