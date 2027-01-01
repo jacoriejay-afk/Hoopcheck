@@ -5,7 +5,7 @@ const read=path=>readFile(new URL('../'+path,import.meta.url),'utf8');
 const candidate=await read('supabase/candidates/account_export_private_chat_v10_review_only.sql');
 const admission=await read('supabase/candidates/account_export_private_chat_v10_admission_review_only.sql');
 const baselineScript=await read('scripts/test-private-chat-export-worker-install.mjs');
-const original=JSON.parse(baselineScript.match(/const original=(.*);\nconst sql=/s)[1]);
+const original=JSON.parse(baselineScript.match(/const original=(.*?);\nconst testFence=/s)[1]);
 // These definitions are the pinned production baseline, with synthetic auth.
 const ownerAction="CREATE OR REPLACE FUNCTION hoopcheck_export_private.owner_action(p_action text, p_job uuid, p_after bigint DEFAULT 0)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nDECLARE uid uuid:=hoopcheck_export_private.verified_owner(); pol hoopcheck_export_private.policy%ROWTYPE;\n j hoopcheck_export_private.jobs%ROWTYPE; page jsonb; last_ordinal bigint;\nBEGIN\n IF p_job IS NULL OR p_after IS NULL OR p_after<0 OR p_action IS NULL OR p_action NOT IN ('request','status','cancel','download') OR (p_action<>'download' AND p_after<>0)\n THEN RAISE EXCEPTION 'Invalid export action'; END IF;\n SELECT * INTO STRICT pol FROM hoopcheck_export_private.policy WHERE singleton FOR SHARE;\n IF NOT pol.enabled THEN RAISE EXCEPTION 'Export disabled' USING ERRCODE='42501'; END IF;\n PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(uid::text,771));\n IF hoopcheck_export_private.verified_owner() IS DISTINCT FROM uid THEN RAISE EXCEPTION 'Export unavailable' USING ERRCODE='42501'; END IF;\n FOR j IN SELECT * FROM hoopcheck_export_private.jobs WHERE owner_id=uid AND state='ready' AND expires_at<=clock_timestamp() LOOP\n  PERFORM hoopcheck_export_private.expire_job(j.id);\n END LOOP;\n SELECT * INTO j FROM hoopcheck_export_private.jobs WHERE id=p_job AND owner_id=uid FOR UPDATE;\n IF NOT FOUND AND p_action='request' THEN\n  SELECT * INTO j FROM hoopcheck_export_private.jobs WHERE owner_id=uid AND state IN ('queued','ready') FOR UPDATE;\n  IF NOT FOUND THEN\n   IF EXISTS(SELECT 1 FROM hoopcheck_export_private.jobs WHERE owner_id=uid AND created_at>clock_timestamp()-pol.request_interval)\n   THEN RAISE EXCEPTION 'Export request unavailable' USING ERRCODE='42501'; END IF;\n   INSERT INTO hoopcheck_export_private.jobs(id,owner_id,scope_version,state) VALUES(p_job,uid,pol.scope_version,'queued') ON CONFLICT(id) DO NOTHING RETURNING * INTO j;\n   IF NOT FOUND THEN RAISE EXCEPTION 'Export unavailable' USING ERRCODE='42501'; END IF;\n   INSERT INTO hoopcheck_export_private.events(job_id,event) VALUES(j.id,'queued');\n  END IF;\n ELSIF NOT FOUND THEN RAISE EXCEPTION 'Export unavailable' USING ERRCODE='42501';\n END IF;\n IF p_action='cancel' AND j.state IN ('queued','ready') THEN\n  UPDATE hoopcheck_export_private.jobs SET state='cancelled',finished_at=clock_timestamp(),row_count=0 WHERE id=j.id RETURNING * INTO j;\n  DELETE FROM hoopcheck_export_private.records WHERE job_id=j.id;\n  INSERT INTO hoopcheck_export_private.events(job_id,event) VALUES(j.id,'cancelled');\n END IF;\n IF p_action='download' THEN\n  IF j.state<>'ready' OR j.scope_version IS DISTINCT FROM pol.scope_version OR j.expires_at<=clock_timestamp() OR p_after>j.row_count\n  THEN RAISE EXCEPTION 'Export unavailable' USING ERRCODE='42501'; END IF;\n  SELECT coalesce(jsonb_agg(jsonb_build_object('ordinal',r.ordinal,'section',r.section,'data',r.payload) ORDER BY r.ordinal),'[]'::jsonb),max(r.ordinal)\n  INTO page,last_ordinal FROM (SELECT ordinal,section,payload FROM hoopcheck_export_private.records WHERE job_id=j.id AND ordinal>p_after ORDER BY ordinal LIMIT 50) r;\n  IF jsonb_array_length(page)<>least(50,j.row_count-p_after) OR (last_ordinal IS NOT NULL AND last_ordinal<>p_after+jsonb_array_length(page))\n  THEN RAISE EXCEPTION 'Export integrity check failed'; END IF;\n  IF j.expires_at<=clock_timestamp() OR hoopcheck_export_private.verified_owner() IS DISTINCT FROM uid\n  THEN RAISE EXCEPTION 'Export unavailable' USING ERRCODE='42501'; END IF;\n  IF NOT EXISTS(SELECT 1 FROM hoopcheck_export_private.events WHERE job_id=j.id AND event='download') THEN\n   INSERT INTO hoopcheck_export_private.events(job_id,event) VALUES(j.id,'download');\n  END IF;\n  RETURN jsonb_build_object('id',j.id,'scope',j.scope_version,'complete',false,'rows',page,'next_after',CASE WHEN last_ordinal<j.row_count THEN last_ordinal ELSE NULL END,'row_count',j.row_count,'expires_at',j.expires_at);\n END IF;\n RETURN jsonb_build_object('id',j.id,'state',j.state,'scope',j.scope_version,'complete',false,'row_count',j.row_count,'expires_at',j.expires_at);\nEND $function$\n";
 const legacyRpc="CREATE OR REPLACE FUNCTION public.account_export_job(p_action text, p_job uuid, p_after bigint DEFAULT 0)\n RETURNS jsonb\n LANGUAGE sql\n SET search_path TO ''\nAS $function$\n SELECT hoopcheck_export_private.owner_action(p_action,p_job,p_after)\n$function$\n";
@@ -21,13 +21,18 @@ try{
   create role anon; create role authenticated; create role service_role;
   create schema auth; create schema hoopcheck_export_private; create schema hoop_dm_private;
   create schema hoopcheck_deletion_private; create schema hoopcheck_arena_personal;
+  create schema hoopcheck_v9_qualification_private;
+  create table hoopcheck_v9_qualification_private.scheduler_fence(singleton boolean primary key,state text);
+  insert into hoopcheck_v9_qualification_private.scheduler_fence values(true,'released');
+  create table hoopcheck_v9_qualification_private.permits(state text);
+  insert into hoopcheck_v9_qualification_private.permits values('sealed'),('sealed'),('sealed'),('sealed');
   create function auth.jwt() returns jsonb language sql as $$select jsonb_build_object('role',current_setting('fixture.role',true))$$;
   create table auth.users(id uuid primary key,email_confirmed_at timestamptz);
   create table hoopcheck_deletion_private.frozen_accounts(owner_id uuid primary key);
   create table hoopcheck_export_private.policy(singleton boolean primary key,enabled boolean,scope_version text,
     request_interval interval default interval '1 minute',max_rows integer default 10000,max_attempts integer default 3,
     retry_delay interval default interval '1 second',download_ttl interval default interval '1 hour');
-  insert into hoopcheck_export_private.policy(singleton,enabled,scope_version) values(true,true,'owned-records-v5-comment-checks');
+  insert into hoopcheck_export_private.policy(singleton,enabled,scope_version) values(true,false,null);
   create table hoopcheck_export_private.jobs(id uuid primary key,owner_id uuid,scope_version text,state text,
     created_at timestamptz default clock_timestamp(),next_attempt timestamptz default clock_timestamp(),
     attempts integer default 0,finished_at timestamptz,expires_at timestamptz,row_count bigint default 0);
@@ -85,10 +90,13 @@ try{
  await db.exec(candidate);
  await db.exec(admission);
  const enabled=()=>q('select enabled,scope_version from hoopcheck_export_private.policy').then(r=>r[0]);
- assert.deepEqual(await enabled(),{enabled:true,scope_version:'owned-records-v5-comment-checks'});
+ assert.deepEqual(await enabled(),{enabled:false,scope_version:'owned-records-v5-comment-checks'});
  assert.equal((await q('select enabled from hoopcheck_export_private.private_chat_v10_policy'))[0].enabled,false);
  assert.equal((await q("select has_function_privilege('anon','public.account_export_job_v10(text,uuid,bigint,text)','execute') as anon,has_function_privilege('authenticated','public.account_export_job_v10(text,uuid,bigint,text)','execute') as auth"))[0].anon,false);
  await set('fixture.uid',a); await set('fixture.role','service_role');
+ await assert.rejects(rpc('request',job10),/Export disabled/);
+ await assert.rejects(legacyCall('request',job5),/Export disabled/);
+ await q('update hoopcheck_export_private.policy set enabled=true');
  await q("insert into auth.users values($1,now()),($2,now())",[a,b]);
  await q("insert into public.profiles(id,display_name,moderation_status) values($1,'A','normal'),($2,'B','normal')",[a,b]);
  await q("insert into hoop_dm_private.conversations values($1,$2,$3)",[other,a,b]);
@@ -99,15 +107,26 @@ try{
  assert.equal((await legacyCall('request',job5)).scope,'owned-records-v5-comment-checks');
  assert.equal((await rpc('status',job5)).scope,'owned-records-v5-comment-checks');
  const work=()=>q('select hoopcheck_export_private.work_one() as r').then(r=>r[0].r);
+ await q("update hoopcheck_v9_qualification_private.scheduler_fence set state='held'");
+ assert.equal(await work(),'disabled');
+ assert.equal((await q('select state from hoopcheck_export_private.jobs where id=$1',[job5]))[0].state,'queued');
+ await q("update hoopcheck_v9_qualification_private.scheduler_fence set state='released'");
+ await q("insert into hoopcheck_v9_qualification_private.permits values('open')");
+ assert.equal(await work(),'disabled');
+ await q("delete from hoopcheck_v9_qualification_private.permits where state='open'");
  assert.equal(await work(),'ready');
  const v5=await legacyCall('download',job5);
  assert.ok(v5.rows.some(r=>r.section==='profile'));
  assert.ok(!v5.rows.some(r=>r.section==='basic_dm_sent_messages'));
  await q("update hoopcheck_export_private.jobs set expires_at=now()-interval '1 second' where id=$1",[job5]);
+ await q("update hoopcheck_export_private.policy set enabled=false,request_interval=interval '0 seconds'");
  await q('update hoopcheck_export_private.private_chat_v10_policy set enabled=true');
- await q("update hoopcheck_export_private.policy set request_interval=interval '0 seconds'");
  assert.equal((await rpc('request',job10)).scope,'owned-records-v10-private-chat');
+ // The legacy route is closed while V5 is off, and rejects V10 even when V5 is enabled.
+ await assert.rejects(legacyCall('status',job10),/Export disabled/);
+ await q('update hoopcheck_export_private.policy set enabled=true');
  await assert.rejects(legacyCall('status',job10),/Compatible export client/);
+ await q('update hoopcheck_export_private.policy set enabled=false');
  assert.equal(await work(),'ready');
  const v10=await rpc('download',job10);
  assert.ok(v10.rows.some(r=>r.section==='basic_dm_sent_messages'&&r.data.body==='A private'));
@@ -128,8 +147,13 @@ try{
  assert.equal((await q('select count(*)::int as n from hoopcheck_export_private.records where job_id=$1',[job10]))[0].n,0);
  await rpc('request',other);
  await q('update hoopcheck_export_private.private_chat_v10_policy set enabled=false');
- assert.equal(await work(),'failed');
+ assert.equal(await work(),'disabled');
+ assert.equal((await q('select state from hoopcheck_export_private.jobs where id=$1',[other]))[0].state,'queued');
  await assert.rejects(rpc('download',other),/Export disabled/);
+ await q('update hoopcheck_export_private.private_chat_v10_policy set enabled=true');
+ await rpc('cancel',other);
+ await q('update hoopcheck_export_private.private_chat_v10_policy set enabled=false');
+ await q('update hoopcheck_export_private.policy set enabled=true');
  // A disabled V10 lane must leave the original V5 worker usable.
  const last='66666666-6666-4666-8666-666666666666';
  assert.equal((await legacyCall('request',last)).scope,'owned-records-v5-comment-checks');
