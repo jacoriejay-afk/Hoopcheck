@@ -81,7 +81,10 @@ BEGIN
  SELECT * INTO STRICT p FROM hoopcheck_v10_qualification_private.permit WHERE id=p_permit AND run_id=p_run AND revision=p_revision FOR UPDATE NOWAIT;
  -- Independent disarm transaction: no validation that can roll back a successful gate-off.
  IF p_action='disarm' THEN
-  IF p.state NOT IN('reserved','bound','worked','disarmed','held') THEN RAISE EXCEPTION 'Exact fixture disarm held'; END IF;
+  IF p.state NOT IN('reserved','bound','worked','disarmed','held')
+  OR EXISTS(SELECT FROM hoopcheck_v10_qualification_private.permit x WHERE x.id<>p.id AND x.state IN('bound','worked'))
+  OR (EXISTS(SELECT FROM hoopcheck_export_private.private_chat_v10_policy WHERE singleton AND enabled) AND p.state NOT IN('bound','worked'))
+  THEN RAISE EXCEPTION 'Exact fixture disarm held'; END IF;
   UPDATE hoopcheck_export_private.private_chat_v10_policy SET enabled=false WHERE singleton;
   UPDATE hoopcheck_v10_qualification_private.permit SET state=CASE WHEN p.state IN('worked','disarmed') THEN 'disarmed' ELSE 'held' END WHERE id=p.id;
   RETURN jsonb_build_object('state','disarmed','job_id',p.job_id);
@@ -95,7 +98,7 @@ BEGIN
  OR EXISTS(SELECT FROM hoopcheck_export_private.jobs x WHERE x.id<>p.job_id AND x.state NOT IN('cancelled','expired','failed'))
  THEN RAISE EXCEPTION 'Competing Test writer held'; END IF;
  IF p_action='reserve' THEN
-  IF p.state<>'prepared' OR p.expires_at>clock_timestamp()+interval '15 minutes' OR EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE id=p.job_id)
+  IF p.state<>'prepared' OR p.issued_at>clock_timestamp() OR p.expires_at>clock_timestamp()+interval '15 minutes' OR EXISTS(SELECT FROM hoopcheck_export_private.jobs WHERE id=p.job_id)
   OR EXISTS(SELECT FROM auth.users WHERE email IN('export-v10-'||p.id::text||'-owner@example.invalid','export-v10-'||p.id::text||'-observer@example.invalid'))
   THEN RAISE EXCEPTION 'Exact fresh permit held'; END IF;
   UPDATE hoopcheck_v10_qualification_private.permit SET state='reserved' WHERE id=p.id;
