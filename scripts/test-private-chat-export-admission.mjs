@@ -155,7 +155,7 @@ try{
   assert.ok(!v10.rows.some(r=>r.section==='team_fanfeed_posts'&&r.data.body==='other team post'));
   assert.ok(v10.rows.some(r=>r.section==='player_post_details'&&r.data.game_day_team==='home'));
   assert.ok(v10.rows.some(r=>r.section==='player_post_media_metadata'&&r.data.image_count===1&&r.data.video_present===true));
-  assert.doesNotMatch(JSON.stringify(v10),/secret-storage-path|secret-image-path|secret-video-path|private\\/team\\/path|private\\/other\\/path/);
+  assert.doesNotMatch(JSON.stringify(v10),/secret-storage-path|secret-image-path|secret-video-path|private\/team\/path|private\/other\/path/);
  assert.ok(v10.rows.some(r=>r.section==='basic_dm_attachment_metadata'&&r.data.kind==='photo'&&r.data.bytes===1024));
  assert.ok(!v10.rows.some(r=>r.section==='basic_dm_attachment_metadata'&&r.data.kind==='voice'));
  const baseRows=v5.rows.filter(r=>r.section!=='subscriptions').map(r=>[r.section,r.data]);
