@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {PGlite} from "./provider/node_modules/@electric-sql/pglite/dist/index.js";
-import {buildSql,bindingOf} from "./operator.mjs";
+import {PGlite} from "@electric-sql/pglite";
+import {buildSql,bindingOf} from "../operator.mjs";
 const uid=n=>"44444444-4444-4444-8444-"+String(n).padStart(12,"0");
 const b={project:"oibsppyngtbfaitlxlvl",runId:uid(1),fence:uid(2),ownerId:uid(3),revision:"a".repeat(40),githubRun:"123456"};
 const conv=uid(10),dm=uid(11),da=uid(12),group=uid(13),gm=uid(14),ga=uid(15);

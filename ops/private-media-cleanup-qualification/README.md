@@ -15,7 +15,7 @@ qualify private-group messaging again, or grant access by itself.
 - Offline SDK request tests and disposable PostgreSQL tests. Run
   `npm ci --ignore-scripts --prefix ops/private-media-cleanup-qualification/provider`
   from the repository root, then run
-  `node --test ops/private-media-cleanup-qualification/runner.test.mjs ops/private-media-cleanup-qualification/operator.test.mjs ops/private-media-cleanup-qualification/provider/*.test.mjs`.
+  `node --test ops/private-media-cleanup-qualification/runner.test.mjs ops/private-media-cleanup-qualification/provider/operator.test.mjs ops/private-media-cleanup-qualification/provider/*.test.mjs`.
 
 The operator procedure and remaining fixture-creation hold are documented in
 [PROVISIONING-REVIEW.md](./PROVISIONING-REVIEW.md). The required inventory is
