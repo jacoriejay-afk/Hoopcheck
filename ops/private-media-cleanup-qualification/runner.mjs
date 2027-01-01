@@ -7,13 +7,13 @@ const buckets = new Set(["hoop-dm-media", "hoopchat-group-private"]);
 const fail = () => { throw new Error("Private media qualification held"); };
 const check = x => { if (!x) fail(); };
 const key = o => JSON.stringify([o.bucket, o.path]);
-const identity = o => JSON.stringify([o.bucket, o.path, o.id, o.ownerId, o.version]);
+const identity = o => JSON.stringify([o.bucket, o.path, o.id, o.ownerId, o.version, o.runId]);
 
-function snapshot(objects, owner) {
+function snapshot(objects, owner, runId) {
   check(Array.isArray(objects) && objects.length > 0 && objects.length <= 128);
   const seen = new Set();
   return Object.freeze(objects.map(o => {
-    check(o && buckets.has(o.bucket) && uuid.test(o.id) &&
+    check(o && o.runId === runId && buckets.has(o.bucket) && typeof o.id === "string" && uuid.test(o.id) &&
       o.ownerId === owner && typeof o.version === "string" &&
       o.version.length > 0 && o.version.length <= 1024 &&
       typeof o.path === "string" && o.path.length <= 1024 &&
@@ -21,7 +21,7 @@ function snapshot(objects, owner) {
       o.path.split("/").every(s => s && s !== "." && s !== ".."));
     check(!seen.has(key(o))); seen.add(key(o));
     return Object.freeze({bucket:o.bucket, path:o.path, id:o.id,
-      ownerId:o.ownerId, version:o.version});
+      ownerId:o.ownerId, version:o.version, runId:o.runId});
   }));
 }
 
@@ -31,8 +31,8 @@ function snapshot(objects, owner) {
 export async function qualify(adapter) {
   check(adapter && typeof adapter.consumePermit === "function");
   const permit = await adapter.consumePermit();
-  check(permit?.project === project && uuid.test(permit.ownerId) &&
-    uuid.test(permit.runId) && uuid.test(permit.fence) &&
+  check(permit?.project === project && typeof permit.ownerId === "string" && uuid.test(permit.ownerId) &&
+    typeof permit.runId === "string" && uuid.test(permit.runId) && typeof permit.fence === "string" && uuid.test(permit.fence) &&
     permit.synthetic === true && permit.exclusive === true &&
     permit.scope === "private-media-cleanup-only" && permit.spendLimit === 0);
   const binding = Object.freeze({project, ownerId:permit.ownerId,
@@ -48,7 +48,7 @@ export async function qualify(adapter) {
   const inventory = await adapter.inventory(binding);
   check(inventory?.complete === true && inventory.includesOrphans === true &&
     inventory.runId === binding.runId && inventory.ownerId === binding.ownerId);
-  const objects = snapshot(inventory.objects, binding.ownerId);
+  const objects = snapshot(inventory.objects, binding.ownerId, binding.runId);
   check(new Set(objects.map(o => o.bucket)).size === 2);
   // Validate the entire batch before the first destructive effect.
   for (const object of objects) {
