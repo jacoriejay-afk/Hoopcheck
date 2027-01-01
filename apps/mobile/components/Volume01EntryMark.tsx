@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { AppText as Text } from "./AppText";
 
 /** Season identity only. Rendering it never opens rewards or changes access. */
 export function Volume01EntryMark({ ink, accent, centered = false }: {
@@ -23,5 +24,5 @@ const styles = StyleSheet.create({
   stripes: { width: 13, height: 15, flexDirection: "row", alignItems: "center", gap: 3 },
   stripe: { width: 4, height: 14, borderRadius: 1, transform: [{ skewX: "-18deg" }] },
   shortStripe: { height: 9 },
-  label: { fontSize: 12, fontWeight: "800", letterSpacing: 1, flexShrink: 1, writingDirection: "ltr" },
+  label: { fontSize: 12, fontWeight: "700", letterSpacing: 1, flexShrink: 1, writingDirection: "ltr" },
 });

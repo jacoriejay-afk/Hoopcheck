@@ -5,6 +5,7 @@ import { supabase } from "../lib/supabase";
 import { useVolume01,useVolume01Display } from "../lib/rewards/use-volume01";
 import { rewardsRequest } from "../lib/rewards/client";
 import { rewardsExportDocument } from "../lib/rewards/export";
+import { VOLUME01_MEMBERSHIP_COPY } from "../lib/rewards/volume01-membership-copy";
 import { EARNING,MILESTONES,SHOP,STYLES,VOLUME01_PREVIEW,weekDays,roleReward,displayLabel,type RewardAction } from "../lib/rewards/volume01";
 import styles from "./Volume01Rewards.module.css";
 
@@ -27,10 +28,18 @@ export function useWebVolume01Display(profile:string|undefined){
  const viewer=useViewer();
  return useVolume01Display({enabled:volume01WebEnabled&&!!profile,endpoint:endpoint(),owner:viewer,profile:profile??"",active:true,getSession});
 }
-export function Volume01WebShortcut({owner}:{owner:string}){
+export function Volume01WebShortcut({owner,showPreview=false}:{owner:string;showPreview?:boolean}){
  const viewer=useViewer(),{state}=useVolume01({enabled:volume01WebEnabled,endpoint:endpoint(),owner:viewer===owner?owner:null,active:true,getSession});
- if(!volume01WebEnabled||viewer!==owner)return null;
- return <Link href="/rewards" className={styles.shortcut}><span className={styles.flame} aria-hidden="true">✦</span><span><strong>VOL. 01 · TIP-OFF</strong><small>{state?`${state.streak} day streak · ${state.points} HP`:"Open HoopPass"}</small></span><span aria-hidden="true">›</span></Link>;
+ if(!showPreview&&(!volume01WebEnabled||viewer!==owner))return null;
+ return <Link href="/rewards" className={styles.shortcut}><span className={styles.flame} aria-hidden="true">✦</span><span><strong>VOL. 01 · TIP-OFF</strong><small>{state?`${state.streak} day streak · ${state.points} HP`:"Memberships & season details"}</small></span><span aria-hidden="true">›</span></Link>;
+}
+function Volume01MembershipOptions(){
+ return <div className={styles.membershipOptions}>
+  <h2>{VOLUME01_MEMBERSHIP_COPY.title}</h2>
+  <p>{VOLUME01_MEMBERSHIP_COPY.pro}</p><p>{VOLUME01_MEMBERSHIP_COPY.premium}</p>
+  <small>{VOLUME01_MEMBERSHIP_COPY.terms}</small>
+  <Link href="/membership" className="btn">{VOLUME01_MEMBERSHIP_COPY.action}</Link>
+ </div>;
 }
 function Volume01SeasonPreview({children}:{children:ReactNode}) {
  return <>
@@ -38,6 +47,7 @@ function Volume01SeasonPreview({children}:{children:ReactNode}) {
    <h1>VOL. 01 <em>TIP-OFF</em></h1>
    <p>{VOLUME01_PREVIEW.description}</p>
    {children}
+   <Volume01MembershipOptions/>
   </section>
   <section className={styles.card}>
    <h2>How to earn HoopPoints</h2>
@@ -97,6 +107,7 @@ export function Volume01WebScreen(){
     <div className={styles.days}>{weekDays(state).map(d=><div key={d.day} aria-label={d.day+" "+d.status}><span data-state={d.status}>{d.status==="checked"?"✓":d.status==="protected"?"◇":"○"}</span><small>{d.day.slice(-2)}</small></div>)}</div>
     <div className={styles.actions}>{button(state.checkedIn?"Checked in today":"Daily check-in · +10 HP",{action:"checkin",value:null},state.checkedIn||state.status!=="active")}{button("Refresh earned activity",{action:"sync",value:null},state.status!=="active")}</div>
     {error&&<p role="alert">Could not verify your change. Refresh and try again.</p>}
+    <Volume01MembershipOptions/>
   </section>
   <section className={styles.card}><h2>Weekly challenge</h2><p>Check in on 5 days this volume week · +100 HP</p><progress value={Math.min(state.weekly,5)} max={5} aria-label="Weekly check-ins"/><small>{Math.min(state.weekly,5)} / 5 check-ins</small></section>
   <section className={styles.card}><h2>HoopPass · seasonal collection</h2><div className={styles.collection}>{MILESTONES.map(m=><div key={m.id} className={styles.badge} data-earned={state.unlocks.includes(m.id)}><span className={styles.medal} aria-hidden="true">🏀</span><strong>{m.label}</strong><small>{m.days} days · {m.bonus}</small>{state.unlocks.includes(m.id)?button(state.badge===m.id?"Remove":"Display",{action:"badge",value:state.badge===m.id?null:m.id}):<small>Locked</small>}</div>)}</div><p>Seasonal badges remain separate from Founder, Premium and verified status.</p></section>

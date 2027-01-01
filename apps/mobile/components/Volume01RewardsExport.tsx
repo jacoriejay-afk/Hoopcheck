@@ -115,11 +115,11 @@ export function Volume01RewardsExport({ owner }: { owner: string }) {
 
   if (Platform.OS === "web") return null;
   return <View style={{ gap: 9 }}>
-    <Text accessibilityRole="header" style={{ color: theme.foreground, fontWeight: "800", fontSize: 18 }}>Your reward data</Text>
+    <Text accessibilityRole="header" style={{ color: theme.foreground, fontWeight: "700", fontSize: 18 }}>Your reward data</Text>
     <Text style={{ color: theme.muted }}>Save a copy of your own rewards activity and collection. This copy covers rewards only.</Text>
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy}
       onPress={() => void download()} style={{ minHeight: 44, justifyContent: "center" }}>
-      <Text style={{ color: theme.accentText, fontWeight: "800" }}>{busy ? "Preparing…" : "Save rewards data"}</Text>
+      <Text style={{ color: theme.accentText, fontWeight: "700" }}>{busy ? "Preparing…" : "Save rewards data"}</Text>
     </Pressable>
     {message ? <Text accessibilityLiveRegion="polite" style={{ color: theme.muted }}>{message}</Text> : null}
   </View>;
