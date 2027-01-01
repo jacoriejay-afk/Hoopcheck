@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { canonicalShareReceipt } from "../../../../lib/hoopfeed/share-connection";
 
 export const runtime = "nodejs";
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
       .is("expires_at", null).maybeSingle();
     if (visibilityError || !visible || visible.expires_at !== null) return json("Post unavailable.", 404);
 
-    const { data: recipient } = await db.from("profiles").select("id,account_type").eq("id", recipientId).maybeSingle();
+    // Canonical sharing is a separate, fail-closed service RPC. Never fall back\n    // to the legacy writer after a canonical attempt or an unreadable flag.\n    if (process.env.NEXT_PUBLIC_HOOPCHECK_FOLLOW_REQUESTS_ENABLED === "true") {\n      const gate = await viewer.rpc("hoopcheck_account_privacy_enabled");\n      if (gate.error || typeof gate.data !== "boolean") return json("Sharing is unavailable.", 503);\n      if (gate.data === true) {\n        const relation = await viewer.rpc("my_follow_relationship", { p_target_id: recipientId });\n        if (relation.error || !canonicalShareReceipt(relation.data)) return json("Share only with people you follow.", 403);\n        const result = await db.rpc("hoopfeed_send_canonical_share_atomic", { p_post_id: postId, p_sender_id: sender, p_recipient_id: recipientId });\n        if (result.error) return json("Sharing is unavailable.", 503);\n        if (result.data === "rate_limited") return json("Too many shares. Try again in a minute.", 429);\n        if (result.data !== "sent" && result.data !== "duplicate") return json("This recipient cannot view that post.", 403);\n        return NextResponse.json({ ok: true });\n      }\n    }\n\n    const { data: recipient } = await db.from("profiles").select("id,account_type").eq("id", recipientId).maybeSingle();
     if (!recipient || !["player", "fan"].includes(recipient.account_type)) return json("Recipient unavailable.", 404);
 
     // Restrict delivery to a real follow connection. Recipient must also follow

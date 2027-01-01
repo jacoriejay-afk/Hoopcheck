@@ -48,7 +48,7 @@ export function FeedSharePanel({canRepost,onReposted,userId,role,postId,author,p
         const result=await supabase.rpc("get_public_follow_list",{p_mode:"following",p_target_type:null,p_target_id:null,p_user_id:userId}).setHeader("Authorization","Bearer "+bearer).limit(100).abortSignal(controller.signal);
         await token();
         if(result.error||controller.signal.aborted)throw Error("Connections could not be loaded.");
-        const rows=visibleConnections(result.data,role).filter(row=>row.target_type!=="team"&&row.target_id!==userId);
+        const rows=visibleConnections(result.data,role,process.env.EXPO_PUBLIC_HOOPCHECK_FOLLOW_REQUESTS_ENABLED==="true").filter(row=>row.target_type!=="team"&&row.target_id!==userId&&row.id===row.target_id);
         if(valid&&active())setPeople([...new Map(rows.map(row=>[row.target_id,row])).values()]);
       }catch{if(valid&&active())setError("connectionsError");}
       finally{clearTimeout(deadline);if(valid&&active())setLoading(false);}
