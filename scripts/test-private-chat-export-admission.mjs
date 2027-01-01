@@ -21,13 +21,18 @@ try{
   create role anon; create role authenticated; create role service_role;
   create schema auth; create schema hoopcheck_export_private; create schema hoop_dm_private;
   create schema hoopcheck_deletion_private; create schema hoopcheck_arena_personal;
+  create schema hoopcheck_v9_qualification_private;
+  create table hoopcheck_v9_qualification_private.scheduler_fence(singleton boolean primary key,state text);
+  insert into hoopcheck_v9_qualification_private.scheduler_fence values(true,'released');
+  create table hoopcheck_v9_qualification_private.permits(state text);
+  insert into hoopcheck_v9_qualification_private.permits values('sealed'),('sealed'),('sealed'),('sealed');
   create function auth.jwt() returns jsonb language sql as $$select jsonb_build_object('role',current_setting('fixture.role',true))$$;
   create table auth.users(id uuid primary key,email_confirmed_at timestamptz);
   create table hoopcheck_deletion_private.frozen_accounts(owner_id uuid primary key);
   create table hoopcheck_export_private.policy(singleton boolean primary key,enabled boolean,scope_version text,
     request_interval interval default interval '1 minute',max_rows integer default 10000,max_attempts integer default 3,
     retry_delay interval default interval '1 second',download_ttl interval default interval '1 hour');
-  insert into hoopcheck_export_private.policy(singleton,enabled,scope_version) values(true,true,'owned-records-v5-comment-checks');
+  insert into hoopcheck_export_private.policy(singleton,enabled,scope_version) values(true,false,null);
   create table hoopcheck_export_private.jobs(id uuid primary key,owner_id uuid,scope_version text,state text,
     created_at timestamptz default clock_timestamp(),next_attempt timestamptz default clock_timestamp(),
     attempts integer default 0,finished_at timestamptz,expires_at timestamptz,row_count bigint default 0);
@@ -85,10 +90,13 @@ try{
  await db.exec(candidate);
  await db.exec(admission);
  const enabled=()=>q('select enabled,scope_version from hoopcheck_export_private.policy').then(r=>r[0]);
- assert.deepEqual(await enabled(),{enabled:true,scope_version:'owned-records-v5-comment-checks'});
+ assert.deepEqual(await enabled(),{enabled:false,scope_version:'owned-records-v5-comment-checks'});
  assert.equal((await q('select enabled from hoopcheck_export_private.private_chat_v10_policy'))[0].enabled,false);
  assert.equal((await q("select has_function_privilege('anon','public.account_export_job_v10(text,uuid,bigint,text)','execute') as anon,has_function_privilege('authenticated','public.account_export_job_v10(text,uuid,bigint,text)','execute') as auth"))[0].anon,false);
  await set('fixture.uid',a); await set('fixture.role','service_role');
+ await assert.rejects(rpc('request',job10),/Export disabled/);
+ await assert.rejects(legacyCall('request',job5),/Export disabled/);
+ await q('update hoopcheck_export_private.policy set enabled=true');
  await q("insert into auth.users values($1,now()),($2,now())",[a,b]);
  await q("insert into public.profiles(id,display_name,moderation_status) values($1,'A','normal'),($2,'B','normal')",[a,b]);
  await q("insert into hoop_dm_private.conversations values($1,$2,$3)",[other,a,b]);
@@ -99,13 +107,20 @@ try{
  assert.equal((await legacyCall('request',job5)).scope,'owned-records-v5-comment-checks');
  assert.equal((await rpc('status',job5)).scope,'owned-records-v5-comment-checks');
  const work=()=>q('select hoopcheck_export_private.work_one() as r').then(r=>r[0].r);
+ await q("update hoopcheck_v9_qualification_private.scheduler_fence set state='held'");
+ assert.equal(await work(),'disabled');
+ assert.equal((await q('select state from hoopcheck_export_private.jobs where id=$1',[job5]))[0].state,'queued');
+ await q("update hoopcheck_v9_qualification_private.scheduler_fence set state='released'");
+ await q("insert into hoopcheck_v9_qualification_private.permits values('open')");
+ assert.equal(await work(),'disabled');
+ await q("delete from hoopcheck_v9_qualification_private.permits where state='open'");
  assert.equal(await work(),'ready');
  const v5=await legacyCall('download',job5);
  assert.ok(v5.rows.some(r=>r.section==='profile'));
  assert.ok(!v5.rows.some(r=>r.section==='basic_dm_sent_messages'));
  await q("update hoopcheck_export_private.jobs set expires_at=now()-interval '1 second' where id=$1",[job5]);
+ await q("update hoopcheck_export_private.policy set enabled=false,request_interval=interval '0 seconds'");
  await q('update hoopcheck_export_private.private_chat_v10_policy set enabled=true');
- await q("update hoopcheck_export_private.policy set request_interval=interval '0 seconds'");
  assert.equal((await rpc('request',job10)).scope,'owned-records-v10-private-chat');
  await assert.rejects(legacyCall('status',job10),/Compatible export client/);
  assert.equal(await work(),'ready');
@@ -128,8 +143,13 @@ try{
  assert.equal((await q('select count(*)::int as n from hoopcheck_export_private.records where job_id=$1',[job10]))[0].n,0);
  await rpc('request',other);
  await q('update hoopcheck_export_private.private_chat_v10_policy set enabled=false');
- assert.equal(await work(),'failed');
+ assert.equal(await work(),'disabled');
+ assert.equal((await q('select state from hoopcheck_export_private.jobs where id=$1',[other]))[0].state,'queued');
  await assert.rejects(rpc('download',other),/Export disabled/);
+ await q('update hoopcheck_export_private.private_chat_v10_policy set enabled=true');
+ await rpc('cancel',other);
+ await q('update hoopcheck_export_private.private_chat_v10_policy set enabled=false');
+ await q('update hoopcheck_export_private.policy set enabled=true');
  // A disabled V10 lane must leave the original V5 worker usable.
  const last='66666666-6666-4666-8666-666666666666';
  assert.equal((await legacyCall('request',last)).scope,'owned-records-v5-comment-checks');
