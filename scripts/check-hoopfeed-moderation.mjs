@@ -207,7 +207,8 @@ test("committed Story acknowledgement does not wait for streak accounting, inclu
 test("permanent posts remain permanent",async()=>{
  const {submit,rows,afterTasks,activityWrites}=fixture({flagged:false});assert.equal((await submit()).status,200);
  assert.equal(rows[0].post_kind,"discussion");assert.equal(rows[0].expires_at,null);
- assert.equal(activityWrites(),1);assert.deepEqual(afterTasks,[]);
+ assert.equal(activityWrites(),0);assert.equal(afterTasks.length,1);
+ await afterTasks[0]();assert.equal(activityWrites(),1);
 });
 
 test("Story publication fails closed before moderation for unverified, suspended, MFA or revoked accounts",async()=>{

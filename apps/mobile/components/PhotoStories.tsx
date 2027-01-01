@@ -232,7 +232,25 @@ export function PhotoStories({uid,initialStoryId,resumePaused=false,resumeOffset
  async function remove(post:Story){
   if(locked.current||removeTarget!==post.id||post.author_id!==uid||!alive.current)return;
   locked.current=true;setBusy(true);setMessage("");
-  try{const {data,error}=await supabase.auth.getSession();if(error||data.session?.user.id!==uid||!alive.current)throw Error("Verify your account.");await deleteOwnedFeedPost(supabase,uid,post.id);if(alive.current){setRows(previous=>previous.filter(row=>row.id!==post.id));setRemoveTarget(null);setSelected(null);setMessage("Story removed.");}}
+  try{
+   const {data,error}=await supabase.auth.getSession();
+   if(error||data.session?.user.id!==uid||!alive.current)throw Error("Verify your account.");
+   await deleteOwnedFeedPost(supabase,uid,post.id);
+   if(!alive.current)return;
+   if(initialEntry.current===post.id)initialEntry.current=undefined;
+   setRows(previous=>previous.filter(row=>row.id!==post.id));
+   setRemoveTarget(null);
+   if(Platform.OS!=="web"){
+    const removedAt=Date.now();
+    const orderedRemaining=storyPlaybackOrder(rows.filter(row=>storyVisible(row,removedAt)&&!verifiedBlocks.current.includes(row.author_id))).flat();
+    const index=orderedRemaining.findIndex(row=>row.id===post.id);
+    const nextStory=(index>=0?orderedRemaining[index+1]??orderedRemaining[index-1]:orderedRemaining.find(row=>row.id!==post.id));
+    // Confirmed deletion isn't an error or reason to reload a removed item.
+    // Continue to an already verified visible Story, or return to the Feed rail.
+    if(nextStory&&nextStory.id!==post.id){setSelected(nextStory.id);setNow(removedAt);setMessage("");}
+    else close();
+   }else{setSelected(null);setMessage("Story removed.");}
+  }
   catch{if(alive.current)setMessage("Removal could not be confirmed. Refresh before retrying.");}
   finally{locked.current=false;if(alive.current)setBusy(false);}
  }

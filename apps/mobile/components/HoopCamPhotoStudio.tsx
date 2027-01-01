@@ -16,7 +16,7 @@ import {MediaPostComposer} from "./MediaPostComposer";
 
 
 export function HoopCamPhotoStudio({photo,owner,canPublish,token,openingCamera,cameraError,onRetake,onChoosePhoto,onExit,onPublished,caption,onCaption,onSaveDraft,suspended=false,preferStory=false}:{
-  photo:Photo;owner:string;canPublish:boolean;token:()=>Promise<string>;openingCamera:boolean;cameraError:string;onRetake:()=>void;onChoosePhoto:()=>void;onExit:()=>void;onPublished:(postId?:string|null)=>void;caption:string;onCaption:(value:string)=>void;onSaveDraft:(photo:Photo)=>Promise<void>;suspended?:boolean;preferStory?:boolean;
+  photo:Photo;owner:string;canPublish:boolean;token:()=>Promise<string>;openingCamera:boolean;cameraError:string;onRetake:()=>void;onChoosePhoto:()=>void;onExit:()=>void;onPublished:(postId?:string|null)=>void|boolean;caption:string;onCaption:(value:string)=>void;onSaveDraft:(photo:Photo)=>Promise<void>;suspended?:boolean;preferStory?:boolean;
 }){
   const theme=useEntryTheme(),{language}=useNativeLanguage();
   const ft=(label:string)=>nativeFeatureText(language,label);

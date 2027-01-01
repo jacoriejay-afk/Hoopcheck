@@ -42,7 +42,7 @@ import {awaitAbortable} from "../src/native/awaitAbortable";
 const origin=process.env.EXPO_PUBLIC_HOOPCHECK_API_URL?.trim()||"https://hoopcheck.online";
 type Authorization={video:Video;token:string};
 /** Deliberately locked to the rendered receipt. No camera/library picker or raw URI path. */
-export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,onClose,onPublished,caption,setCaption,pendingId,onReserved,active=true,destination="feed",canFeed=true,canReel=false,canStory=false,onDestination,claimAction=permitAction,releaseAction=ignorePreview,actionBusy=false,actionMessage="",storyLocked=false,storyConfirmed=false,onStory,onSavePrivate,onShareOutside}:{owner:string;receipt:HighlightRenderReceipt;active?:boolean;destination?:"feed"|"reels"|"story"|null;canFeed?:boolean;canReel?:boolean;canStory?:boolean;onDestination?:(value:"feed"|"reels"|"story")=>void;claimAction?:()=>boolean;releaseAction?:()=>void;actionBusy?:boolean;actionMessage?:string;storyLocked?:boolean;storyConfirmed?:boolean;onStory?:()=>void;onSavePrivate?:()=>void;onShareOutside?:()=>void;authorize:()=>Promise<Authorization>;authorizeRecovery:()=>Promise<string>;onClose:()=>void;onPublished:(postId?:string,tagAfter?:boolean)=>void;caption:string;setCaption:(value:string|((current:string)=>string))=>void;pendingId:string|null;onReserved:(id:string|null)=>void}){
+export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,onClose,onPublished,caption,setCaption,pendingId,onReserved,active=true,destination="feed",canFeed=true,canReel=false,canStory=false,onDestination,claimAction=permitAction,releaseAction=ignorePreview,actionBusy=false,actionMessage="",storyLocked=false,storyConfirmed=false,onStory,onSavePrivate,onShareOutside}:{owner:string;receipt:HighlightRenderReceipt;active?:boolean;destination?:"feed"|"reels"|"story"|null;canFeed?:boolean;canReel?:boolean;canStory?:boolean;onDestination?:(value:"feed"|"reels"|"story")=>void;claimAction?:()=>boolean;releaseAction?:()=>void;actionBusy?:boolean;actionMessage?:string;storyLocked?:boolean;storyConfirmed?:boolean;onStory?:()=>void;onSavePrivate?:()=>void;onShareOutside?:()=>void;authorize:()=>Promise<Authorization>;authorizeRecovery:()=>Promise<string>;onClose:()=>void;onPublished:(postId?:string,tagAfter?:boolean)=>void|boolean;caption:string;setCaption:(value:string|((current:string)=>string))=>void;pendingId:string|null;onReserved:(id:string|null)=>void}){
  const insets=useSafeAreaInsets();
  const {language}=useNativeLanguage(),ct=(key:CameraEditorKey)=>cameraEditorText(language,key);
  const t=useEntryTheme(),[busy,setBusy]=useState(false),[message,setMessage]=useState<CameraEditorKey|"recoveryPublished"|"">(""),[uncertain,setUncertain]=useState(Boolean(pendingId)),[progress,setProgress]=useState<number|null>(null);
@@ -58,8 +58,26 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,
  const reelAllowed=!reel||(nativeReelSubmissionsEnabled&&hoopCamReelSourceEligible(receipt));
  const working=useRef(false),controller=useRef<AbortController|null>(null),alive=useRef(true);
  const ownId=useRef(pendingId);
+ const [confirmedPost,setConfirmedPost]=useState<{id:string;tagAfter:boolean}|null>(null);
+ const confirmedRef=useRef(false),returnStarted=useRef(false);
  function remember(id:string|null){ownId.current=id;onReserved(id);}
- function complete(postId:string){const id=reelSourceHint(postId);if(!id)throw Error("Published post could not be identified.");if(reel&&coverMs!==undefined)stageReelCover(owner,id,coverMs);if(reel&&identityTagsEnabled&&mentionLookupEnabled&&playerTags.length)stageReelTags(owner,id,playerTags);remember(null);onPublished(id,reel?false:tagAfter);}
+ function complete(postId:string){
+  const id=reelSourceHint(postId);if(!id)throw Error("Published post could not be identified.");
+  if(confirmedRef.current)return;
+  // Once the server confirms the exact publication, this mounted draft can
+  // never post a second time, including during foreground/access rechecks.
+  confirmedRef.current=true;
+  if(reel&&coverMs!==undefined)stageReelCover(owner,id,coverMs);
+  if(reel&&identityTagsEnabled&&mentionLookupEnabled&&playerTags.length)stageReelTags(owner,id,playerTags);
+  remember(null);setConfirmedPost({id,tagAfter:reel?false:tagAfter});
+ }
+ const finishConfirmed=useCallback(()=>{
+  if(!confirmedPost||!active||!foreground||busy||actionBusy||returnStarted.current||AppState.currentState!=="active")return;
+  returnStarted.current=true;
+  try{if(onPublished(confirmedPost.id,confirmedPost.tagAfter)===false)returnStarted.current=false;}
+  catch{returnStarted.current=false;}
+ },[confirmedPost,active,foreground,busy,actionBusy,onPublished]);
+ useEffect(()=>{finishConfirmed();},[finishConfirmed]);
  const backup=useRef<PrivateReelDraft|null>(null);
  async function preserveDraft(auth:Authorization,signal:AbortSignal){
   const current=()=>alive.current&&!signal.aborted&&AppState.currentState==="active";
@@ -74,7 +92,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,
  useEffect(()=>{alive.current=true;const sub=AppState.addEventListener("change",state=>{setForeground(state==="active");if(state!=="active")controller.current?.abort();});return()=>{alive.current=false;controller.current?.abort();sub.remove();};},[]);
  useEffect(()=>{if(!active)controller.current?.abort();},[active]);
  async function publish(){
-  if(!active||!feedAllowed||actionBusy||storyLocked||working.current||uncertain||ownId.current||!caption.trim()||!publicationReceiptsEnabled||!reelAllowed||(reel&&!sourceConsent))return;
+  if(!active||!feedAllowed||actionBusy||storyLocked||working.current||confirmedRef.current||uncertain||ownId.current||!caption.trim()||!publicationReceiptsEnabled||!reelAllowed||(reel&&!sourceConsent))return;
   if(!claimAction())return;
   const release=hoopCamPreviewLifetime.hold(receipt.uri);
   working.current=true;setBusy(true);setMessage("");setProgress(null);
@@ -98,7 +116,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,
    },remember);
    const id=reelSourceHint(postId);
    if(reel&&id&&backup.current){const saved=backup.current;try{await deletePrivateReelDraft(owner,()=>alive.current&&!abort.signal.aborted,saved.metadata.createdAt);backup.current=null;}catch{/* Keep an unconfirmed local cleanup; never replay a confirmed post. */}}
-   if(alive.current){if(!abort.signal.aborted&&id){complete(id);}else{setUncertain(true);setMessage("recoveryMissing");}}
+   if(alive.current){if(id){complete(id);}else{setUncertain(true);setMessage("recoveryMissing");}}
   }catch(error){
    // A lost response may follow a successful server commit. Reconcile the exact
    // reserved ID once without cancelling it or sending another upload.
@@ -118,7 +136,7 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,
  }
  async function recover(cancelMissing=false){
   const expected=ownId.current;
-  if(!active||!canFeed||actionBusy||storyLocked||story||working.current||!publicationReceiptsEnabled||(cancelMissing&&!expected))return;
+  if(!active||!canFeed||actionBusy||storyLocked||story||working.current||confirmedRef.current||!publicationReceiptsEnabled||(cancelMissing&&!expected))return;
   if(!claimAction())return;
   working.current=true;setBusy(true);setMessage("");
   const abort=new AbortController();controller.current=abort;const deadline=setTimeout(()=>abort.abort(),15000);
@@ -137,6 +155,12 @@ export function HoopCamFeedPublisher({owner,receipt,authorize,authorizeRecovery,
   finally{clearTimeout(deadline);controller.current=null;working.current=false;releaseAction();if(alive.current)setBusy(false);}
  }
  if(!active)return null;
+ if(confirmedPost)return <View testID="hoopcam-video-published" style={{flex:1,justifyContent:"center",padding:24,backgroundColor:t.background}}>
+  <GlassSurface navigation branded style={{padding:24,gap:16,alignItems:"center"}}>
+   <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:t.foreground,fontSize:18,fontWeight:"700",textAlign:"center"}}>{reelEditorText(language,"publishedSafety")}</Text>
+   <Button onPress={finishConfirmed}>{nativeFeatureText(language,"Continue")}</Button>
+  </GlassSurface>
+ </View>;
  const blocked=busy||actionBusy||uncertain||Boolean(pendingId);
  return <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS==="ios"?"interactive":"on-drag"} style={{flex:1,backgroundColor:t.background}} contentContainerStyle={{padding:20,paddingTop:Math.max(20,insets.top+8),paddingBottom:Math.max(24,insets.bottom+12),gap:14}}>
   <GlassSurface navigation branded motionKey={destination??"private"} style={{padding:t.spacing.md,borderRadius:t.glass.navigationRadius}}><View style={{flexDirection:"row",alignItems:"center",gap:t.spacing.md}}><BrandLogo compact/><Text accessibilityRole="header" style={{...t.type.navigationTitle,color:t.foreground,flex:1}}>{nativeFeatureText(language,"Share")}</Text></View></GlassSurface>
