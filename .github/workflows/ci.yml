@@ -59,6 +59,22 @@ jobs:
           node-version: 20
           cache: npm
 
+      - name: Verify private media permit in disposable PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        shell: bash
+        run: |
+          set -euo pipefail
+          db=hoopcheck_private_media_permit_fixture
+          createdb -h 127.0.0.1 -U postgres "$db"
+          trap 'dropdb -h 127.0.0.1 -U postgres "$db"' EXIT
+          {
+            cat ops/private-media-cleanup-qualification/fixtures/permit-fixture-setup.sql
+            sed '/^BEGIN;$/d; /^ROLLBACK;$/d' supabase/candidates/private_media_cleanup_permit_review_only.sql
+            cat ops/private-media-cleanup-qualification/fixtures/permit-fixture-assert.sql
+            echo 'ROLLBACK;'
+          } | psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d "$db"
+
       - name: Verify offline private media cleanup qualification core
         run: node --test ops/private-media-cleanup-qualification/*.test.mjs
 
