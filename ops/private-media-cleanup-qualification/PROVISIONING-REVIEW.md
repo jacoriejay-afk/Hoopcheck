@@ -25,7 +25,7 @@ that owner. In each of `hoop-dm-media` and `hoopchat-group-private`, create
 one actual linked message attachment and one unreferenced upload. The DM
 attachment must match its message sender, conversation, attachment ID and primary
 path. The group attachment must be approved and match its message sender,
-media ID, path, object ID and recorded SHA-256. Verify the exact object ID and
+media ID, path, object ID, object version and recorded SHA-256. Verify the exact object ID and
 version through the approved Storage interface. Do not write Storage catalog
 rows directly. Any synthetic peer needed for a DM must be separately reviewed
 and contain no owned media; never use a real account.

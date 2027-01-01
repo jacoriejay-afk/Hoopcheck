@@ -120,7 +120,7 @@ BEGIN
   IF (old_j IS NOT NULL AND hc_media_qual_private.belongs(old_j->>'bucket_id',old_j->>'name',old_j->>'owner_id',p.owner_id))
   OR (new_j IS NOT NULL AND hc_media_qual_private.belongs(new_j->>'bucket_id',new_j->>'name',new_j->>'owner_id',p.owner_id)) THEN
    IF TG_OP='DELETE' AND p.phase='active' AND p.expires_at>clock_timestamp()
-    AND old_j->>'owner_id'=p.owner_id::text THEN
+    AND old_j->>'owner_id'=p.owner_id::text AND old_j->>'is_versioned'='false' THEN
     UPDATE hc_media_qual_private.objects SET state='deleted'
      WHERE run_id=p.run_id AND bucket=old_j->>'bucket_id' AND path=old_j->>'name'
       AND id::text=old_j->>'id' AND version=old_j->>'version' AND state='deleting';
@@ -235,7 +235,7 @@ BEGIN
    AND hc_media_qual_private.belongs(s.bucket_id,s.name,s.owner_id,p.owner_id) LOOP
    IF o.owner_id IS DISTINCT FROM p.owner_id::text OR NOT coalesce(hc_media_qual_private.valid_path(o.bucket_id,o.name,p.owner_id),false)
     OR o.id IS NULL OR o.version IS NULL OR (length(o.version)>256 OR o.version !~ '^[A-Za-z0-9._:-]+$')
-    OR o.archived_at IS NOT NULL OR o.is_delete_marker IS DISTINCT FROM false
+    OR o.archived_at IS NOT NULL OR o.is_delete_marker IS DISTINCT FROM false OR o.is_versioned IS DISTINCT FROM false
    THEN RAISE EXCEPTION 'Synthetic inventory unavailable'; END IF;
    IF EXISTS(SELECT FROM hoop_dm_private.message_attachments a WHERE
     (a.storage_path=o.name OR a.rendition_path=o.name) AND a.sender_id IS DISTINCT FROM p.owner_id
@@ -264,7 +264,7 @@ BEGIN
       JOIN hoopcheck_private_group.messages m ON m.group_id=a.group_id AND m.id=a.message_id
        AND m.sender_id=a.owner_id
       WHERE a.owner_id=p.owner_id AND a.path=o.name AND a.state='approved'
-       AND a.object_id=o.id AND a.sha256 ~ '^[a-f0-9]{64}$'
+       AND a.object_id=o.id AND a.object_version=o.version AND a.sha256 ~ '^[a-f0-9]{64}$'
        AND split_part(o.name,'/',2)=a.id::text||'.'||CASE a.mime
         WHEN 'image/jpeg' THEN 'jpg' WHEN 'audio/mp4' THEN 'm4a'
         WHEN 'application/pdf' THEN 'pdf' ELSE '' END)
@@ -301,7 +301,7 @@ BEGIN
   END IF;
   IF o.state<>'listed' OR NOT EXISTS(SELECT FROM storage.objects s WHERE s.bucket_id=o.bucket AND s.name=o.path
    AND s.id=o.id AND s.version=o.version AND s.owner_id=p.owner_id::text AND s.archived_at IS NULL
-   AND s.is_delete_marker IS FALSE)
+   AND s.is_delete_marker IS FALSE AND s.is_versioned IS FALSE)
   THEN RETURN NULL; END IF;
   IF p_action='prepare' THEN
    IF (o.id,o.version) IS DISTINCT FROM (p_id,p_version) THEN RETURN NULL; END IF;
