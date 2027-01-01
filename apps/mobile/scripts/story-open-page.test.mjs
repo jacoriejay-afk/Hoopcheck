@@ -10,6 +10,14 @@ test("direct story and rail lookup start together, not as a waterfall",async()=>
  release(page(["one","two"],"cursor"));
  assert.deepEqual(await pending,page(["one","two","selected"],"cursor"));
 });
+test("an authorized direct Story is surfaced before a slow rail listing finishes",async()=>{
+ let release;const waiting=new Promise(resolve=>{release=resolve;});let opened;
+ const pending=readOpenedStoryPage(()=>waiting,async()=>page(["selected"]),"selected",story=>{opened=story;});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(opened,item("selected"));
+ release(page(["one","selected"],"cursor"));
+ assert.deepEqual(await pending,page(["one","selected"],"cursor"));
+});
 test("an exact refusal or failure removes that item from the general list",async()=>{
  for(const exact of [async()=>page([]),async()=>{throw Error("exact failed");}]){
   assert.deepEqual(await readOpenedStoryPage(async()=>page(["selected","safe"]),exact,"selected"),page(["safe"]));

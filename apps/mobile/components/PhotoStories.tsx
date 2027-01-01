@@ -84,6 +84,11 @@ export function PhotoStories({uid,initialStoryId,resumePaused=false,resumeOffset
     ()=>readPhotoStories(supabase,uid,abort.signal,cursor,date,communityPhotoStoriesEnabled,reviewedPublicationEnabled),
     id?()=>readPhotoStories(supabase,uid,abort.signal,undefined,date,communityPhotoStoriesEnabled,reviewedPublicationEnabled,{id}):undefined,
     id,
+    story=>{
+     const openedAt=Date.now();
+     if(!alive.current||abort.signal.aborted||!storyVisible(story,openedAt)||verifiedBlocks.current.includes(story.author_id))return;
+     setRows([story]);setSelected(story.id);setNow(openedAt);setRailLoaded(true);setBusy(false);
+    },
    );
    if(!alive.current||abort.signal.aborted)return;
    const stories=page.stories;
