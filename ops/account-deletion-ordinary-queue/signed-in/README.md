@@ -73,16 +73,21 @@ tests are disconnected; they are not live Auth, Deno, SQL or cleanup proof.
 No qualification, installation, hosted deployment, fee or production switch
 change is authorized by this PR.
 
-## Atomic synthetic Auth and profile cleanup
+## Atomic synthetic Auth cleanup
 
-The synthetic signup supplies explicitly marked test-only fan profile fields required by the signup trigger. The review-only SQL includes a narrowly scoped Auth DELETE trigger. For an
-enrolled synthetic identity it rechecks the running permit, exact provenance,
-financial and shared guards in the DELETE transaction. It permits only the exact marked synthetic fan profile after checking its inbound references and DM activity. It rejects
-sessions, admin roles and unknown referencing rows. Only the expected email
-identity may cascade, and its inbound foreign-key shape must be empty.
+The qualification creates only a strictly marked synthetic Auth account and
+sends no user metadata. The target Test project has no signup profile-creation
+trigger, and its `profiles_id_fkey` is NO ACTION. The disposable fixture
+models those exact facts. The Auth DELETE trigger rejects any profile for the
+synthetic identity and rejects financial or unexpected references in the
+DELETE transaction. It permits only the exact email identity cascade. No FK or
+signup trigger is changed.
+
 Ordinary accounts are unaffected. The trigger and permit table require separate
-reviewed installation and removal in Test only. The disposable PostgreSQL CI
-fixture checks rejection of financial and unexpected references.
+reviewed installation and removal in Test only. Disposable PostgreSQL CI checks
+financial references, unexpected references, the no-profile path, and the
+NO ACTION constraint.
+
 
 If local validation fails after the atomic claim, the handler attempts to
 hold that exact claimed row using its operator, session, source and origin.
