@@ -27,8 +27,17 @@ attachment must match its message sender, conversation, attachment ID and primar
 path. The group attachment must be approved and match its message sender,
 media ID, path, object ID, object version and recorded SHA-256. Verify the exact object ID and
 version through the approved Storage interface. Do not write Storage catalog
-rows directly. Any synthetic peer needed for a DM must be separately reviewed
-and contain no owned media; never use a real account.
+rows directly. The DM peer must be a separately reviewed synthetic account named
+`hc-private-media-peer-<run UUID>@example.test` with no owned media. The group
+must be owned by the synthetic owner and contain only that owner and, if
+needed, the matching synthetic peer. Never use a real account.
+
+The Test schema previously lacked `hoopcheck_private_group.media.object_version`.
+The installation now checks for this text column and refuses to proceed if it
+is missing. A separately reviewed version-binding prerequisite is required
+before installation; do not substitute an object ID or enable the group media
+gate globally. The exact Storage version and checksum must be independently
+verified during fixture provisioning.
 
 The fixture creation and retirement procedure must be independently reviewed
 before use. This candidate does not create accounts or upload files. If no
@@ -85,7 +94,7 @@ PGSERVICE="$HC_TEST_PGSERVICE" psql -X --set=ON_ERROR_STOP=1 "${bindings[@]}" \
   --set="owner_id=$HC_OWNER_ID" --file="$work/prepare.sql"
 ```
 
-The committed prepared permit freezes the synthetic owner. Independently drain
+The committed prepared permit freezes the synthetic owner, linked messages, DM conversation and group membership and ownership. Independently drain
 pre-existing provider writers after that commit and verify the drain. Record
 the real evidence SHA-256 in `HC_DRAIN_SHA256`. The next transaction checks the
 exact bound permit and preflights all four fixtures using a savepoint. It rolls

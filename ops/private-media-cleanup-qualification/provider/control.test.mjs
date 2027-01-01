@@ -6,6 +6,7 @@ import {fileURLToPath} from "node:url";
 import {PGlite} from "@electric-sql/pglite";
 
 const owner="11111111-1111-4111-8111-111111111111",run="22222222-2222-4222-8222-222222222222";
+const peer="99999999-9999-4999-8999-999999999999";
 const fence="33333333-3333-4333-8333-333333333333",revision="a".repeat(40),githubRun="123456";
 const conv="55555555-5555-4555-8555-555555555555",group="55555555-5555-4555-8555-555555555556";
 const msg="66666666-6666-4666-8666-666666666661",gmsg="66666666-6666-4666-8666-666666666662";
@@ -23,13 +24,16 @@ async function setup(mode="valid"){
     owner_id text,version text,archived_at timestamptz,is_delete_marker boolean,is_versioned boolean);
    ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
    CREATE SCHEMA hoop_dm_private;
+   CREATE TABLE hoop_dm_private.conversations(id uuid PRIMARY KEY,participant_a_id uuid,participant_b_id uuid);
    CREATE TABLE hoop_dm_private.messages(id uuid PRIMARY KEY,conversation_id uuid,sender_id uuid);
    CREATE TABLE hoop_dm_private.message_attachments(id uuid,message_id uuid,conversation_id uuid,
      sender_id uuid,storage_path text,rendition_path text);
    CREATE SCHEMA hoopcheck_private_group;
+   CREATE TABLE hoopcheck_private_group.groups(id uuid PRIMARY KEY,creator_id uuid);
+   CREATE TABLE hoopcheck_private_group.members(group_id uuid,user_id uuid);
    CREATE TABLE hoopcheck_private_group.messages(group_id uuid,id uuid,sender_id uuid);
    CREATE TABLE hoopcheck_private_group.media(id uuid,group_id uuid,message_id uuid,owner_id uuid,
-    path text,state text,object_id uuid,sha256 text,mime text,object_version text);`);
+    path text,state text,object_id uuid,sha256 text,mime text,${mode==="missing-version"?"old_version":"object_version"} text);`);
   const sql=await readFile(new URL("../qualification-review-only.sql",import.meta.url),"utf8");
   assert.ok(sql.includes("(SELECT system_identifier::text FROM pg_control_system())"));
   assert.match(sql,/ROLLBACK;\s*$/);
@@ -37,6 +41,10 @@ async function setup(mode="valid"){
     .replace("7720368535670470033","local-pglite-fixture").replace(/ROLLBACK;\s*$/,"COMMIT;");
   await db.exec(local);
   await db.query("INSERT INTO auth.users VALUES ($1,$2)",[owner,"hc-private-media-"+run+"@example.test"]);
+  await db.query("INSERT INTO auth.users VALUES ($1,$2)",[peer,mode==="wrong-peer"?"real@example.test":"hc-private-media-peer-"+run+"@example.test"]);
+  await db.query("INSERT INTO hoop_dm_private.conversations VALUES ($1,$2,$3)",[conv,owner,peer]);
+  await db.query("INSERT INTO hoopcheck_private_group.groups VALUES ($1,$2)",[group,owner]);
+  await db.query("INSERT INTO hoopcheck_private_group.members VALUES ($1,$2),($1,$3)",[group,owner,peer]);
   for(let i=0;i<4;i++)await db.query("INSERT INTO storage.objects VALUES ($1,$2,$3,$4,'v1',NULL,false,false)",[ids[i],buckets[i],paths[i],owner]);
   await db.query("INSERT INTO hoop_dm_private.messages VALUES ($1,$2,$3)",[msg,conv,owner]);
   await db.query("INSERT INTO hoopcheck_private_group.messages VALUES ($1,$2,$3)",[group,gmsg,owner]);
@@ -45,6 +53,7 @@ async function setup(mode="valid"){
     [media,msg,conv,owner,paths[0]]);
    await db.query("INSERT INTO hoopcheck_private_group.media VALUES ($1,$2,$3,$4,$5,'approved',$6,$7,'image/jpeg',$8)",
     [gm,group,gmsg,owner,paths[2],mode==="wrong-group"?ids[3]:ids[2],"b".repeat(64),mode==="wrong-version"?"v2":"v1"]);
+   if(mode==="foreign-member")await db.query("INSERT INTO hoopcheck_private_group.members VALUES ($1,$2)",[group,"88888888-8888-4888-8888-888888888888"]);
    if(mode==="wrong-dm")await db.query("UPDATE hoop_dm_private.messages SET sender_id=$1",["99999999-9999-4999-8999-999999999999"]);
    if(mode==="extra-link")await db.query("INSERT INTO hoop_dm_private.message_attachments VALUES ($1,$2,$3,$4,$5,NULL)",
     ["77777777-7777-4777-8777-777777777773",msg,conv,owner,paths[1]]);
@@ -62,6 +71,9 @@ test("requires attached and orphan objects in both buckets and preserves exact r
  try{
   await assert.rejects(db.query("UPDATE hoop_dm_private.messages SET sender_id=sender_id"),/frozen/);
   await assert.rejects(db.query("UPDATE hoopcheck_private_group.messages SET sender_id=sender_id"),/frozen/);
+  await assert.rejects(db.query("UPDATE hoop_dm_private.conversations SET participant_b_id=participant_b_id"),/frozen/);
+  await assert.rejects(db.query("UPDATE hoopcheck_private_group.groups SET creator_id=creator_id"),/frozen/);
+  await assert.rejects(db.query("DELETE FROM hoopcheck_private_group.members"),/frozen/);
   assert.equal((await call("consume")).synthetic,true);assert.equal(await call("consume"),null);
   const inv=await call("inventory");assert.equal(inv.objects.length,4);
   for(const b of new Set(buckets))assert.deepEqual(inv.objects.filter(o=>o.bucket===b).map(o=>o.fixtureKind).sort(),["attached","orphan"]);
@@ -77,7 +89,7 @@ test("requires attached and orphan objects in both buckets and preserves exact r
  }finally{await db.close();}
 });
 test("rejects all-orphan, invalid linked and no-orphan fixtures before any effects",async()=>{
- for(const mode of ["orphans","wrong-dm","wrong-group","wrong-version","extra-link"]){
+ for(const mode of ["orphans","wrong-dm","wrong-group","wrong-version","extra-link","wrong-peer","foreign-member"]){
   const {db,call}=await setup(mode);
   try{
    await assert.rejects(call("consume"),/proof unavailable|inventory incomplete/);
@@ -147,4 +159,8 @@ test("arming rejects orphan-only fixtures without granting execution",async()=>{
   assert.equal((await db.query("SELECT count(*)::int AS n FROM hc_media_qual_private.objects")).rows[0].n,0);
   assert.equal((await db.query("SELECT has_function_privilege('service_role','public.hc_private_media_qual_control(text,uuid,uuid,text,text,text,text,uuid,text)','EXECUTE') AS allowed")).rows[0].allowed,false);
  }finally{await db.close();}
+});
+
+test("refuses installation without the reviewed group object version column",async()=>{
+ await assert.rejects(setup("missing-version"),/Private media prerequisites unavailable/);
 });

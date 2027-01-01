@@ -2,6 +2,7 @@
   "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
   "git": {
     "deploymentEnabled": {
+      "fix/private-media-linked-fixture-provisioning": false,
       "fix/deletion-auth-only-test-schema-20270102": false,
       "review/private-media-linked-fixture-proof-20270101": false,
       "review/production-push-scheduler-held-20270102": false,

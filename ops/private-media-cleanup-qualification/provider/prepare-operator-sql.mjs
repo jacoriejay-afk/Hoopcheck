@@ -6,7 +6,7 @@ const mode=process.argv[2];
 if(!["install","prepare","ready","recover"].includes(mode)||process.argv.length!==3)throw Error("Expected install, prepare, ready or recover");
 const sql=await readFile(new URL("../qualification-review-only.sql",import.meta.url),"utf8");
 const digest=createHash("sha256").update(sql).digest("hex");
-if(digest!=="cda617bc6c6a4fc75b65df67891e11ed16c2d31456cd654f355692e41a725983")
+if(digest!=="e7be9c620aef81578ad697b4cae8770d909497f4cc8d359737c795dbfab907de")
  throw Error("Unreviewed SQL bytes");
 const grant="GRANT EXECUTE ON FUNCTION public.hc_private_media_qual_control(text,uuid,uuid,text,text,text,text,uuid,text) TO service_role;";
 if(!sql.endsWith(grant+"\nROLLBACK;\n")||sql.split(grant).length!==2)throw Error("Unexpected SQL ending");
@@ -26,7 +26,7 @@ SELECT set_config('hc_op.github_run', :'github_run', true) AS ignored \\gset
 BEGIN
  IF current_user<>'postgres' OR (SELECT system_identifier::text FROM pg_control_system()) IS DISTINCT FROM '7720368535670470033'
  OR NOT EXISTS (SELECT FROM pg_proc WHERE oid=to_regprocedure('public.hc_private_media_qual_control(text,uuid,uuid,text,text,text,text,uuid,text)')
-  AND md5(prosrc)='cb8de76082d4bea89dcb2cb46a3cd205' AND prosecdef AND pg_get_userbyid(proowner)='postgres')
+  AND md5(prosrc)='54fe40b0c6001b6770aa1e9f8cd1d5e0' AND prosecdef AND pg_get_userbyid(proowner)='postgres')
  OR has_function_privilege('service_role','public.hc_private_media_qual_control(text,uuid,uuid,text,text,text,text,uuid,text)','EXECUTE')
  THEN RAISE EXCEPTION 'Pinned dormant Test control required'; END IF;
 END $guard$;
@@ -85,7 +85,7 @@ DECLARE p hc_media_qual_private.permit;
 BEGIN
  IF current_user<>'postgres' OR (SELECT system_identifier::text FROM pg_control_system()) IS DISTINCT FROM '7720368535670470033'
  OR NOT EXISTS (SELECT FROM pg_proc WHERE oid=to_regprocedure('public.hc_private_media_qual_control(text,uuid,uuid,text,text,text,text,uuid,text)')
-  AND md5(prosrc)='cb8de76082d4bea89dcb2cb46a3cd205' AND prosecdef AND pg_get_userbyid(proowner)='postgres')
+  AND md5(prosrc)='54fe40b0c6001b6770aa1e9f8cd1d5e0' AND prosecdef AND pg_get_userbyid(proowner)='postgres')
  THEN RAISE EXCEPTION 'Pinned Test control required'; END IF;
  PERFORM hc_media_qual_private.lock_exclusive();
  SELECT * INTO p FROM hc_media_qual_private.permit
