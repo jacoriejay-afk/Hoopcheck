@@ -429,13 +429,14 @@ function CaptureContent({owner,role,paidMembership,purpose,direct,canWriteFeed,a
  }
  function completeFeed(postId?:string|null,tagAfter=false){
    const id=reelSourceHint(postId);
-   if(!current(generation.current))return;
+   if(!current(generation.current))return false;
    if(id)stageFeedCameraReceipt(owner,id);
    if(id&&tagAfter)router.navigate({pathname:"/feed",params:{post:id,tagPost:"1"}});
    else if(storyEntry&&!id)router.navigate({pathname:"/feed",params:{stories:"1"}});
    else if(fromFeed&&router.canGoBack())router.back();
    else router.navigate("/feed");
    clear();
+   return true;
   }
   const holdPlayback=useCallback((handle:HoopCamPreviewHandle|null)=>{playback.current=handle;},[]);
   const accessPending=<View style={{flex:1,padding:t.spacing.lg,gap:12,backgroundColor:t.background}}><Text accessibilityRole="alert" style={{color:t.foreground}}>{validating?"Checking account…":"Reconnect and verify access to continue your private draft."}</Text><Button secondary disabled={validating} onPress={retryAccess}>Retry account access</Button></View>;

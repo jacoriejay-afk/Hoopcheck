@@ -7,7 +7,7 @@ import { firstPartyMediaFetch } from "../src/native/firstPartyJsonFetch";
 import { PublicationRecoveryRequired } from "../src/native/publicationReceiptCore";
 import { publicationReceiptsEnabled,recoverNativePublicationDetails,sendWithPublicationReceipt,useNativePublicationJournal } from "../src/native/publicationReceipt";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { AppState, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View, useWindowDimensions, StyleSheet } from "react-native";
+import { ActivityIndicator, AppState, Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, Text, View, useWindowDimensions, StyleSheet } from "react-native";
 import {useSafeAreaInsets} from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import {HoopCamPhotoCanvas} from "./HoopCamPhotoCanvas";
@@ -34,7 +34,7 @@ import {discardCameraFile} from "../src/native/cameraCapture";
 
 import {readFeedDisclosure} from "../../../lib/hoopfeed/content-origin";
 import type {FeedDirectoryTag} from "../src/native/feedDirectoryTag";
-type Props = { localReelDraftOnly?:boolean; reelCaptionControl?:ReactNode; cameraPhotoSaveDraft?:(photo:Photo)=>Promise<void>;cameraPhoto?:Photo;cameraPhotoCaptionControl?:ReactNode;cameraPhotoCanPublish?:boolean;cameraPhotoSuspended?:boolean;cameraPhotoPreferStory?:boolean;cameraPhotoShare?:(photo:Photo)=>Promise<void>;draftVideo?:Video;draftCoverMs?:number;onSaveDraft?:(video:Video,coverMs?:number)=>Promise<Video>;directoryTag?:FeedDirectoryTag;onBusyChange?:(busy:boolean)=>void;onSelectionChange?:(selected:boolean)=>void;reelSourceOnly?: boolean; libraryOnly?: boolean; preferredSource?: "camera" | "library"; location?: string; userId: string; enabled: boolean; caption: string; token: () => Promise<string>; onPublished: (postId?: string | null, coverMs?:number, backedUp?:boolean) => void | Promise<void>; onRefresh: () => void | Promise<void> };
+type Props = { localReelDraftOnly?:boolean; reelCaptionControl?:ReactNode; cameraPhotoSaveDraft?:(photo:Photo)=>Promise<void>;cameraPhoto?:Photo;cameraPhotoCaptionControl?:ReactNode;cameraPhotoCanPublish?:boolean;cameraPhotoSuspended?:boolean;cameraPhotoPreferStory?:boolean;cameraPhotoShare?:(photo:Photo)=>Promise<void>;draftVideo?:Video;draftCoverMs?:number;onSaveDraft?:(video:Video,coverMs?:number)=>Promise<Video>;directoryTag?:FeedDirectoryTag;onBusyChange?:(busy:boolean)=>void;onSelectionChange?:(selected:boolean)=>void;reelSourceOnly?: boolean; libraryOnly?: boolean; preferredSource?: "camera" | "library"; location?: string; userId: string; enabled: boolean; caption: string; token: () => Promise<string>; onPublished: (postId?: string | null, coverMs?:number, backedUp?:boolean) => void | boolean | Promise<void | boolean>; onRefresh: () => void | Promise<void> };
 const ignorePreviewPlayback=()=>{};
 const ignorePreviewHandle=()=>{};
 export function MediaPostComposer({ userId, enabled, caption, token, onPublished, onRefresh, preferredSource = "library", location = "", libraryOnly = false, reelSourceOnly = false,localReelDraftOnly=false,cameraPhotoSaveDraft,cameraPhoto,cameraPhotoCaptionControl,cameraPhotoCanPublish=true,cameraPhotoSuspended=false,cameraPhotoPreferStory=false,cameraPhotoShare,onBusyChange,onSelectionChange,directoryTag,draftVideo,draftCoverMs,onSaveDraft,reelCaptionControl }: Props) {
@@ -219,21 +219,25 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
     finally{if(current===generation.current){working.current=false;setBusy(false);}}
   }
   const storyReturnStarted=useRef<string|null>(null);
-  useEffect(()=>{
-    if(!storyPublished||storyPublished.owner!==userId||!enabled||cameraPhotoSuspended||busy)return;
-    if(storyReturnStarted.current===userId)return;
+  const finishStory=useCallback(()=>{
+    if(!storyPublished||storyPublished.owner!==userId||!enabled||cameraPhotoSuspended||busy||storyReturnStarted.current===userId)return;
     const scope=captureScope.current.revision;
-    if(!captureScope.current.enabled||captureScope.current.userId!==userId||AppState.currentState!=="active")return;
+    const active=()=>captureScope.current.enabled&&captureScope.current.userId===userId&&captureScope.current.revision===scope&&AppState.currentState==="active";
+    if(!active())return;
     storyReturnStarted.current=userId;
-    void Promise.resolve().then(()=>{
-      if(captureScope.current.enabled&&captureScope.current.userId===userId&&captureScope.current.revision===scope)return onPublished();
-      storyReturnStarted.current=null;
-    }).catch(()=>{storyReturnStarted.current=null;});
+    // The server has confirmed publication. Navigation is local, idempotent,
+    // and must not wait on a separate feed refresh or upload.
+    const retry=()=>{if(storyReturnStarted.current===userId)storyReturnStarted.current=null;};
+    try {
+      const result=onPublished();
+      void Promise.resolve(result).then(accepted=>{if(accepted===false)retry();},retry);
+    } catch { retry(); }
   },[storyPublished,userId,enabled,cameraPhotoSuspended,busy,onPublished]);
+  useEffect(()=>{finishStory();},[finishStory]);
   const primaryAction=canPublish&&!localReelDraftOnly?<Button disabled={busy || !enabled || publicationBlocked || unconfirmed || storyUnconfirmed || segmentsOpen || originReviewRequired || (!photos.length && !video) || (Boolean(video) && !caption.trim())} onPress={() => void publish()}>{cameraPosting==="feed"?nativeFeatureText(language,"Posting…"):busy?ct("checkingPublication"):reelSourceOnly?ct("postSource"):nativeFeatureText(language,"Post to HoopFeed")}</Button>:null;
   const publishFeedback=<>
     {uploading ? <View style={{ gap: 6 }}>
-      <Text accessibilityLiveRegion="polite" style={{ color: theme.foreground }}>{transfer===null?rt("uploadPrepare"):transfer<1?ct("uploading").replace("{progress}",formatNativeNumber(language,Math.floor(transfer*100)/100,{style:"percent"})):ct("waitingSafety")}</Text>
+      <View style={{flexDirection:"row",alignItems:"center",gap:8}}>{transfer===null?<ActivityIndicator size="small" color={theme.accent}/>:null}<Text accessibilityLiveRegion="polite" style={{flex:1,color:theme.foreground}}>{transfer===null?(cameraPosting?ct("checkingPublication"):rt("uploadPrepare")):transfer<1?ct("uploading").replace("{progress}",formatNativeNumber(language,Math.floor(transfer*100)/100,{style:"percent"})):ct("waitingSafety")}</Text></View>
       {transfer !== null ? <View accessible accessibilityRole="progressbar" accessibilityLabel={rt("uploadProgress")} accessibilityValue={{ min: 0, max: 100, now: Math.floor(transfer * 100) }} style={{ height: 6, borderRadius: 3, backgroundColor: theme.border, overflow: "hidden" }}><View style={{ height: 6, width: `${transfer * 100}%`, backgroundColor: theme.accent }} /></View> : null}
       <Button secondary onPress={() => controller.current?.abort()}>{rt("uploadCancel")}</Button>
     </View> : null}
@@ -243,11 +247,11 @@ export function MediaPostComposer({ userId, enabled, caption, token, onPublished
   </>;
   // A confirmed Story consumes the draft. Its receipt must not depend on the cleared photo.
   if(cameraPhoto&&storyPublished?.owner===userId)return cameraPhotoSuspended||!enabled?null:
-    <View testID="hoopcam-story-published" style={{flex:1,justifyContent:"flex-end",paddingHorizontal:12,paddingBottom:Math.max(8,insets.bottom)}}>
-      <GlassSurface navigation branded style={{padding:12,gap:8}}>
-        <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{color:theme.foreground}}>{storyPublished.audience==="community"?"Story published to eligible HoopCheck community members for 24 hours.":"Story published to followers for 24 hours."}</Text>
-        <Button secondary onPress={()=>{void Promise.resolve().then(()=>{if(captureScope.current.enabled&&captureScope.current.userId===userId)return onPublished();}).catch(()=>setMessage("Story already published. Open HoopFeed to view it."));}}>Continue to HoopFeed</Button>
-        {message?<Text accessibilityRole="alert" style={{color:theme.foreground}}>{message}</Text>:null}
+    <View testID="hoopcam-story-published" style={{flex:1,justifyContent:"center",paddingHorizontal:24,paddingBottom:Math.max(8,insets.bottom)}}>
+      <GlassSurface navigation branded style={{padding:24,gap:16,alignItems:"center"}}>
+        <Ionicons accessible={false} name="checkmark-circle" size={52} color={theme.accent}/>
+        <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={{color:theme.foreground,fontSize:18,fontWeight:"700",textAlign:"center"}}>{storyPublished.audience==="community"?"Story published to eligible HoopCheck community members for 24 hours.":"Story published to followers for 24 hours."}</Text>
+        <Button onPress={finishStory}>Continue to HoopFeed</Button>
       </GlassSurface>
     </View>;
   const editPhoto=editorSource??photos[0];

@@ -94,6 +94,19 @@ test("a confirmed HoopCam Story renders an owner-scoped receipt after clearing t
   const receipt=composer.slice(receiptAt,composer.indexOf("const editPhoto",receiptAt));
   assert.doesNotMatch(receipt,/photos\[|photo\.uri|publishCameraStory\(/);
   assert.match(receipt,/cameraPhotoSuspended\|\|!enabled\?null/);
-  assert.match(receipt,/captureScope\.current\.enabled&&captureScope\.current\.userId===userId\)return onPublished\(\)/);
+  assert.match(receipt,/onPress=\{finishStory\}/);
+  assert.match(composer,/const active=\(\)=>captureScope\.current\.enabled&&captureScope\.current\.userId===userId&&captureScope\.current\.revision===scope&&AppState\.currentState==="active"/);
+  assert.match(composer,/const result=onPublished\(\);[\s\S]*?if\(accepted===false\)retry\(\)/);
+  assert.match(composer,/useEffect\(\(\)=>\{finishStory\(\);\},\[finishStory\]\)/);
   assert.match(receipt,/Continue to HoopFeed/);
+});
+
+test("confirmed native Story removal continues or closes rather than incorrectly requesting retry",()=>{
+ const stories=read("components/PhotoStories.tsx");
+ const remove=stories.slice(stories.indexOf("async function remove(post:Story)"),stories.indexOf("const visible=rows.filter"));
+ assert.match(remove,/await deleteOwnedFeedPost\(supabase,uid,post.id\);/);
+ assert.match(remove,/if\(initialEntry.current===post.id\)initialEntry.current=undefined/);
+ assert.match(remove,/storyVisible\(row,removedAt\)&&!verifiedBlocks.current.includes\(row.author_id\)/);
+ assert.match(remove,/if\(nextStory&&nextStory.id!==post.id\)\{setSelected\(nextStory.id\);setNow\(removedAt\);setMessage\(""\);\}\s*else close\(\)/);
+ assert.match(remove,/catch\{if\(alive.current\)setMessage\("Removal could not be confirmed/);
 });
