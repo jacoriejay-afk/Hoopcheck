@@ -10,6 +10,14 @@ on:
         options:
           - hold
           - synthetic-test-only
+      run_id:
+        description: Approved synthetic run UUID
+        required: false
+        type: string
+      fence:
+        description: Non-secret UUID of the protected database permit
+        required: false
+        type: string
 permissions:
   contents: read
 concurrency:
@@ -21,7 +29,7 @@ jobs:
       github.repository == 'jacoriejay-afk/Hoopcheck' &&
       github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
       inputs.scope == 'synthetic-test-only'
-    environment: hoopcheck-test-private-media-qualification
+    environment: hoopcheck-privacy-isolated
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -34,7 +42,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/environments/hoopcheck-test-private-media-qualification" |
+          gh api "repos/$GITHUB_REPOSITORY/environments/hoopcheck-privacy-isolated" |
             jq -e 'any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length > 0))' >/dev/null
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -48,16 +56,16 @@ jobs:
       - name: Qualify synthetic media
         if: steps.guard.outcome == 'success'
         env:
-          HC_MEDIA_QUAL_RUN_ID: ${{ vars.HC_MEDIA_QUAL_RUN_ID }}
-          HC_MEDIA_QUAL_FENCE: ${{ secrets.HC_MEDIA_QUAL_FENCE }}
-          HC_MEDIA_QUAL_SERVICE_ROLE_KEY: ${{ secrets.HC_MEDIA_QUAL_SERVICE_ROLE_KEY }}
+          HC_MEDIA_QUAL_RUN_ID: ${{ inputs.run_id }}
+          HC_MEDIA_QUAL_FENCE: ${{ inputs.fence }}
+          HC_MEDIA_QUAL_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY }}
         run: node ops/private-media-cleanup-qualification/provider/qualify.mjs
       - name: Close temporary grant and reconcile the fence
         if: always() && steps.guard.outcome == 'success'
         env:
-          HC_MEDIA_QUAL_RUN_ID: ${{ vars.HC_MEDIA_QUAL_RUN_ID }}
-          HC_MEDIA_QUAL_FENCE: ${{ secrets.HC_MEDIA_QUAL_FENCE }}
-          HC_MEDIA_QUAL_SERVICE_ROLE_KEY: ${{ secrets.HC_MEDIA_QUAL_SERVICE_ROLE_KEY }}
+          HC_MEDIA_QUAL_RUN_ID: ${{ inputs.run_id }}
+          HC_MEDIA_QUAL_FENCE: ${{ inputs.fence }}
+          HC_MEDIA_QUAL_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY }}
         run: node ops/private-media-cleanup-qualification/provider/close.mjs
   disable:
     needs: qualify
