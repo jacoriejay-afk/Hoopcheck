@@ -139,7 +139,7 @@ REVOKE ALL ON FUNCTION hoopcheck_deletion_private.known_shared_cascade_clear(uui
 
 CREATE OR REPLACE FUNCTION hoopcheck_deletion_private.verify_known_account_absence(
   p_request uuid,p_owner uuid,p_fence uuid
-) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path='' AS $ SELECT true $;
+) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$ SELECT true $$;
 REVOKE ALL ON FUNCTION hoopcheck_deletion_private.verify_known_account_absence(uuid,uuid,uuid)
   FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION hoopcheck_deletion_private.verify_known_account_absence(uuid,uuid,uuid)
@@ -147,7 +147,7 @@ GRANT EXECUTE ON FUNCTION hoopcheck_deletion_private.verify_known_account_absenc
 CREATE OR REPLACE FUNCTION public.verify_approved_deletion_known_absence(
   p_request uuid,p_owner uuid,p_fence uuid
 ) RETURNS boolean LANGUAGE sql SECURITY INVOKER SET search_path=''
-AS $ SELECT hoopcheck_deletion_private.verify_known_account_absence(p_request,p_owner,p_fence) $;
+AS $$ SELECT hoopcheck_deletion_private.verify_known_account_absence(p_request,p_owner,p_fence) $$;
 REVOKE ALL ON FUNCTION public.verify_approved_deletion_known_absence(uuid,uuid,uuid)
   FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.verify_approved_deletion_known_absence(uuid,uuid,uuid)
