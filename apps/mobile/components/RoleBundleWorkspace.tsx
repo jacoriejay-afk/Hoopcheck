@@ -25,9 +25,9 @@ function BundleWorkspace({ role, tier, owner }: { role: BundleRole; tier: Member
   const { sheet, toggle, name, rate, weight, reset, restore } = useRoleWorksheet();
   const saved = useWorksheetStorage(deviceStorage, owner, role, access.premium, sheet, restore);
   const [open, setOpen] = useState(false), [confirmReset, setConfirmReset] = useState(false), [shareError, setShareError] = useState(false);
-  const heading = { color: theme.foreground, fontWeight: "800" as const, fontSize: 18 };
+  const heading = { color: theme.foreground, fontWeight: "700" as const, fontSize: 18 };
   const body = { color: theme.muted, fontSize: 14, lineHeight: 20 };
-  const label = { color: theme.accentText, fontWeight: "800" as const, fontSize: 12, letterSpacing: .7 };
+  const label = { color: theme.accentText, fontWeight: "700" as const, fontSize: 12, letterSpacing: .7 };
   const card = { borderWidth: 1, borderColor: theme.border, borderRadius: theme.radius.card, padding: 14, gap: 8 };
   const button = (title: string, onPress: () => void, selected = false, accessibilityLabel = title) => <Pressable key={title}
     accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ selected }} onPress={onPress}
@@ -53,7 +53,7 @@ function BundleWorkspace({ role, tier, owner }: { role: BundleRole; tier: Member
     <Text style={body}>{bundle.goal}</Text>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(v => !v)}
       style={{ minHeight: 44, justifyContent: "center" }}>
-      <Text style={{ color: theme.accentText, fontWeight: "800" }}>{open ? "Close workspace" : "View role bundle"}</Text>
+      <Text style={{ color: theme.accentText, fontWeight: "700" }}>{open ? "Close workspace" : "View role bundle"}</Text>
     </Pressable>
     {open && <>
       <View style={card}>
