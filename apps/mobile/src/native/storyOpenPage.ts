@@ -7,15 +7,22 @@ export async function readOpenedStoryPage<T extends {id:string},C>(
  readPage:()=>Promise<Page<T,C>>,
  readExact:(()=>Promise<Page<T,C>>)|undefined,
  storyId:string|undefined,
+ onSelected?:(story:T)=>void,
 ):Promise<Page<T,C>>{
  if(!readExact||!storyId)return readPage();
+ const exactRead=readExact,target=storyId;
+ const selectedRead=Promise.resolve().then(exactRead).then(value=>{
+  const approved=value.stories.find(story=>story.id===target);
+  if(approved)onSelected?.(approved);
+  return value;
+ });
  const [listing,selected]=await Promise.allSettled([
   Promise.resolve().then(readPage),
-  Promise.resolve().then(readExact),
+  selectedRead,
  ]);
  if(listing.status==="rejected"&&selected.status==="rejected")throw listing.reason;
  const page=listing.status==="fulfilled"?listing.value:{stories:[],next:null};
- const approved=selected.status==="fulfilled"?selected.value.stories.find(story=>story.id===storyId):undefined;
- const others=page.stories.filter(story=>story.id!==storyId);
+ const approved=selected.status==="fulfilled"?selected.value.stories.find(story=>story.id===target):undefined;
+ const others=page.stories.filter(story=>story.id!==target);
  return {stories:approved?[...others,approved]:others,next:page.next};
 }
