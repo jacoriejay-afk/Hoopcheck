@@ -94,6 +94,9 @@ export async function POST(request:Request){
   const finalized=await createClient(url,service,{global:{fetch:scopedFetch},auth:{persistSession:false,autoRefreshToken:false}})
    .rpc("hoopchat_finalize_private_group_media",{p_media:id,p_object:identity.data.id,p_version:identity.data.version,p_digest:digest}).abortSignal(signal);
   if(finalized.error||finalized.data!==true)return fail(409);
-  return Response.json({id,message,group,state:"available"},{status:201,headers});
+  // Older installed clients recognize only the historical receipt value.
+  // The media is already verified and finalized in either response.
+  const receipt=request.headers.get("x-hoopcheck-media-receipt")==="available-v1"?"available":"pending_review";
+  return Response.json({id,message,group,state:receipt},{status:201,headers});
  }catch{return fail(503);}
 }

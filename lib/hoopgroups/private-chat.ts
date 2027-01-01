@@ -168,7 +168,7 @@ async function mediaRequest(client:SupabaseClient,owner:string,group:string,medi
  const token=session.data.session?.access_token;
  if(session.error||session.data.session?.user.id!==owner||!token||signal.aborted)throw Error("Account changed.");
  const response=await send(url.toString(),{method:draft?"POST":"GET",headers:{Authorization:"Bearer "+token,
-  ...(draft?{"Content-Type":draft.mime,"X-HoopCheck-Media-Bytes":String(draft.bytes.byteLength)}:{})},
+  ...(draft?{"Content-Type":draft.mime,"X-HoopCheck-Media-Bytes":String(draft.bytes.byteLength),"X-HoopCheck-Media-Receipt":"available-v1"}:{})},
   body:draft?.bytes,signal,cache:"no-store",redirect:"error",credentials:"omit"});
  if(response.redirected||response.url!==url.toString()||signal.aborted||response.status!==(draft?201:200))throw Error("Attachment unavailable.");
  return {response,current:async()=>{
@@ -179,7 +179,7 @@ async function mediaRequest(client:SupabaseClient,owner:string,group:string,medi
 export async function uploadPrivateGroupMedia(client:SupabaseClient,owner:string,group:string,message:string,mediaId:string,origin:string,bytes:ArrayBuffer,mime:PrivateGroupMediaMime,signal:AbortSignal,send:MediaFetch){
  const {response,current}=await mediaRequest(client,owner,group,mediaId,origin,signal,send,{message,bytes,mime});
  const reply:unknown=await response.json();
- if(!record(reply)||reply.id!==mediaId||reply.message!==message||reply.group!==group||reply.state!=="pending_review"||!await current())throw Error("Attachment was not confirmed.");
+ if(!record(reply)||reply.id!==mediaId||reply.message!==message||reply.group!==group||(reply.state!=="available"&&reply.state!=="pending_review")||!await current())throw Error("Attachment was not confirmed.");
 }
 export async function downloadPrivateGroupMedia(client:SupabaseClient,owner:string,group:string,media:PrivateGroupMedia,origin:string,signal:AbortSignal,send:MediaFetch){
  const {response,current}=await mediaRequest(client,owner,group,media.id,origin,signal,send);
