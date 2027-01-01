@@ -58,8 +58,11 @@ test("disabled group media performs no Auth, Storage, or public response",async(
  assert.deepEqual(fixture.counts(),{rpc:0,reads:0,writes:0});
 });
 test("group media POST shares only after exact byte and version verification",async()=>{
- const fixture=setup();const r=await fixture.post();assert.equal(r.status,201);assert.deepEqual(await r.json(),{id,group,message,state:"available"});
+ const fixture=setup();const r=await fixture.post();assert.equal(r.status,201);assert.deepEqual(await r.json(),{id,group,message,state:"pending_review"});
  assert.deepEqual(fixture.counts(),{rpc:4,reads:1,writes:1});
+ const modern=setup();const accepted=await modern.post({"X-HoopCheck-Media-Receipt":"available-v1"});
+ assert.equal(accepted.status,201);assert.deepEqual(await accepted.json(),{id,group,message,state:"available"});
+ assert.deepEqual(modern.counts(),{rpc:4,reads:1,writes:1});
  const wrong=setup({wrong:true});assert.equal((await wrong.post()).status,409);
  const oversize=setup();assert.equal((await oversize.post({"X-HoopCheck-Media-Bytes":"4000000"})).status,400);
  assert.deepEqual(oversize.counts(),{rpc:0,reads:0,writes:0});
