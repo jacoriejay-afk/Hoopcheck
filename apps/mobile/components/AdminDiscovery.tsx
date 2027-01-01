@@ -1,6 +1,7 @@
 import { guardNativeExternalAction } from "../src/native/reviewRawEffects";
 import {useEffect,useLayoutEffect,useRef,useState} from "react";
-import {Linking,Text,View} from "react-native";
+import {Text,View} from "react-native";
+import * as WebBrowser from "expo-web-browser";
 import {useRouter} from "expo-router";
 import {readStableMfaSession} from "../../../lib/auth/mfa-core";
 import {supabase} from "../src/lib/supabase";
@@ -14,11 +15,54 @@ import {Button} from "../src/primitives";
 import {AdminSafetyCenter} from "./AdminSafetyCenter";
 
 const origin="https://hoopcheck.online";
-const staffLinks=[
-  ["Full support inbox","/admin/support"],["Basketball directory","/admin/directory"],
-  ["Review moderation","/admin/reviews"],["HoopGroups moderation","/admin/hoopgroups"],["Team claims","/admin/claims"]
+// These are existing, fixed first-party management pages, not a new privilege grant.
+// Staff pages retain their existing web session, MFA and server authorization.
+// Admin/owner-only destinations are additionally gated in the native menu.
+const controlGroups=[
+  {label:"Accounts & verification", tools:[
+    ["Users & Player Control","/admin/users","admin"],
+    ["Team Managers","/admin/users?account_type=manager","admin"],
+    ["Player Verification","/admin/verification","admin"],
+    ["Profile Claims","/admin/claims","staff"],
+    ["Ambassador administration","/admin/ambassadors","owner"],
+  ]},
+  {label:"Community & moderation",tools:[
+    ["Review Queue","/admin/reviews","staff"],
+    ["Agent & Scout Reviews","/admin/agent-reviews","admin"],
+    ["Review Comments","/admin/comments","admin"],
+    ["HoopGroups moderation","/admin/hoopgroups","staff"],
+    ["Team FanFeed","/admin/team-fanfeed","admin"],
+    ["Profile Reports","/admin/reports","admin"],
+    ["Reels & Safety moderation","/admin/safety-center","staff"],
+    ["Story Video Review","/admin/story-video-review","admin"],
+  ]},
+  {label:"Basketball directory",tools:[
+    ["Directory Control Center","/admin/directory","staff"],
+    ["Coaches","/admin/directory/manage?kind=coaches","admin"],
+    ["Teams","/admin/directory/manage?kind=teams","admin"],
+    ["Leagues","/admin/directory/manage?kind=leagues","admin"],
+    ["Team Logo Studio","/admin/team-logos","admin"],
+    ["League Logo Studio","/admin/league-logos","admin"],
+    ["Directory import","/admin/directory/import","admin"],
+    ["Relationships","/admin/directory/relationships","admin"],
+    ["Data Providers","/admin/directory/providers","admin"],
+    ["Rights & Coverage","/admin/rights","admin"],
+  ]},
+  {label:"Operations & privacy",tools:[
+    ["Community Inbox","/admin/support","staff"],
+    ["Business Inquiries","/admin/business-inquiries","admin"],
+    ["Privacy Requests","/admin/privacy-requests","admin"],
+    ["Analytics","/admin/analytics","admin"],
+    ["Full Owner HQ","/owner-hq","owner"],
+  ]},
 ] as const;
-type ToolPath=typeof staffLinks[number][1];
+type AdminTool=typeof controlGroups[number]["tools"][number];
+type ToolPath=AdminTool[1];
+type StaffAccess={uid:string;owner:boolean;admin:boolean};
+function canOpenTool(staff:StaffAccess,path:ToolPath){
+  const tool=controlGroups.flatMap<AdminTool>(group=>group.tools).find(([,href])=>href===path);
+  return Boolean(tool&&(tool[2]==="staff"||staff.admin&&(tool[2]==="admin"||staff.owner)));
+}
 
 async function verifyStaff(uid:string, signal:AbortSignal, adminOnly=false){
   const before=await readWithDeadline(()=>readStableMfaSession(supabase,uid));
@@ -29,14 +73,15 @@ async function verifyStaff(uid:string, signal:AbortSignal, adminOnly=false){
     supabase.rpc("is_current_user_admin_or_moderator").setHeader("Authorization",header).abortSignal(signal),
     supabase.rpc("confirm_active_account_session").setHeader("Authorization",header).abortSignal(signal),
     supabase.rpc("is_approved_claim_owner").setHeader("Authorization",header).abortSignal(signal),
-    adminOnly?supabase.rpc("get_current_user_admin_role").setHeader("Authorization",header).abortSignal(signal):null,
+    supabase.rpc("get_current_user_admin_role").setHeader("Authorization",header).abortSignal(signal),
   ]);
   const latest=await readWithDeadline(()=>supabase.auth.getSession());
   if(signal.aborted||before.assurance.expiresAt<=Date.now()||identity.error||identity.data.user?.id!==uid||
     !identity.data.user.email_confirmed_at||staff.error||staff.data!==true||active.error||active.data!==true||
     latest.error||latest.data.session?.user.id!==uid||latest.data.session.access_token!==before.token)return null;
   if(adminOnly&&(admin?.error||admin?.data!=="admin"))return null;
-  return {uid,owner:!owner.error&&owner.data===true};
+  if(admin.error||!["admin","moderator"].includes(admin.data))return null;
+  return {uid,owner:!owner.error&&owner.data===true,admin:admin.data==="admin"};
 }
 
 function useStaffOwner(){
@@ -69,40 +114,44 @@ export function AdminDiscoveryEntry(){
 export function AdminDiscoveryWorkspace(){
   const router=useRouter(),theme=useEntryTheme(),{uid,staff,checking,retry}=useStaffAccess();
   const active=useRef<AbortController|null>(null),[opening,setOpening]=useState(false),[error,setError]=useState("");
-  const [websiteOwner,setWebsiteOwner]=useState<string|null>(null);
-  const showWebsite=Boolean(staff&&uid===staff.uid&&websiteOwner===staff.uid);
+  const [diagnosticOwner,setDiagnosticOwner]=useState<string|null>(null);
   useLayoutEffect(()=>{
-    setOpening(false);setError("");setWebsiteOwner(null);
+    setOpening(false);setError("");setDiagnosticOwner(null);
     return()=>{active.current?.abort();active.current=null;};
-  },[uid,staff?.uid]);
-  async function openWebsite(path:ToolPath){
-    if(!staff||!uid||uid!==staff.uid||!showWebsite||active.current)return;
-    if(!staffLinks.some(([,href])=>href===path))return;
+  },[uid,staff?.uid,staff?.admin,staff?.owner]);
+  async function openControl(path:ToolPath){
+    if(!staff||!uid||uid!==staff.uid||active.current||!canOpenTool(staff,path))return;
     const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),15000);
     active.current=controller;setOpening(true);setError("");
     try{
       const fresh=await verifyStaff(uid,controller.signal);
-      if(!fresh||controller.signal.aborted||active.current!==controller)throw Error("Staff access unavailable");
-      await guardNativeExternalAction(()=>Linking.openURL(origin+path));
-    }catch{if(active.current===controller)setError("The website couldn’t open. Confirm your staff access and try again.");}
+      if(!fresh||fresh.uid!==uid||!canOpenTool(fresh,path)||controller.signal.aborted||active.current!==controller)throw Error("Staff access unavailable");
+      // System-controlled in-app browser sheet, with independent website authentication.
+      // No native tokens, injected script, cookie sharing, query credentials or auth callbacks.
+      await guardNativeExternalAction(()=>WebBrowser.openBrowserAsync(origin+path));
+    }catch{if(active.current===controller)setError("The control couldn’t open. Confirm your staff access and try again.");}
     finally{clearTimeout(deadline);if(active.current===controller){active.current=null;setOpening(false);}}
   }
   if(checking)return <Text accessibilityRole="progressbar" style={{color:theme.muted}}>Checking staff access…</Text>;
   if(!staff)return <View style={{gap:8}}><Text style={{color:theme.foreground}}>Admin tools require verified staff access and an authenticator session.</Text><Button secondary onPress={()=>router.push("/account/security")}>Account security</Button>{uid?<Button secondary onPress={retry}>Check access again</Button>:null}</View>;
-  return <View style={{gap:16}}>
-    <View testID="native-admin-tools" style={{gap:8}}>
+  return <View testID="native-admin-tools" style={{gap:16}}>
+    <View style={{gap:6}}>
       <Text accessibilityRole="header" style={{color:theme.foreground,fontFamily:"HoopCheckDisplay",fontSize:26}}>Admin Control Center</Text>
-      <Text style={{color:theme.muted}}>Manage system health, safety reports and available staff tools here in HoopCheck.</Text>
-      <AdminSafetyCenter key={staff.uid} showAccessState/>
+      <Text style={{color:theme.muted}}>Manage accounts, basketball data, content, and platform operations. Secure controls open in the app’s browser sheet; sign in and verify your authenticator there if prompted.</Text>
     </View>
-    {staff.owner?<Button secondary onPress={()=>router.push("/account/owner-hq")}>Owner HQ</Button>:null}
+    {error?<Text accessibilityRole="alert" style={{color:theme.accentText}}>{error}</Text>:null}
+    {controlGroups.map(group=>{
+      const tools=group.tools.filter(([,path])=>canOpenTool(staff,path));
+      if(!tools.length)return null;
+      return <View key={group.label} style={{gap:6}}>
+        <Text accessibilityRole="header" style={{color:theme.foreground,fontSize:17,fontWeight:"700"}}>{group.label}</Text>
+        {tools.map(([title,path])=><Button key={path} secondary disabled={opening} onPress={()=>void openControl(path)}>{title}</Button>)}
+      </View>;
+    })}
+    {staff.owner?<Button secondary onPress={()=>router.push("/account/owner-hq")}>Native Owner HQ</Button>:null}
     <View style={{gap:8}}>
-      <Button testID="admin-website-disclosure" secondary disabled={opening} accessibilityState={{expanded:showWebsite}} onPress={()=>{setError("");setWebsiteOwner(showWebsite?null:staff.uid);}}>Additional website tools</Button>
-      {showWebsite?<View testID="admin-website-tools" style={{gap:8}}>
-        <Text style={{color:theme.muted}}>These specialist tools require the website. Opening one uses your browser, where you may need to sign in and verify your authenticator separately.</Text>
-        {staffLinks.map(([title,href])=><Button key={href} secondary disabled={opening} onPress={()=>void openWebsite(href)}>{title} (website)</Button>)}
-        {error?<Text accessibilityRole="alert" style={{color:theme.accentText}}>{error}</Text>:null}
-      </View>:null}
+      <Button testID="admin-diagnostics-disclosure" secondary accessibilityState={{expanded:diagnosticOwner===staff.uid}} onPress={()=>setDiagnosticOwner(diagnosticOwner===staff.uid?null:staff.uid)}>Safety reports &amp; diagnostics</Button>
+      {diagnosticOwner===staff.uid?<AdminSafetyCenter key={staff.uid} showAccessState/>:null}
     </View>
   </View>;
 }
