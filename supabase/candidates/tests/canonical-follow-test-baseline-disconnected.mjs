@@ -1,0 +1,55 @@
+// Disconnected catalog-adaptation exercise. Never use it as a hosted migration.
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+const {PGlite}=await import(process.env.FOLLOW_PRIVACY_PGLITE||"@electric-sql/pglite");
+const db=new PGlite();
+const sql=readFileSync(new URL("../canonical_follow_test_share_baseline_review_only.sql",import.meta.url),"utf8");
+const q=async(s,...params)=>(await db.query(s,params)).rows;
+await db.exec(`
+CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role;
+CREATE SCHEMA auth;CREATE SCHEMA private;CREATE SCHEMA hoopcheck_follow_private;CREATE SCHEMA hoopcheck_deletion_private;CREATE SCHEMA hoopcheck_security;
+GRANT USAGE ON SCHEMA auth,private,hoopcheck_deletion_private,hoopcheck_security TO authenticated;
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('fixture.uid',true),'')::uuid $$;
+CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT jsonb_build_object('role',current_setting('fixture.role',true)) $$;
+CREATE FUNCTION public.hoopcheck_account_privacy_enabled() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;
+CREATE FUNCTION public.hoopcheck_account_privacy_policy_active() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;
+CREATE FUNCTION private.hoopcheck_can_view_social_owner(x uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT true $$;
+CREATE FUNCTION private.hoopfeed_can_read_reshare_source(x uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT true $$;
+CREATE FUNCTION public.is_current_user_admin_or_moderator() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;
+CREATE FUNCTION hoopcheck_follow_private.lock_graph() RETURNS void LANGUAGE sql AS $$ SELECT pg_advisory_xact_lock(171) $$;
+CREATE FUNCTION hoopcheck_follow_private.social_access_for(x uuid,y uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT true $$;
+CREATE FUNCTION hoopcheck_deletion_private.active_caller_session() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT current_setting('fixture.session',true)='ok' $$;
+CREATE FUNCTION hoopcheck_security.mfa_satisfied() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT current_setting('fixture.mfa',true)='ok' $$;
+CREATE TABLE public.profiles(id uuid PRIMARY KEY,account_type text,profile_visibility text);
+CREATE TABLE public.follow_relationships(follower_id uuid,target_id uuid,target_type text);
+CREATE TABLE public.user_blocks(blocker_id uuid,blocked_id uuid);
+CREATE TABLE public.feed_posts(id uuid PRIMARY KEY,author_id uuid,shared_post_id uuid,status text,expires_at timestamptz,community_visible boolean);
+ALTER TABLE public.feed_posts ENABLE ROW LEVEL SECURITY;
+CREATE POLICY fixture_read ON public.feed_posts FOR SELECT TO authenticated USING(true);
+GRANT SELECT ON public.feed_posts TO authenticated;
+`);
+await assert.rejects(db.exec(sql),/function drift/);await db.exec("ROLLBACK");
+// Run exact created DDL and exact postcondition in synthetic DB only; the
+// hosted preflight is never relaxed. No source data or credentials exist here.
+await db.exec(sql.replace(/DO \$guard\$[\s\S]*?END \$guard\$;/,"").replace(/ROLLBACK;\s*$/,"COMMIT;"));
+const a="00000000-0000-4000-8000-000000000001",b="00000000-0000-4000-8000-000000000002",p="00000000-0000-4000-8000-000000000003";
+await q("INSERT INTO public.profiles VALUES($1,'player','public'),($2,'fan','public')",a,b);
+await q("INSERT INTO public.feed_posts VALUES($1,$2,NULL,'approved',NULL,false)",p,a);
+await q("SELECT set_config('fixture.role','service_role',false)");
+assert.equal((await q("SELECT public.hoopfeed_send_share_atomic($1,$2,$3) r",p,a,b))[0].r,"sent");
+assert.equal((await q("SELECT public.hoopfeed_send_share_atomic($1,$2,$3) r",p,a,b))[0].r,"duplicate");
+await q("SELECT set_config('fixture.uid',$1,false),set_config('fixture.role','authenticated',false),set_config('fixture.session','ok',false),set_config('fixture.mfa','ok',false)",b);
+await db.exec("SET ROLE authenticated");
+const count=async()=> (await q("SELECT count(*)::integer n FROM public.hoopfeed_post_shares"))[0].n;
+assert.equal(await count(),1);
+await q("SELECT set_config('fixture.mfa','bad',false)");assert.equal(await count(),0);
+await q("SELECT set_config('fixture.mfa','ok',false),set_config('fixture.session','bad',false)");assert.equal(await count(),0);
+await q("SELECT set_config('fixture.session','ok',false),set_config('fixture.uid',$1,false)",a);assert.equal(await count(),0);
+await assert.rejects(q("SELECT public.hoopfeed_send_share_atomic($1,$2,$3)",p,a,b),/permission denied/);
+await assert.rejects(q("INSERT INTO public.hoopfeed_post_shares(post_id,sender_id,recipient_id) VALUES($1,$2,$3)",p,a,b),/permission denied/);
+await db.exec("RESET ROLE");
+await q("INSERT INTO public.user_blocks VALUES($1,$2)",a,b);
+await q("SELECT set_config('fixture.uid',$1,false)",b);await db.exec("SET ROLE authenticated");
+assert.equal(await count(),0);
+console.log("PASS: exact Production function body hashes/ACLs; reference-only recipient RLS, MFA/session/block denial and service-only atomic writer");
+await db.close();

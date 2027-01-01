@@ -23,6 +23,8 @@ test("entry points preserve signed proof and do not fall back after a canonical 
  const canonical=route.slice(route.indexOf('if (process.env.NEXT_PUBLIC_HOOPCHECK_FOLLOW_REQUESTS_ENABLED'),route.indexOf('const { data: recipient }'));
  assert.ok(route.indexOf('db.auth.getUser(token)')<route.indexOf('viewer.from("feed_posts")'));
  assert.ok(route.indexOf('viewer.from("feed_posts")')<route.indexOf('hoopfeed_send_canonical_share_atomic'));
+ assert.match(route,/^\s+if \(process\.env\.NEXT_PUBLIC_HOOPCHECK_FOLLOW_REQUESTS_ENABLED/m);
+ assert.doesNotMatch(canonical,/\\n/);
  assert.match(canonical,/viewer\.rpc\("my_follow_relationship"/);
  assert.match(canonical,/canonicalShareReceipt\(relation\.data\)/);
  assert.match(canonical,/result\.error\) return json/);
