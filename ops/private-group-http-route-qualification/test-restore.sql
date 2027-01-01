@@ -27,137 +27,167 @@ DROP TABLE hoopcheck_private_group.route_test_permit;
 DROP FUNCTION public.hoopchat_private_group_media_object(uuid);
 DROP FUNCTION public.hoopchat_finalize_private_group_media(uuid,uuid,text,text);
 
-CREATE OR REPLACE FUNCTION public.hoopchat_reserve_private_group_media(
- p_group uuid,p_message uuid,p_media uuid,p_mime text,p_bytes integer)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $function$
-DECLARE v uuid:=hoopcheck_private_group.actor(); m hoopcheck_private_group.members;
- draft hoopcheck_private_group.media; asset_path text; ext text;
-BEGIN
- IF NOT EXISTS(SELECT FROM hoopcheck_private_group.media_switch WHERE enabled) THEN
-  RAISE EXCEPTION 'Private group media unavailable' USING errcode='42501'; END IF;
- PERFORM hoopcheck_private_group.lock_group(p_group);
+CREATE OR REPLACE FUNCTION public.hoopchat_reserve_private_group_media(p_group uuid, p_message uuid, p_media uuid, p_mime text, p_bytes integer)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare v uuid:=hoopcheck_private_group.actor(); m hoopcheck_private_group.members; draft hoopcheck_private_group.media;
+ asset_path text; ext text;
+begin
+ if not exists(select 1 from hoopcheck_private_group.media_switch where enabled) then raise exception 'Private group media unavailable' using errcode='42501'; end if;
+ perform hoopcheck_private_group.lock_group(p_group);
  m:=hoopcheck_private_group.member(p_group,v);
- ext:=CASE p_mime WHEN 'image/jpeg' THEN 'jpg' WHEN 'audio/mp4' THEN 'm4a' WHEN 'application/pdf' THEN 'pdf' END;
- IF p_media IS NULL OR ext IS NULL OR p_bytes IS NULL OR p_bytes NOT BETWEEN 1 AND 3145728
-  OR NOT EXISTS(SELECT FROM hoopcheck_private_group.messages AS message_row
-   WHERE message_row.group_id=p_group AND message_row.id=p_message AND message_row.sender_id=v
-    AND message_row.created_at>=m.joined_at)
- THEN RAISE EXCEPTION 'Private group media unavailable' USING errcode='42501'; END IF;
- SELECT * INTO draft FROM hoopcheck_private_group.media AS media_row
- WHERE media_row.group_id=p_group AND media_row.message_id=p_message;
+ ext:=case p_mime when 'image/jpeg' then 'jpg' when 'audio/mp4' then 'm4a' when 'application/pdf' then 'pdf' end;
+ if p_media is null or ext is null or p_bytes is null or p_bytes not between 1 and 3145728 or
+    not exists(select 1 from hoopcheck_private_group.messages q where q.group_id=p_group and q.id=p_message and q.sender_id=v and q.created_at>=m.joined_at) then
+  raise exception 'Private group media unavailable' using errcode='42501';
+ end if;
+ select * into draft from hoopcheck_private_group.media where group_id=p_group and message_id=p_message;
  asset_path:=v::text||'/'||p_media::text||'.'||ext;
- IF FOUND THEN
-  IF draft.id=p_media AND draft.owner_id=v AND draft.path=asset_path AND draft.mime=p_mime
-   AND draft.bytes=p_bytes AND draft.state='pending'
-   AND draft.created_at>clock_timestamp()-interval '15 minutes'
-  THEN RETURN jsonb_build_object('id',draft.id,'path',draft.path); END IF;
-  RAISE EXCEPTION 'Private group media unavailable' USING errcode='42501';
- END IF;
- PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v::text,734015));
- IF (SELECT count(*) FROM hoopcheck_private_group.media AS media_row
-     WHERE media_row.owner_id=v AND media_row.created_at>clock_timestamp()-interval '1 hour')>=12
- THEN RAISE EXCEPTION 'Private group media limit reached' USING errcode='54000'; END IF;
- INSERT INTO hoopcheck_private_group.media(id,group_id,message_id,owner_id,path,mime,bytes)
- VALUES(p_media,p_group,p_message,v,asset_path,p_mime,p_bytes);
- RETURN jsonb_build_object('id',p_media,'path',asset_path);
-END
-$function$;
+ if found then
+   if draft.id=p_media and draft.owner_id=v and draft.path=asset_path and draft.mime=p_mime and draft.bytes=p_bytes and draft.state='pending' and
+      draft.created_at>clock_timestamp()-interval '15 minutes' then
+    return jsonb_build_object('id',draft.id,'path',draft.path);
+   end if;
+   raise exception 'Private group media unavailable' using errcode='42501';
+ end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v::text,734015));
+ if (select count(*) from hoopcheck_private_group.media where owner_id=v and created_at>clock_timestamp()-interval '1 hour')>=12 then
+   raise exception 'Private group media limit reached' using errcode='54000';
+ end if;
+ insert into hoopcheck_private_group.media(id,group_id,message_id,owner_id,path,mime,bytes) values(p_media,p_group,p_message,v,asset_path,p_mime,p_bytes);
+ return jsonb_build_object('id',p_media,'path',asset_path);
+end $function$;
 ALTER FUNCTION public.hoopchat_reserve_private_group_media(uuid,uuid,uuid,text,integer) OWNER TO postgres;
 REVOKE ALL ON FUNCTION public.hoopchat_reserve_private_group_media(uuid,uuid,uuid,text,integer) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.hoopchat_reserve_private_group_media(uuid,uuid,uuid,text,integer) TO authenticated;
 
-CREATE OR REPLACE FUNCTION public.hoopchat_may_upload_private_group_media(p_path text,p_owner text)
-RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $function$
-DECLARE v uuid;
-BEGIN
- IF NOT EXISTS(SELECT FROM hoopcheck_private_group.media_switch WHERE enabled) THEN RETURN false; END IF;
+CREATE OR REPLACE FUNCTION public.hoopchat_may_upload_private_group_media(p_path text, p_owner text)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare v uuid;
+begin
+ if not exists(select 1 from hoopcheck_private_group.media_switch where enabled) then return false; end if;
  v:=hoopcheck_private_group.actor();
- RETURN p_owner=v::text AND EXISTS(
-  SELECT FROM hoopcheck_private_group.media AS media_row
-  JOIN hoopcheck_private_group.members AS member_row
-   ON member_row.group_id=media_row.group_id AND member_row.user_id=v
-  JOIN hoopcheck_private_group.messages AS message_row
-   ON message_row.group_id=media_row.group_id AND message_row.id=media_row.message_id AND message_row.sender_id=v
-  WHERE media_row.owner_id=v AND media_row.path=p_path AND media_row.state='pending'
-   AND message_row.created_at>=member_row.joined_at
-   AND media_row.created_at>now()-interval '15 minutes');
-EXCEPTION WHEN insufficient_privilege THEN RETURN false;
-END
-$function$;
+ return p_owner=v::text and exists(
+  select 1 from hoopcheck_private_group.media a
+  join hoopcheck_private_group.members m on m.group_id=a.group_id and m.user_id=v
+  join hoopcheck_private_group.messages q on q.group_id=a.group_id and q.id=a.message_id and q.sender_id=v
+  where a.owner_id=v and a.path=p_path and a.state='pending'
+   and q.created_at>=m.joined_at and a.created_at>now()-interval '15 minutes');
+exception when insufficient_privilege then return false;
+end $function$;
 ALTER FUNCTION public.hoopchat_may_upload_private_group_media(text,text) OWNER TO postgres;
 REVOKE ALL ON FUNCTION public.hoopchat_may_upload_private_group_media(text,text) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.hoopchat_may_upload_private_group_media(text,text) TO authenticated;
 
-CREATE OR REPLACE FUNCTION public.hoopchat_private_group_media_index(p_group uuid,p_messages uuid[])
-RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $function$
-DECLARE v uuid:=hoopcheck_private_group.actor(); m hoopcheck_private_group.members; result jsonb;
-BEGIN
- IF NOT EXISTS(SELECT FROM hoopcheck_private_group.media_switch WHERE enabled) THEN RETURN '[]'::jsonb; END IF;
+CREATE OR REPLACE FUNCTION public.hoopchat_private_group_media_index(p_group uuid, p_messages uuid[])
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare v uuid:=hoopcheck_private_group.actor(); m hoopcheck_private_group.members; result jsonb;
+begin
+ if not exists(select 1 from hoopcheck_private_group.media_switch where enabled) then return '[]'::jsonb; end if;
  m:=hoopcheck_private_group.member(p_group,v);
- IF p_messages IS NULL OR cardinality(p_messages)>50 THEN RAISE EXCEPTION 'Invalid media page' USING errcode='22023'; END IF;
- SELECT coalesce(jsonb_agg(jsonb_build_object('message_id',media_row.message_id,'id',media_row.id,
-  'bytes',media_row.bytes,'mime',media_row.mime) ORDER BY media_row.id),'[]'::jsonb) INTO result
- FROM hoopcheck_private_group.media AS media_row
- JOIN hoopcheck_private_group.messages AS message_row ON message_row.group_id=media_row.group_id
-  AND message_row.id=media_row.message_id AND message_row.sender_id=media_row.owner_id
- JOIN storage.objects AS storage_object ON storage_object.id=media_row.object_id
-  AND storage_object.bucket_id='hoopchat-group-private' AND storage_object.name=media_row.path
-  AND storage_object.owner_id=media_row.owner_id::text
- WHERE media_row.group_id=p_group AND media_row.message_id=ANY(p_messages) AND media_row.state='approved'
-  AND message_row.created_at>=m.joined_at AND hoopcheck_private_group.may_see(v,media_row.owner_id);
- RETURN result;
-END
-$function$;
+ if p_messages is null or cardinality(p_messages)>50 then raise exception 'Invalid media page' using errcode='22023'; end if;
+ select coalesce(jsonb_agg(jsonb_build_object('message_id',a.message_id,'id',a.id,'bytes',a.bytes,'mime',a.mime) order by a.id),'[]'::jsonb) into result
+ from hoopcheck_private_group.media a
+ join hoopcheck_private_group.messages q on q.group_id=a.group_id and q.id=a.message_id and q.sender_id=a.owner_id
+ join storage.objects o on o.id=a.object_id and o.bucket_id='hoopchat-group-private' and o.name=a.path and o.owner_id=a.owner_id::text
+ where a.group_id=p_group and a.message_id=any(p_messages) and a.state='approved' and q.created_at>=m.joined_at
+ and hoopcheck_private_group.may_see(v,a.owner_id);
+ return result;
+end $function$;
 ALTER FUNCTION public.hoopchat_private_group_media_index(uuid,uuid[]) OWNER TO postgres;
 REVOKE ALL ON FUNCTION public.hoopchat_private_group_media_index(uuid,uuid[]) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.hoopchat_private_group_media_index(uuid,uuid[]) TO authenticated;
 
-CREATE OR REPLACE FUNCTION public.hoopchat_resolve_private_group_media(p_group uuid,p_media uuid)
-RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $function$
-DECLARE v uuid:=hoopcheck_private_group.actor(); m hoopcheck_private_group.members; answer jsonb;
-BEGIN
- IF NOT EXISTS(SELECT FROM hoopcheck_private_group.media_switch WHERE enabled) THEN RETURN NULL; END IF;
+CREATE OR REPLACE FUNCTION public.hoopchat_resolve_private_group_media(p_group uuid, p_media uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare v uuid:=hoopcheck_private_group.actor(); m hoopcheck_private_group.members; answer jsonb;
+begin
+ if not exists(select 1 from hoopcheck_private_group.media_switch where enabled) then return null; end if;
  m:=hoopcheck_private_group.member(p_group,v);
- SELECT jsonb_build_object('id',media_row.id,'path',media_row.path,'bytes',media_row.bytes,'mime',media_row.mime,
-  'owner',media_row.owner_id,'object',media_row.object_id,'sha256',media_row.sha256) INTO answer
- FROM hoopcheck_private_group.media AS media_row
- JOIN hoopcheck_private_group.messages AS message_row ON message_row.group_id=media_row.group_id
-  AND message_row.id=media_row.message_id AND message_row.sender_id=media_row.owner_id
- JOIN storage.objects AS storage_object ON storage_object.id=media_row.object_id
-  AND storage_object.bucket_id='hoopchat-group-private' AND storage_object.name=media_row.path
-  AND storage_object.owner_id=media_row.owner_id::text
- WHERE media_row.id=p_media AND media_row.group_id=p_group AND media_row.state='approved'
-  AND message_row.created_at>=m.joined_at AND hoopcheck_private_group.may_see(v,media_row.owner_id);
- RETURN answer;
-END
-$function$;
+ select jsonb_build_object('id',a.id,'path',a.path,'bytes',a.bytes,'mime',a.mime,'owner',a.owner_id,'object',a.object_id,'sha256',a.sha256) into answer
+ from hoopcheck_private_group.media a
+ join hoopcheck_private_group.messages q on q.group_id=a.group_id and q.id=a.message_id and q.sender_id=a.owner_id
+ join storage.objects o on o.id=a.object_id and o.bucket_id='hoopchat-group-private' and o.name=a.path and o.owner_id=a.owner_id::text
+ where a.id=p_media and a.group_id=p_group and a.state='approved' and q.created_at>=m.joined_at
+ and hoopcheck_private_group.may_see(v,a.owner_id);
+ return answer;
+end $function$;
 ALTER FUNCTION public.hoopchat_resolve_private_group_media(uuid,uuid) OWNER TO postgres;
 REVOKE ALL ON FUNCTION public.hoopchat_resolve_private_group_media(uuid,uuid) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.hoopchat_resolve_private_group_media(uuid,uuid) TO authenticated;
 ALTER TABLE hoopcheck_private_group.media DROP COLUMN object_version;
 
-CREATE OR REPLACE FUNCTION public.hoopchat_review_private_group_media(p_media uuid,p_object uuid,p_digest text,p_approved boolean)
-RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $function$
-DECLARE media_row hoopcheck_private_group.media;
+CREATE OR REPLACE FUNCTION public.hoopchat_review_private_group_media(p_media uuid, p_object uuid, p_digest text, p_approved boolean)
+ RETURNS boolean
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare a hoopcheck_private_group.media;
+begin
+ if not exists(select 1 from hoopcheck_private_group.media_switch where enabled) or p_approved is null then return false; end if;
+ select * into a from hoopcheck_private_group.media where id=p_media for update;
+ if not found or not hoopcheck_private_group.eligible(a.owner_id) then return false; end if;
+ if not p_approved then
+  update hoopcheck_private_group.media set state='rejected',object_id=null,sha256=null where id=p_media;
+  return true;
+ end if;
+ if a.state='approved' then return a.object_id=p_object and a.sha256=p_digest; end if;
+ if a.state<>'pending' or p_digest is null or p_digest !~ '^[a-f0-9]{64}
+ALTER FUNCTION public.hoopchat_review_private_group_media(uuid,uuid,text,boolean) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.hoopchat_review_private_group_media(uuid,uuid,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.hoopchat_review_private_group_media(uuid,uuid,text,boolean) TO service_role;
+
+DO $postrestore$
 BEGIN
- IF NOT EXISTS(SELECT FROM hoopcheck_private_group.media_switch WHERE enabled) OR p_approved IS NULL THEN RETURN false; END IF;
- SELECT * INTO media_row FROM hoopcheck_private_group.media WHERE id=p_media FOR UPDATE;
- IF NOT FOUND OR NOT hoopcheck_private_group.eligible(media_row.owner_id) THEN RETURN false; END IF;
- IF NOT p_approved THEN
-  UPDATE hoopcheck_private_group.media SET state='rejected',object_id=NULL,sha256=NULL WHERE id=p_media;
-  RETURN true;
- END IF;
- IF media_row.state='approved' THEN RETURN media_row.object_id=p_object AND media_row.sha256=p_digest; END IF;
- IF media_row.state<>'pending' OR p_digest IS NULL OR p_digest !~ '^[a-f0-9]{64}$'
-  OR NOT EXISTS(SELECT FROM storage.objects AS storage_object WHERE storage_object.id=p_object
-    AND storage_object.bucket_id='hoopchat-group-private' AND storage_object.name=media_row.path
-    AND storage_object.owner_id=media_row.owner_id::text
-    AND storage_object.metadata->>'mimetype'=media_row.mime AND storage_object.metadata->>'size'=media_row.bytes::text)
- THEN RETURN false; END IF;
- UPDATE hoopcheck_private_group.media SET state='approved',object_id=p_object,sha256=p_digest WHERE id=p_media;
- RETURN true;
+ IF EXISTS(SELECT FROM hoopcheck_private_group.media_switch WHERE id=true AND enabled)
+  OR EXISTS(SELECT FROM hoopcheck_private_group.media)
+  OR EXISTS(SELECT FROM storage.objects WHERE bucket_id='hoopchat-group-private')
+  OR EXISTS(SELECT FROM hoopcheck_private_group.groups WHERE name LIKE 'Route qualification %')
+  OR EXISTS(SELECT FROM auth.users WHERE email LIKE 'hc-media-route-%@example.invalid')
+  OR to_regclass('hoopcheck_private_group.route_test_permit') IS NOT NULL
+  OR to_regprocedure('public.hoopchat_test_private_group_route_ready(text,text,uuid,uuid,uuid)') IS NOT NULL
+  OR to_regprocedure('public.hoopchat_test_private_group_route_begin(text,text,uuid,uuid,uuid)') IS NOT NULL
+  OR to_regprocedure('public.hoopchat_test_private_group_route_bind(text,text,uuid,uuid)') IS NOT NULL
+  OR to_regprocedure('public.hoopchat_test_private_group_route_cleanup(text,text)') IS NOT NULL
+  OR to_regprocedure('public.hoopchat_test_private_group_route_finalize(text,text)') IS NOT NULL
+  OR to_regprocedure('public.hoopchat_private_group_media_object(uuid)') IS NOT NULL
+  OR to_regprocedure('public.hoopchat_finalize_private_group_media(uuid,uuid,text,text)') IS NOT NULL
+  OR EXISTS(SELECT FROM information_schema.columns WHERE table_schema='hoopcheck_private_group'
+    AND table_name='media' AND column_name='object_version')
+  OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_reserve_private_group_media(uuid,uuid,uuid,text,integer)') AND md5(baseline.prosrc)='eb13e8712c769e4d75d728753be8cf80' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,authenticated=X/postgres}' AND baseline.provolatile='v' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
+  OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_may_upload_private_group_media(text,text)') AND md5(baseline.prosrc)='84d8e52ad6bd2501417421b95f9902c3' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,authenticated=X/postgres}' AND baseline.provolatile='s' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
+  OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_private_group_media_index(uuid,uuid[])') AND md5(baseline.prosrc)='c4ea9c74763ff6008444e863316fe4e6' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,authenticated=X/postgres}' AND baseline.provolatile='s' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
+  OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_resolve_private_group_media(uuid,uuid)') AND md5(baseline.prosrc)='e3e875e0a8f07b0c8ac2c0b34a712287' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,authenticated=X/postgres}' AND baseline.provolatile='s' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
+  OR NOT EXISTS(SELECT FROM pg_proc AS baseline WHERE baseline.oid=to_regprocedure('hoopchat_review_private_group_media(uuid,uuid,text,boolean)') AND md5(baseline.prosrc)='93aced5b39738ca8f3280b546dfd8131' AND pg_get_userbyid(baseline.proowner)='postgres' AND baseline.proacl::text='{postgres=X/postgres,service_role=X/postgres}' AND baseline.provolatile='v' AND baseline.prosecdef=true AND coalesce(baseline.proconfig,ARRAY[]::text[])=ARRAY['search_path=""']::text[])
+ THEN RAISE EXCEPTION 'Test preimage restoration did not verify'; END IF;
 END
-$function$;
+$postrestore$;
+NOTIFY pgrst,'reload schema';
+COMMIT;
+ or
+    not exists(select 1 from storage.objects o where o.id=p_object and o.bucket_id='hoopchat-group-private' and o.name=a.path and
+               o.owner_id=a.owner_id::text and o.metadata->>'mimetype'=a.mime and o.metadata->>'size'=a.bytes::text) then
+  return false;
+ end if;
+ update hoopcheck_private_group.media set state='approved',object_id=p_object,sha256=p_digest where id=p_media;
+ return true;
+end $function$;
 ALTER FUNCTION public.hoopchat_review_private_group_media(uuid,uuid,text,boolean) OWNER TO postgres;
 REVOKE ALL ON FUNCTION public.hoopchat_review_private_group_media(uuid,uuid,text,boolean) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION public.hoopchat_review_private_group_media(uuid,uuid,text,boolean) TO service_role;
