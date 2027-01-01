@@ -8,7 +8,9 @@ import {keyContract} from '../account-export-v5-qualification/admission.mjs';
 import {V9_JWKS_PATH,pinnedV9ActorToken,exactV9JwksRequest,checkV9JwksResponse} from '../../lib/server/comment-media-v9-jwks.ts';
 
 const PROJECT='oibsppyngtbfaitlxlvl',ORIGIN='https://'+PROJECT+'.supabase.co';
-const ROUTE_BLOB='5b1bb508011df4fff1cc2c37ec3818fe0010a8b3';
+// Exact reviewed successor: only the ordinary-post activity tail changed;
+// the signed comment/reply receipt path is byte-identical (see review notes).
+const ROUTE_BLOB='924abd31c52030803a89bd7cd8cea80e45808133';
 const BROKER='notification_feed_text_qualification_once';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA=/^[0-9a-f]{64}$/;
