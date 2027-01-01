@@ -44,7 +44,7 @@ jobs:
           PGDATABASE: hc_ordinary_queue_fixture
         run: |
           set -euo pipefail
-          node --test ops/account-deletion-ordinary-queue/runner.test.mjs
+          node --test ops/account-deletion-ordinary-queue/runner.test.mjs ops/account-deletion-ordinary-queue/signed-in/handler.test.mjs
           system_id=$(psql -X -qAt -v ON_ERROR_STOP=1 -c 'SELECT system_identifier FROM pg_control_system()')
           node ops/account-deletion-ordinary-queue/fixture.pg17.mjs "$system_id" > "$RUNNER_TEMP/ordinary-fixture.sql"
           psql -X -q -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/ordinary-fixture.sql" > /dev/null

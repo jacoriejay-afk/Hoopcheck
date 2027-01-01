@@ -1,0 +1,41 @@
+"use client";
+// Candidate for the isolated web artifact only. Use the ordinary HoopCheck
+// sign-in and MFA screen; never paste or expose an access token.
+import {useRef,useState} from "react";
+import {supabase,supabaseUrl,supabaseKey} from "../../../lib/supabase";
+import {readStableMfaSession} from "../../../lib/auth/mfa-core";
+import {pins} from "./pins.mjs";
+import {TEST_ORIGIN,FUNCTION_PATH,validPins} from "./public-contract.mjs";
+export default function SignedQueueQualification(){
+ const busy=useRef(false);
+ const [state,setState]=useState("Ready for an authorized Test administrator.");
+ const [running,setRunning]=useState(false);
+ async function qualify(){
+  if(busy.current)return;
+  busy.current=true;setRunning(true);
+  try{
+   if(!validPins(pins)||window.location.origin!==pins.browserOrigin||supabaseUrl!==TEST_ORIGIN)
+    throw Error("Qualification held");
+   const {data,error}=await supabase.auth.getUser();
+   if(error||!data.user)throw Error("Sign in to HoopCheck Test again.");
+   const proof=await readStableMfaSession(supabase,data.user.id);
+   if(proof.assurance.required)throw Error("Complete your usual authenticator step.");
+   const response=await fetch(TEST_ORIGIN+FUNCTION_PATH,{method:"POST",redirect:"error",cache:"no-store",
+    headers:{Authorization:"Bearer "+proof.token,apikey:supabaseKey,"Content-Type":"application/json"},
+    body:'{"action":"qualify"}',signal:AbortSignal.timeout(120000)});
+   const result=await response.json();
+   if(!response.ok||result.status!=="qualified_and_cleaned")throw Error("Qualification held");
+   setState("Signed synthetic queue qualification passed. Cleanup verified.");
+  }catch{
+   setState("Qualification held. Do not retry. The technical owner must check the exact permit and any cleanup.");
+  }finally{busy.current=false;setRunning(false);}
+ }
+ return <main>
+  <h1>HoopCheck Test</h1>
+  <p>One synthetic account-deletion queue qualification. No actual account is deleted and production stays off.</p>
+  <p role="status">{state}</p>
+  <button type="button" disabled={running||state!=="Ready for an authorized Test administrator."} onClick={qualify}>
+   {running?"Verifying and cleaning…":"Approve synthetic qualification"}
+  </button>
+ </main>;
+}
