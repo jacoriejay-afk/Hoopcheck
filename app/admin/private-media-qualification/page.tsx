@@ -24,13 +24,13 @@ export default async function PrivateMediaQualification() {
   if (verified.error || verified.data.user?.id !== owner) notFound();
   const claims = await auth.auth.getClaims(token);
   if (claims.error || claims.data?.claims.sub !== owner) notFound();
-  if (claims.data.claims.aal !== "aal2") return <AdminVerificationReturn owner={owner} />;
+  if (claims.data?.claims?.aal !== "aal2") return <AdminVerificationReturn owner={owner} />;
   let admitted = false;
   try {
     const proof = await verifyOperator(auth, token);
     const latest = await auth.auth.getSession();
     admitted = !latest.error && latest.data.session?.user.id === proof.operatorId &&
-      latest.data.session.access_token === token;
+      latest.data.session?.access_token === token;
   } catch { /* Fail closed. */ }
   if (!admitted) notFound();
   return <main className="page-shell"><div className="page-container">
