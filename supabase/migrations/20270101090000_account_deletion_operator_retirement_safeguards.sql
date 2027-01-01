@@ -11,6 +11,8 @@ SET LOCAL statement_timeout='30s';
 SET LOCAL search_path='';
 
 DO $preflight$
+DECLARE
+  request_enabled boolean;
 BEGIN
   IF current_user IS DISTINCT FROM 'postgres'
     OR to_regclass('public.account_deletion_requests') IS NULL
@@ -28,10 +30,16 @@ BEGIN
     OR to_regprocedure('hoopcheck_deletion_private.verify_known_account_absence(uuid,uuid,uuid)') IS NULL
     OR to_regprocedure('public.verify_approved_deletion_known_absence(uuid,uuid,uuid)') IS NULL
     OR NOT EXISTS (SELECT 1 FROM hoopcheck_deletion_private.worker_config c WHERE c.singleton AND NOT c.worker_enabled)
-    OR (to_regclass('hoopcheck_deletion_private.config') IS NOT NULL
-        AND EXISTS (SELECT 1 FROM hoopcheck_deletion_private.config c WHERE c.singleton AND c.request_enabled))
   THEN
     RAISE EXCEPTION 'Deletion operator retirement prerequisites are unavailable';
+  END IF;
+
+  IF to_regclass('hoopcheck_deletion_private.config') IS NOT NULL THEN
+    SELECT c.request_enabled INTO request_enabled
+    FROM hoopcheck_deletion_private.config c WHERE c.singleton;
+    IF NOT FOUND OR coalesce(request_enabled,true) THEN
+      RAISE EXCEPTION 'Deletion operator retirement prerequisites are unavailable';
+    END IF;
   END IF;
 END
 $preflight$;
