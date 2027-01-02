@@ -3,6 +3,7 @@
 import postgres from "npm:postgres@3.4.7";
 import {signedHandler,TEST_ORIGIN,checkedConnectionConfig} from "./handler.mjs";
 import {pins} from "./pins.mjs";
+const system="7720368535670470033";
 function need(ok:unknown): asserts ok { if(!ok) throw Error("Qualification held"); }
 async function connect(){
  const {key,dbUrl}=checkedConnectionConfig((name:string)=>Deno.env.get(name));
