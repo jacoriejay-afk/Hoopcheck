@@ -23,6 +23,20 @@ const base="http://127.0.0.1:39871";
 const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
 const anon=process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const check=(ok)=>{if(!ok)throw Error("qualification refused");};
+
+async function stopRoute(){
+ if(!server)return true;
+ if(!server.pid)return false;
+ const alive=()=>{try{process.kill(-server.pid,0);return true;}catch(e){return e.code!=="ESRCH";}};
+ if(!alive())return true;
+ try{process.kill(-server.pid,"SIGTERM");}catch{}
+ for(let i=0;i<50&&alive();i++)await delay(100);
+ if(!alive())return true;
+ try{process.kill(-server.pid,"SIGKILL");}catch{}
+ for(let i=0;i<50&&alive();i++)await delay(100);
+ return !alive();
+}
+
 const opts={auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}};
 let stage="target",userId,viewerCreatedAt,login,server,createAttempt=false,followAttempt=false,ownerRenewAttempt=false,ownerRenewExpiry,ok=false,cleanup=true;
 const grantId=randomUUID(),followId=randomUUID();
@@ -104,6 +118,9 @@ try{
  stage="synthetic-viewer-create";
  const password=randomBytes(32).toString("base64url")+"!Aa1";
  createAttempt=true;
+ // Preserve a non-secret recovery marker before Auth can commit a request
+ // whose response might be lost. Never log passwords or session tokens.
+ console.log("SYNTHETIC_VIEWER_CREATE_INTENT "+JSON.stringify({marker:grantId,email}));
  const created=await admin.auth.admin.createUser({email,password,email_confirm:true,app_metadata:{hc_reel_delivery_fixture:grantId}});
  check(!created.error&&created.data.user?.email===email&&created.data.user?.app_metadata?.hc_reel_delivery_fixture===grantId);
  userId=created.data.user.id;viewerCreatedAt=created.data.user.created_at;
@@ -163,7 +180,7 @@ try{
  console.log("SIGNED_BYTES_AND_UNSIGNED_DENIAL_PASS: exact pinned Test video and poster; cleanup pending.");
 }catch{console.error("Storage Reel qualification stopped: "+stage);}
 finally{
- if(server?.pid){try{process.kill(-server.pid,"SIGTERM");}catch{}}
+ if(!await stopRoute())cleanup=false;
  if(login){try{const r=await login.auth.signOut({scope:"global"});if(r.error)cleanup=false;}catch{cleanup=false;}}
  if(userId){
   try{

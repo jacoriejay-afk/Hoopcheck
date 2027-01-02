@@ -26,3 +26,12 @@ The one-delivery allowance was consumed; never reset, reissue or replay this run
 ### Future separately authorized qualification only (not a request to repeat)
 
 The runner emits a distinct signed-bytes/unsigned-denial stage receipt before cleanup. It removes only the exact manual grant and follower edge after fixture-provenance checks, signs out and restores the owner expiry; it never calls Auth delete against a profile-bearing user. A protected operator must disarm the allowance without resetting consumed use, independently verify all exact logged synthetic binding fields, zero financial/actor/storage/session/deletion references, zero other active writers, and catalog shape. The new review-only operator transaction defaults to NULL bindings and terminal ROLLBACK; it checks all live FK references to both Auth and profile, takes row/financial writer locks, insists on the exact identity/profile links, removes only the synthetic profile then Auth user, and rechecks all FK references. A successful rehearsal and separately authorized exact COMMIT plus independent readback are required for cleanup evidence. No installed RPC, role/grant, service credential or generic delete path is introduced. If a different FK shape, missing profile, changed provenance or financial reference exists, hold and reconcile manually. The workflow remains non-success until operator cleanup, and its stage receipt is never a full workflow PASS. No new run, allowance or production release is authorized by this source change.
+
+### Ambiguous viewer creation
+
+The runner logs a non-secret synthetic email and marker before the single Auth
+creation attempt. If the response is lost, keep the allowance consumed and the
+run failed. An independent protected operator must resolve the exact identity
+and creation timestamp from that marker, verify the full cleanup prerequisites,
+and use the reviewed cleanup procedure. Never retry issuance or delete by email
+alone. The intent is not evidence that creation or cleanup succeeded.
