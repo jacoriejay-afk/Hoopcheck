@@ -1,0 +1,191 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+
+const dir = new URL("../signed-fixture/", import.meta.url);
+const read = name => readFile(new URL(name, dir), "utf8");
+const id = n => `00000000-0000-4000-8000-${String(n).padStart(12,"0")}`;
+const binding = Object.fromEntries(["run","fence","owner","peer","session","conversation","dmMessage",
+ "dmLink","dmOrphan","group","groupMessage","groupLink","groupOrphan"].map((k,i)=>[k,id(i+1)]));
+Object.assign(binding,{revision:"a".repeat(40),githubRun:"123",scope:"private-media-four-v1"});
+const sqlString = s => "'" + s.replaceAll("'","''") + "'";
+const scalar = async (db,sql,params=[]) => Object.values((await db.query(sql,params)).rows[0])[0];
+const localize = sql => sql.replaceAll("(SELECT system_identifier::text FROM pg_control_system())","'local'::text")
+ .replaceAll("7720368535670470033","local").replace(/ROLLBACK;\s*$/,"COMMIT;");
+
+const baseline = `
+CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+CREATE SCHEMA extensions; CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
+CREATE SCHEMA auth; CREATE SCHEMA storage; CREATE SCHEMA hoop_dm_private;
+CREATE SCHEMA hoopcheck_private_group; CREATE SCHEMA hoopcheck_security;
+CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,raw_app_meta_data jsonb,email_confirmed_at timestamptz,created_at timestamptz);
+CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users);
+CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.uid',true),'')::uuid $$;
+CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.jwt',true),'')::jsonb $$;
+CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT true $$;
+CREATE FUNCTION hoopcheck_security.mfa_satisfied() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT true $$;
+CREATE FUNCTION public.hoopchat_may_upload_private_group_media(text,text) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;
+CREATE TABLE public.profiles(id uuid PRIMARY KEY REFERENCES auth.users,is_adult boolean,moderation_status text);
+CREATE TABLE public.user_blocks(blocker_id uuid,blocked_id uuid);
+CREATE TABLE public.account_deletion_requests(user_id uuid,status text);
+CREATE TABLE hoop_dm_private.config(singleton boolean PRIMARY KEY,media_enabled boolean);
+INSERT INTO hoop_dm_private.config VALUES(true,false);
+CREATE TABLE hoopcheck_private_group.media_switch(id boolean PRIMARY KEY,enabled boolean);
+INSERT INTO hoopcheck_private_group.media_switch VALUES(true,false);
+CREATE TABLE hoop_dm_private.conversations(id uuid PRIMARY KEY,participant_a_id uuid,participant_b_id uuid,started_by uuid,status text,request_accepted_at timestamptz);
+CREATE TABLE hoop_dm_private.messages(id uuid PRIMARY KEY,conversation_id uuid REFERENCES hoop_dm_private.conversations,sender_id uuid,body text);
+CREATE TABLE hoop_dm_private.message_attachments(id uuid PRIMARY KEY,message_id uuid REFERENCES hoop_dm_private.messages,conversation_id uuid REFERENCES hoop_dm_private.conversations,sender_id uuid,kind text,storage_path text,rendition_path text,size_bytes bigint);
+CREATE TABLE hoopcheck_private_group.groups(id uuid PRIMARY KEY,name text,creator_id uuid);
+CREATE TABLE hoopcheck_private_group.members(group_id uuid REFERENCES hoopcheck_private_group.groups,user_id uuid,role text,PRIMARY KEY(group_id,user_id));
+CREATE TABLE hoopcheck_private_group.messages(group_id uuid REFERENCES hoopcheck_private_group.groups,id uuid, sender_id uuid,body text,PRIMARY KEY(group_id,id));
+CREATE TABLE hoopcheck_private_group.media(id uuid PRIMARY KEY,group_id uuid REFERENCES hoopcheck_private_group.groups,message_id uuid,owner_id uuid,path text,mime text,bytes integer,state text DEFAULT 'pending',object_id uuid,object_version text,sha256 text,
+ FOREIGN KEY(group_id,message_id) REFERENCES hoopcheck_private_group.messages);
+CREATE TABLE storage.objects(id uuid PRIMARY KEY,bucket_id text,name text,owner_id text,version text,archived_at timestamptz,is_delete_marker boolean DEFAULT false,is_versioned boolean DEFAULT false,metadata jsonb);
+ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+CREATE POLICY private_group_media_upload_gate ON storage.objects AS RESTRICTIVE FOR INSERT TO authenticated
+ WITH CHECK ((bucket_id <> 'hoopchat-group-private'::text) OR public.hoopchat_may_upload_private_group_media(name,owner_id));
+CREATE POLICY hoop_dm_media_emergency_hold ON storage.objects AS RESTRICTIVE FOR ALL TO anon,authenticated
+ USING (bucket_id IS DISTINCT FROM 'hoop-dm-media'::text) WITH CHECK (bucket_id IS DISTINCT FROM 'hoop-dm-media'::text);
+`;
+
+test("signed four-object fixture fences writes, binds identity, and restores the baseline",async()=>{
+ const db = new PGlite({extensions:{pgcrypto}});
+ try {
+  await db.exec(baseline);
+  await db.exec(localize(await read("permit-review-only.sql")));
+  const prepare = b => scalar(db,"SELECT hc_fixture_private.prepare($1::jsonb)",[JSON.stringify(b)]);
+  for (const [user,role,email] of [[binding.owner,"owner",`hc-private-media-${binding.run}@example.test`],
+    [binding.peer,"peer",`hc-private-media-peer-${binding.run}@example.test`]]) {
+   await db.query("INSERT INTO auth.users VALUES($1,$2,$3,now(),now())",[user,email,JSON.stringify({hc_fixture_run:binding.run,hc_fixture_role:role})]);
+   await db.query("INSERT INTO public.profiles VALUES($1,true,'normal')",[user]);
+  }
+  await db.query("INSERT INTO auth.sessions VALUES($1,$2)",[binding.session,binding.owner]);
+  await assert.rejects(prepare({...binding,owner:binding.peer}));
+  await assert.rejects(prepare({...binding,extra:"bad"}));
+  const signature=await prepare(binding);
+  assert.match(signature,/^[a-f0-9]{64}$/);
+  await assert.rejects(prepare(binding));
+  const setSession = async (uid,session,aal="aal2") => {
+   await db.query("SELECT set_config('test.uid',$1,false),set_config('test.jwt',$2,false)",
+    [uid,JSON.stringify({role:"authenticated",aal,session_id:session})]);
+  };
+  const begin = sig => scalar(db,"SELECT public.hc_private_fixture_begin($1,$2,$3)",[binding.run,binding.fence,sig]);
+  await setSession(binding.owner,binding.session,"aal1");
+  await assert.rejects(begin(signature));
+  await setSession(binding.owner,binding.session);
+  await assert.rejects(begin("0".repeat(64)));
+  assert.equal((await begin(signature)).started,true);
+  await assert.rejects(begin(signature));
+  const control=(action,slot=null,oid=null,version=null,digest=null)=>scalar(db,
+   "SELECT public.hc_private_fixture_control($1,$2,$3,$4,$5,$6,$7)",
+   [action,binding.run,binding.fence,slot,oid,version,digest]);
+  const manifest=await control("manifest");
+  assert.deepEqual(manifest.slots.map(s=>[s.bucket,s.kind]),[
+   ["hoop-dm-media","linked"],["hoop-dm-media","orphan"],
+   ["hoopchat-group-private","linked"],["hoopchat-group-private","orphan"]]);
+  const ok=(b,p,o=binding.owner)=>scalar(db,"SELECT public.hc_private_fixture_upload_ok($1,$2,$3)",[b,p,o]);
+  const insert=(s,n,meta={mimetype:"image/jpeg",size:633})=>db.query(
+   "INSERT INTO storage.objects(id,bucket_id,name,owner_id,version,metadata) VALUES($1,$2,$3,$4,$5,$6)",
+   [id(n),s.bucket,s.path,binding.owner,`v${n}`,JSON.stringify(meta)]);
+  assert.equal(await ok(manifest.slots[0].bucket,manifest.slots[0].path),true);
+  assert.equal(await ok(manifest.slots[0].bucket,manifest.slots[0].path,binding.peer),false);
+  assert.equal(await ok(manifest.slots[0].bucket,manifest.slots[0].path+"x"),false);
+  await assert.rejects(insert(manifest.slots[0],50,{mimetype:"image/jpeg",size:1}));
+  await setSession(binding.peer,binding.session);
+  await assert.rejects(insert(manifest.slots[0],50));
+  await setSession(binding.owner,binding.session);
+  for(const s of manifest.slots) {
+   await insert(s,50+s.slot);
+   assert.equal(await ok(s.bucket,s.path),false);
+   await assert.rejects(insert(s,70+s.slot));
+   await assert.rejects(control("record",s.slot,id(50+s.slot),`v${50+s.slot}`,"bad"));
+   await control("record",s.slot,id(50+s.slot),`v${50+s.slot}`,
+    "d7b1230106239b464ccf7038d6b5a1142d9caaebbbc6b05db66fae80ee1c96e7");
+  }
+  assert.equal((await control("manifest")).phase,"sealed");
+  assert.equal(await scalar(db,"SELECT state FROM hoopcheck_private_group.media"),"approved");
+  assert.equal(await scalar(db,"SELECT media_enabled FROM hoop_dm_private.config"),false);
+  assert.equal(await scalar(db,"SELECT enabled FROM hoopcheck_private_group.media_switch"),false);
+  await assert.rejects(db.exec("DELETE FROM storage.objects"));
+  await assert.rejects(db.query("UPDATE hoop_dm_private.messages SET body='changed' WHERE id=$1",[binding.dmMessage]));
+  await assert.rejects(db.query("INSERT INTO hoopcheck_private_group.members VALUES($1,$2,'member')",[binding.group,binding.peer]));
+  // Exercise the already reviewed #2071 cleanup against the four real links
+  // in this local database, including its writer fence and absence receipts.
+  const cleanupSql=await readFile(new URL("../qualification-review-only.sql",dir),"utf8");
+  await db.exec(localize(cleanupSql));
+  const q=await db.query("INSERT INTO hc_media_qual_private.permit(run_id,fence,owner_id,revision,github_run,expires_at,exclusive_confirmed,phase) VALUES($1,$2,$3,$4,$5,now()+interval '15 minutes',true,'prepared')",
+   [binding.run,binding.fence,binding.owner,binding.revision,binding.githubRun]);
+  await db.query("UPDATE hc_media_qual_private.permit SET phase='ready',drain_evidence=$1 WHERE run_id=$2",["b".repeat(64),binding.run]);
+  const cleanup=(action,s=null)=>scalar(db,"SELECT public.hc_private_media_qual_control($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+   [action,binding.run,binding.fence,binding.revision,binding.githubRun,s?.bucket??null,s?.path??null,s?.id??null,s?.version??null]);
+  assert.equal((await cleanup("consume")).synthetic,true);
+  assert.equal((await cleanup("inventory")).objects.length,4);
+  await assert.rejects(control("hold"));
+  for (const s of (await control("manifest")).slots) {
+   assert.equal((await cleanup("prepare",s)).id,s.id);
+   await db.query("DELETE FROM storage.objects WHERE id=$1",[s.id]);
+   assert.equal((await cleanup("absence",s)).independent,true);
+  }
+  assert.equal((await cleanup("verify")).includesOrphans,true);
+  assert.equal((await cleanup("close")).retired,true);
+  await control("hold");
+  for (const s of (await control("manifest")).slots) {
+   await assert.rejects(control("absent",s.slot,s.id,s.version,"bad"));
+   await control("absent",s.slot,s.id,s.version,"independent-storage-absence");
+  }
+  await control("retire");
+  assert.equal(await scalar(db,"SELECT has_function_privilege('service_role','public.hc_private_fixture_control(text,uuid,uuid,integer,uuid,text,text)','EXECUTE')"),false);
+  assert.equal((await control("manifest")).phase,"retired");
+  assert.equal(await scalar(db,"SELECT count(*)::int FROM hoop_dm_private.conversations"),0);
+  assert.equal(await scalar(db,"SELECT count(*)::int FROM hoopcheck_private_group.groups"),0);
+  assert.equal(await scalar(db,"SELECT count(*)::int FROM auth.users"),2);
+  const uninstall=(await read("uninstall-review-only.sql")).replace(
+   /SELECT set_config\('hc_fixture.run', :'run_id', true\) AS ignored \\gset/,
+   `SELECT set_config('hc_fixture.run', '${binding.run}', true);`).replace(
+   /SELECT set_config\('hc_fixture.revision', :'revision', true\) AS ignored \\gset/,
+   `SELECT set_config('hc_fixture.revision', '${binding.revision}', true);`);
+  await db.exec(localize(uninstall));
+  assert.equal(await scalar(db,"SELECT removed FROM hc_fixture_private.installation"),true);
+  assert.equal(await scalar(db,"SELECT signing_key IS NULL FROM hc_fixture_private.installation"),true);
+  assert.equal(await scalar(db,"SELECT to_regprocedure('public.hc_private_fixture_begin(uuid,uuid,text)') IS NULL"),true);
+ } finally {await db.close();}
+});
+
+test("partial fixture rollback refuses unexpected references and preserves unrelated rows",async()=>{
+ const db=new PGlite({extensions:{pgcrypto}});
+ try {
+  await db.exec(baseline);
+  await db.exec(localize(await read("permit-review-only.sql")));
+  for(const [user,role,email] of [[binding.owner,"owner",`hc-private-media-${binding.run}@example.test`],
+    [binding.peer,"peer",`hc-private-media-peer-${binding.run}@example.test`]]) {
+   await db.query("INSERT INTO auth.users VALUES($1,$2,$3,now(),now())",[user,email,JSON.stringify({hc_fixture_run:binding.run,hc_fixture_role:role})]);
+   await db.query("INSERT INTO public.profiles VALUES($1,true,'normal')",[user]);
+  }
+  await db.query("INSERT INTO auth.sessions VALUES($1,$2)",[binding.session,binding.owner]);
+  await db.query("SELECT set_config('test.uid',$1,false),set_config('test.jwt',$2,false)",
+   [binding.owner,JSON.stringify({role:"authenticated",aal:"aal2",session_id:binding.session})]);
+  const sig=await scalar(db,"SELECT hc_fixture_private.prepare($1)",[JSON.stringify(binding)]);
+  await scalar(db,"SELECT public.hc_private_fixture_begin($1,$2,$3)",[binding.run,binding.fence,sig]);
+  const control=(action,s=null,digest=null)=>scalar(db,
+   "SELECT public.hc_private_fixture_control($1,$2,$3,$4,$5,$6,$7)",
+   [action,binding.run,binding.fence,s?.slot??null,s?.id??null,s?.version??null,digest]);
+  const s=(await control("manifest")).slots[0];
+  await db.query("INSERT INTO storage.objects(id,bucket_id,name,owner_id,version,metadata) VALUES($1,$2,$3,$4,'v1',$5)",
+   [id(50),s.bucket,s.path,binding.owner,JSON.stringify({mimetype:"image/jpeg",size:633})]);
+  const uploaded=(await control("manifest")).slots[0];
+  await control("hold");
+  await assert.rejects(control("retire"));
+  await control("intent",uploaded);
+  await db.query("DELETE FROM storage.objects WHERE id=$1",[uploaded.id]);
+  await control("absent",uploaded,"independent-storage-absence");
+  await db.exec("CREATE TABLE public.unexpected_ref(id uuid REFERENCES hoop_dm_private.conversations(id) ON DELETE CASCADE)");
+  await db.query("INSERT INTO public.unexpected_ref VALUES($1)",[binding.conversation]);
+  await assert.rejects(control("retire"));
+  assert.equal(await scalar(db,"SELECT count(*)::int FROM public.unexpected_ref"),1);
+  await db.exec("DELETE FROM public.unexpected_ref");
+  await control("retire");
+  assert.equal(await scalar(db,"SELECT count(*)::int FROM auth.users"),2);
+ } finally {await db.close();}
+});
