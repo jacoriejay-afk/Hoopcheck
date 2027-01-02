@@ -1,47 +1,55 @@
 # Isolated App Review gateway candidate
 
-This source-only materializer derives a separate app-authenticated API from the
-existing protected API-only source. It leaves the protected project and ordinary
-application source unchanged. No project, credentials, deployment, enrollment,
-purchase, build or submission is created by running it.
+This source-only candidate is the **eight-route** gateway used by the native
+overlay. It is a separate design from PR #2088, whose two routes are cohort and
+Home/Feed. #2088 does not cover the native bootstrap, membership, purchase or
+CAPTCHA calls and forbids the service-role key required by this candidate.
+Its review and hosting evidence cannot authorize this candidate.
 
-The derived API keeps the existing exact route and method allowlist, signed Test
-Auth verification, owner and session checks, database lease, HMAC cohort proof,
-Test key pins, Sandbox billing checks and provider-secret exclusions. It removes
-the protected deployment's unauthenticated readiness challenge. Its runtime
-accepts only a distinct pinned project ID, the generated gateway hostname and a
-preview deployment. The existing protected and production project IDs are denied.
-The project ID supplied to the materializer must be independently verified as
-belonging to the new dedicated project. This script cannot verify that fact.
+## Route contract
 
-Run the disconnected checks with
+| Route | Method | Purpose |
+| --- | --- | --- |
+| `/api/mobile/review/cohort` | POST | Signed session cohort and lease |
+| `/api/mobile/review/home-feed` | POST | Signed Home/Feed scalar |
+| `/api/mobile/bootstrap` | GET | Native account bootstrap |
+| `/api/membership` | GET | Effective membership |
+| `/api/mobile/purchases/config` | GET | Apple catalog configuration |
+| `/api/mobile/purchases/intent` | POST | Purchase intent |
+| `/api/mobile/purchases/sync` | POST | Signed Apple transaction sync |
+| `/auth/native-captcha` | GET | Pre-login challenge |
+
+The current native Home/Feed reader also uses a signed, restricted Supabase
+scalar after obtaining the cohort. Verify its database policies and lease
+alongside the API routes. CAPTCHA is a separately guarded pre-login surface.
+The purchase paths require genuine Apple Sandbox verification and the
+server-side service-role credential. Provider secrets stay on the server.
+The source does not establish that the required Test SQL is installed.
+
+`contract.mjs` binds route methods, source blobs, project name and service-role
+requirement. The materializer checks the exact source revision and emits a
+manifest with file hashes and the contract digest. The native overlay requires
+the exact manifest bytes, matching revision and project, and an independently
+approved manifest digest. It rejects a two-route or altered manifest.
+Both approved native pins remain absent.
+
+## Local checks
 
 ```sh
+node --experimental-strip-types --test ops/app-review-native-gateway/overlay.test.mjs
 node --experimental-strip-types --test ops/app-review-public-gateway/materialize.test.mjs
 ```
 
-After establishing the new project identity, materialize into a new directory
-outside the clean source checkout with
+After independently establishing a distinct project identity, source can be
+materialized outside a clean checkout with
 
 ```sh
 node ops/app-review-public-gateway/materialize.mjs SOURCE NEW_OUTPUT EXACT_COMMIT NEW_PROJECT_ID
 ```
 
-The manifest includes SHA-256 hashes of the generated files and explicitly marks
-deployment as unauthorized. A synthetic project ID may be used for local tests
-only. The source and generated artifact both require independent security review
-before deployment. Verify current hosting coverage and a hard $0 incremental
-spend limit before provisioning or deploying. Keep all provider credentials in
-the server's protected secret store. Never place service keys or bypass tokens
-in the app. Keep the existing protected project and production unchanged.
-The materializer must match the exact source revision. Symlinked output parents
-and output directories that contain the source checkout are rejected.
-
-This candidate does not supply the native bootstrap, a submission-compatible
-archive, live Test enrollment or proof of membership. The existing native entry
-still uses the ordinary context, and the current isolated native entry is an
-internal sign-in screen. Those gaps require separately reviewed source and the
-approved build. Verify the same QA Player's genuine Sandbox membership and fresh
-signed Home, HoopFeed and membership access before restoring Test exactly.
-Only then save the working demo credentials securely in App Store Connect and
-complete the launch checks for submission.
+This command creates source files only. It creates no project, deployment,
+secret, enrollment, purchase, build or submission. The generated artifact and
+complete eight-route security scope need independent review. Verify a hard
+$0 incremental hosting limit before provisioning or deployment. Trial credit
+and an attached payment method do not establish such a limit. Keep the
+existing protected project and production unchanged.

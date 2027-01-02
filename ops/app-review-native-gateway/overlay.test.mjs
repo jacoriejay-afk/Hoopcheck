@@ -9,18 +9,24 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { planNativeGatewayOverlay } from "./overlay.mjs";
 import policy from "./policy.cjs";
+import { gatewayContractSha256, gatewayRoutePaths } from "../app-review-public-gateway/contract.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const paths = ["apps/mobile/package.json", "apps/mobile/src/lib/runtimeEnvironment.ts",
   "apps/mobile/src/lib/runtimeEnvironmentCore.ts", "lib/auth/apple-review-context.ts", "apps/mobile/app/sign-in.tsx",
   "apps/mobile/src/lib/reviewSupabaseFetch.ts", "apps/mobile/app/dashboard.tsx"];
-const files = Object.fromEntries(paths.map(path => [path,
+const extraPaths = ["apps/mobile/src/native/useNativeAccount.ts", "apps/mobile/src/native/accountClient.ts", "apps/mobile/src/native/storekit.tsx", "apps/mobile/src/native/storekitClient.ts", "apps/mobile/src/native/reviewCohortClient.ts", "apps/mobile/src/native/reviewHomeTextFeed.ts", "apps/mobile/src/native/reviewDirectory.ts", "lib/auth/mfa-core.ts", "lib/billing/membership.ts"];
+const files = Object.fromEntries([...paths, ...extraPaths].map(path => [path,
   execFileSync("git", ["-C", root, "show", "HEAD:" + path], {encoding:"utf8"})]));
 const key = "sb_publishable_ePBBG6CRJAQmC0CQkYqUCQ_4KpbXSDz";
+const manifest = JSON.stringify({kind:"isolated-app-authenticated-review-gateway-source",
+  projectName:"hoopcheck-review-gateway", projectId:"prj_ExampleGateway1234567890", sourceRevision:"a".repeat(40),
+  deploymentAuthorized:false, gatewayContractSha256, routes:gatewayRoutePaths,
+  files:Object.fromEntries(gatewayRoutePaths.map(path=>[path,"e".repeat(64)]))});
 const pin = { version:1, projectId:"prj_ExampleGateway1234567890",
   origin:"https://hoopcheck-review-gateway-abc123def-hoopcheck.vercel.app",
   deploymentId:"dpl_Example123456789012", sourceRevision:"a".repeat(40),
-  sourceManifestSha256:"b".repeat(64), securityReviewSha256:"c".repeat(64),
+  sourceManifestSha256:createHash("sha256").update(manifest).digest("hex"), securityReviewSha256:"c".repeat(64),
   hostingCoverageSha256:"d".repeat(64), publishableKeySha256:createHash("sha256").update(key).digest("hex") };
 
 test("launch links and stored selection are exact and cannot select another origin", () => {
@@ -40,12 +46,32 @@ test("overlay is held without an independent pin and rejects unsafe or changed i
     {origin:"https://hoopcheck-review-gateway-preview-hoopcheck.vercel.app"},
     {origin:"https://hoopcheck.online"}, {securityReviewSha256:"0".repeat(64)},
     {publishableKeySha256:"f".repeat(64)}, {deploymentId:"bad"}])
-    assert.throws(() => planNativeGatewayOverlay(files, {...pin, ...change}));
-  assert.throws(() => planNativeGatewayOverlay({...files, [paths[0]]:"changed"}, pin));
+    assert.throws(() => planNativeGatewayOverlay(files, {...pin, ...change}, manifest));
+  assert.throws(() => planNativeGatewayOverlay({...files, [paths[0]]:"changed"}, pin, manifest));
+});
+
+
+test("two-route #2088 and altered gateway manifests cannot authorize the eight-route native candidate", () => {
+  const original = JSON.parse(manifest);
+  for (const changes of [
+    {projectName:"hoopcheck-review-app-gateway"},
+    {routes:gatewayRoutePaths.filter(path=>path.includes("/review/"))},
+    {gatewayContractSha256:"0".repeat(64)},
+    {sourceRevision:"f".repeat(40)},
+    {projectId:"prj_OtherGateway1234567890"},
+    {deploymentAuthorized:true},
+    {files:{}},
+  ]) {
+    const raw = JSON.stringify({...original,...changes});
+    const rebound = {...pin,sourceManifestSha256:createHash("sha256").update(raw).digest("hex")};
+    assert.throws(()=>planNativeGatewayOverlay(files,rebound,raw));
+  }
+  assert.throws(()=>planNativeGatewayOverlay(files,pin,manifest+" "));
+  assert.throws(()=>planNativeGatewayOverlay(files,pin,null));
 });
 
 test("overlay preserves ordinary configuration and selects the pinned Test runtime", async () => {
-  const overlay = planNativeGatewayOverlay(files, pin);
+  const overlay = planNativeGatewayOverlay(files, pin, manifest);
   assert.equal(JSON.parse(overlay[paths[0]]).main, "./review-bootstrap-entry.js");
   assert.match(overlay["apps/mobile/app/sign-in.tsx"], /<ReviewExitControl \/>/);
   assert.match(overlay["apps/mobile/review-exit-control.tsx"], /result.data.session/);

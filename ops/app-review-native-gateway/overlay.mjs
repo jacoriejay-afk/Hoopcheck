@@ -3,9 +3,19 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { gatewaySources } from "../app-review-public-gateway/materialize.mjs";
-import { approvedPin } from "./approved-pin.mjs";
+import { approvedPin, approvedGatewayManifest } from "./approved-pin.mjs";
+import { verifyGatewayManifest } from "../app-review-public-gateway/contract.mjs";
 
 const inputs = Object.freeze({
+  'apps/mobile/src/native/useNativeAccount.ts': "6979cac219ecbd9c9f653f781aa66ac2964b5855",
+  'apps/mobile/src/native/accountClient.ts': "aa7bb1f212043ed84a16240c1bd722d07ac98dd4",
+  'apps/mobile/src/native/storekit.tsx': "a2f1203adab0f90eedf3a4d21297b76204adfa6a",
+  'apps/mobile/src/native/storekitClient.ts': "e2cbc109925ae24b2dd22a703784f8982b4569a5",
+  'apps/mobile/src/native/reviewCohortClient.ts': "b9359a57b7fb12a58d83ceb5f82027e52bbf7b3d",
+  'apps/mobile/src/native/reviewHomeTextFeed.ts': "76943983a5b8015aaa87e8235eac5b85fde8e759",
+  'apps/mobile/src/native/reviewDirectory.ts': "e17d51b69d64d1af38af0767b9694b4974489ce0",
+  'lib/auth/mfa-core.ts': "90d9586eff7609d91305273571be6359298c6074",
+  'lib/billing/membership.ts': "036976fbcd5da1239fa145d29d3f790822f20b81",
   "apps/mobile/package.json": "94f7a0562791c60382189a01c5e6b7dbf72754c1",
   "apps/mobile/src/lib/runtimeEnvironment.ts": "fee39ee1a50e39cf0548cc6fcbacf2b764220898",
   "apps/mobile/src/lib/runtimeEnvironmentCore.ts": "c92dcfa44239676b327434b5580d42674f6aa705",
@@ -47,8 +57,9 @@ function verifyPin(pin) {
 
 // Pure source planning only. Tests use synthetic pins. A real build must use
 // the source-owned approvedPin, which remains null until independent review.
-export function planNativeGatewayOverlay(files, pin = approvedPin) {
+export function planNativeGatewayOverlay(files, pin = approvedPin, manifest = approvedGatewayManifest) {
   verifyPin(pin);
+  verifyGatewayManifest(manifest, pin);
   for (const [path, expected] of Object.entries(inputs))
     if (typeof files[path] !== "string" || blob(files[path]) !== expected) throw Error("Native source pin mismatch.");
   const pkg = JSON.parse(files["apps/mobile/package.json"]);
@@ -104,6 +115,6 @@ export const nativeEnvironment = runtime.read;
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   // This command only reports readiness. It never creates a build or modifies a checkout.
-  try { verifyPin(approvedPin); console.log("Reviewed pin present; source planning only."); }
+  try { verifyPin(approvedPin); verifyGatewayManifest(approvedGatewayManifest, approvedPin); console.log("Reviewed pin present; source planning only."); }
   catch { console.error("Native review overlay held. A reviewed gateway pin is required."); process.exitCode = 1; }
 }

@@ -8,6 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stripTypeScriptTypes } from 'node:module';
 import { gatewaySources, materializeGateway } from './materialize.mjs';
+import { gatewayContract, gatewayContractSha256, gatewayRoutePaths, verifyGatewayManifest } from './contract.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const project = 'prj_ExampleGateway1234567890'; // synthetic, never deployed
@@ -15,7 +16,7 @@ const read = path => readFileSync(resolve(root, path), 'utf8');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
 test('only a distinct project ID can be pinned', () => {
-  for (const id of [undefined, '', 'main', 'prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz', 'prj_E9zgRLvBt6FcxgwNZ0q9USmrup7s'])
+  for (const id of [undefined, '', 'main', 'prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz', 'prj_E9zgRLvBt6FcxgwNZ0q9USmrup7s', 'prj_TalEGlZgWszUAeot43ivOICtkbAZ'])
     assert.throws(() => gatewaySources(id));
   assert.equal(typeof gatewaySources(project), 'function');
 });
@@ -58,6 +59,14 @@ test('materialization pins the complete output and leaves the source unchanged',
     assert.equal(manifest.deploymentAuthorized, false);
     assert.equal(manifest.projectId, project);
     assert.equal(manifest.routes.length, 8);
+    assert.deepEqual([...manifest.routes].sort(), gatewayRoutePaths);
+    assert.equal(manifest.gatewayContractSha256, gatewayContractSha256);
+    assert.equal(gatewayContract.requiresServiceRole, true);
+    const raw = JSON.stringify(manifest);
+    const pin = {projectId:project,sourceRevision:revision,sourceManifestSha256:hash(raw)};
+    assert.equal(verifyGatewayManifest(raw,pin).projectId,project);
+    const reduced = JSON.stringify({...manifest,routes:manifest.routes.filter(p=>p.includes('/review/'))});
+    assert.throws(()=>verifyGatewayManifest(reduced,{...pin,sourceManifestSha256:hash(reduced)}));
     for (const [path, digest] of Object.entries(manifest.files))
       assert.equal(hash(readFileSync(resolve(output, path))), digest, path);
     assert.equal(existsSync(resolve(output, 'vercel.json')), false);
@@ -72,7 +81,9 @@ test('a modified external generator cannot materialize a reviewed checkout', asy
     const original = read('ops/app-review-public-gateway/materialize.mjs');
     const dependency = pathToFileURL(resolve(root, 'ops/apple-review-api-only/materialize.mjs')).href;
     const copy = resolve(tmp, 'modified.mjs');
-    writeFileSync(copy, original.replace('../apple-review-api-only/materialize.mjs', dependency) + '\n// unreviewed change\n');
+    writeFileSync(copy, original.replace('../apple-review-api-only/materialize.mjs', dependency)
+      .replace('./contract.mjs',pathToFileURL(resolve(root,'ops/app-review-public-gateway/contract.mjs')).href)
+      + '\n// unreviewed change\n');
     const { materializeGateway: modified } = await import(pathToFileURL(copy).href);
     const revision = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], {encoding:'utf8'}).trim();
     assert.throws(() => modified(root, resolve(tmp, 'gateway'), revision, project), /materializer must match/);

@@ -4,14 +4,16 @@ import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { materialize as materializeProtected } from '../apple-review-api-only/materialize.mjs';
+import { gatewayName, gatewayContractSha256, gatewayRoutePaths } from './contract.mjs';
 
 // Source preparation only. The caller must independently establish the new
 // project's identity before supplying its ID. This never creates a project,
 // changes protection, provisions secrets, or deploys anything.
-export const projectName = 'hoopcheck-review-gateway';
+export const projectName = gatewayName;
 const excludedProjects = new Set([
   'prj_nqCdQMFikf7zxFcV2HRyNknoy9Lz', // existing protected reviewer project
   'prj_E9zgRLvBt6FcxgwNZ0q9USmrup7s', // production
+  'prj_TalEGlZgWszUAeot43ivOICtkbAZ', // Stripe sandbox
 ]);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const replaceOnce = (source, before, after) => {
@@ -72,11 +74,17 @@ export function materializeGateway(sourceDir, outputDir, revision, projectId) {
       git('rev-parse', 'HEAD').trim() !== revision ||
       git('show', revision + ':' + generator) !== readFileSync(fileURLToPath(import.meta.url), 'utf8'))
     throw Error('Gateway materializer must match the exact source revision.');
+  if (git('rev-parse', revision + ':ops/app-review-public-gateway/contract.mjs').trim() !==
+      createHash('sha1').update('blob ' + readFileSync(new URL('./contract.mjs', import.meta.url)).length + '\0')
+        .update(readFileSync(new URL('./contract.mjs', import.meta.url))).digest('hex'))
+    throw Error('Gateway contract must match the exact source revision.');
   const transform = gatewaySources(projectId);
   const staging = mkdtempSync(resolve(dirname(output), '.review-gateway-'));
   try {
     const artifact = resolve(staging, 'source');
     const base = materializeProtected(source, artifact, revision);
+    if ([...base.routes].sort().join('\n') !== gatewayRoutePaths.join('\n'))
+      throw Error('Gateway route contract mismatch.');
     const files = { ...base.files };
     for (const path of ['lib/auth/apple-review-context.ts', 'lib/server/apple/review-admission.ts', 'lib/server/apple/review-only-proxy.ts']) {
       const target = resolve(artifact, path);
@@ -87,7 +95,7 @@ export function materializeGateway(sourceDir, outputDir, revision, projectId) {
     }
     const manifest = {
       kind: 'isolated-app-authenticated-review-gateway-source', sourceRevision: revision,
-      projectName, projectId, deploymentAuthorized: false,
+      projectName, projectId, deploymentAuthorized: false, gatewayContractSha256,
       baseMaterializerGitBlob: base.materializerGitBlob, routes: base.routes, files,
     };
     const oldManifest = resolve(artifact, 'review-api-only-source-manifest.json');
