@@ -24,7 +24,7 @@ const edits = [
   ],
   [
     "LOCK TABLE hoopcheck_story_inspection.technical_budget_config,\n hoopcheck_story_inspection.technical_budget_months IN ACCESS EXCLUSIVE MODE;",
-    "-- Refuse the production schema before acquiring any table locks.\nDO $target$\nBEGIN\n IF EXISTS(SELECT FROM pg_constraint WHERE conrelid='hoopcheck_story_inspection.technical_budget_config'::regclass\n AND conname='story_production_credential_only_hold')\n THEN RAISE EXCEPTION 'Production target refused'; END IF;\nEND $target$;\nLOCK TABLE hoopcheck_story_inspection.technical_budget_config,\n hoopcheck_story_inspection.technical_budget_months IN ACCESS EXCLUSIVE MODE;"
+    "-- Refuse every target except the exact isolated Test cluster before taking locks.\nDO $target$\nBEGIN\n IF current_user<>'postgres' OR (SELECT system_identifier::text FROM pg_control_system()) IS DISTINCT FROM '7720368535670470033'\n OR EXISTS(SELECT FROM pg_constraint WHERE conrelid='hoopcheck_story_inspection.technical_budget_config'::regclass\n AND conname='story_production_credential_only_hold')\n THEN RAISE EXCEPTION 'Non-Test or production target refused'; END IF;\nEND $target$;\nLOCK TABLE hoopcheck_story_inspection.technical_budget_config,\n hoopcheck_story_inspection.technical_budget_months IN ACCESS EXCLUSIVE MODE;"
   ]
 ];
 
@@ -39,6 +39,9 @@ test("isolated candidate retains the reviewed provider-cycle implementation", ()
 
 test("candidate remains rollback-only and rejects production and nonempty ledgers", () => {
   assert.ok(isolated.indexOf("DO $target$") >= 0 && isolated.indexOf("DO $target$") < isolated.indexOf("LOCK TABLE"));
+  assert.match(isolated, /system_identifier::text FROM pg_control_system\(\)/);
+  assert.match(isolated, /7720368535670470033/);
+  assert.match(isolated, /current_user<>'postgres'/);
   assert.match(isolated, /\bROLLBACK;\s*$/);
   assert.doesNotMatch(isolated, /^\s*COMMIT\s*;/im);
   assert.match(isolated, /IF EXISTS\(SELECT FROM pg_constraint WHERE conrelid=/);

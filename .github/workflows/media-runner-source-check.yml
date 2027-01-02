@@ -1,0 +1,23 @@
+name: Media runner source checks
+on:
+  pull_request:
+    paths:
+      - 'scripts/qualify-storage-reel-delivery.mjs'
+      - 'scripts/test-reel-delivery-qualification-guards.mjs'
+      - 'scripts/test-story-isolated-provider-cycle-guard.mjs'
+      - 'supabase/candidates/story_isolated_provider_cycle_guard_review_only.sql'
+      - 'supabase/candidates/story_production_provider_cycle_guard_review_only.sql'
+      - '.github/workflows/media-runner-source-check.yml'
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: node --test scripts/test-story-isolated-provider-cycle-guard.mjs scripts/test-reel-delivery-qualification-guards.mjs
