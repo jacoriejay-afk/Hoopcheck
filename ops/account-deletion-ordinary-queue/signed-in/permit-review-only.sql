@@ -25,6 +25,9 @@ CREATE TABLE hoopcheck_deletion_private.signed_queue_qualification_permit(
   claimed_at timestamptz,
   claimed_session_id uuid,
   finished_at timestamptz,
+  -- Exact temporary role provenance for independently reviewed operator recovery.
+  role_grant_xid text CHECK(role_grant_xid IS NULL OR role_grant_xid ~ '^[0-9]+$'),
+  role_revoked_at timestamptz CHECK(role_revoked_at IS NULL OR role_grant_xid IS NOT NULL),
   state text NOT NULL DEFAULT 'armed' CHECK(state IN ('armed','running','held','cleaned')),
   CHECK(expires_utc>issued_at AND expires_utc<=issued_at+interval '5 minutes'),
   CHECK(fixture_id<>owner_id AND fixture_id<>request_id AND fixture_id<>operator_id
