@@ -5,12 +5,13 @@ BEGIN;
 SET LOCAL lock_timeout='4s';
 SET LOCAL statement_timeout='20s';
 SET LOCAL search_path='';
--- Refuse the production schema before acquiring any table locks.
+-- Refuse every target except the exact isolated Test cluster before taking locks.
 DO $target$
 BEGIN
- IF EXISTS(SELECT FROM pg_constraint WHERE conrelid='hoopcheck_story_inspection.technical_budget_config'::regclass
+ IF current_user<>'postgres' OR (SELECT system_identifier::text FROM pg_control_system()) IS DISTINCT FROM '7720368535670470033'
+ OR EXISTS(SELECT FROM pg_constraint WHERE conrelid='hoopcheck_story_inspection.technical_budget_config'::regclass
  AND conname='story_production_credential_only_hold')
- THEN RAISE EXCEPTION 'Production target refused'; END IF;
+ THEN RAISE EXCEPTION 'Non-Test or production target refused'; END IF;
 END $target$;
 LOCK TABLE hoopcheck_story_inspection.technical_budget_config,
  hoopcheck_story_inspection.technical_budget_months IN ACCESS EXCLUSIVE MODE;

@@ -104,6 +104,9 @@ try{
  stage="synthetic-viewer-create";
  const password=randomBytes(32).toString("base64url")+"!Aa1";
  createAttempt=true;
+ // Preserve a non-secret recovery marker before Auth can commit a request
+ // whose response might be lost. Never log passwords or session tokens.
+ console.log("SYNTHETIC_VIEWER_CREATE_INTENT "+JSON.stringify({marker:grantId,email}));
  const created=await admin.auth.admin.createUser({email,password,email_confirm:true,app_metadata:{hc_reel_delivery_fixture:grantId}});
  check(!created.error&&created.data.user?.email===email&&created.data.user?.app_metadata?.hc_reel_delivery_fixture===grantId);
  userId=created.data.user.id;viewerCreatedAt=created.data.user.created_at;
