@@ -16,3 +16,9 @@ test("ambiguous Auth creation still holds cleanup and never retries",()=>{
  assert.match(runner,/if\(!ok\|\|!cleanup\)process.exitCode=1/);
 });
 
+
+test("requires confirmed route shutdown before reporting cleanup success",()=>{
+ assert.match(runner,/if\(!await stopRoute\(\)\)cleanup=false/);
+ assert.match(runner,/return !alive\(\)/);
+ assert.ok(runner.indexOf("if(!await stopRoute())")<runner.indexOf("if(login){"));
+});
