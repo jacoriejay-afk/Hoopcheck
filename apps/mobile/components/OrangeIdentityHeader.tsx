@@ -2,13 +2,13 @@ import { chromeMaximumWidth, iosChromeGutter } from "../src/native/secondaryChro
 import { AlertBell } from "./AlertBell";
 import { GlassSurface } from "./GlassSurface";
 import { CourtPress } from "./CourtPress";
+import { NativeBackButton } from "./NativeBackButton";
 import { useEntryTheme } from "../src/theme";
 import { useActiveScreen } from "../src/native/useActiveScreen";
 import { useState, type ReactNode } from "react";
 import { Platform, View, type LayoutChangeEvent, useWindowDimensions } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
 import { BrandLockup, BrandMark } from "./BrandLockup";
 import { useNativeLanguage } from "../src/native/NativeLanguageProvider";
 import { nativeNavigationText } from "../src/native/navigationCopy";
@@ -53,7 +53,7 @@ export function OrangeIdentityHeader({ includeTopInset = false, onBack, children
     style={{ backgroundColor: Platform.OS==="ios"?"transparent":theme.background, paddingTop: includeTopInset ? insets.top : 0, paddingLeft: iosGutter ?? Math.max(12, insets.left), paddingRight: iosGutter ?? Math.max(12, insets.right),...(overlay?{position:"absolute",top:0,left:0,right:0,zIndex:2}:null) }}>
     {overlay&&includeTopInset?<View pointerEvents="none" accessible={false} style={{position:"absolute",top:0,left:0,right:0,height:insets.top,backgroundColor:theme.background}}/>:null}
     <GlassSurface navigation branded fixedBackdrop clearChrome edgeTracer={active?"header":false} solid={Platform.OS==="android"} motionKey={pathname} style={{ flexDirection: "row", direction: rtl ? "rtl" : "ltr", alignItems: "center", minHeight: 54, gap: theme.spacing.xs, borderRadius:theme.glass.navigationRadius, paddingHorizontal:theme.spacing.sm, width:"100%",maxWidth:chromeMaximumWidth,alignSelf:"center" }}>
-      {onBack ? <CourtPress accessibilityRole="button" accessibilityLabel={nativeNavigationText(language,"Back")} onPress={onBack} style={control}><Ionicons name={rtl?"chevron-forward":"chevron-back"} size={23} color={theme.chrome.ink}/></CourtPress> : null}
+      {onBack ? <NativeBackButton label={nativeNavigationText(language,"Back")} rtl={rtl} ink={theme.chrome.ink} onBack={onBack} style={control}/> : null}
       <CourtPress accessibilityRole="button" testID="orange-header-home" accessibilityLabel={nativeNavigationText(language,"Home")} onPress={()=>router.navigate("/dashboard")} style={{minHeight:44,minWidth:44,justifyContent:"center",flex:1}}><View onLayout={measureBrand} style={{width:"100%",overflow:"hidden"}}>
         {showWordmark ? <BrandLockup size={markSize} ink={theme.chrome.ink} animated /> : <BrandMark size={markSize} ink={theme.chrome.ink} animated />}
       </View></CourtPress>

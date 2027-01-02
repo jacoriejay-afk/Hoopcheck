@@ -16,7 +16,7 @@ test("peer pushes can edge-pop on iOS without activating fullscreen swipe or cha
   const layout=read("../app/_layout.tsx");
   assert.match(layout,/gestureEnabled:\s*!entryRoutes\.has\(route\.name\) && route\.name !== "index" &&\s*\(Platform\.OS === "ios" \|\| !peerRoutes\.has\(route\.name\)\)/);
   assert.match(layout,/fullScreenGestureEnabled: false/);
-  assert.match(layout,/const onBack = hasHistory \? \(\) => navigation\.goBack\(\) : fallback/);
+  assert.match(layout,/const onBack = hasHistory \? \(\) => \{ if \(navigation\.isFocused\(\)\) navigation\.goBack\(\); \} : fallback/);
   assert.deepEqual(feedDetailStackMotion({}, "ios", false), {gestureEnabled:true,animation:"none"});
   assert.deepEqual(feedDetailStackMotion({focus:"1",post:"12345678-1234-1234-1234-123456789abc"},"ios",false), {gestureEnabled:true,animation:"default"});
   assert.deepEqual(feedDetailStackMotion({}, "android", false), {gestureEnabled:false,animation:"none"});

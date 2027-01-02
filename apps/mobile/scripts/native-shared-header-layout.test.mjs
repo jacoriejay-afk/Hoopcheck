@@ -5,6 +5,7 @@ import React from "react";
 import { act, create } from "react-test-renderer";
 import ts from "typescript";
 import { chromeMaximumWidth,iosChromeGutter } from "../src/native/secondaryChrome.ts";
+import { createBackActionGate } from "../src/native/backActionGate.ts";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 function component(name, { source = name, width = 320, fontScale = 1.7, language = "ar", platform = "ios", feedback = [] } = {}) {
@@ -30,11 +31,19 @@ function component(name, { source = name, width = 320, fontScale = 1.7, language
     "../../../lib/mobile-copy/settings-alert-copy": { settingsAlertText: (_, key) => key },
     "./GlassSurface": { GlassSurface: "GlassSurface" },
     "./CourtPress": { CourtPress: "CourtPress" },
+    ...(["NativePageHeader","OrangeIdentityHeader"].includes(source)?{"./NativeBackButton": { NativeBackButton: component("NativeBackButton",{width,fontScale,language,platform,feedback}) }}:{}),
+    "../src/native/backActionGate":{createBackActionGate},
+    "../src/motion/Provider": {useMotionSetting:()=>false},
+    "../src/motion/config": {motion:{pressFeedback:55,easeOut:"ease",spring:{},tabIconPress:.97}},
+    "react-native-reanimated": {__esModule:true,default:{View:"AnimatedView"},cancelAnimation(){},
+      useSharedValue:initial=>{const ref=React.useRef(null);if(!ref.current){let value=initial;ref.current={get:()=>value,set:next=>{value=next;}};}return ref.current;},
+      useAnimatedStyle:fn=>fn(),withTiming:value=>value,withSpring:value=>value},
     "./AlertBell": { AlertBell: "AlertBell" },
     "./BrandLockup": { BrandLockup: "BrandLockup", BrandMark: "BrandMark" },
     "./BrandHeading": { BrandHeading: "BrandHeading" },
     "./BrandLogo": { BrandLogo: "BrandLogo" },
   };
+  if(source==="NativeBackButton")mock["./CourtPress"]={CourtPress:component("CourtPress",{width,fontScale,language,platform,feedback})};
   new Function("exports", "require", "React", js)(exports, module => { assert.ok(module in mock, module); return mock[module]; }, React);
   return exports[name];
 }
@@ -149,8 +158,11 @@ test("Only explicit iOS scroll header overlay measures its height and keeps the 
 test("shared detail Back gives one preference-routed haptic and preserves the 44pt hit target",async()=>{
  const feedback=[],Header=component("NativePageHeader",{feedback});let tree,back=0;
  await act(async()=>{tree=create(React.createElement(Header,{title:"Settings",onBack:()=>back++}));});
- const control=tree.root.findByType("Pressable");assert.equal(control.props.style({pressed:false}).width,44);assert.equal(control.props.style({pressed:true}).opacity,.65);
+  const control=tree.root.findByType("Pressable");assert.equal(control.props.style.width,44);assert.equal(control.props.style.height,44);
+  assert.equal(control.props.accessibilityLabel,"Back");
+  await act(async()=>{control.props.onPressIn({});control.props.onPressOut({});});
  await act(async()=>control.props.onPress());assert.equal(back,1);assert.deepEqual(feedback,["tab"]);
+  await act(async()=>control.props.onPress());assert.equal(back,1);assert.deepEqual(feedback,["tab"]);
  await act(async()=>tree.unmount());
 });
 test("group switch row mirrors chevron and direction and uses a single lightweight selection haptic",async()=>{

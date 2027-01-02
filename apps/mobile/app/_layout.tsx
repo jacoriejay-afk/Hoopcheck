@@ -260,7 +260,7 @@ function RootLayout() {
           header: ({ navigation, options, route, back }) => {
             const hasHistory = Boolean(back) || navigation.canGoBack();
             const fallback = hasHistory ? null : (signedIn ? reviewBackDestination(route.name, route.params) : null) ?? secondaryBack(route.name, signedIn);
-            const onBack = hasHistory ? () => navigation.goBack() : fallback ? () => router.replace(fallback) : undefined;
+            const onBack = hasHistory ? () => { if (navigation.isFocused()) navigation.goBack(); } : fallback ? () => { if (navigation.isFocused()) router.replace(fallback); } : undefined;
             return signedIn&&route.name==="search"?<OrangeIdentityHeader includeTopInset onBack={onBack}/>:
               <NativePageHeader title={secondaryTitle(route.name,options.title)} branded={route.name==="search"} overlay={usesFloatingDetailHeader(route.name,Platform.OS)} onBack={onBack}/>;
           },

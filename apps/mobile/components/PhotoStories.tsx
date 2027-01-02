@@ -5,7 +5,8 @@ import { HoopStoryRing } from "./HoopStoryRing";
 import { ProfileAvatar } from "./ProfileAvatar";
 import { firstPartyMediaFetch } from "../src/native/firstPartyJsonFetch";
 import { useCallback,useEffect,useLayoutEffect,useRef,useState,useSyncExternalStore } from "react";
-import { Alert,AppState,FlatList,Image,Modal,Platform,Pressable,ScrollView,Text,TextInput,View } from "react-native";
+import { ActivityIndicator,Alert,AppState,FlatList,Image,Modal,Platform,Pressable,ScrollView,Text,TextInput,View } from "react-native";
+import { StatusBar } from "expo-status-bar";
 import { initialWindowMetrics, SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import * as Sharing from "expo-sharing";
@@ -306,19 +307,28 @@ export function PhotoStories({uid,initialStoryId,resumePaused=false,resumeOffset
    </View>:<><StoryReactionBar scope={{owner:uid,author:current.author_id,story:current.id,expiresAt:current.expires_at}} active={!busy}/><FeedReport uid={uid} postId={current.id} authorId={current.author_id} active={()=>alive.current&&storyVisible(current)}/><Button secondary disabled={busy} onPress={()=>{if(Platform.OS==="web")setSelected(null);else close();void onBlock(current.author_id);}}>Block account</Button></>}
   </HoopStoryViewer>:null}
  </SafeAreaProvider></Modal>;
- // Native Stories use the Feed ring as their index and HoopCam as their composer.
- // This fallback is only for loading, genuine unavailability or an explicit retry.
- if(Platform.OS!=="web")return <Modal visible presentationStyle="fullScreen" animationType="none" onRequestClose={close}>
+ // Keep the native entry in the viewer's presentation while access is checked.
+ // Matching modal options avoids a second presentation or a light-screen flash.
+ if(Platform.OS!=="web")return <Modal visible presentationStyle="fullScreen" statusBarTranslucent navigationBarTranslucent animationType={reduced?"none":"fade"} onRequestClose={close}>
   <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-   <SafeAreaView testID="story-native-entry-state" style={{flex:1,backgroundColor:t.background,padding:14}}>
+   <StatusBar style="light" />
+   <SafeAreaView testID="story-native-entry-state" style={{flex:1,backgroundColor:"#090909",padding:14}}>
     <View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between",gap:12}}>
-     <Text accessibilityRole="header" style={{color:t.foreground,fontSize:22,fontWeight:"800"}}>HoopStories</Text>
-     <Button secondary onPress={close}>Close</Button>
+     <Text accessibilityRole="header" style={{color:"#fff",fontSize:20,fontWeight:"700"}}>HoopStories</Text>
+     <Pressable accessibilityRole="button" accessibilityLabel="Close Story" onPress={close}
+       style={{width:44,height:44,borderRadius:22,backgroundColor:"#242424",alignItems:"center",justifyContent:"center"}}>
+       <Ionicons accessible={false} name="close" size={23} color="#fff"/>
+     </Pressable>
     </View>
-    <View style={{flex:1,justifyContent:"center",gap:12}}>
-     {!railLoaded?<ContentLoadingPlaceholder variant="feed" label="Opening Story"/>:<>
-      <Text accessibilityLiveRegion="polite" style={{color:t.foreground}}>{message||"No Stories available right now."}</Text>
-      {message?<Button secondary disabled={busy} onPress={()=>void refresh()}>Try again</Button>:null}
+    <View style={{flex:1,justifyContent:"center",alignItems:"center",gap:12}}>
+     {!railLoaded?<View accessible accessibilityRole="progressbar" accessibilityLabel="Opening Story" accessibilityState={{busy:true}} style={{alignItems:"center",gap:10}}>
+       <ActivityIndicator color="#fff"/><Text style={{color:"#fff"}}>Opening Story…</Text>
+      </View>:<>
+      <Text accessibilityLiveRegion="polite" style={{color:"#fff",textAlign:"center"}}>{message||"No Stories available right now."}</Text>
+      {message?<Pressable accessibilityRole="button" disabled={busy} accessibilityState={{disabled:busy}} onPress={()=>void refresh()}
+        style={{minHeight:44,paddingHorizontal:16,borderRadius:22,backgroundColor:"#242424",justifyContent:"center"}}>
+        <Text style={{color:"#fff",fontWeight:"700"}}>Try again</Text>
+      </Pressable>:null}
      </>}
     </View>
    </SafeAreaView>

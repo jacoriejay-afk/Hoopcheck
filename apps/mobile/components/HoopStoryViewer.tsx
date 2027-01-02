@@ -13,7 +13,7 @@ import {useMotionSetting} from "../src/motion/Provider";
 import {useEntryTheme} from "../src/theme";
 import {useNativeLanguage} from "../src/native/NativeLanguageProvider";
 import {formatNativeRelativeTime} from "../src/native/languageFormat";
-import {classifyStorySwipe,storyDragAxis,storyExpiryRemaining,STORY_PHOTO_DURATION_MS,storyFraction} from "../src/native/storyPlayback";
+import {classifyStorySwipe,isStoryEdgeBack,storyDragAxis,storyExpiryRemaining,STORY_PHOTO_DURATION_MS,storyFraction} from "../src/native/storyPlayback";
 import {nativeDirection} from "../src/native/languageCopy";
 import {recordStoryRailView} from "../src/native/storyRailViews";
 import type {Story} from "../src/native/photoStories";
@@ -36,7 +36,7 @@ function StoryIcon({name,label,action,disabled=false}:{name:keyof typeof Ionicon
 type Props={message:string;uid:string;current:Story;initialPaused?:boolean;initialPosition?:number;onResumePosition?:(id:string,offset:number)=>void;segments:readonly Story[];busy:boolean;canGoBack:boolean;move:Step;moveAccount:(direction:-1|1)=>boolean;onClose:()=>void;children:ReactNode;screenInsets:EdgeInsets;removal?:{cancel:()=>void;confirm:()=>void};renderPrivateReply?:(active:boolean)=>ReactNode};
 
 export function HoopStoryViewer({message,uid,current,initialPaused=false,initialPosition=0,onResumePosition,segments,busy:operationBusy,canGoBack,move,moveAccount,onClose,children,screenInsets,removal,renderPrivateReply}:Props) {
- const reduced=useMotionSetting(),theme=useEntryTheme(),{language}=useNativeLanguage(),{height}=useWindowDimensions();
+ const reduced=useMotionSetting(),theme=useEntryTheme(),{language}=useNativeLanguage(),{height,width}=useWindowDimensions();
  const rtl=nativeDirection(language)==="rtl";
  const insets = useSafeAreaInsets();
  const paddingTop = Math.max(insets.top, screenInsets.top) + 8;
@@ -164,7 +164,8 @@ export function HoopStoryViewer({message,uid,current,initialPaused=false,initial
    if(mayNavigate()){
     const intent=classifyStorySwipe(g.dx,g.dy,rtl);
     const axis=lockedAxis.current??storyDragAxis(g.dx,g.dy);
-    if(axis==="vertical"&&intent==="close"){navigated.current=true;navigation.current.onClose();}
+    if(isStoryEdgeBack(g.x0,width,g.dx,g.dy,rtl)){navigated.current=true;navigation.current.onClose();}
+    else if(axis==="vertical"&&intent==="close"){navigated.current=true;navigation.current.onClose();}
     else if(axis==="horizontal"&&(intent==="next"||intent==="previous")&&navigation.current.moveAccount(intent==="next"?1:-1))navigated.current=true;
    }
    lockedAxis.current=null;resetDrag();
@@ -174,7 +175,7 @@ export function HoopStoryViewer({message,uid,current,initialPaused=false,initial
  // Register after mount; creating PanResponder during render captures mutable gesture state.
  const registration=requestAnimationFrame(()=>setSwipeHandlers(responder.panHandlers));
  return ()=>cancelAnimationFrame(registration);
- },[mayNavigate,reduced,resetDrag,rtl,travelX,travelY]);
+ },[mayNavigate,reduced,resetDrag,rtl,travelX,travelY,width]);
  const videoControls=useMemo(()=>video?{playing:!playbackPaused,expiresAt:current.expires_at,muted,initialPosition,onPosition:onVideoPosition,onReady:markReady,onProgress:onVideoProgress,onEnd:finish}:undefined,
   [video,playbackPaused,current.expires_at,muted,initialPosition,onVideoPosition,markReady,onVideoProgress,finish]);
  const safeToMount=foreground&&!expired;

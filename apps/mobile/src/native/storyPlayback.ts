@@ -27,6 +27,15 @@ export function storyDragAxis(dx:number,dy:number) {
   return null;
 }
 
+/** Reserve the leading screen edge for dismissing the full-screen Story viewer. */
+export function isStoryEdgeBack(startX:number,width:number,dx:number,dy:number,rtl:boolean):boolean {
+  if (![startX,width,dx,dy].every(Number.isFinite) || width<=0 || startX<0 || startX>width) return false;
+  const edge=Math.min(28,width/4);
+  const startsAtEdge=rtl?startX>=width-edge:startX<=edge;
+  const inward=rtl?-dx:dx;
+  return startsAtEdge&&inward>=64&&inward>Math.abs(dy)*1.4;
+}
+
 export function storyExpiryRemaining(expiresAt:string,now:number) {
   const remaining=Date.parse(expiresAt)-now;
   return Number.isFinite(remaining)?Math.max(0,Math.min(remaining,2_147_483_647)):0;

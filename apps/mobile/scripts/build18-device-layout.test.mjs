@@ -27,7 +27,8 @@ test("Build 18: shared directory screens use one stack Back control", () => {
     const page = read("../components/" + name + ".tsx");
     assert.doesNotMatch(page, /styles\.back|router\.back\(\)|‹ Back/);
   }
-  assert.match(read("../components/NativePageHeader.tsx"), /accessibilityLabel=\{nativeNavigationText\(language,"Back"\)\}/);
+  assert.match(read("../components/NativePageHeader.tsx"), /<NativeBackButton label=\{nativeNavigationText\(language,"Back"\)\}/);
+  assert.match(read("../components/NativeBackButton.tsx"), /accessibilityLabel=\{label\}/);
 });
 
 test("Home menu sits over a stable scroll viewport and stays below the measured glass header", () => {
