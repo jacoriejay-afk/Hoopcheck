@@ -26,16 +26,16 @@ The previous GitHub runner remains protected and disabled.
    install the rollback-only private permit candidate after verifying its exact
    Test catalog, permissions, and SQL. An authorized technical operator arms
    one row with new independent UUIDv4 fixture/owner/request IDs, the approved
-   administrator ID, exact immutable browser origin and source SHA, unique
+   operator ID, exact immutable browser origin and source SHA, unique
    positive numeric run ID, and at most five minutes' expiry. This is an
    operator-only database action; no endpoint exposes or arms permits. No row
    is seeded by this source package, and no raw secret is needed for the row.
-4. The administrator signs in normally on the protected Test web artifact,
+4. The operator signs in normally on the protected Test web artifact,
    completes existing MFA if required and presses **Approve synthetic
    qualification** once. The browser sends only the normal bearer in its
    Authorization header and the fixed action body; no tokens are exported,
    logged or persisted by the runner. The function verifies the bearer using
-   the exact Test Auth service; then checks actual current administrator role,
+   the exact Test Auth service; then checks the exact permit-bound operator,
    fresh authentication, live session and required MFA against the database.
    The one-use claim also requires both deletion gates off and no conflicting
    checked permits, active worker leases or open transactions.
@@ -110,35 +110,24 @@ The focused PR check uses a synthetic origin without contacting it and checks
 the assembled Edge entry point with Deno. This does not prove hosted runtime,
 Auth, SQL installation, or qualification.
 
-## Temporary operator role and recovery
+## Transaction-scoped signed approval
 
-The existing signed RPC requires a real admin and the Test baseline had no
-admin-role rows. A separate review-only, rollback-only operator script now
-records the exact inserted role row's transaction ID in the private permit.
-The Edge claim requires that same live row. No account identifier or email is
-included in this source. This change requires fresh independent review of the
-exact head, including the changed permit and Edge pins.
+The signed Test operator has no standing admin role. The private permit binds
+one synthetic request to the verified operator, live session, exact source and
+protected origin. The isolated signed RPC rechecks that binding, freshness,
+MFA, expiry, disabled gates and conflicting lanes. It calls the existing
+approval under the original signed JWT. An admin row exists only inside that
+SQL statement and is removed before it returns. A failure rolls back the
+statement. No separate role grant or revocation is installed or run.
 
-After an explicit exclusive Test handoff and separately authorized installation,
-an authorized operator must resolve the owner's confirmed Test email to exactly
-one verified Auth ID, privately. Bind that ID to a newly armed, reviewed permit
-with the exact run, SHA and origin. The grant script requires the Test cluster,
-an empty role baseline, both deletion gates off, no conflicting checked permits,
-leases or open transactions. It refuses existing role rows. The script ends in
-ROLLBACK. Only an independently reviewed and expressly authorized ephemeral
-copy may replace its terminal ROLLBACK with COMMIT. Keep inputs out of source,
-logs and chat. Record the grant readback in the protected run record.
+The RPC refuses existing role rows, custom role triggers, rewrite rules and
+incoming foreign keys. Confirm the actual Test catalog and role constraints
+during independent review. The permit records the one attempt and success;
+replay is denied. The Edge marks a run cleaned only after success and exact
+fixture absence. A running or held permit requires exact recovery before
+handoff. Remove the temporary public wrapper and private function before
+dropping the permit table during reviewed uninstall.
 
-Run the same script with mode revoke after the single qualification. It deletes
-only the exact user, role and recorded row transaction ID and records revocation
-in the same transaction. It permits recovery from armed, held or cleaned states.
-A running permit requires exact fixture recovery first. If the grant response is
-lost, inspect the private journal and role row before any action. Never regrant
-or delete by user ID alone. A changed row or uncertain state requires independent
-recovery. Permit expiry does not itself revoke an admin role. The operator must
-verify the exact role is gone and all other roles are preserved before removing
-the permit or releasing Test. Do not release Test with unresolved access.
-
-The role script is review-only and is never executed by the materializer or
-Edge. Disposable PostgreSQL checks exercise its grant and revocation lifecycle.
-No Test access, installation or qualification is authorized by source merge.
+All changes are source-only. Independent review must cover the exact head and
+the SQL, Edge and materializer pins. Do not install, deploy, qualify or change
+production until separately authorized and Dot explicitly releases Test.

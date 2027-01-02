@@ -6,13 +6,12 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path
 import { fileURLToPath } from "node:url";
 
 const pins = Object.freeze({
-  "qualification-core.mjs": "54fd8b0228db318daf99384b01137c157dc7eb10",
-  "signed-in/handler.mjs": "0058925871e9c8c64255fa427bf6a2deb6d70423",
-  "signed-in/edge.ts.template": "a1191d8a734516e6166c38f17f8cdf37b976554e",
+  "qualification-core.mjs": "aecaeff3470b9e5ad81eca960a016b03757027d8",
+  "signed-in/handler.mjs": "44c1203319179b4283f65c4896e9c1821f8087a8",
+  "signed-in/edge.ts.template": "2ce49b590bc6a5dd7173cd8e6620c0d03ea08efe",
   "signed-in/operator-panel.tsx.template": "986fdc22d5e335febfa976cb8e9e0095cdcddd12",
   "signed-in/public-contract.mjs": "df80afebc2fd8bf17b5109653656f3c0515b9834",
-  "signed-in/operator-role-review-only.sql": "59f78628b83f1a57b89bbc5aa18d788ea325ced9",
-  "signed-in/permit-review-only.sql": "bf07a0c94c3eeb33d7e17e8c61761afaa2db04bd"
+  "signed-in/permit-review-only.sql": "c1128661573aea6be6a8a293b88d8b7df8d37694"
 });
 const base = "ops/account-deletion-ordinary-queue/";
 const hash = (algorithm, bytes) => createHash(algorithm).update(bytes).digest("hex");
@@ -51,7 +50,6 @@ export function assemble(root, destination, origin) {
     "edge/ordinary-queue-signed-qualification/public-contract.mjs": source["signed-in/public-contract.mjs"],
     "edge/ordinary-queue-signed-qualification/pins.mjs": pin,
     "edge/qualification-core.mjs": source["qualification-core.mjs"],
-    "review/operator-role-review-only.sql": source["signed-in/operator-role-review-only.sql"],
     "review/permit-review-only.sql": source["signed-in/permit-review-only.sql"]
   };
   const manifest = { kind: "offline-review-only", sourceSha: sha, browserOrigin: origin,
