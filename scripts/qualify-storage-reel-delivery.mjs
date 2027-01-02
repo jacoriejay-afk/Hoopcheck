@@ -180,7 +180,14 @@ try{
  console.log("SIGNED_BYTES_AND_UNSIGNED_DENIAL_PASS: exact pinned Test video and poster; cleanup pending.");
 }catch{console.error("Storage Reel qualification stopped: "+stage);}
 finally{
- if(!await stopRoute())cleanup=false;
+ const routeStopped=await stopRoute();
+ if(!routeStopped){
+  cleanup=false;
+  // The route may still be using the viewer. Preserve all viewer state until
+  // a protected operator confirms shutdown and reconciles the exact fixture.
+  if(userId)console.log("SYNTHETIC_VIEWER_HELD_BINDING "+JSON.stringify({id:userId,marker:grantId,createdAt:viewerCreatedAt}));
+  console.error("Route shutdown unconfirmed; synthetic viewer retirement held.");
+ }else{
  if(login){try{const r=await login.auth.signOut({scope:"global"});if(r.error)cleanup=false;}catch{cleanup=false;}}
  if(userId){
   try{
@@ -209,6 +216,7 @@ finally{
    cleanup=false;
   }catch{cleanup=false;}
  }else if(createAttempt)cleanup=false;
+ }
  if(ownerRenewAttempt){
   try{
    await verifyFixtureOwner();
