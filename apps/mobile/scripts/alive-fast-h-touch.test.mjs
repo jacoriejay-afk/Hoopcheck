@@ -28,7 +28,8 @@ test("court press feedback no longer waits for a press-state re-render", () => {
   assert.match(source, /pressScale\.set\(withTiming\(motion\.tabIconPress/);
   assert.doesNotMatch(source, /\(\{pressed\}\)=>/);
   assert.doesNotMatch(source, /transitionProperty/);
-  assert.match(source,/onPress=\{onPress \? event=>\{if\(disabled\)return;haptic\("tab"\);onPress\(event\);\}/);
+  assert.match(source,/selectionHaptic=true/);
+  assert.match(source,/onPress=\{onPress \? event=>\{if\(disabled\)return;if\(selectionHaptic\)haptic\("tab"\);onPress\(event\);\}/);
 });
 
 test("the check primitive paints optimistically before connectivity and commit", () => {

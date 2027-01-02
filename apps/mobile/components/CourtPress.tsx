@@ -8,7 +8,7 @@ import { useMotionSetting } from "../src/motion/Provider";
 /** Visible press feedback without shrinking the touch target or moving neighboring controls.
  *  Feedback is driven by shared values set in onPressIn/onPressOut, so it starts
  *  on the UI thread at finger-down rather than after a press-state re-render. */
-export function CourtPress({children, onPress, onPressIn, onPressOut, disabled, ...props}: Omit<PressableProps,"children"> & {children: React.ReactNode}) {
+export function CourtPress({children, onPress, onPressIn, onPressOut, disabled, selectionHaptic=true, ...props}: Omit<PressableProps,"children"> & {children: React.ReactNode;selectionHaptic?:boolean}) {
   const reduced=useMotionSetting();
   const haptic=useHaptics();
   const pressScale=useSharedValue(1);
@@ -41,7 +41,7 @@ export function CourtPress({children, onPress, onPressIn, onPressOut, disabled, 
       else{pressScale.set(1);pressOpacity.set(1);}
       onPressOut?.(event);
     }}
-    onPress={onPress ? event=>{if(disabled)return;haptic("tab");onPress(event);} : undefined}>
+    onPress={onPress ? event=>{if(disabled)return;if(selectionHaptic)haptic("tab");onPress(event);} : undefined}>
     <Animated.View pointerEvents="none" style={[{alignItems:"center",justifyContent:"center"},animated]}>{children}</Animated.View>
   </Pressable>;
 }
