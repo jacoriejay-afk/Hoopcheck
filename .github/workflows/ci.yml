@@ -657,6 +657,12 @@ jobs:
           createdb -h 127.0.0.1 -U postgres hoopcheck_hoopdata_budget_test
           psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_hoopdata_budget_test -f supabase/tests/hoopdata_provider_budget_isolated.sql -f supabase/tests/hoopdata_manager_intake_isolated.sql
 
+      - name: Rehearse Reel pilot switch and rollback in isolated PostgreSQL
+        timeout-minutes: 3
+        env:
+          PGPASSWORD: postgres
+        run: node scripts/test-reel-production-pilot-rehearsal.mjs
+
       - name: Rehearse concurrent quota reservations and rollback in isolated PostgreSQL 17
         timeout-minutes: 4
         run: bash scripts/test-hoopdata-quota-concurrency.sh
