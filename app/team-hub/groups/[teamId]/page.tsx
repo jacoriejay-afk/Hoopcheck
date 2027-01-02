@@ -114,26 +114,23 @@ export default function TeamFanGroupPage() {
     if (profile?.account_type !== "fan" && !moderator) { router.replace((team?.basketball_type === "womens" ? "/womens/" : "/teams/") + teamId); return; }
     setIsModerator(moderator);
     if ((!ownMembershipError && Boolean(ownMembership)) || moderator) {
-      let postQuery = supabase.from("team_fan_group_posts")
+      const postQuery = () => supabase.from("team_fan_group_posts")
         .select("id,team_id,author_id,body,image_url,is_pinned,created_at,profiles:profiles!team_fan_group_posts_author_id_fkey(display_name,avatar_url)")
         .eq("team_id", teamId).eq("status", "published").order("is_pinned", { ascending: false }).order("created_at", { ascending: false });
-      if(target)postQuery=postQuery.eq("id",target.post);
-      const {data:postRows}=await postQuery;
-      const normalized = await Promise.all((postRows || []).map(async (p: any) => {
+      const {data:postRows}=await postQuery();
+      let visiblePosts=postRows || [];
+      if(target&&!visiblePosts.some((p:any)=>p.id===target.post)) {
+        const {data:sharedPosts}=await postQuery().eq("id",target.post);
+        visiblePosts=[...(sharedPosts || []),...visiblePosts];
+      }
+      const normalized = await Promise.all(visiblePosts.map(async (p: any) => {
         const { data: signed } = p.image_url ? await supabase.storage.from("fan-group-images").createSignedUrl(p.image_url, 600) : { data: null };
         return { ...p, image_src: signed?.signedUrl || null, profiles: Array.isArray(p.profiles) ? p.profiles[0] : p.profiles };
       }));
       if (!isCurrent()) return;
       setPosts(normalized as GroupPost[]);
       const ids = normalized.map((p: any) => p.id);
-      if(target) {
-        const data=ids.includes(target.post)?await supabase.rpc("clubgroup_exact_comment",{p_post:target.post,p_comment:target.comment}):null;
-        if(!isCurrent())return;
-        const exact=exactClubComment(data?.data,target.post,target.comment);
-        setSharedMissing(!exact);
-        setComments(exact?{[target.post]:[{...exact,author_id:"",created_at:"",profiles:null}]}:{});
-      } else if (ids.length) {
-        setSharedMissing(false);
+      if (ids.length) {
         const { data: commentRows } = await supabase.from("team_fan_group_comments")
           .select("id,post_id,author_id,body,created_at,profiles:profiles!team_fan_group_comments_author_id_fkey(display_name)")
           .in("post_id", ids).order("created_at", { ascending: true });
@@ -141,10 +138,20 @@ export default function TeamFanGroupPage() {
         (commentRows || []).forEach((c: any) => {
           (grouped[c.post_id] ||= []).push({ ...c, profiles: Array.isArray(c.profiles) ? c.profiles[0] : c.profiles });
         });
+        if(target) {
+          let found=Boolean(grouped[target.post]?.some(comment=>comment.id===target.comment));
+          if(!found&&ids.includes(target.post)) {
+            const {data}=await supabase.rpc("clubgroup_exact_comment",{p_post:target.post,p_comment:target.comment});
+            const exact=exactClubComment(data,target.post,target.comment);
+            if(exact) { (grouped[target.post] ||= []).unshift({...exact,author_id:"",created_at:"",profiles:null}); found=true; }
+          }
+          if(!isCurrent())return;
+          setSharedMissing(!found);
+        } else setSharedMissing(false);
         if (!isCurrent()) return;
         setComments(grouped);
-      } else { setComments({}); }
-    } else { setPosts([]); setComments({}); }
+      } else { setComments({}); setSharedMissing(Boolean(target)); }
+    } else { setPosts([]); setComments({}); setSharedMissing(false); }
     if (moderator) {
       const { data: memberRows } = await supabase.from("team_fan_group_members").select("user_id,joined_at").eq("team_id", teamId).order("joined_at", { ascending: true });
       const ids = [...new Set((memberRows || []).map((m: any) => m.user_id))];
