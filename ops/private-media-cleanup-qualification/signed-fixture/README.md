@@ -230,15 +230,21 @@ installation or use CASCADE. No workflow is dispatched by materialization.
 
 ## Storage writer context
 
-The proposed final-write guard models the elevated Storage transaction in
-[the reviewed upstream source](https://github.com/supabase/storage/blob/0859f82c20919b14050947c7f89c9550371f4434/src/storage/uploader.ts).
-That source calls the caller-policy probe before the elevated write. The
-caller-facing policy still requires the genuine bound AAL2 JWT. The elevated
-path separately requires the trusted database login and role, upload
-operation, exact synthetic identity and verified TOTP session. A rolled-back
-probe cannot consume a slot, and a deferred check rejects incomplete durable
-inserts. This is an offline model. Before any protected installation or run,
-independently establish that the deployed Storage version and configuration
-implement that exact caller recheck, operation and database role boundary.
-If this cannot be established, hold. Do not loosen the guard or infer a
-successful qualification from upstream source or CI alone.
+The [v1.112.1 Storage uploader](https://github.com/supabase/storage/blob/v1.112.1/src/storage/uploader.ts)
+rechecks caller policy before its elevated write. The fixture does not assume
+that the elevated role is PostgreSQL, Storage admin, or service_role.
+A separate authenticated-only RPC issues a per-slot MAC after verifying the
+bound AAL2 caller and live TOTP session. Its purpose, run, fence, owner,
+session, revision, expiry, bucket and exact path are signed. The client passes
+it as Storage user metadata. Both the immediate fence and final capture
+require the exact MAC and a still-live synthetic session. The locked slot
+allows one durable use. A rolled-back probe does not consume it.
+
+The MAC is an ephemeral, exact-path capability, never a provider credential.
+It is not logged by the runner. Storage retains the consumed MAC in the
+synthetic object's metadata until cleanup. Never include it in review evidence.
+The offline tests model the elevated service role without caller claims.
+Before protected use, independently verify the deployed Storage version and
+its metadata propagation and caller-policy recheck. Hold if those conditions
+cannot be established. Do not loosen the guard or infer qualification from
+upstream source or CI alone.

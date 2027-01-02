@@ -7,16 +7,20 @@ BEGIN
  IF current_user<>'postgres' OR (SELECT system_identifier::text FROM pg_control_system()) IS DISTINCT FROM '7720368535670470033'
  OR to_regprocedure('extensions.hmac(bytea,bytea,text)') IS NULL
  OR to_regprocedure('extensions.gen_random_bytes(integer)') IS NULL
+ OR to_regprocedure('extensions.digest(bytea,text)') IS NULL
  OR to_regnamespace('hc_fixture_private') IS NOT NULL
  OR NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('hoopcheck_private_group.media')
   AND attname='object_version' AND atttypid='text'::regtype AND NOT attisdropped)
  OR NOT EXISTS(SELECT FROM hoopcheck_private_group.media_switch WHERE id AND NOT enabled)
  OR NOT EXISTS(SELECT FROM hoop_dm_private.config WHERE singleton AND NOT media_enabled)
+ OR NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('storage.objects')
+  AND attname='user_metadata' AND atttypid='jsonb'::regtype AND NOT attisdropped)
  OR NOT EXISTS(SELECT FROM pg_class WHERE oid='storage.objects'::regclass AND relrowsecurity)
  OR to_regprocedure('public.hc_private_fixture_begin(uuid,uuid,text)') IS NOT NULL
  OR to_regprocedure('public.hc_private_fixture_control(text,uuid,uuid,integer,uuid,text,text)') IS NOT NULL
  OR to_regprocedure('public.hc_private_fixture_upload_ok(text,text,text)') IS NOT NULL
  OR to_regprocedure('public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,text,uuid,text,boolean,jsonb)') IS NOT NULL
+ OR to_regprocedure('public.hc_private_fixture_upload_ticket(uuid,uuid,integer)') IS NOT NULL
  THEN RAISE EXCEPTION 'Exact isolated, disabled media baseline required'; END IF;
 END $guard$;
 LOCK TABLE storage.objects IN SHARE ROW EXCLUSIVE MODE;
@@ -122,15 +126,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $f$
  AND hoopcheck_security.mfa_satisfied() IS TRUE
  AND hc_fixture_private.identities(r),false)
 $f$;
--- The Storage final write runs in an elevated context. The caller-policy
--- probe is still required by the reviewed Storage implementation. Never
--- accept this path in the caller's RLS predicate or for arbitrary sessions.
-CREATE FUNCTION hc_fixture_private.storage_writer(r hc_fixture_private.runs) RETURNS boolean
+-- The Storage final write may have no caller claims and its effective role
+-- depends on the provider configuration. Bind each upload to a MAC issued
+-- only to the genuine signed AAL2 caller. No provider role is trusted here.
+CREATE FUNCTION hc_fixture_private.live_upload_session(r hc_fixture_private.runs) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $f$
- SELECT coalesce(session_user IN ('postgres','supabase_storage_admin')
-  AND current_setting('role',true) IN ('postgres','supabase_storage_admin')
-  AND current_setting('storage.operation',true)='storage.object.upload'
-  AND hc_fixture_private.identities(r)
+ SELECT coalesce(hc_fixture_private.identities(r)
   AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts WHERE owner_id IN (r.owner_id,r.peer_id))
   AND EXISTS(SELECT FROM auth.sessions s JOIN auth.mfa_factors f ON f.id=s.factor_id AND f.user_id=s.user_id
    JOIN auth.mfa_amr_claims a ON a.session_id=s.id
@@ -138,10 +139,48 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $f$
     AND s.oauth_client_id IS NULL AND (s.not_after IS NULL OR s.not_after>clock_timestamp())
     AND f.status::text='verified' AND f.factor_type::text='totp' AND a.authentication_method::text='totp'),false)
 $f$;
-CREATE FUNCTION hc_fixture_private.upload_authorized(r hc_fixture_private.runs) RETURNS boolean
+CREATE FUNCTION hc_fixture_private.upload_ticket(r hc_fixture_private.runs,s hc_fixture_private.slots) RETURNS text
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $f$
- SELECT hc_fixture_private.signed(r) OR hc_fixture_private.storage_writer(r)
+ SELECT encode(extensions.hmac(convert_to(jsonb_build_object(
+  'purpose','hoopcheck-private-media-upload-v1','run',r.run_id,'fence',r.fence,
+  'owner',r.owner_id,'session',r.session_id,'revision',r.revision,'githubRun',r.github_run,
+  'expires',extract(epoch FROM r.expires_at),'slot',s.slot,'bucket',s.bucket,'path',s.path
+ )::text,'UTF8'),i.signing_key,'sha256'),'hex')
+ FROM hc_fixture_private.installation i WHERE i.singleton AND NOT i.removed AND i.signing_key IS NOT NULL
+  AND s.run_id=r.run_id
 $f$;
+CREATE FUNCTION hc_fixture_private.ticket_ok(r hc_fixture_private.runs,s hc_fixture_private.slots,m jsonb)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $f$
+ SELECT coalesce(hc_fixture_private.live_upload_session(r)
+  AND jsonb_typeof(m)='object' AND m ? 'hc_fixture_ticket'
+  AND (m-'hc_fixture_ticket')='{}'::jsonb
+  AND (m->>'hc_fixture_ticket') ~ '^[a-f0-9]{64}$'
+  AND extensions.digest(convert_to(m->>'hc_fixture_ticket','UTF8'),'sha256')=
+   extensions.digest(convert_to(hc_fixture_private.upload_ticket(r,s),'UTF8'),'sha256'),false)
+$f$;
+-- This is the only public mint. The signature is scoped to one exact slot and
+-- expires with the run. It is consumed by the fenced upload transaction.
+CREATE FUNCTION public.hc_private_fixture_upload_ticket(p_run uuid,p_fence uuid,p_slot integer) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE r hc_fixture_private.runs; s hc_fixture_private.slots;
+BEGIN
+ PERFORM hc_fixture_private.lock_writer();
+ SELECT * INTO STRICT r FROM hc_fixture_private.runs WHERE run_id=p_run AND fence=p_fence FOR SHARE;
+ SELECT * INTO STRICT s FROM hc_fixture_private.slots WHERE run_id=p_run AND slot=p_slot FOR SHARE;
+ IF r.phase<>'active' OR r.expires_at<=clock_timestamp() OR s.state<>'pending'
+  OR NOT hc_fixture_private.signed(r) OR NOT hc_fixture_private.live_upload_session(r)
+  OR NOT hc_fixture_private.baseline()
+ THEN RAISE EXCEPTION 'Exact signed upload session required'; END IF;
+ RETURN hc_fixture_private.upload_ticket(r,s);
+END $f$;
+REVOKE ALL ON FUNCTION public.hc_private_fixture_upload_ticket(uuid,uuid,integer) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.hc_private_fixture_upload_ticket(uuid,uuid,integer) TO authenticated;
+DO $ticket_acl$
+BEGIN
+ IF has_function_privilege('service_role','public.hc_private_fixture_upload_ticket(uuid,uuid,integer)','EXECUTE')
+ OR has_function_privilege('anon','public.hc_private_fixture_upload_ticket(uuid,uuid,integer)','EXECUTE')
+ THEN RAISE EXCEPTION 'Upload ticket mint must be restricted to authenticated callers'; END IF;
+END $ticket_acl$;
 CREATE FUNCTION hc_fixture_private.clean_context(r hc_fixture_private.runs) RETURNS boolean
 LANGUAGE sql STABLE SET search_path='' AS $f$
  SELECT NOT EXISTS(SELECT FROM hoop_dm_private.conversations c
@@ -278,7 +317,7 @@ BEGIN
  IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'Fixture object is immutable'; END IF;
  SELECT * INTO s FROM hc_fixture_private.slots WHERE run_id=r.run_id AND bucket=NEW.bucket_id AND path=NEW.name;
  IF NOT FOUND OR r.phase<>'active' OR r.expires_at<=clock_timestamp() OR s.state<>'pending'
- OR NEW.owner_id IS DISTINCT FROM r.owner_id::text OR NOT hc_fixture_private.upload_authorized(r)
+ OR NEW.owner_id IS DISTINCT FROM r.owner_id::text OR NOT hc_fixture_private.ticket_ok(r,s,NEW.user_metadata)
  OR NOT hc_fixture_private.baseline() OR NEW.id IS NULL OR NEW.version IS NULL
  OR (length(NEW.version)>256 OR NEW.version !~ '^[A-Za-z0-9._:-]+$') OR NEW.archived_at IS NOT NULL
  OR NEW.is_delete_marker IS DISTINCT FROM false OR NEW.is_versioned IS DISTINCT FROM false
@@ -307,7 +346,7 @@ BEGIN
   AND bucket=NEW.bucket_id AND path=NEW.name;
  IF NOT FOUND OR r.phase<>'active' OR r.expires_at<=clock_timestamp() OR s.state<>'pending'
  OR NEW.owner_id IS DISTINCT FROM r.owner_id::text
- OR NOT hc_fixture_private.upload_authorized(r) OR NOT hc_fixture_private.baseline()
+ OR NOT hc_fixture_private.ticket_ok(r,s,NEW.user_metadata) OR NOT hc_fixture_private.baseline()
  THEN RAISE EXCEPTION 'Exact signed fixture upload required'; END IF;
  RETURN NULL;
 END $f$;
@@ -958,6 +997,7 @@ UPDATE hc_fixture_private.installation SET
   'public.hc_private_fixture_begin(uuid,uuid,text)'::regprocedure,
   'public.hc_private_fixture_control(text,uuid,uuid,integer,uuid,text,text)'::regprocedure,
   'public.hc_private_fixture_upload_ok(text,text,text)'::regprocedure,
+  'public.hc_private_fixture_upload_ticket(uuid,uuid,integer)'::regprocedure,
   'public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,text,uuid,text,boolean,jsonb)'::regprocedure,
   'hc_fixture_private.capture_upload()'::regprocedure, 'hc_fixture_private.guard_context()'::regprocedure)
 );

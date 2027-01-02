@@ -4,8 +4,8 @@ import { createHash } from "node:crypto";
 
 const pins = {
   "archive-retired-review-only.sql": "2eb2e84185fba31c1befe6c48199872f9cda8f4f72f699f22a3e37e20013e7aa",
-  "permit-review-only.sql": "e82c92cbd4cc90bd70e7a2a2db6b6e310104e5aa502314e62b8769ca8b0ccdb5",
-  "uninstall-review-only.sql": "bdf9a1a12f259bda048bb4c68f8e35ece30e8c97942b267743983320e1c870fa",
+  "permit-review-only.sql": "19b74fee4b4cc5ca79f08abbb1dee9c590a2b50efdde6b338faedbc873959fee",
+  "uninstall-review-only.sql": "fda98b636e0244ce5d660880989a3852251d9cc3f32f3be55e3973a73d513077",
 };
 const fail = () => { throw new Error("Invalid reviewed fixture materialization"); };
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;

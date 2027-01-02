@@ -81,6 +81,7 @@ DROP POLICY hc_fixture_exact_insert ON storage.objects;
 DROP TRIGGER hc_fixture_capture ON storage.objects;
 DROP TRIGGER hc_fixture_a_insert_fence ON storage.objects;
 DROP TRIGGER hc_fixture_commit ON storage.objects;
+DROP FUNCTION public.hc_private_fixture_upload_ticket(uuid,uuid,integer);
 DROP FUNCTION public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,text,uuid,text,boolean,jsonb);
 DROP FUNCTION public.hc_private_fixture_begin(uuid,uuid,text);
 DROP FUNCTION public.hc_private_fixture_control(text,uuid,uuid,integer,uuid,text,text);
