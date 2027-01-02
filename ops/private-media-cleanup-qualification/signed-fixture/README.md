@@ -202,3 +202,49 @@ journal. Verify the original policies and disabled media gates, remove any
 temporary operator permissions, and explicitly release Test to Dot. Hold on
 any mismatch. No production activation, web deployment, native build, OTA,
 App Store submission or spending is authorized by this procedure.
+
+## Retired journal preservation and reinstallation
+
+The fresh installer deliberately refuses occupied schema names. The separate
+`archive-retired-review-only.sql` is a one-use, Test-cluster-bound procedure
+for the observed retired installation. It requires the **historical** run,
+fence, revision and GitHub run binding, an exact catalog fingerprint, retired
+accounts and permits, empty synthetic storage and Auth descendants, restored
+policies, and disabled media. It takes the existing writer lock and bounded
+DDL locks. It moves both private schemas without deleting journal rows,
+moves the retired public cleanup function into the private archive, removes
+only the eight fingerprinted external cleanup hooks, and makes the archived
+tables read-only. Row-set hashes are checked before commit. Any mismatch
+rolls back the transaction. The archive is not qualification evidence.
+
+After independent review and fresh exclusive Test authorization, materialize
+the archive with the historical four-field request using
+`node signed-fixture/materialize.mjs archive "$HC_HISTORICAL_REQUEST_FILE"`.
+Review and independently approve the generated hash before execution. Never
+substitute the new run binding. Separately install the reviewed #2073
+prerequisite, then the fresh fixture and #2071 through their existing protected
+procedures. Verify archive row hashes, revoked grants, disabled gates, and
+absence of active permits before any provisioning. If a step fails, preserve
+the archive and hold for reviewed recovery. Never rename it over a live
+installation or use CASCADE. No workflow is dispatched by materialization.
+
+## Storage writer context
+
+The [v1.112.1 Storage uploader](https://github.com/supabase/storage/blob/v1.112.1/src/storage/uploader.ts)
+rechecks caller policy before its elevated write. The fixture does not assume
+that the elevated role is PostgreSQL, Storage admin, or service_role.
+A separate authenticated-only RPC issues a per-slot MAC after verifying the
+bound AAL2 caller and live TOTP session. Its purpose, run, fence, owner,
+session, revision, expiry, bucket and exact path are signed. The client passes
+it as Storage user metadata. Both the immediate fence and final capture
+require the exact MAC and a still-live synthetic session. The locked slot
+allows one durable use. A rolled-back probe does not consume it.
+
+The MAC is an ephemeral, exact-path capability, never a provider credential.
+It is not logged by the runner. Storage retains the consumed MAC in the
+synthetic object's metadata until cleanup. Never include it in review evidence.
+The offline tests model the elevated service role without caller claims.
+Before protected use, independently verify the deployed Storage version and
+its metadata propagation and caller-policy recheck. Hold if those conditions
+cannot be established. Do not loosen the guard or infer qualification from
+upstream source or CI alone.

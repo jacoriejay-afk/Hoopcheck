@@ -3,8 +3,9 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 
 const pins = {
-  "permit-review-only.sql": "a13253b50a70a412d3d496624344255f4259d2fb6defcf158a35bf6f54bd8782",
-  "uninstall-review-only.sql": "a1e637d603dcf30e768f452d79aa9f84ee4d0031e792237e9abf3031374f4f06",
+  "archive-retired-review-only.sql": "2eb2e84185fba31c1befe6c48199872f9cda8f4f72f699f22a3e37e20013e7aa",
+  "permit-review-only.sql": "19b74fee4b4cc5ca79f08abbb1dee9c590a2b50efdde6b338faedbc873959fee",
+  "uninstall-review-only.sql": "fda98b636e0244ce5d660880989a3852251d9cc3f32f3be55e3973a73d513077",
 };
 const fail = () => { throw new Error("Invalid reviewed fixture materialization"); };
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -12,13 +13,13 @@ const uuidKeys = ["run","fence","owner","peer","session","conversation","dmMessa
   "dmOrphan","group","groupMessage","groupLink","groupOrphan"];
 const [mode, file, coordinator, ...extra] = process.argv.slice(2);
 const operatorModes=["reserve","bind-provision","bind-recovery"];
-if (!["install","prepare","uninstall",...operatorModes].includes(mode) || extra.length ||
+if (!["install","prepare","uninstall","archive",...operatorModes].includes(mode) || extra.length ||
     (mode !== "install" && !file) || (mode === "install" && file) ||
     (mode.startsWith("bind-") ? !/^[1-9][0-9]{0,19}$/.test(coordinator) : coordinator !== undefined)) fail();
 let binding;
 if (file) {
   binding = JSON.parse(await readFile(file,"utf8"));
-  if (mode === "uninstall" || operatorModes.includes(mode)) {
+  if (mode === "uninstall" || mode === "archive" || operatorModes.includes(mode)) {
     if (!binding || Object.keys(binding).length !== 4 || !uuid.test(binding.run) ||
       !uuid.test(binding.fence) || binding.run === binding.fence ||
       !/^[a-f0-9]{40}$/.test(binding.revision) || !/^[1-9][0-9]{0,19}$/.test(binding.githubRun)) fail();
@@ -42,9 +43,21 @@ if (operatorModes.includes(mode)) {
   process.stdout.write("BEGIN;\nSET LOCAL lock_timeout='3s';\nSET LOCAL statement_timeout='30s';\n"+
     "SELECT hc_fixture_private.prepare('"+json+"'::jsonb);\nCOMMIT;\n");
 } else {
-  const name = mode === "install" ? "permit-review-only.sql" : "uninstall-review-only.sql";
+  const name = mode === "install" ? "permit-review-only.sql" : mode === "archive" ? "archive-retired-review-only.sql" : "uninstall-review-only.sql";
   let sql = await readFile(new URL(name,import.meta.url),"utf8");
   if (createHash("sha256").update(sql).digest("hex") !== pins[name] || !/ROLLBACK;\s*$/.test(sql)) fail();
+  if (mode === "archive") {
+    for (const [setting,variable,value] of [
+      ["run","run_id",binding.run],["fence","fence",binding.fence],
+      ["revision","revision",binding.revision],["github_run","github_run",binding.githubRun],
+    ]) {
+      const from="SELECT set_config('hc_archive."+setting+"', :'"+variable+"', true) AS ignored \\gset";
+      const to="SELECT set_config('hc_archive."+setting+"', '"+value+"', true) AS ignored;";
+      if (!sql.includes(from)) fail();
+      sql=sql.replace(from,to);
+    }
+    if (sql.includes("\\gset")) fail();
+  }
   if (mode === "uninstall") {
     sql = sql.replace("SELECT set_config('hc_fixture.run', :'run_id', true) AS ignored \\gset",
       "SELECT set_config('hc_fixture.run', '"+binding.run+"', true) AS ignored;")

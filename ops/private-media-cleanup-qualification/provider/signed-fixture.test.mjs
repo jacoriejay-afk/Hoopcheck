@@ -10,24 +10,33 @@ const id = n => `00000000-0000-4000-8000-${String(n).padStart(12,"0")}`;
 const binding = Object.fromEntries(["run","fence","owner","peer","session","conversation","dmMessage",
  "dmLink","dmOrphan","group","groupMessage","groupLink","groupOrphan"].map((k,i)=>[k,id(i+1)]));
 Object.assign(binding,{revision:"a".repeat(40),githubRun:"123",scope:"private-media-four-v1"});
+const setupMfa=async(db)=>{
+ await db.query("INSERT INTO auth.mfa_factors(id,user_id,factor_type) VALUES($1,$2,'totp')",[id(80),binding.owner]);
+ await db.query("UPDATE auth.sessions SET aal='aal2',factor_id=$1 WHERE id=$2",[id(80),binding.session]);
+ await db.query("INSERT INTO auth.mfa_amr_claims(id,session_id) VALUES($1,$2)",[id(81),binding.session]);
+};
+const mint=(db,slot)=>scalar(db,"SELECT public.hc_private_fixture_upload_ticket($1,$2,$3)",[binding.run,binding.fence,slot]);
+const ticketMetadata=t=>JSON.stringify({hc_fixture_ticket:t});
 const sqlString = s => "'" + s.replaceAll("'","''") + "'";
 const scalar = async (db,sql,params=[]) => Object.values((await db.query(sql,params)).rows[0])[0];
 const localize = sql => sql.replaceAll("(SELECT system_identifier::text FROM pg_control_system())","'local'::text")
  .replaceAll("7720368535670470033","local").replace(/ROLLBACK;\s*$/,"COMMIT;");
 
 const baseline = `
-CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
 CREATE SCHEMA extensions; CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
 CREATE SCHEMA auth; CREATE SCHEMA storage; CREATE SCHEMA hoop_dm_private;
-CREATE SCHEMA hoopcheck_private_group; CREATE SCHEMA hoopcheck_security;
-CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,raw_app_meta_data jsonb,email_confirmed_at timestamptz,created_at timestamptz,role text DEFAULT 'authenticated',deleted_at timestamptz,banned_until timestamptz);
+GRANT USAGE ON SCHEMA storage TO service_role;
+CREATE SCHEMA hoopcheck_private_group; CREATE SCHEMA hoopcheck_security; CREATE SCHEMA hoopcheck_deletion_private;
+CREATE TABLE hoopcheck_deletion_private.frozen_accounts(owner_id uuid);
+CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,raw_app_meta_data jsonb,email_confirmed_at timestamptz,created_at timestamptz,role text DEFAULT 'authenticated',deleted_at timestamptz,banned_until timestamptz,is_anonymous boolean DEFAULT false);
 CREATE TABLE auth.identities(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users ON DELETE CASCADE,provider text,identity_data jsonb,email text);
-CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users ON DELETE CASCADE);
-CREATE TABLE auth.mfa_factors(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users ON DELETE CASCADE,factor_type text);
+CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users ON DELETE CASCADE,aal text DEFAULT 'aal1',factor_id uuid,oauth_client_id uuid,not_after timestamptz);
+CREATE TABLE auth.mfa_factors(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users ON DELETE CASCADE,factor_type text,status text DEFAULT 'verified');
 CREATE TABLE auth.one_time_tokens(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users ON DELETE CASCADE);
 CREATE TABLE auth.refresh_tokens(id bigint PRIMARY KEY,session_id uuid REFERENCES auth.sessions ON DELETE CASCADE,user_id text,token text,parent text);
 CREATE TABLE auth.mfa_recovery_code_sets(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users ON DELETE CASCADE,mfa_factor_id uuid REFERENCES auth.mfa_factors ON DELETE CASCADE);
-CREATE TABLE auth.mfa_amr_claims(id uuid PRIMARY KEY,session_id uuid REFERENCES auth.sessions ON DELETE CASCADE);
+CREATE TABLE auth.mfa_amr_claims(id uuid PRIMARY KEY,session_id uuid REFERENCES auth.sessions ON DELETE CASCADE,authentication_method text DEFAULT 'totp');
 CREATE TABLE auth.mfa_challenges(id uuid PRIMARY KEY,factor_id uuid REFERENCES auth.mfa_factors ON DELETE CASCADE);
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.uid',true),'')::uuid $$;
 CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.jwt',true),'')::jsonb $$;
@@ -49,7 +58,8 @@ CREATE TABLE hoopcheck_private_group.members(group_id uuid REFERENCES hoopcheck_
 CREATE TABLE hoopcheck_private_group.messages(group_id uuid REFERENCES hoopcheck_private_group.groups,id uuid, sender_id uuid,body text,PRIMARY KEY(group_id,id));
 CREATE TABLE hoopcheck_private_group.media(id uuid PRIMARY KEY,group_id uuid REFERENCES hoopcheck_private_group.groups,message_id uuid,owner_id uuid,path text,mime text,bytes integer,state text DEFAULT 'pending',object_id uuid,object_version text,sha256 text,
  FOREIGN KEY(group_id,message_id) REFERENCES hoopcheck_private_group.messages);
-CREATE TABLE storage.objects(id uuid PRIMARY KEY,bucket_id text,name text,owner_id text,version text,archived_at timestamptz,is_delete_marker boolean DEFAULT false,is_versioned boolean DEFAULT false,metadata jsonb);
+CREATE TABLE storage.objects(id uuid PRIMARY KEY,bucket_id text,name text,owner_id text,version text,archived_at timestamptz,is_delete_marker boolean DEFAULT false,is_versioned boolean DEFAULT false,metadata jsonb,user_metadata jsonb);
+GRANT INSERT ON storage.objects TO service_role;
 ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
 CREATE POLICY private_group_media_upload_gate ON storage.objects AS RESTRICTIVE FOR INSERT TO authenticated
  WITH CHECK ((bucket_id <> 'hoopchat-group-private'::text) OR public.hoopchat_may_upload_private_group_media(name,owner_id));
@@ -84,7 +94,7 @@ test("signed four-object fixture fences writes, binds identity, and restores the
    await db.query("INSERT INTO auth.users(id,email,raw_app_meta_data,email_confirmed_at,created_at) VALUES($1,$2,$3,now(),now())",[user,email,JSON.stringify({hc_fixture_run:binding.run,hc_fixture_fence:binding.fence,hc_fixture_role:role})]);
    await account("adopt",user,role,true);
   }
-  await db.query("INSERT INTO auth.sessions VALUES($1,$2)",[binding.session,binding.owner]);
+  await db.query("INSERT INTO auth.sessions(id,user_id) VALUES($1,$2)",[binding.session,binding.owner]);
   await assert.rejects(prepare({...binding,owner:binding.peer}));
   await assert.rejects(prepare({...binding,extra:"bad"}));
   const signature=await prepare(binding);
@@ -109,15 +119,46 @@ test("signed four-object fixture fences writes, binds identity, and restores the
    ["hoop-dm-media","linked"],["hoop-dm-media","orphan"],
    ["hoopchat-group-private","linked"],["hoopchat-group-private","orphan"]]);
   const ok=(b,p,o=binding.owner)=>scalar(db,"SELECT public.hc_private_fixture_upload_ok($1,$2,$3)",[b,p,o]);
-  const insert=(s,n,meta={mimetype:"image/jpeg",size:633})=>db.query(
-   "INSERT INTO storage.objects(id,bucket_id,name,owner_id,version,metadata) VALUES($1,$2,$3,$4,$5,$6)",
-   [id(n),s.bucket,s.path,binding.owner,`v${n}`,JSON.stringify(meta)]);
+  const tickets={};
+  const insert=(s,n,meta={mimetype:"image/jpeg",size:633},ticket=tickets[s.slot])=>db.query(
+   "INSERT INTO storage.objects(id,bucket_id,name,owner_id,version,metadata,user_metadata) VALUES($1,$2,$3,$4,$5,$6,$7)",
+   [id(n),s.bucket,s.path,binding.owner,`v${n}`,JSON.stringify(meta),ticketMetadata(ticket)]);
   assert.equal(await ok(manifest.slots[0].bucket,manifest.slots[0].path),true);
   assert.equal(await ok(manifest.slots[0].bucket,manifest.slots[0].path,binding.peer),false);
   assert.equal(await ok(manifest.slots[0].bucket,manifest.slots[0].path+"x"),false);
   await assert.rejects(insert(manifest.slots[0],50,{mimetype:"image/jpeg",size:1}));
   await setSession(binding.peer,binding.session);
   await assert.rejects(insert(manifest.slots[0],50));
+  await setSession(binding.owner,binding.session);
+  await assert.rejects(mint(db,1));
+  await setupMfa(db);
+  for(const s of manifest.slots) tickets[s.slot]=await mint(db,s.slot);
+  assert.match(tickets[1],/^[a-f0-9]{64}$/);
+  await setSession(binding.peer,binding.session);
+  await assert.rejects(mint(db,1));
+  await setSession(binding.owner,binding.session);
+  await assert.rejects(insert(manifest.slots[0],90,undefined,tickets[2]));
+  await assert.rejects(insert(manifest.slots[0],90,undefined,"0".repeat(64)));
+  // Elevated final write has no caller JWT. The MAC remains exact-slot bound.
+  await db.exec("SELECT set_config('test.uid','',false),set_config('test.jwt','{}',false); SET ROLE service_role");
+  await db.exec("RESET ROLE"); // local harness needs owner rights to insert the catalog row
+  await assert.rejects(mint(db,1));
+  await db.query("UPDATE auth.users SET banned_until=now()+interval '1 hour' WHERE id=$1",[binding.owner]);
+  await assert.rejects(insert(manifest.slots[0],90));
+  await db.query("UPDATE auth.users SET banned_until=NULL WHERE id=$1",[binding.owner]);
+  await db.query("INSERT INTO hoopcheck_deletion_private.frozen_accounts VALUES($1)",[binding.owner]);
+  await assert.rejects(insert(manifest.slots[0],90));
+  await db.exec("DELETE FROM hoopcheck_deletion_private.frozen_accounts");
+  await db.query("UPDATE auth.sessions SET oauth_client_id=$1 WHERE id=$2",[id(82),binding.session]);
+  await assert.rejects(insert(manifest.slots[0],90));
+  await db.query("UPDATE auth.sessions SET oauth_client_id=NULL,aal='aal1' WHERE id=$1",[binding.session]);
+  await assert.rejects(insert(manifest.slots[0],90));
+  await db.query("UPDATE auth.sessions SET aal='aal2' WHERE id=$1",[binding.session]);
+  await assert.rejects(insert(manifest.slots[0],90,{mimetype:"image/jpeg",size:1}));
+  await db.exec("BEGIN");
+  await insert(manifest.slots[0],90,{});
+  await db.exec("ROLLBACK");
+  assert.equal(await scalar(db,"SELECT state FROM hc_fixture_private.slots WHERE slot=1"),"pending");
   await setSession(binding.owner,binding.session);
   for(const s of manifest.slots) {
    await insert(s,50+s.slot);
@@ -128,6 +169,10 @@ test("signed four-object fixture fences writes, binds identity, and restores the
     "d7b1230106239b464ccf7038d6b5a1142d9caaebbbc6b05db66fae80ee1c96e7");
   }
   assert.equal((await control("manifest")).phase,"sealed");
+  await db.query("DELETE FROM auth.mfa_amr_claims WHERE id=$1",[id(81)]);
+  await db.query("UPDATE auth.sessions SET factor_id=NULL,aal='aal1' WHERE id=$1",[binding.session]);
+  await db.query("DELETE FROM auth.mfa_factors WHERE id=$1",[id(80)]);
+
   assert.equal(await scalar(db,"SELECT state FROM hoopcheck_private_group.media"),"approved");
   assert.equal(await scalar(db,"SELECT media_enabled FROM hoop_dm_private.config"),false);
   assert.equal(await scalar(db,"SELECT enabled FROM hoopcheck_private_group.media_switch"),false);
@@ -169,10 +214,10 @@ test("signed four-object fixture fences writes, binds identity, and restores the
   assert.equal(await scalar(db,"SELECT count(*)::int FROM auth.users"),2);
   await db.query("INSERT INTO auth.identities VALUES($1,$2,'email',$3,$4)",
    [id(70),binding.owner,JSON.stringify({email:`hc-private-media-${binding.run}@example.test`}),`hc-private-media-${binding.run}@example.test`]);
-  await db.query("INSERT INTO auth.mfa_factors VALUES($1,$2,'totp')",[id(71),binding.owner]);
+  await db.query("INSERT INTO auth.mfa_factors(id,user_id,factor_type) VALUES($1,$2,'totp')",[id(71),binding.owner]);
   await db.query("INSERT INTO auth.mfa_challenges VALUES($1,$2)",[id(72),id(71)]);
   await db.query("INSERT INTO auth.refresh_tokens(id,session_id,user_id,token) VALUES(73,$1,$2,'synthetic-linked')",[binding.session,binding.owner]);
-  await db.query("INSERT INTO auth.mfa_amr_claims VALUES($1,$2)",[id(74),binding.session]);
+  await db.query("INSERT INTO auth.mfa_amr_claims(id,session_id) VALUES($1,$2)",[id(74),binding.session]);
   await db.query("INSERT INTO auth.refresh_tokens(id,session_id,user_id,token) VALUES(75,NULL,$1,'synthetic-orphan')",[binding.owner]);
   await db.query("INSERT INTO auth.refresh_tokens(id,session_id,user_id,token,parent) VALUES(76,NULL,$1,'foreign','synthetic-orphan')",[id(999)]);
   await assert.rejects(account("arm-retirement"));
@@ -211,6 +256,32 @@ test("signed four-object fixture fences writes, binds identity, and restores the
   assert.equal(await scalar(db,"SELECT removed FROM hc_fixture_private.installation"),true);
   assert.equal(await scalar(db,"SELECT signing_key IS NULL FROM hc_fixture_private.installation"),true);
   assert.equal(await scalar(db,"SELECT to_regprocedure('public.hc_private_fixture_begin(uuid,uuid,text)') IS NULL"),true);
+  // Exercise preservation, drift rejection and a fresh installation locally.
+  let archive=await read("archive-retired-review-only.sql");
+  const fingerprintQuery=archive.split("-- CATALOG_FINGERPRINT")[1].split(" ;")[0].replace(" INTO fp"," AS fingerprint").trim();
+  await db.exec("SET search_path=public,extensions");
+  const fingerprint=await scalar(db,fingerprintQuery);
+  assert.match(fingerprint,/^[a-f0-9]{32}$/);
+  for(const [variable,value] of [["run_id",binding.run],["fence",binding.fence],
+    ["revision",binding.revision],["github_run",binding.githubRun]]) {
+   archive=archive.replace(":'"+variable+"'",sqlString(value)).replace(/ AS ignored .gset/g," AS ignored;");
+  }
+  archive=localize(archive).replace("df42d5a522a41874eff6a4234f8f7880",fingerprint);
+  await assert.rejects(db.exec(archive.replace(fingerprint,"0".repeat(32))));
+  await db.exec("ROLLBACK");
+  await assert.rejects(db.exec(archive.replace(binding.fence,"00000000-0000-4000-8000-999999999999")));
+  await db.exec("ROLLBACK");
+  await db.exec(archive);
+  assert.equal(await scalar(db,"SELECT count(*)::int FROM hc_fixture_archive_v1.slots"),4);
+  assert.equal(await scalar(db,"SELECT count(*)::int FROM hc_media_qual_archive_v1.objects"),4);
+  await assert.rejects(db.exec("UPDATE hc_fixture_archive_v1.runs SET phase='active'"));
+  await assert.rejects(db.exec("TRUNCATE hc_media_qual_archive_v1.objects"));
+  await db.exec(localize(await read("permit-review-only.sql")));
+  await db.exec(localize(cleanupSql));
+  assert.equal(await scalar(db,"SELECT count(*)::int FROM hc_fixture_private.runs"),0);
+  assert.equal(await scalar(db,"SELECT count(*)::int FROM hc_media_qual_private.permit"),0);
+  assert.equal(await scalar(db,"SELECT count(*)::int FROM hc_media_qual_archive_v1.objects"),4);
+
  } finally {await db.close();}
 });
 
@@ -228,7 +299,7 @@ test("partial fixture rollback refuses unexpected references and preserves unrel
    await db.query("INSERT INTO auth.users(id,email,raw_app_meta_data,email_confirmed_at,created_at) VALUES($1,$2,$3,now(),now())",[user,email,JSON.stringify({hc_fixture_run:binding.run,hc_fixture_fence:binding.fence,hc_fixture_role:role})]);
    await account("adopt",user,role,true);
   }
-  await db.query("INSERT INTO auth.sessions VALUES($1,$2)",[binding.session,binding.owner]);
+  await db.query("INSERT INTO auth.sessions(id,user_id) VALUES($1,$2)",[binding.session,binding.owner]);
   await db.query("SELECT set_config('test.uid',$1,false),set_config('test.jwt',$2,false)",
    [binding.owner,JSON.stringify({role:"authenticated",aal:"aal2",session_id:binding.session})]);
   const sig=await scalar(db,"SELECT hc_fixture_private.prepare($1)",[JSON.stringify(binding)]);
@@ -237,8 +308,27 @@ test("partial fixture rollback refuses unexpected references and preserves unrel
    "SELECT public.hc_private_fixture_control($1,$2,$3,$4,$5,$6,$7)",
    [action,binding.run,binding.fence,s?.slot??null,s?.id??null,s?.version??null,digest]);
   const s=(await control("manifest")).slots[0];
-  await db.query("INSERT INTO storage.objects(id,bucket_id,name,owner_id,version,metadata) VALUES($1,$2,$3,$4,'v1',$5)",
-   [id(50),s.bucket,s.path,binding.owner,JSON.stringify({mimetype:"image/jpeg",size:633})]);
+  await setupMfa(db);
+  const ticket=await mint(db,s.slot);
+  const insert=(owner,meta,t=ticket)=>db.query(
+   "INSERT INTO storage.objects(id,bucket_id,name,owner_id,version,metadata,user_metadata) VALUES($1,$2,$3,$4,'v1',$5,$6)",
+   [id(50),s.bucket,s.path,owner,JSON.stringify(meta),ticketMetadata(t)]);
+  // A rolled-back probe cannot consume the slot; an invalid durable insert fails.
+  await db.exec("BEGIN"); await insert(binding.owner,{}); await db.exec("ROLLBACK");
+  assert.equal((await control("manifest")).slots[0].state,"pending");
+  await assert.rejects(insert(binding.owner,{}));
+  await assert.rejects(insert(binding.peer,{mimetype:"image/jpeg",size:633}));
+  await db.exec("SELECT set_config('test.uid','',false),set_config('test.jwt','{}',false)");
+  await db.query("UPDATE auth.sessions SET aal='aal1' WHERE id=$1",[binding.session]);
+  await assert.rejects(insert(binding.owner,{mimetype:"image/jpeg",size:633}));
+  await db.query("UPDATE auth.sessions SET aal='aal2' WHERE id=$1",[binding.session]);
+  // Match the provider's elevated service role with no caller JWT.
+  await db.exec("SET ROLE service_role");
+  await assert.rejects(mint(db,1));
+  await insert(binding.owner,{mimetype:"image/jpeg",size:633});
+  await db.exec("RESET ROLE");
+  await db.query("SELECT set_config('test.uid',$1,false),set_config('test.jwt',$2,false)",
+   [binding.owner,JSON.stringify({role:"authenticated",aal:"aal2",session_id:binding.session})]);
   const uploaded=(await control("manifest")).slots[0];
   await control("hold");
   await assert.rejects(control("retire"));
@@ -271,7 +361,7 @@ test("materialization pins both SQL files and rejects altered bindings",async()=
   const request=join(temp,"request.json"), full=join(temp,"binding.json");
   await writeFile(request,JSON.stringify({run:binding.run,fence:binding.fence,revision:binding.revision,githubRun:binding.githubRun}));
   await writeFile(full,JSON.stringify(binding));
-  for(const [mode,file,coordinator] of [["install",null],["uninstall",request],["prepare",full],
+  for(const [mode,file,coordinator] of [["install",null],["uninstall",request],["archive",request],["prepare",full],
     ["reserve",request],["bind-provision",request,"456"],["bind-recovery",request,"457"]]) {
    const {stdout}=await run(process.execPath,[script,mode,...(file?[file]:[]),...(coordinator?[coordinator]:[])],{maxBuffer:1024*1024});
    assert.match(stdout,/COMMIT;\s*$/);
@@ -316,7 +406,7 @@ test("held cleanup can abort only under a fresh bound recovery and never qualifi
     [user,email,JSON.stringify({hc_fixture_run:binding.run,hc_fixture_fence:binding.fence,hc_fixture_role:role})]);
    await account("adopt",user,role,true);
   }
-  await db.query("INSERT INTO auth.sessions VALUES($1,$2)",[binding.session,binding.owner]);
+  await db.query("INSERT INTO auth.sessions(id,user_id) VALUES($1,$2)",[binding.session,binding.owner]);
   await db.query("SELECT set_config('test.uid',$1,false),set_config('test.jwt',$2,false)",
    [binding.owner,JSON.stringify({role:"authenticated",aal:"aal2",session_id:binding.session})]);
   const sig=await scalar(db,"SELECT hc_fixture_private.prepare($1)",[JSON.stringify(binding)]);
@@ -324,9 +414,11 @@ test("held cleanup can abort only under a fresh bound recovery and never qualifi
   const fixture=(action,s=null,digest=null)=>scalar(db,"SELECT public.hc_private_fixture_control($1,$2,$3,$4,$5,$6,$7)",
    [action,binding.run,binding.fence,s?.slot??null,s?.id??null,s?.version??null,digest]);
   const digest="d7b1230106239b464ccf7038d6b5a1142d9caaebbbc6b05db66fae80ee1c96e7";
+  await setupMfa(db);
   for(const s of (await fixture("manifest")).slots) {
-   await db.query("INSERT INTO storage.objects(id,bucket_id,name,owner_id,version,metadata) VALUES($1,$2,$3,$4,$5,$6)",
-    [id(100+s.slot),s.bucket,s.path,binding.owner,`v${s.slot}`,JSON.stringify({mimetype:"image/jpeg",size:633})]);
+   const ticket=await mint(db,s.slot);
+   await db.query("INSERT INTO storage.objects(id,bucket_id,name,owner_id,version,metadata,user_metadata) VALUES($1,$2,$3,$4,$5,$6,$7)",
+    [id(100+s.slot),s.bucket,s.path,binding.owner,`v${s.slot}`,JSON.stringify({mimetype:"image/jpeg",size:633}),ticketMetadata(ticket)]);
    await fixture("record",{...s,id:id(100+s.slot),version:`v${s.slot}`},digest);
   }
   await db.exec(localize(await readFile(new URL("../qualification-review-only.sql",dir),"utf8")));

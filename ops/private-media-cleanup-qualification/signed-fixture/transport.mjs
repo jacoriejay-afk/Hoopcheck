@@ -137,8 +137,15 @@ export function createSignedFixture(options) {
       requireProof(!start.error && start.data?.started === true);
       for (let index = 0; index < 4; index++) {
         const [, bucket, path] = expected[index];
+        const ticket = await user.rpc("hc_private_fixture_upload_ticket", {
+          p_run: b.run, p_fence: b.fence, p_slot: index + 1,
+        });
+        requireProof(!ticket.error && typeof ticket.data === "string" && /^[a-f0-9]{64}$/.test(ticket.data));
+        // The one-use, exact-path MAC is never logged. Storage carries it
+        // through user_metadata to the elevated final write.
         const uploaded = await user.storage.from(bucket).upload(path, bytes, {
           contentType: "image/jpeg", upsert: false, cacheControl: "0",
+          metadata: { hc_fixture_ticket: ticket.data },
         });
         requireProof(!uploaded.error);
         const s = (await manifest()).slots[index];
