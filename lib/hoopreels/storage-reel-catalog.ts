@@ -28,6 +28,9 @@ export async function readStorageReelManifest(client:Pick<SupabaseClient,"rpc">)
  return parseStorageReelManifest(r.data);
 }
 export async function issueStorageReelCatalog(client:Pick<SupabaseClient,"rpc"|"storage">,entries:StorageReelManifestEntry[],visible:ReadonlyMap<string,string>,viewer:string,origin:string){
+ // Once bounded delivery is armed, never issue reusable direct Storage URLs.
+ // The bounded catalog must be separately integrated before cutover.
+ if(process.env.HOOPREELS_BOUNDED_DELIVERY_ENABLED==="true")throw Error("Direct Storage Reel delivery held");
  const assets:StorageReelVideoSource[]=[],unavailablePostIds:string[]=[];
  if(!isReelId(viewer)||!["https://ucbdceaieyenljcwlhnj.supabase.co","https://oibsppyngtbfaitlxlvl.supabase.co"].includes(origin))throw Error("Storage Reel target unavailable");
  if(!entries.length)return {configured:true,assets,unavailablePostIds};
