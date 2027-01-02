@@ -16,7 +16,7 @@ BEGIN
  OR to_regprocedure('public.hc_private_fixture_begin(uuid,uuid,text)') IS NOT NULL
  OR to_regprocedure('public.hc_private_fixture_control(text,uuid,uuid,integer,uuid,text,text)') IS NOT NULL
  OR to_regprocedure('public.hc_private_fixture_upload_ok(text,text,text)') IS NOT NULL
- OR to_regprocedure('public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,uuid,text,boolean,jsonb)') IS NOT NULL
+ OR to_regprocedure('public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,text,uuid,text,boolean,jsonb)') IS NOT NULL
  THEN RAISE EXCEPTION 'Exact isolated, disabled media baseline required'; END IF;
 END $guard$;
 LOCK TABLE storage.objects IN SHARE ROW EXCLUSIVE MODE;
@@ -26,7 +26,7 @@ CREATE SCHEMA hc_fixture_private;
 REVOKE ALL ON SCHEMA hc_fixture_private FROM PUBLIC,anon,authenticated,service_role;
 CREATE TABLE hc_fixture_private.installation(
  singleton boolean PRIMARY KEY CHECK(singleton), original_gate text NOT NULL,
- signing_key bytea DEFAULT extensions.gen_random_bytes(32), installed_gate text, original_dm_gate text NOT NULL, installed_dm_gate text, insert_gate text, capture_trigger text, hooks jsonb, auth_trigger text, policies jsonb, functions jsonb, removed boolean NOT NULL DEFAULT false
+ signing_key bytea DEFAULT extensions.gen_random_bytes(32), installed_gate text, original_dm_gate text NOT NULL, installed_dm_gate text, insert_gate text, capture_trigger text, hooks jsonb, auth_trigger text, auth_token_trigger text, policies jsonb, functions jsonb, removed boolean NOT NULL DEFAULT false
 );
 CREATE TABLE hc_fixture_private.runs(
  run_id uuid PRIMARY KEY, fence uuid NOT NULL UNIQUE, owner_id uuid NOT NULL UNIQUE,
@@ -376,6 +376,23 @@ GRANT EXECUTE ON FUNCTION public.hc_private_fixture_begin(uuid,uuid,text) TO aut
 
 -- Only the existing protected service role may attest independently read bytes
 -- or reconcile provider absence. No caller can supply a path to delete.
+-- A held cleanup can be bypassed only by its exact, time-limited abort
+-- coordinator. Normal qualification never gets this permission.
+CREATE FUNCTION hc_fixture_private.cleanup_allowed(r hc_fixture_private.runs) RETURNS boolean
+LANGUAGE plpgsql VOLATILE SET search_path='' AS $f$
+DECLARE open_permit boolean; allowed boolean;
+BEGIN
+ IF to_regclass('hc_media_qual_private.permit') IS NULL THEN RETURN true; END IF;
+ EXECUTE 'SELECT EXISTS(SELECT FROM hc_media_qual_private.permit WHERE phase NOT IN (''retired'',''aborted''))'
+ INTO open_permit;
+ IF NOT open_permit THEN RETURN true; END IF;
+ EXECUTE 'SELECT EXISTS(SELECT FROM hc_media_qual_private.permit p JOIN hc_fixture_private.accounts a USING(run_id)
+  WHERE p.run_id=$1 AND p.fence=$2 AND p.owner_id=$3 AND p.revision=$4 AND p.github_run=$5
+   AND p.phase=''aborting'' AND p.abort_expires_at>clock_timestamp()
+   AND p.abort_coordinator=a.coordinator_run AND a.coordinator_mode=''recovery'' AND a.coordinator_started)'
+ INTO allowed USING r.run_id,r.fence,r.owner_id,r.revision,r.github_run;
+ RETURN coalesce(allowed,false);
+END $f$;
 CREATE FUNCTION public.hc_private_fixture_control(
  action text,p_run uuid,p_fence uuid,p_slot integer DEFAULT NULL,p_id uuid DEFAULT NULL,
  p_version text DEFAULT NULL,p_digest text DEFAULT NULL) RETURNS jsonb
@@ -391,10 +408,7 @@ BEGIN
    FROM hc_fixture_private.slots WHERE run_id=p_run;
   RETURN jsonb_build_object('phase',r.phase,'slots',j);
  ELSIF action='hold' THEN
-  IF to_regclass('hc_media_qual_private.permit') IS NOT NULL THEN
-   EXECUTE 'SELECT EXISTS(SELECT FROM hc_media_qual_private.permit WHERE phase<>''retired'')' INTO active;
-   IF active THEN RAISE EXCEPTION 'Cleanup permit must be retired first'; END IF;
-  END IF;
+  IF NOT hc_fixture_private.cleanup_allowed(r) THEN RAISE EXCEPTION 'Exact abort permit required'; END IF;
   IF r.phase='retired' THEN RETURN jsonb_build_object('phase','retired'); END IF;
   UPDATE hc_fixture_private.runs SET phase='rollback' WHERE run_id=p_run;
   RETURN jsonb_build_object('phase','rollback');
@@ -423,10 +437,7 @@ BEGIN
   END IF;
   RETURN jsonb_build_object('recorded',true);
  ELSIF action='intent' THEN
-  IF to_regclass('hc_media_qual_private.permit') IS NOT NULL THEN
-   EXECUTE 'SELECT EXISTS(SELECT FROM hc_media_qual_private.permit WHERE phase<>''retired'')' INTO active;
-   IF active THEN RAISE EXCEPTION 'Cleanup permit must be retired first'; END IF;
-  END IF;
+  IF NOT hc_fixture_private.cleanup_allowed(r) THEN RAISE EXCEPTION 'Exact abort permit required'; END IF;
   IF r.phase<>'rollback' OR s.state NOT IN ('uploaded','verified') OR NOT EXISTS(
    SELECT FROM storage.objects o WHERE o.id=p_id AND o.version=p_version AND o.bucket_id=s.bucket
     AND o.name=s.path AND o.owner_id=r.owner_id::text AND o.is_versioned IS FALSE
@@ -496,7 +507,7 @@ LANGUAGE plpgsql SET search_path='' AS $f$
 DECLARE b jsonb:=r.ids; active boolean; dp text; gp text;
 BEGIN
  IF to_regclass('hc_media_qual_private.permit') IS NOT NULL THEN
-  EXECUTE 'SELECT EXISTS(SELECT FROM hc_media_qual_private.permit WHERE phase<>''retired'')' INTO active;
+  EXECUTE 'SELECT EXISTS(SELECT FROM hc_media_qual_private.permit WHERE phase NOT IN (''retired'',''aborted''))' INTO active;
   IF active THEN RAISE EXCEPTION 'Cleanup permit must be retired first'; END IF;
  END IF;
  SELECT path INTO dp FROM hc_fixture_private.slots WHERE run_id=r.run_id AND slot=1;
@@ -528,6 +539,8 @@ CREATE TABLE hc_fixture_private.accounts(
  revision text NOT NULL, github_run text NOT NULL, opened_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  expires_at timestamptz NOT NULL DEFAULT clock_timestamp()+interval '20 minutes',
  owner_id uuid, peer_id uuid, owner_profile jsonb, peer_profile jsonb,
+ auth_session_ids uuid[] NOT NULL DEFAULT '{}', auth_factor_ids uuid[] NOT NULL DEFAULT '{}',
+ auth_refresh_ids bigint[] NOT NULL DEFAULT '{}',
  coordinator_run text, coordinator_mode text CHECK(coordinator_mode IN ('provision','recovery')),
  coordinator_started boolean NOT NULL DEFAULT false, coordinator_history jsonb NOT NULL DEFAULT '[]'::jsonb,
  state text NOT NULL CHECK(state IN ('reserved','retiring','retired'))
@@ -536,7 +549,7 @@ ALTER TABLE hc_fixture_private.accounts ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON hc_fixture_private.accounts FROM PUBLIC,anon,authenticated,service_role;
 -- Walk every inbound FK before Auth deletion. Only the reviewed GoTrue
 -- cascade edges are permitted. Lock each matching row before inspecting it.
-CREATE FUNCTION hc_fixture_private.assert_auth_tree(t regclass, row_data jsonb, depth integer DEFAULT 0)
+CREATE FUNCTION hc_fixture_private.assert_auth_tree(t regclass, row_data jsonb, expected_uid uuid, depth integer DEFAULT 0)
 RETURNS void LANGUAGE plpgsql VOLATILE SET search_path='' AS $f$
 DECLARE f record; predicate text; child jsonb; allowed boolean;
 BEGIN
@@ -560,11 +573,33 @@ BEGIN
   );
   FOR child IN EXECUTE format('SELECT to_jsonb(c) FROM %s c CROSS JOIN jsonb_populate_record(NULL::%s,$1) p WHERE %s FOR UPDATE OF c',
     f.conrelid::regclass,t,predicate) USING row_data LOOP
-   IF NOT coalesce(allowed,false) THEN RAISE EXCEPTION 'Unexpected synthetic Auth dependency'; END IF;
-   PERFORM hc_fixture_private.assert_auth_tree(f.conrelid::regclass,child,depth+1);
+   IF NOT coalesce(allowed,false) OR (child ? 'user_id' AND child->>'user_id' IS NOT NULL
+    AND child->>'user_id' IS DISTINCT FROM expected_uid::text)
+   THEN RAISE EXCEPTION 'Unexpected synthetic Auth dependency'; END IF;
+   PERFORM hc_fixture_private.assert_auth_tree(f.conrelid::regclass,child,expected_uid,depth+1);
   END LOOP;
  END LOOP;
 END $f$;
+-- Fence refresh-token writers before taking the retirement snapshot. GoTrue
+-- has nullable session_id and user_id without a user FK.
+CREATE FUNCTION hc_fixture_private.guard_refresh() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE a hc_fixture_private.accounts; j jsonb;
+BEGIN
+ PERFORM hc_fixture_private.lock_writer();
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ j:=to_jsonb(NEW);
+ FOR a IN SELECT * FROM hc_fixture_private.accounts WHERE state IN ('retiring','retired') LOOP
+  IF j->>'user_id' IN (a.owner_id::text,a.peer_id::text)
+   OR (j->>'session_id')::uuid=ANY(a.auth_session_ids)
+   OR EXISTS(SELECT FROM auth.refresh_tokens t WHERE t.token=j->>'parent'
+    AND (t.user_id IN (a.owner_id::text,a.peer_id::text) OR t.session_id=ANY(a.auth_session_ids)))
+  THEN RAISE EXCEPTION 'Synthetic refresh-token writes are retired'; END IF;
+ END LOOP;
+ RETURN NEW;
+END $f$;
+CREATE TRIGGER hc_fixture_refresh_guard BEFORE INSERT OR UPDATE OR DELETE ON auth.refresh_tokens
+ FOR EACH ROW EXECUTE FUNCTION hc_fixture_private.guard_refresh();
 CREATE FUNCTION hc_fixture_private.guard_auth_delete() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE a hc_fixture_private.accounts; expected_email text; expected_role text;
@@ -591,7 +626,7 @@ BEGIN
  OR EXISTS(SELECT FROM auth.mfa_factors WHERE user_id=OLD.id AND factor_type::text IS DISTINCT FROM 'totp')
  OR (SELECT count(*) FROM auth.sessions WHERE user_id=OLD.id)>1
  THEN RAISE EXCEPTION 'Unexpected synthetic Auth identity or factor'; END IF;
- PERFORM hc_fixture_private.assert_auth_tree('auth.users'::regclass,to_jsonb(OLD));
+ PERFORM hc_fixture_private.assert_auth_tree('auth.users'::regclass,to_jsonb(OLD),OLD.id);
  RETURN OLD;
 END $f$;
 CREATE TRIGGER hc_fixture_auth_delete BEFORE DELETE ON auth.users
@@ -603,7 +638,7 @@ CREATE FUNCTION hc_fixture_private.account_control(
  p_role text DEFAULT NULL,p_profile boolean DEFAULT false) RETURNS jsonb
 LANGUAGE plpgsql VOLATILE SET search_path='' AS $f$
 DECLARE a hc_fixture_private.accounts; u auth.users; found_id uuid; role_name text;
- expected_email text; snap jsonb; current_snap jsonb; target uuid; saved jsonb; n integer; open_permit boolean;
+ expected_email text; snap jsonb; current_snap jsonb; target uuid; saved jsonb; n integer; open_permit boolean; token_id bigint;
 BEGIN
  IF current_user<>'postgres' OR NOT hc_fixture_private.baseline() THEN RAISE EXCEPTION 'Protected Test operator required'; END IF;
  PERFORM hc_fixture_private.lock_run();
@@ -662,9 +697,42 @@ BEGIN
     AND raw_app_meta_data->>'hc_fixture_fence'=p_fence::text AND id IS DISTINCT FROM a.owner_id AND id IS DISTINCT FROM a.peer_id)
   THEN RAISE EXCEPTION 'Fixture and identity reconciliation required'; END IF;
   IF to_regclass('hc_media_qual_private.permit') IS NOT NULL THEN
-   EXECUTE 'SELECT EXISTS(SELECT FROM hc_media_qual_private.permit WHERE phase<>''retired'')' INTO open_permit;
+   EXECUTE 'SELECT EXISTS(SELECT FROM hc_media_qual_private.permit WHERE phase NOT IN (''retired'',''aborted''))' INTO open_permit;
    IF open_permit THEN RAISE EXCEPTION 'Cleanup permit must be retired'; END IF;
   END IF;
+  IF (a.owner_id IS NOT NULL AND NOT EXISTS(SELECT FROM auth.users WHERE id=a.owner_id
+    AND email='hc-private-media-'||p_run::text||'@example.test'
+    AND raw_app_meta_data->>'hc_fixture_run'=p_run::text AND raw_app_meta_data->>'hc_fixture_fence'=p_fence::text
+    AND raw_app_meta_data->>'hc_fixture_role'='owner'))
+   OR (a.peer_id IS NOT NULL AND NOT EXISTS(SELECT FROM auth.users WHERE id=a.peer_id
+    AND email='hc-private-media-peer-'||p_run::text||'@example.test'
+    AND raw_app_meta_data->>'hc_fixture_run'=p_run::text AND raw_app_meta_data->>'hc_fixture_fence'=p_fence::text
+    AND raw_app_meta_data->>'hc_fixture_role'='peer'))
+  THEN RAISE EXCEPTION 'Exact synthetic identities required for retirement'; END IF;
+  -- Snapshot descendants before GoTrue cascades. Refresh tokens can have a
+  -- null session_id and no user FK. Reject cross-account token chains.
+  UPDATE hc_fixture_private.accounts SET
+   auth_session_ids=coalesce((SELECT array_agg(id) FROM auth.sessions WHERE user_id IN (a.owner_id,a.peer_id)), '{}'),
+   auth_factor_ids=coalesce((SELECT array_agg(id) FROM auth.mfa_factors WHERE user_id IN (a.owner_id,a.peer_id)), '{}')
+   WHERE singleton RETURNING * INTO a;
+  IF EXISTS(SELECT FROM auth.refresh_tokens t LEFT JOIN auth.sessions s ON s.id=t.session_id
+   WHERE (t.user_id IN (a.owner_id::text,a.peer_id::text) OR t.session_id=ANY(a.auth_session_ids))
+    AND ((t.user_id IS NOT NULL AND t.user_id NOT IN (a.owner_id::text,a.peer_id::text))
+     OR (t.session_id IS NOT NULL AND (s.id IS NULL OR (t.user_id IS NOT NULL AND t.user_id<>s.user_id::text)))))
+   OR EXISTS(SELECT FROM auth.refresh_tokens parent JOIN auth.refresh_tokens child ON child.parent=parent.token
+    WHERE (parent.user_id IN (a.owner_id::text,a.peer_id::text) OR parent.session_id=ANY(a.auth_session_ids))
+     AND NOT coalesce(child.user_id IN (a.owner_id::text,a.peer_id::text)
+      AND (child.session_id IS NULL OR child.session_id=ANY(a.auth_session_ids)),false))
+  THEN RAISE EXCEPTION 'Unexpected synthetic refresh-token dependency'; END IF;
+  UPDATE hc_fixture_private.accounts SET auth_refresh_ids=coalesce((SELECT array_agg(id) FROM auth.refresh_tokens
+   WHERE user_id IN (a.owner_id::text,a.peer_id::text) OR session_id=ANY(a.auth_session_ids)), '{}')
+   WHERE singleton;
+  -- Delete only exact orphan tokens for these marked synthetic users. Refuse
+  -- inbound FKs; session-bound tokens are removed by the reviewed Auth cascade.
+  FOR token_id IN SELECT id FROM auth.refresh_tokens
+   WHERE user_id IN (a.owner_id::text,a.peer_id::text) AND session_id IS NULL FOR UPDATE LOOP
+   PERFORM hc_fixture_private.delete_exact('auth.refresh_tokens'::regclass,jsonb_build_object('id',token_id));
+  END LOOP;
   FOR target,saved IN SELECT a.owner_id,a.owner_profile UNION ALL SELECT a.peer_id,a.peer_profile LOOP
    IF target IS NULL THEN CONTINUE; END IF;
    SELECT to_jsonb(p) INTO current_snap FROM public.profiles p WHERE id=target;
@@ -681,7 +749,14 @@ BEGIN
    OR EXISTS(SELECT FROM public.profiles WHERE id IN (a.owner_id,a.peer_id))
    OR EXISTS(SELECT FROM auth.identities WHERE user_id IN (a.owner_id,a.peer_id))
    OR EXISTS(SELECT FROM auth.sessions WHERE user_id IN (a.owner_id,a.peer_id))
-   OR EXISTS(SELECT FROM auth.mfa_factors WHERE user_id IN (a.owner_id,a.peer_id))
+   OR EXISTS(SELECT FROM auth.mfa_factors WHERE user_id IN (a.owner_id,a.peer_id) OR id=ANY(a.auth_factor_ids))
+   OR EXISTS(SELECT FROM auth.sessions WHERE id=ANY(a.auth_session_ids))
+   OR EXISTS(SELECT FROM auth.refresh_tokens WHERE user_id IN (a.owner_id::text,a.peer_id::text)
+    OR session_id=ANY(a.auth_session_ids) OR id=ANY(a.auth_refresh_ids))
+   OR EXISTS(SELECT FROM auth.mfa_challenges WHERE factor_id=ANY(a.auth_factor_ids))
+   OR EXISTS(SELECT FROM auth.mfa_amr_claims WHERE session_id=ANY(a.auth_session_ids))
+   OR EXISTS(SELECT FROM auth.mfa_recovery_code_sets WHERE user_id IN (a.owner_id,a.peer_id)
+    OR mfa_factor_id=ANY(a.auth_factor_ids))
   THEN RAISE EXCEPTION 'Independent Auth absence required'; END IF;
   UPDATE hc_fixture_private.accounts SET state='retired' WHERE singleton;
   RETURN jsonb_build_object('retired',true);
@@ -713,14 +788,15 @@ END $f$;
 -- Existing protected service-role access only. The exact operator-bound workflow
 -- may claim once. No caller supplies SQL, a path or an arbitrary account ID.
 CREATE FUNCTION public.hc_private_fixture_operator(
- action text,p_run uuid,p_fence uuid,p_revision text,p_github text,p_coordinator text,
+ action text,p_run uuid,p_fence uuid,p_revision text,p_github text,p_coordinator text,p_mode text,
  p_uid uuid DEFAULT NULL,p_role text DEFAULT NULL,p_profile boolean DEFAULT false,p_binding jsonb DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
 DECLARE a hc_fixture_private.accounts; result jsonb; complete boolean:=false; sig text;
 BEGIN
  PERFORM hc_fixture_private.lock_run();
  SELECT * INTO STRICT a FROM hc_fixture_private.accounts WHERE run_id=p_run AND fence=p_fence
-  AND revision=p_revision AND github_run=p_github AND coordinator_run=p_coordinator FOR UPDATE;
+  AND revision=p_revision AND github_run=p_github AND coordinator_run=p_coordinator
+  AND coordinator_mode=p_mode AND p_mode IN ('provision','recovery') FOR UPDATE;
  IF NOT hc_fixture_private.baseline() THEN RAISE EXCEPTION 'Disabled media baseline required'; END IF;
  IF action='start' THEN
   IF a.coordinator_started OR a.state='retired' THEN RAISE EXCEPTION 'Coordinator already claimed'; END IF;
@@ -733,13 +809,13 @@ BEGIN
   result:=hc_fixture_private.account_control(action,p_run,p_fence,p_revision,p_github,p_uid,p_role,p_profile);
   IF action='finish' THEN
    IF (SELECT count(*) FROM pg_proc p CROSS JOIN hc_fixture_private.installation i
-    WHERE p.oid='public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,uuid,text,boolean,jsonb)'::regprocedure
+    WHERE p.oid='public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,text,uuid,text,boolean,jsonb)'::regprocedure
     AND (md5(pg_get_functiondef(p.oid))||':'||coalesce(p.proacl::text,'')||':'||p.proowner::text)
      =i.functions->>p.oid::text)<>1 THEN RAISE EXCEPTION 'Coordinator drift'; END IF;
-   REVOKE EXECUTE ON FUNCTION public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,uuid,text,boolean,jsonb) FROM service_role;
+   REVOKE EXECUTE ON FUNCTION public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,text,uuid,text,boolean,jsonb) FROM service_role;
    UPDATE hc_fixture_private.installation i SET functions=jsonb_set(i.functions,ARRAY[p.oid::text],
     to_jsonb(md5(pg_get_functiondef(p.oid))||':'||coalesce(p.proacl::text,'')||':'||p.proowner::text))
-    FROM pg_proc p WHERE p.oid='public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,uuid,text,boolean,jsonb)'::regprocedure;
+    FROM pg_proc p WHERE p.oid='public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,text,uuid,text,boolean,jsonb)'::regprocedure;
   END IF;
   RETURN result;
  ELSIF action='prepare' AND a.coordinator_mode='provision' THEN
@@ -748,6 +824,25 @@ BEGIN
   THEN RAISE EXCEPTION 'Exact coordinator binding required'; END IF;
   sig:=hc_fixture_private.prepare(p_binding);
   RETURN jsonb_build_object('signature',sig);
+ ELSIF action='cleanup-state' AND a.coordinator_mode='recovery' THEN
+  IF to_regclass('hc_media_qual_private.permit') IS NULL THEN
+   RETURN jsonb_build_object('held',false,'aborting',false);
+  END IF;
+  EXECUTE 'SELECT jsonb_build_object(''held'',EXISTS(SELECT FROM hc_media_qual_private.permit
+    WHERE phase NOT IN (''retired'',''aborted'') AND NOT (run_id=$1 AND fence=$2 AND owner_id=$3
+     AND revision=$4 AND github_run=$5 AND phase=''aborting'' AND abort_coordinator=$6
+     AND abort_expires_at>clock_timestamp())),
+   ''aborting'',EXISTS(SELECT FROM hc_media_qual_private.permit WHERE run_id=$1 AND fence=$2 AND owner_id=$3
+    AND revision=$4 AND github_run=$5 AND phase=''aborting'' AND abort_coordinator=$6
+    AND abort_expires_at>clock_timestamp()))'
+   INTO result USING p_run,p_fence,a.owner_id,p_revision,p_github,p_coordinator;
+  RETURN result;
+ ELSIF action='abort-finish' AND a.coordinator_mode='recovery' THEN
+  IF to_regprocedure('hc_media_qual_private.abort_finish(uuid,uuid,text,text,text)') IS NULL
+  THEN RAISE EXCEPTION 'Protected abort procedure required'; END IF;
+  EXECUTE 'SELECT hc_media_qual_private.abort_finish($1,$2,$3,$4,$5)'
+   INTO complete USING p_run,p_fence,p_revision,p_github,p_coordinator;
+  RETURN jsonb_build_object('aborted',complete);
  ELSIF action='binding' AND a.coordinator_mode='recovery' THEN
   SELECT ids INTO result FROM hc_fixture_private.runs WHERE run_id=p_run AND fence=p_fence
    AND revision=p_revision AND github_run=p_github;
@@ -765,9 +860,9 @@ BEGIN
  END IF;
  RAISE EXCEPTION 'Unsupported protected coordinator action';
 END $f$;
-REVOKE ALL ON FUNCTION public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,uuid,text,boolean,jsonb)
+REVOKE ALL ON FUNCTION public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,text,uuid,text,boolean,jsonb)
  FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,uuid,text,boolean,jsonb) TO service_role;
+GRANT EXECUTE ON FUNCTION public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,text,uuid,text,boolean,jsonb) TO service_role;
 
 CREATE FUNCTION hc_fixture_private.policy_state() RETURNS jsonb
 LANGUAGE sql STABLE SET search_path='' AS $f$
@@ -780,6 +875,7 @@ $f$;
 REVOKE ALL ON ALL FUNCTIONS IN SCHEMA hc_fixture_private FROM PUBLIC,anon,authenticated,service_role;
 UPDATE hc_fixture_private.installation SET
  auth_trigger=(SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgrelid='auth.users'::regclass AND tgname='hc_fixture_auth_delete'),
+ auth_token_trigger=(SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgrelid='auth.refresh_tokens'::regclass AND tgname='hc_fixture_refresh_guard'),
  policies=hc_fixture_private.policy_state(),
  insert_gate=(SELECT pg_get_expr(polwithcheck,polrelid) FROM pg_policy
   WHERE polrelid='storage.objects'::regclass AND polname='hc_fixture_exact_insert'),
@@ -794,7 +890,7 @@ UPDATE hc_fixture_private.installation SET
   'public.hc_private_fixture_begin(uuid,uuid,text)'::regprocedure,
   'public.hc_private_fixture_control(text,uuid,uuid,integer,uuid,text,text)'::regprocedure,
   'public.hc_private_fixture_upload_ok(text,text,text)'::regprocedure,
-  'public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,uuid,text,boolean,jsonb)'::regprocedure,
+  'public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,text,uuid,text,boolean,jsonb)'::regprocedure,
   'hc_fixture_private.capture_upload()'::regprocedure, 'hc_fixture_private.guard_context()'::regprocedure)
 );
 ROLLBACK;

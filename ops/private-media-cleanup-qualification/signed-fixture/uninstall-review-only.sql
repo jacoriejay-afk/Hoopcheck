@@ -13,7 +13,7 @@ END $guard$;
 LOCK TABLE storage.objects IN SHARE ROW EXCLUSIVE MODE;
 SELECT hc_fixture_private.lock_run();
 DO $restore$
-DECLARE i hc_fixture_private.installation; x record; p pg_proc; gate text; dm text; ins text; trig text; hooks_now jsonb; open_permit boolean; auth_trigger text;
+DECLARE i hc_fixture_private.installation; x record; p pg_proc; gate text; dm text; ins text; trig text; hooks_now jsonb; open_permit boolean; auth_trigger text; auth_token_trigger text;
 BEGIN
  SELECT * INTO STRICT i FROM hc_fixture_private.installation WHERE singleton FOR UPDATE;
  IF i.removed OR EXISTS(SELECT FROM hc_fixture_private.runs WHERE phase<>'retired')
@@ -25,16 +25,19 @@ BEGIN
  THEN RAISE EXCEPTION 'Synthetic account retirement required'; END IF;
  SELECT pg_get_triggerdef(oid) INTO auth_trigger FROM pg_trigger WHERE tgrelid='auth.users'::regclass
   AND tgname='hc_fixture_auth_delete' AND tgenabled IN ('O','A') AND NOT tgisinternal;
- IF auth_trigger IS DISTINCT FROM i.auth_trigger THEN RAISE EXCEPTION 'Auth guard drift'; END IF;
+ SELECT pg_get_triggerdef(oid) INTO auth_token_trigger FROM pg_trigger WHERE tgrelid='auth.refresh_tokens'::regclass
+  AND tgname='hc_fixture_refresh_guard' AND tgenabled IN ('O','A') AND NOT tgisinternal;
+ IF auth_trigger IS DISTINCT FROM i.auth_trigger OR auth_token_trigger IS DISTINCT FROM i.auth_token_trigger
+ THEN RAISE EXCEPTION 'Auth guard drift'; END IF;
  IF has_function_privilege('service_role',
-  'public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,uuid,text,boolean,jsonb)','EXECUTE')
+  'public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,text,uuid,text,boolean,jsonb)','EXECUTE')
  THEN RAISE EXCEPTION 'Coordinator execution must be revoked'; END IF;
  IF NOT hc_fixture_private.baseline() OR EXISTS(SELECT FROM storage.objects o
   JOIN hc_fixture_private.runs r ON o.owner_id IN (r.owner_id::text,r.peer_id::text)
   WHERE o.bucket_id IN ('hoop-dm-media','hoopchat-group-private'))
  THEN RAISE EXCEPTION 'Disabled media and empty fixture required'; END IF;
  IF to_regclass('hc_media_qual_private.permit') IS NOT NULL THEN
-  EXECUTE 'SELECT EXISTS(SELECT FROM hc_media_qual_private.permit WHERE phase<>''retired'')' INTO open_permit;
+  EXECUTE 'SELECT EXISTS(SELECT FROM hc_media_qual_private.permit WHERE phase NOT IN (''retired'',''aborted''))' INTO open_permit;
   IF open_permit THEN RAISE EXCEPTION 'Cleanup permit must be retired'; END IF;
  END IF;
  IF to_regprocedure('public.hc_private_media_qual_control(text,uuid,uuid,text,text,text,text,uuid,text)') IS NOT NULL
@@ -65,6 +68,7 @@ BEGIN
  EXECUTE format('ALTER POLICY private_group_media_upload_gate ON storage.objects WITH CHECK (%s)',i.original_gate);
 END $restore$;
 DROP TRIGGER hc_fixture_auth_delete ON auth.users;
+DROP TRIGGER hc_fixture_refresh_guard ON auth.refresh_tokens;
 DROP TRIGGER hc_fixture_dm_conversation ON hoop_dm_private.conversations;
 DROP TRIGGER hc_fixture_dm_message ON hoop_dm_private.messages;
 DROP TRIGGER hc_fixture_dm_attachment ON hoop_dm_private.message_attachments;
@@ -74,7 +78,7 @@ DROP TRIGGER hc_fixture_group_message ON hoopcheck_private_group.messages;
 DROP TRIGGER hc_fixture_group_media ON hoopcheck_private_group.media;
 DROP POLICY hc_fixture_exact_insert ON storage.objects;
 DROP TRIGGER hc_fixture_capture ON storage.objects;
-DROP FUNCTION public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,uuid,text,boolean,jsonb);
+DROP FUNCTION public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,text,uuid,text,boolean,jsonb);
 DROP FUNCTION public.hc_private_fixture_begin(uuid,uuid,text);
 DROP FUNCTION public.hc_private_fixture_control(text,uuid,uuid,integer,uuid,text,text);
 DROP FUNCTION public.hc_private_fixture_upload_ok(text,text,text);

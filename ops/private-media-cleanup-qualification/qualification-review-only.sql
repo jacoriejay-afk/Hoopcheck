@@ -32,7 +32,8 @@ CREATE TABLE hc_media_qual_private.permit (
  exclusive_confirmed boolean NOT NULL CHECK(exclusive_confirmed),
  frozen_at timestamptz NOT NULL DEFAULT clock_timestamp(), freeze_xid bigint NOT NULL DEFAULT txid_current(),
  drain_evidence text, drain_confirmed_at timestamptz,
- phase text NOT NULL CHECK(phase IN ('prepared','ready','active','verified','held','retired')),
+ phase text NOT NULL CHECK(phase IN ('prepared','ready','active','verified','held','aborting','aborted','retired')),
+ abort_coordinator text, abort_drain text, abort_expires_at timestamptz,
  UNIQUE(owner_id)
 );
 CREATE TABLE hc_media_qual_private.objects (
@@ -43,7 +44,7 @@ CREATE TABLE hc_media_qual_private.objects (
  fixture_kind text NOT NULL CHECK(fixture_kind IN ('attached','orphan')),
  PRIMARY KEY(run_id,bucket,path), UNIQUE(run_id,bucket,id,version)
 );
-CREATE UNIQUE INDEX hc_media_qual_one_open ON hc_media_qual_private.permit ((true)) WHERE phase<>'retired';
+CREATE UNIQUE INDEX hc_media_qual_one_open ON hc_media_qual_private.permit ((true)) WHERE phase NOT IN ('retired','aborted');
 ALTER TABLE hc_media_qual_private.permit ENABLE ROW LEVEL SECURITY;
 ALTER TABLE hc_media_qual_private.objects ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON ALL TABLES IN SCHEMA hc_media_qual_private FROM PUBLIC,anon,authenticated,service_role;
@@ -127,6 +128,7 @@ BEGIN
   IF NEW.phase<>'prepared' OR NEW.expires_at<=clock_timestamp()
    OR NEW.expires_at>clock_timestamp()+interval '15 minutes'
    OR NEW.drain_evidence IS NOT NULL OR NEW.drain_confirmed_at IS NOT NULL
+   OR NEW.abort_coordinator IS NOT NULL OR NEW.abort_drain IS NOT NULL OR NEW.abort_expires_at IS NOT NULL
    OR NOT EXISTS(SELECT FROM auth.users WHERE id=NEW.owner_id
     AND email='hc-private-media-'||NEW.run_id::text||'@example.test')
   THEN RAISE EXCEPTION 'Synthetic permit unavailable'; END IF;
@@ -136,7 +138,19 @@ BEGIN
    IS DISTINCT FROM
    (OLD.run_id,OLD.fence,OLD.owner_id,OLD.revision,OLD.github_run,OLD.expires_at,OLD.exclusive_confirmed,OLD.frozen_at,OLD.freeze_xid)
   THEN RAISE EXCEPTION 'Qualification binding changed'; END IF;
-  IF OLD.phase='prepared' AND NEW.phase='ready' THEN
+  IF (OLD.phase='held' OR (OLD.phase='aborting' AND OLD.abort_expires_at<=clock_timestamp()))
+   AND NEW.phase='aborting' THEN
+   IF NEW.abort_coordinator IS NULL OR NEW.abort_coordinator !~ '^[1-9][0-9]{0,19}$'
+    OR NEW.abort_coordinator IS NOT DISTINCT FROM OLD.abort_coordinator
+    OR NEW.abort_drain IS NULL OR NEW.abort_drain !~ '^[a-f0-9]{64}$'
+    OR NEW.abort_expires_at IS NULL OR NEW.abort_expires_at<=clock_timestamp()
+    OR NEW.abort_expires_at>clock_timestamp()+interval '10 minutes'
+    OR (NEW.drain_evidence,NEW.drain_confirmed_at) IS DISTINCT FROM (OLD.drain_evidence,OLD.drain_confirmed_at)
+   THEN RAISE EXCEPTION 'Exact protected abort evidence required'; END IF;
+  ELSIF OLD.phase='prepared' AND NEW.phase='ready' THEN
+   IF (NEW.abort_coordinator,NEW.abort_drain,NEW.abort_expires_at)
+    IS DISTINCT FROM (OLD.abort_coordinator,OLD.abort_drain,OLD.abort_expires_at)
+   THEN RAISE EXCEPTION 'Abort binding changed'; END IF;
    -- Only the protected database operator can update this private row.
    -- The evidence must attest provider writer drain after the freeze committed.
    IF OLD.freeze_xid=txid_current() OR OLD.expires_at<=clock_timestamp()
@@ -145,10 +159,12 @@ BEGIN
    THEN RAISE EXCEPTION 'Post-freeze writer drain evidence required'; END IF;
    NEW.drain_confirmed_at:=clock_timestamp();
   ELSE
-   IF (NEW.drain_evidence,NEW.drain_confirmed_at) IS DISTINCT FROM (OLD.drain_evidence,OLD.drain_confirmed_at)
+   IF (NEW.drain_evidence,NEW.drain_confirmed_at,NEW.abort_coordinator,NEW.abort_drain,NEW.abort_expires_at)
+    IS DISTINCT FROM (OLD.drain_evidence,OLD.drain_confirmed_at,OLD.abort_coordinator,OLD.abort_drain,OLD.abort_expires_at)
     OR NOT ((OLD.phase='ready' AND NEW.phase='active')
      OR (OLD.phase='active' AND NEW.phase='verified')
      OR (OLD.phase='verified' AND NEW.phase='retired')
+     OR (OLD.phase='aborting' AND NEW.phase='aborted' AND OLD.abort_expires_at>clock_timestamp())
      OR (OLD.phase IN ('prepared','ready','active','verified') AND NEW.phase='held'))
    THEN RAISE EXCEPTION 'Invalid qualification transition'; END IF;
   END IF;
@@ -169,7 +185,7 @@ BEGIN
  IF current_setting('transaction_isolation')<>'read committed' THEN
   RAISE EXCEPTION 'Unsupported qualification isolation'; END IF;
  PERFORM pg_advisory_xact_lock_shared(781240,91);
- FOR p IN SELECT * FROM hc_media_qual_private.permit WHERE phase<>'retired' LOOP
+ FOR p IN SELECT * FROM hc_media_qual_private.permit WHERE phase NOT IN ('retired','aborted') LOOP
   IF (old_j IS NOT NULL AND hc_media_qual_private.belongs(old_j->>'bucket_id',old_j->>'name',old_j->>'owner_id',p.owner_id))
   OR (new_j IS NOT NULL AND hc_media_qual_private.belongs(new_j->>'bucket_id',new_j->>'name',new_j->>'owner_id',p.owner_id)) THEN
    IF TG_OP='DELETE' AND p.phase='active' AND p.expires_at>clock_timestamp()
@@ -178,6 +194,22 @@ BEGIN
      WHERE run_id=p.run_id AND bucket=old_j->>'bucket_id' AND path=old_j->>'name'
       AND id::text=old_j->>'id' AND version=old_j->>'version' AND state='deleting';
     IF FOUND THEN RETURN NULL; END IF;
+   END IF;
+   IF TG_OP='DELETE' AND p.phase='aborting' AND p.abort_expires_at>clock_timestamp()
+    AND old_j->>'owner_id'=p.owner_id::text AND old_j->>'is_versioned'='false'
+    AND old_j->>'archived_at' IS NULL AND old_j->>'is_delete_marker'='false'
+    AND to_regclass('hc_fixture_private.slots') IS NOT NULL THEN
+    -- Only the fixture's durable, exact-version deletion intent can pass.
+    DECLARE ok boolean;
+    BEGIN
+     EXECUTE 'SELECT EXISTS(SELECT FROM hc_fixture_private.slots s JOIN hc_fixture_private.runs r USING(run_id)
+      WHERE r.run_id=$1 AND r.fence=$2 AND r.owner_id=$3 AND r.revision=$4 AND r.github_run=$5
+       AND r.phase=''rollback'' AND s.state=''deleting'' AND s.bucket=$6 AND s.path=$7
+       AND s.object_id=$8 AND s.version=$9)'
+      INTO ok USING p.run_id,p.fence,p.owner_id,p.revision,p.github_run,
+       old_j->>'bucket_id',old_j->>'name',(old_j->>'id')::uuid,old_j->>'version';
+     IF ok THEN RETURN NULL; END IF;
+    END;
    END IF;
    RAISE EXCEPTION 'Synthetic media writes are frozen';
   END IF;
@@ -195,7 +227,7 @@ BEGIN
  IF current_setting('transaction_isolation')<>'read committed' THEN
   RAISE EXCEPTION 'Unsupported qualification isolation'; END IF;
  PERFORM pg_advisory_xact_lock_shared(781240,91);
- FOR p IN SELECT * FROM hc_media_qual_private.permit WHERE phase<>'retired' LOOP
+ FOR p IN SELECT * FROM hc_media_qual_private.permit WHERE phase NOT IN ('retired','aborted') LOOP
   IF p.owner_id::text IN (a->>'sender_id',a->>'owner_id',b->>'sender_id',b->>'owner_id')
    OR hc_media_qual_private.belongs('hoop-dm-media',a->>'storage_path',NULL,p.owner_id)
    OR hc_media_qual_private.belongs('hoop-dm-media',b->>'storage_path',NULL,p.owner_id)
@@ -222,7 +254,7 @@ BEGIN
  IF current_setting('transaction_isolation')<>'read committed' THEN
   RAISE EXCEPTION 'Unsupported qualification isolation'; END IF;
  PERFORM pg_advisory_xact_lock_shared(781240,91);
- FOR p IN SELECT * FROM hc_media_qual_private.permit WHERE phase<>'retired' LOOP
+ FOR p IN SELECT * FROM hc_media_qual_private.permit WHERE phase NOT IN ('retired','aborted') LOOP
   u:=p.owner_id::text;
   IF (TG_TABLE_SCHEMA='hoop_dm_private' AND (
     u IN (a->>'participant_a_id',a->>'participant_b_id',b->>'participant_a_id',b->>'participant_b_id',a->>'sender_id',b->>'sender_id')
@@ -267,6 +299,40 @@ LANGUAGE sql STABLE SET search_path='' AS $f$
  OR (t.tgtype=31 AND t.tgrelid='hc_media_qual_private.permit'::regclass AND t.tgname='permit_guard'
    AND t.tgfoid='hc_media_qual_private.guard_permit()'::regprocedure))
 $f$;
+-- Operator-only abort closure. It never changes a qualification receipt to
+-- verified and cannot produce the normal retired/qualified outcome.
+CREATE FUNCTION hc_media_qual_private.abort_finish(
+ p_run uuid,p_fence uuid,p_revision text,p_github text,p_coordinator text)
+RETURNS boolean LANGUAGE plpgsql VOLATILE SET search_path='' AS $f$
+DECLARE p hc_media_qual_private.permit; ok boolean;
+BEGIN
+ IF current_user<>'postgres' THEN RAISE EXCEPTION 'Protected operator required'; END IF;
+ PERFORM set_config('lock_timeout','2s',true);
+ PERFORM hc_media_qual_private.lock_exclusive();
+ SELECT * INTO STRICT p FROM hc_media_qual_private.permit WHERE run_id=p_run AND fence=p_fence
+  AND revision=p_revision AND github_run=p_github FOR UPDATE;
+ IF p.phase<>'aborting' OR p.abort_coordinator IS DISTINCT FROM p_coordinator
+  OR p.abort_expires_at<=clock_timestamp() OR NOT hc_media_qual_private.hooks_ok()
+  OR has_function_privilege('service_role','public.hc_private_media_qual_control(text,uuid,uuid,text,text,text,text,uuid,text)','EXECUTE')
+  OR to_regclass('hc_fixture_private.slots') IS NULL
+ THEN RAISE EXCEPTION 'Exact guarded abort required'; END IF;
+ EXECUTE 'SELECT EXISTS(SELECT FROM hc_fixture_private.runs r JOIN hc_fixture_private.accounts a ON a.run_id=r.run_id AND a.fence=r.fence
+   AND a.revision=r.revision AND a.github_run=r.github_run AND a.owner_id=r.owner_id
+  WHERE r.run_id=$1 AND r.fence=$2 AND r.revision=$3 AND r.github_run=$4 AND r.owner_id=$5
+   AND r.phase=''rollback'' AND a.coordinator_run=$6 AND a.coordinator_mode=''recovery'' AND a.coordinator_started)'
+  INTO ok USING p_run,p_fence,p_revision,p_github,p.owner_id,p_coordinator;
+ IF NOT ok THEN RAISE EXCEPTION 'Bound recovery coordinator required'; END IF;
+ EXECUTE 'SELECT NOT EXISTS(SELECT FROM hc_fixture_private.slots WHERE run_id=$1 AND state NOT IN (''pending'',''absent''))
+  AND NOT EXISTS(SELECT FROM hc_media_qual_private.objects o LEFT JOIN hc_fixture_private.slots s
+   ON s.run_id=o.run_id AND s.bucket=o.bucket AND s.path=o.path AND s.object_id=o.id AND s.version=o.version
+   WHERE o.run_id=$1 AND (s.slot IS NULL OR s.state<>''absent''))'
+  INTO ok USING p_run;
+ IF NOT ok OR EXISTS(SELECT FROM storage.objects s WHERE s.bucket_id IN ('hoop-dm-media','hoopchat-group-private')
+  AND hc_media_qual_private.belongs(s.bucket_id,s.name,s.owner_id,p.owner_id))
+ THEN RAISE EXCEPTION 'Independent abort absence receipts required'; END IF;
+ UPDATE hc_media_qual_private.permit SET phase='aborted' WHERE run_id=p_run;
+ RETURN true;
+END $f$;
 CREATE FUNCTION public.hc_private_media_qual_control(
  p_action text,p_run uuid,p_fence uuid,p_revision text,p_github_run text,
  p_bucket text DEFAULT NULL,p_path text DEFAULT NULL,p_id uuid DEFAULT NULL,p_version text DEFAULT NULL)
