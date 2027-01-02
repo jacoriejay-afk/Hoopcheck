@@ -7,13 +7,14 @@ import { test } from 'node:test';
 const native = readFileSync(new URL('../apps/mobile/components/TabBar.tsx', import.meta.url), 'utf8');
 const web = readFileSync(new URL('../components/PageTransition.tsx', import.meta.url), 'utf8');
 const selectBody = native.match(/function navigateDock\(target:string, action:\(\)=>void\) \{([\s\S]*?)\n  \}/)?.[1];
+const clockBody = native.match(/function dockNavigationTime\(\) \{([\s\S]*?)\n\}/)?.[1];
 const transitionBody = web.match(/useEffect\(\(\) => \{([\s\S]*?)\n  \}, \[pathname\]\);/)?.[1];
-assert.ok(selectBody && transitionBody, 'Component callback source must be present');
+assert.ok(selectBody && clockBody && transitionBody, 'Component callback source must be present');
 function nativeFixture(withPerformance = true) {
   let now = 1000, fail = false;
   const calls = [], taps = [], pending = { current: null };
   const context = { path: '/dashboard', pendingDockNavigation:pending, ...(withPerformance ? { performance: { now: () => now } } : {}), Date: { now: () => now }, haptic: x => taps.push(x), router: { navigate(route) { if (fail) throw Error('navigation failed'); calls.push(route); } } };
-  const navigate = vm.runInNewContext(`(target, action) => {${selectBody}}`, context);
+  const navigate = vm.runInNewContext(`(() => { function dockNavigationTime() {${clockBody}}; return (target, action) => {${selectBody}}; })()`, context);
   const select = route => {
     if (route === context.path) return;
     navigate(route, () => context.router.navigate(route));

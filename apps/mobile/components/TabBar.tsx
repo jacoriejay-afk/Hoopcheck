@@ -39,6 +39,9 @@ import { useMainDockPreference } from "../src/native/use-main-dock-preference";
 type DockIconName=ComponentProps<typeof Ionicons>["name"];
 
 const settleEase="ease-out" as const;
+function dockNavigationTime() {
+  return typeof performance!=="undefined"&&typeof performance.now==="function"?performance.now():Date.now();
+}
 function DockGlyph({ icon, active, current, reduced, quiet, ink }: {
   icon: DockIconName; active: DockIconName; current: boolean; reduced: boolean; quiet: string; ink: string;
 }) {
@@ -98,7 +101,7 @@ export const TabBar=memo(function TabBar(){
   const pendingDockNavigation = useRef<{path:string;target:string;time:number}|null>(null);
   useLayoutEffect(()=>{pendingDockNavigation.current=null;},[path]);
   function navigateDock(target:string, action:()=>void) {
-    const now=typeof performance!=="undefined"&&typeof performance.now==="function"?performance.now():Date.now();
+    const now=dockNavigationTime();
     const pending=pendingDockNavigation.current;
     if(pending?.path===path&&pending.target===target&&now>=pending.time&&now-pending.time<750)return;
     pendingDockNavigation.current={path,target,time:now};
