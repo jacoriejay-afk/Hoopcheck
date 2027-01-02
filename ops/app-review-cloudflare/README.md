@@ -1,8 +1,10 @@
 # Cloudflare App Review source candidate
 
 This port preserves the eight-route contract from the reviewed Vercel source.
-The Vercel candidate and native planner remain available unchanged. The
-Cloudflare candidate is unreviewed and has no approved Worker or native pin.
+The Vercel candidate remains available unchanged. The Cloudflare source at
+`f3367f3f456281ee7ee3056baa41ff1f00db0641` received an independent source
+review. The Worker account identity is bound below that reviewed source.
+Deployment and native authorization remain disabled.
 
 ## Source layout
 

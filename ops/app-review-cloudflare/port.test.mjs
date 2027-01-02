@@ -10,6 +10,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { cloudflareContext, cloudflareAdmission, materializeCloudflare, validWorkerIdentity } from "./materialize.mjs";
 import { planCloudflareNativeOverlay } from "./native-overlay.mjs";
 import { verifyCloudflareManifest } from "./native-contract.mjs";
+import { approvedWorker } from "./approved-worker.mjs";
 import { gatewayContractSha256, gatewayRoutePaths } from "../app-review-public-gateway/contract.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -109,7 +110,8 @@ test("source artifact preserves eight routes and has no deploy authorization", (
   try {
     const out = resolve(tmp,"source");
     const m = materializeCloudflare(root,out,revision);
-    assert.equal(m.workerIdentity,null);
+  assert.deepEqual(m.workerIdentity,approvedWorker);
+  assert.equal(validWorkerIdentity(m.workerIdentity),true);
     assert.equal(m.deploymentAuthorized,false);
     assert.deepEqual(m.routes,gatewayRoutePaths);
     for (const [path,digest] of Object.entries(m.files))
