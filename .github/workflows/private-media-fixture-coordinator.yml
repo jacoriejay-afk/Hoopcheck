@@ -1,0 +1,88 @@
+name: Protected private media fixture coordinator
+on:
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Protected synthetic fixture operation
+        required: true
+        type: choice
+        default: hold
+        options: [hold, synthetic-four]
+      mode:
+        description: Separately approved operation
+        required: true
+        type: choice
+        default: provision
+        options: [provision, recovery]
+      run_id:
+        description: Exact reserved fixture UUID
+        required: true
+        type: string
+      fence:
+        description: Exact reserved fence UUID
+        required: true
+        type: string
+      qualification_run:
+        description: First-attempt protected cleanup workflow run ID
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: hoopcheck-test-private-media-fixture-coordinator
+  cancel-in-progress: false
+jobs:
+  coordinate:
+    if: >-
+      github.repository == 'jacoriejay-afk/Hoopcheck' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
+      inputs.scope == 'synthetic-four'
+    environment: hoopcheck-privacy-isolated
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require protected review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/environments/hoopcheck-privacy-isolated" |
+            jq -e 'any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length > 0))' >/dev/null
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install pinned dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix ops/private-media-cleanup-qualification/provider
+      - name: Coordinate exact synthetic fixture
+        env:
+          HC_MODE: ${{ inputs.mode }}
+          HC_RUN_ID: ${{ inputs.run_id }}
+          HC_FENCE: ${{ inputs.fence }}
+          HC_QUAL_GITHUB_RUN: ${{ inputs.qualification_run }}
+          HC_EXISTING_TEST_SERVICE_ROLE_KEY: ${{ secrets.ACCOUNT_EXPORT_PRIVATE_SERVICE_ROLE_KEY }}
+        run: node ops/private-media-cleanup-qualification/signed-fixture/provision.mjs
+  disable:
+    needs: coordinate
+    if: >-
+      always() && github.repository == 'jacoriejay-afk/Hoopcheck' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
+      inputs.scope == 'synthetic-four'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Disable coordinator workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/actions/workflows/private-media-fixture-coordinator.yml"
+          gh api --method PUT "$endpoint/disable"
+          gh api "$endpoint" | jq -e '.state == "disabled_manually"' >/dev/null

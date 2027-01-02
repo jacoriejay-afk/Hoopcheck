@@ -3,27 +3,40 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 
 const pins = {
-  "permit-review-only.sql": "c67a7ef865c36b3d6793b5ac3110170056f3915bbaf37fdf642e25d3be5ba518",
-  "uninstall-review-only.sql": "UNc6dd27bf57d372ab9543cc9bdf5ec2af39348e1df6881ebd1c3b7896929ab097",
+  "permit-review-only.sql": "00479cb5d58b93d403b1b2549c157c1363426b5550f4daa0d1f73fb1d231290f",
+  "uninstall-review-only.sql": "8a097e0e99111e1b897364202cb30c4623fab89881fad0aa798a276aa2baa894",
 };
 const fail = () => { throw new Error("Invalid reviewed fixture materialization"); };
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const uuidKeys = ["run","fence","owner","peer","session","conversation","dmMessage","dmLink",
   "dmOrphan","group","groupMessage","groupLink","groupOrphan"];
-const [mode, file] = process.argv.slice(2);
-if (!["install","prepare","uninstall"].includes(mode) || (mode !== "install" && !file) ||
-    (mode === "install" && file)) fail();
+const [mode, file, coordinator, ...extra] = process.argv.slice(2);
+const operatorModes=["reserve","bind-provision","bind-recovery"];
+if (!["install","prepare","uninstall",...operatorModes].includes(mode) || extra.length ||
+    (mode !== "install" && !file) || (mode === "install" && file) ||
+    (mode.startsWith("bind-") ? !/^[1-9][0-9]{0,19}$/.test(coordinator) : coordinator !== undefined)) fail();
 let binding;
 if (file) {
   binding = JSON.parse(await readFile(file,"utf8"));
-  if (!binding || Object.keys(binding).length !== 16 ||
+  if (mode === "uninstall" || operatorModes.includes(mode)) {
+    if (!binding || Object.keys(binding).length !== 4 || !uuid.test(binding.run) ||
+      !uuid.test(binding.fence) || binding.run === binding.fence ||
+      !/^[a-f0-9]{40}$/.test(binding.revision) || !/^[1-9][0-9]{0,19}$/.test(binding.githubRun)) fail();
+  } else if (!binding || Object.keys(binding).length !== 16 ||
     !uuidKeys.every(k=>typeof binding[k]==="string" && uuid.test(binding[k])) ||
     new Set(uuidKeys.map(k=>binding[k])).size !== uuidKeys.length ||
     typeof binding.revision !== "string" || !/^[a-f0-9]{40}$/.test(binding.revision) ||
     typeof binding.githubRun !== "string" || !/^[1-9][0-9]{0,19}$/.test(binding.githubRun) ||
     binding.scope !== "private-media-four-v1") fail();
 }
-if (mode === "prepare") {
+if (operatorModes.includes(mode)) {
+  const {run,fence,revision,githubRun}=binding;
+  const guard="DO $guard$ BEGIN IF current_user<>'postgres' OR (SELECT system_identifier::text FROM pg_control_system()) IS DISTINCT FROM '7720368535670470033' THEN RAISE EXCEPTION 'Exact isolated Test operator required'; END IF; END $guard$;\n";
+  const call=mode==="reserve"
+    ? `SELECT hc_fixture_private.account_control('reserve','${run}','${fence}','${revision}','${githubRun}');`
+    : `SELECT hc_fixture_private.bind_coordinator('${run}','${fence}','${revision}','${githubRun}','${coordinator}','${mode.slice(5)}');`;
+  process.stdout.write("BEGIN;\nSET LOCAL lock_timeout='3s';\nSET LOCAL statement_timeout='30s';\n"+guard+call+"\nCOMMIT;\n");
+} else if (mode === "prepare") {
   // All values are constrained to UUIDs, hex, digits or the fixed scope above.
   const json = JSON.stringify(binding);
   process.stdout.write("BEGIN;\nSET LOCAL lock_timeout='3s';\nSET LOCAL statement_timeout='30s';\n"+
