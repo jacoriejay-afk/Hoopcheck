@@ -34,6 +34,8 @@ before deployment. Verify current hosting coverage and a hard $0 incremental
 spend limit before provisioning or deploying. Keep all provider credentials in
 the server's protected secret store. Never place service keys or bypass tokens
 in the app. Keep the existing protected project and production unchanged.
+The materializer must match the exact source revision. Symlinked output parents
+and output directories that contain the source checkout are rejected.
 
 This candidate does not supply the native bootstrap, a submission-compatible
 archive, live Test enrollment or proof of membership. The existing native entry

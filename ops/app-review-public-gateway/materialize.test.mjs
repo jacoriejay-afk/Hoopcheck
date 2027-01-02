@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stripTypeScriptTypes } from 'node:module';
 import { gatewaySources, materializeGateway } from './materialize.mjs';
 
@@ -50,6 +50,10 @@ test('materialization pins the complete output and leaves the source unchanged',
     const output = resolve(tmp, 'gateway');
     assert.throws(() => materializeGateway(root, output, 'a'.repeat(40), project));
     assert.equal(existsSync(output), false);
+    const link = resolve(tmp, 'source-link');
+    symlinkSync(root, link, 'dir');
+    assert.throws(() => materializeGateway(root, resolve(link, 'unexpected-gateway-output'), revision, project));
+    assert.equal(existsSync(resolve(root, 'unexpected-gateway-output')), false);
     const manifest = materializeGateway(root, output, revision, project);
     assert.equal(manifest.deploymentAuthorized, false);
     assert.equal(manifest.projectId, project);
@@ -59,5 +63,19 @@ test('materialization pins the complete output and leaves the source unchanged',
     assert.equal(existsSync(resolve(output, 'vercel.json')), false);
     assert.throws(() => materializeGateway(root, output, revision, project));
     assert.equal(execFileSync('git', ['-C', root, 'status', '--porcelain', '--untracked-files=no'], {encoding:'utf8'}).trim(), '');
+  } finally { rmSync(tmp, {recursive:true, force:true}); }
+});
+
+test('a modified external generator cannot materialize a reviewed checkout', async () => {
+  const tmp = mkdtempSync(resolve(tmpdir(), 'hc-review-generator-test-'));
+  try {
+    const original = read('ops/app-review-public-gateway/materialize.mjs');
+    const dependency = pathToFileURL(resolve(root, 'ops/apple-review-api-only/materialize.mjs')).href;
+    const copy = resolve(tmp, 'modified.mjs');
+    writeFileSync(copy, original.replace('../apple-review-api-only/materialize.mjs', dependency) + '\n// unreviewed change\n');
+    const { materializeGateway: modified } = await import(pathToFileURL(copy).href);
+    const revision = execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], {encoding:'utf8'}).trim();
+    assert.throws(() => modified(root, resolve(tmp, 'gateway'), revision, project), /materializer must match/);
+    assert.equal(existsSync(resolve(tmp, 'gateway')), false);
   } finally { rmSync(tmp, {recursive:true, force:true}); }
 });

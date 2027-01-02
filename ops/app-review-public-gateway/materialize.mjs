@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, lstatSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { materialize as materializeProtected } from '../apple-review-api-only/materialize.mjs';
@@ -54,9 +55,23 @@ export function gatewaySources(projectId) {
 
 export function materializeGateway(sourceDir, outputDir, revision, projectId) {
   const source = resolve(sourceDir), output = resolve(outputDir);
-  const rel = relative(source, output);
-  if (!rel || (!rel.startsWith('..' + sep) && rel !== '..' && !isAbsolute(rel)) || existsSync(output))
+  const outside = (a, b) => {
+    const rel = relative(a, b);
+    return rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel);
+  };
+  // Reject symlinked parents and ancestor destinations before creating staging
+  // files. A lexical path outside the checkout can otherwise resolve inside it.
+  if (realpathSync(source) !== source || realpathSync(dirname(output)) !== dirname(output) ||
+      !outside(source, output) || !outside(output, source) || existsSync(output))
     throw Error('A new output directory outside the source is required.');
+  if (typeof revision !== 'string' || !/^[a-f0-9]{40}$/.test(revision))
+    throw Error('An exact source revision is required.');
+  const git = (...args) => execFileSync('git', ['-C', source, ...args], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+  const generator = 'ops/app-review-public-gateway/materialize.mjs';
+  if (git('rev-parse', '--show-toplevel').trim() !== source ||
+      git('rev-parse', 'HEAD').trim() !== revision ||
+      git('show', revision + ':' + generator) !== readFileSync(fileURLToPath(import.meta.url), 'utf8'))
+    throw Error('Gateway materializer must match the exact source revision.');
   const transform = gatewaySources(projectId);
   const staging = mkdtempSync(resolve(dirname(output), '.review-gateway-'));
   try {
