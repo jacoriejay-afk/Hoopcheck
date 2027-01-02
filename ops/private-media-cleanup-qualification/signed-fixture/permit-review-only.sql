@@ -1,0 +1,532 @@
+-- Review-only. Install through the pinned materializer, never as a migration.
+BEGIN;
+SET LOCAL lock_timeout='3s';
+SET LOCAL statement_timeout='30s';
+DO $guard$
+BEGIN
+ IF current_user<>'postgres' OR (SELECT system_identifier::text FROM pg_control_system()) IS DISTINCT FROM '7720368535670470033'
+ OR to_regprocedure('extensions.hmac(bytea,bytea,text)') IS NULL
+ OR to_regprocedure('extensions.gen_random_bytes(integer)') IS NULL
+ OR to_regnamespace('hc_fixture_private') IS NOT NULL
+ OR NOT EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('hoopcheck_private_group.media')
+  AND attname='object_version' AND atttypid='text'::regtype AND NOT attisdropped)
+ OR NOT EXISTS(SELECT FROM hoopcheck_private_group.media_switch WHERE id AND NOT enabled)
+ OR NOT EXISTS(SELECT FROM hoop_dm_private.config WHERE singleton AND NOT media_enabled)
+ OR NOT EXISTS(SELECT FROM pg_class WHERE oid='storage.objects'::regclass AND relrowsecurity)
+ OR to_regprocedure('public.hc_private_fixture_begin(uuid,uuid,text)') IS NOT NULL
+ OR to_regprocedure('public.hc_private_fixture_control(text,uuid,uuid,integer,uuid,text,text)') IS NOT NULL
+ OR to_regprocedure('public.hc_private_fixture_upload_ok(text,text,text)') IS NOT NULL
+ THEN RAISE EXCEPTION 'Exact isolated, disabled media baseline required'; END IF;
+END $guard$;
+LOCK TABLE storage.objects IN SHARE ROW EXCLUSIVE MODE;
+LOCK TABLE hoopcheck_private_group.media_switch IN SHARE ROW EXCLUSIVE MODE;
+LOCK TABLE hoop_dm_private.config IN SHARE ROW EXCLUSIVE MODE;
+CREATE SCHEMA hc_fixture_private;
+REVOKE ALL ON SCHEMA hc_fixture_private FROM PUBLIC,anon,authenticated,service_role;
+CREATE TABLE hc_fixture_private.installation(
+ singleton boolean PRIMARY KEY CHECK(singleton), original_gate text NOT NULL,
+ signing_key bytea DEFAULT extensions.gen_random_bytes(32), installed_gate text, original_dm_gate text NOT NULL, installed_dm_gate text, insert_gate text, capture_trigger text, hooks jsonb, policies jsonb, functions jsonb, removed boolean NOT NULL DEFAULT false
+);
+CREATE TABLE hc_fixture_private.runs(
+ run_id uuid PRIMARY KEY, fence uuid NOT NULL UNIQUE, owner_id uuid NOT NULL UNIQUE,
+ peer_id uuid NOT NULL UNIQUE, session_id uuid NOT NULL, revision text NOT NULL,
+ github_run text NOT NULL, ids jsonb NOT NULL, expires_at timestamptz NOT NULL,
+ phase text NOT NULL CHECK(phase IN ('prepared','active','sealed','rollback','retired')),
+ started boolean NOT NULL DEFAULT false
+);
+CREATE UNIQUE INDEX hc_fixture_one_run ON hc_fixture_private.runs ((true));
+CREATE TABLE hc_fixture_private.slots(
+ run_id uuid NOT NULL REFERENCES hc_fixture_private.runs(run_id),
+ slot integer NOT NULL CHECK(slot BETWEEN 1 AND 4), bucket text NOT NULL,
+ path text NOT NULL, kind text NOT NULL CHECK(kind IN ('linked','orphan')),
+ object_id uuid, version text, state text NOT NULL
+ CHECK(state IN ('pending','uploaded','verified','deleting','absent')),
+ PRIMARY KEY(run_id,slot), UNIQUE(run_id,bucket,path)
+);
+ALTER TABLE hc_fixture_private.installation ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hc_fixture_private.runs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE hc_fixture_private.slots ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON ALL TABLES IN SCHEMA hc_fixture_private FROM PUBLIC,anon,authenticated,service_role;
+DO $policy$
+DECLARE expr text;
+BEGIN
+ SELECT pg_get_expr(polwithcheck,polrelid) INTO expr FROM pg_policy
+ WHERE polrelid='storage.objects'::regclass AND polname='private_group_media_upload_gate'
+ AND polcmd='a' AND NOT polpermissive AND polqual IS NULL
+ AND polroles=ARRAY[(SELECT oid FROM pg_roles WHERE rolname='authenticated')];
+ IF expr IS DISTINCT FROM
+  '((bucket_id <> ''hoopchat-group-private''::text) OR hoopchat_may_upload_private_group_media(name, owner_id))'
+ THEN RAISE EXCEPTION 'Private group upload policy drift'; END IF;
+ IF EXISTS(SELECT FROM pg_policy WHERE polrelid='storage.objects'::regclass AND polname='hc_fixture_exact_insert')
+ THEN RAISE EXCEPTION 'Fixture policy already exists'; END IF;
+ INSERT INTO hc_fixture_private.installation(singleton,original_gate,original_dm_gate)
+ SELECT true,expr,pg_get_expr(polwithcheck,polrelid) FROM pg_policy
+ WHERE polrelid='storage.objects'::regclass AND polname='hoop_dm_media_emergency_hold'
+ AND polcmd='*' AND NOT polpermissive
+ AND polroles=ARRAY[(SELECT oid FROM pg_roles WHERE rolname='anon'),(SELECT oid FROM pg_roles WHERE rolname='authenticated')]
+ AND pg_get_expr(polqual,polrelid)='(bucket_id IS DISTINCT FROM ''hoop-dm-media''::text)'
+ AND pg_get_expr(polwithcheck,polrelid)='(bucket_id IS DISTINCT FROM ''hoop-dm-media''::text)';
+ IF NOT FOUND THEN RAISE EXCEPTION 'Private DM hold policy drift'; END IF;
+END $policy$;
+
+CREATE FUNCTION hc_fixture_private.lock_run() RETURNS void
+LANGUAGE plpgsql VOLATILE SET search_path='' AS $f$
+BEGIN
+ IF current_setting('transaction_isolation')<>'read committed' THEN
+  RAISE EXCEPTION 'Unsupported isolation'; END IF;
+ PERFORM pg_advisory_xact_lock(781240,92);
+END $f$;
+CREATE FUNCTION hc_fixture_private.baseline() RETURNS boolean
+LANGUAGE sql STABLE SET search_path='' AS $f$
+ SELECT EXISTS(SELECT FROM hoopcheck_private_group.media_switch WHERE id AND NOT enabled)
+ AND EXISTS(SELECT FROM hoop_dm_private.config WHERE singleton AND NOT media_enabled)
+$f$;
+CREATE FUNCTION hc_fixture_private.identities(r hc_fixture_private.runs) RETURNS boolean
+LANGUAGE sql STABLE SET search_path='' AS $f$
+ SELECT r.owner_id<>r.peer_id
+ AND EXISTS(SELECT FROM auth.users u JOIN public.profiles p ON p.id=u.id
+  WHERE u.id=r.owner_id AND u.email='hc-private-media-'||r.run_id::text||'@example.test'
+  AND u.raw_app_meta_data->>'hc_fixture_run'=r.run_id::text
+  AND u.raw_app_meta_data->>'hc_fixture_role'='owner'
+  AND u.email_confirmed_at IS NOT NULL AND u.created_at>clock_timestamp()-interval '1 hour'
+  AND p.is_adult IS TRUE AND p.moderation_status='normal')
+ AND EXISTS(SELECT FROM auth.users u JOIN public.profiles p ON p.id=u.id
+  WHERE u.id=r.peer_id AND u.email='hc-private-media-peer-'||r.run_id::text||'@example.test'
+  AND u.raw_app_meta_data->>'hc_fixture_run'=r.run_id::text
+  AND u.raw_app_meta_data->>'hc_fixture_role'='peer'
+  AND u.email_confirmed_at IS NOT NULL AND u.created_at>clock_timestamp()-interval '1 hour'
+  AND p.is_adult IS TRUE AND p.moderation_status='normal')
+ AND EXISTS(SELECT FROM auth.sessions s WHERE s.id=r.session_id AND s.user_id=r.owner_id)
+$f$;
+CREATE FUNCTION hc_fixture_private.signed(r hc_fixture_private.runs) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $f$
+ SELECT coalesce(auth.uid()=r.owner_id AND auth.jwt()->>'role'='authenticated'
+ AND auth.jwt()->>'aal'='aal2' AND auth.jwt()->>'session_id'=r.session_id::text
+ AND public.confirm_active_account_session() IS TRUE
+ AND hoopcheck_security.mfa_satisfied() IS TRUE
+ AND hc_fixture_private.identities(r),false)
+$f$;
+CREATE FUNCTION hc_fixture_private.clean_context(r hc_fixture_private.runs) RETURNS boolean
+LANGUAGE sql STABLE SET search_path='' AS $f$
+ SELECT NOT EXISTS(SELECT FROM hoop_dm_private.conversations c
+  WHERE c.participant_a_id IN (r.owner_id,r.peer_id) OR c.participant_b_id IN (r.owner_id,r.peer_id))
+ AND NOT EXISTS(SELECT FROM hoopcheck_private_group.groups g WHERE g.creator_id IN (r.owner_id,r.peer_id))
+ AND NOT EXISTS(SELECT FROM hoopcheck_private_group.members m WHERE m.user_id IN (r.owner_id,r.peer_id))
+ AND NOT EXISTS(SELECT FROM storage.objects o WHERE o.bucket_id IN ('hoop-dm-media','hoopchat-group-private')
+  AND (o.owner_id IN (r.owner_id::text,r.peer_id::text)
+   OR split_part(o.name,'/',2)=r.owner_id::text OR split_part(o.name,'/',1)=r.owner_id::text))
+ AND NOT EXISTS(SELECT FROM public.user_blocks b WHERE b.blocker_id IN (r.owner_id,r.peer_id)
+  OR b.blocked_id IN (r.owner_id,r.peer_id))
+ AND NOT EXISTS(SELECT FROM public.account_deletion_requests d WHERE d.user_id IN (r.owner_id,r.peer_id)
+  AND d.status IN ('pending','processing','failed','completed'))
+$f$;
+-- Sign the complete immutable binding, including the four derived paths and
+-- expiry, with an installation-local key that never leaves the private schema.
+CREATE FUNCTION hc_fixture_private.signature(p_run uuid) RETURNS text
+LANGUAGE sql STABLE SET search_path='' AS $f$
+ SELECT encode(extensions.hmac(convert_to(jsonb_build_object(
+  'binding',r.ids,'expires',extract(epoch FROM r.expires_at),
+  'slots',(SELECT jsonb_agg(jsonb_build_object('slot',s.slot,'bucket',s.bucket,'path',s.path,
+    'kind',s.kind) ORDER BY s.slot) FROM hc_fixture_private.slots s WHERE s.run_id=r.run_id)
+ )::text,'UTF8'),i.signing_key,'sha256'),'hex')
+ FROM hc_fixture_private.runs r CROSS JOIN hc_fixture_private.installation i
+ WHERE r.run_id=p_run AND i.singleton AND NOT i.removed AND i.signing_key IS NOT NULL
+$f$;
+-- Operator-only. All identifiers are generated before approval and bound once.
+CREATE FUNCTION hc_fixture_private.prepare(b jsonb) RETURNS text
+LANGUAGE plpgsql SET search_path='' AS $f$
+DECLARE r hc_fixture_private.runs; k text; v text; seen uuid[]:=ARRAY[]::uuid[]; n integer;
+BEGIN
+ IF current_user<>'postgres' OR NOT hc_fixture_private.baseline()
+ OR EXISTS(SELECT FROM hc_fixture_private.installation WHERE removed) THEN RAISE EXCEPTION 'Protected operator required'; END IF;
+ PERFORM hc_fixture_private.lock_run();
+ IF jsonb_typeof(b)<>'object' OR (SELECT count(*) FROM jsonb_object_keys(b))<>16
+ OR NOT (b ?& ARRAY['run','fence','owner','peer','session','revision','githubRun','conversation',
+ 'dmMessage','dmLink','dmOrphan','group','groupMessage','groupLink','groupOrphan','scope'])
+ OR b->>'scope' IS DISTINCT FROM 'private-media-four-v1' OR b->>'revision' !~ '^[a-f0-9]{40}$'
+ OR b->>'githubRun' !~ '^[1-9][0-9]{0,19}$'
+ THEN RAISE EXCEPTION 'Invalid fixture binding'; END IF;
+ FOREACH k IN ARRAY ARRAY['run','fence','owner','peer','session','conversation','dmMessage','dmLink',
+ 'dmOrphan','group','groupMessage','groupLink','groupOrphan'] LOOP
+  v:=b->>k;
+  IF v IS NULL OR v !~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' OR v::uuid=ANY(seen)
+  THEN RAISE EXCEPTION 'Invalid or duplicate fixture identity'; END IF;
+  seen:=array_append(seen,v::uuid);
+ END LOOP;
+ r.run_id:=(b->>'run')::uuid;r.fence:=(b->>'fence')::uuid;r.owner_id:=(b->>'owner')::uuid;
+ r.peer_id:=(b->>'peer')::uuid;r.session_id:=(b->>'session')::uuid;
+ r.revision:=b->>'revision';r.github_run:=b->>'githubRun';r.ids:=b;
+ IF NOT hc_fixture_private.identities(r) OR NOT hc_fixture_private.clean_context(r)
+ THEN RAISE EXCEPTION 'Fresh marked synthetic identities required'; END IF;
+ INSERT INTO hc_fixture_private.runs VALUES(r.run_id,r.fence,r.owner_id,r.peer_id,r.session_id,
+  r.revision,r.github_run,b,clock_timestamp()+interval '10 minutes','prepared',false);
+ INSERT INTO hc_fixture_private.slots(run_id,slot,bucket,path,kind,state) VALUES
+ (r.run_id,1,'hoop-dm-media',concat_ws('/',b->>'conversation',r.owner_id,b->>'dmLink','photo.jpg'),'linked','pending'),
+ (r.run_id,2,'hoop-dm-media',concat_ws('/',b->>'conversation',r.owner_id,b->>'dmOrphan','photo.jpg'),'orphan','pending'),
+ (r.run_id,3,'hoopchat-group-private',r.owner_id::text||'/'||(b->>'groupLink')||'.jpg','linked','pending'),
+ (r.run_id,4,'hoopchat-group-private',r.owner_id::text||'/'||(b->>'groupOrphan')||'.jpg','orphan','pending');
+ RETURN hc_fixture_private.signature(r.run_id);
+END $f$;
+CREATE FUNCTION hc_fixture_private.upload_ok(b text,p text,o text) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $f$
+ SELECT EXISTS(SELECT FROM hc_fixture_private.runs r JOIN hc_fixture_private.slots s USING(run_id)
+ WHERE r.phase='active' AND r.expires_at>clock_timestamp() AND o=r.owner_id::text
+ AND s.bucket=b AND s.path=p AND s.state='pending'
+ AND hc_fixture_private.baseline() AND hc_fixture_private.signed(r))
+$f$;
+CREATE FUNCTION public.hc_private_fixture_upload_ok(b text,p text,o text) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $f$
+ SELECT coalesce(hc_fixture_private.upload_ok(b,p,o),false)
+$f$;
+REVOKE ALL ON FUNCTION public.hc_private_fixture_upload_ok(text,text,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.hc_private_fixture_upload_ok(text,text,text) TO authenticated,anon;
+-- The exception applies only to the four pending paths and the bound signed session.
+ALTER POLICY private_group_media_upload_gate ON storage.objects
+ WITH CHECK ((bucket_id <> 'hoopchat-group-private'::text OR public.hoopchat_may_upload_private_group_media(name,owner_id))
+  OR public.hc_private_fixture_upload_ok(bucket_id,name,owner_id));
+-- Preserve the DM hold's read/delete predicate. Only its insert check
+-- admits the exact signed paths, and all other restrictive policies still apply.
+ALTER POLICY hoop_dm_media_emergency_hold ON storage.objects
+ WITH CHECK ((bucket_id IS DISTINCT FROM 'hoop-dm-media'::text)
+  OR public.hc_private_fixture_upload_ok(bucket_id,name,owner_id));
+CREATE POLICY hc_fixture_exact_insert ON storage.objects FOR INSERT TO authenticated
+ WITH CHECK (public.hc_private_fixture_upload_ok(bucket_id,name,owner_id));
+UPDATE hc_fixture_private.installation SET installed_dm_gate=
+ (SELECT pg_get_expr(polwithcheck,polrelid) FROM pg_policy
+  WHERE polrelid='storage.objects'::regclass AND polname='hoop_dm_media_emergency_hold');
+UPDATE hc_fixture_private.installation SET installed_gate=
+ (SELECT pg_get_expr(polwithcheck,polrelid) FROM pg_policy
+  WHERE polrelid='storage.objects'::regclass AND polname='private_group_media_upload_gate');
+
+-- Fence every catalog mutation belonging to the synthetic owner. A deletion
+-- is allowed only after an exact durable intent in the fixture or #2071 journal.
+CREATE FUNCTION hc_fixture_private.capture_upload() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE r hc_fixture_private.runs; s hc_fixture_private.slots; allowed boolean:=false;
+ old_j jsonb; new_j jsonb;
+BEGIN
+ IF TG_OP<>'INSERT' THEN old_j:=to_jsonb(OLD); END IF;
+ IF TG_OP<>'DELETE' THEN new_j:=to_jsonb(NEW); END IF;
+ IF coalesce(old_j->>'bucket_id',new_j->>'bucket_id','') NOT IN ('hoop-dm-media','hoopchat-group-private')
+ AND coalesce(new_j->>'bucket_id','') NOT IN ('hoop-dm-media','hoopchat-group-private') THEN RETURN NULL; END IF;
+ IF NOT EXISTS(SELECT FROM hc_fixture_private.runs x WHERE
+  x.owner_id::text IN (old_j->>'owner_id',new_j->>'owner_id')
+  OR EXISTS(SELECT FROM hc_fixture_private.slots y WHERE y.run_id=x.run_id AND
+    ((y.bucket=old_j->>'bucket_id' AND y.path=old_j->>'name')
+    OR (y.bucket=new_j->>'bucket_id' AND y.path=new_j->>'name')))) THEN RETURN NULL; END IF;
+ PERFORM hc_fixture_private.lock_run();
+ SELECT * INTO STRICT r FROM hc_fixture_private.runs x WHERE
+  x.owner_id::text IN (old_j->>'owner_id',new_j->>'owner_id')
+  OR EXISTS(SELECT FROM hc_fixture_private.slots y WHERE y.run_id=x.run_id AND
+    ((y.bucket=old_j->>'bucket_id' AND y.path=old_j->>'name')
+    OR (y.bucket=new_j->>'bucket_id' AND y.path=new_j->>'name')));
+ IF TG_OP='DELETE' THEN
+  SELECT * INTO s FROM hc_fixture_private.slots WHERE run_id=r.run_id AND bucket=OLD.bucket_id AND path=OLD.name
+   AND object_id=OLD.id AND version=OLD.version AND OLD.owner_id=r.owner_id::text;
+  IF FOUND THEN
+   allowed:=r.phase='rollback' AND s.state='deleting';
+   IF NOT allowed AND r.phase='sealed' AND to_regclass('hc_media_qual_private.objects') IS NOT NULL THEN
+    EXECUTE 'SELECT EXISTS(SELECT FROM hc_media_qual_private.objects o JOIN hc_media_qual_private.permit p USING(run_id)
+     WHERE p.run_id=$1 AND p.fence=$2 AND p.owner_id=$3 AND p.revision=$4 AND p.github_run=$5
+      AND p.phase=''active'' AND p.expires_at>clock_timestamp() AND o.bucket=$6 AND o.path=$7
+      AND o.id=$8 AND o.version=$9 AND o.state=''deleting'')'
+    INTO allowed USING r.run_id,r.fence,r.owner_id,r.revision,r.github_run,s.bucket,s.path,s.object_id,s.version;
+   END IF;
+  END IF;
+  IF NOT coalesce(allowed,false) THEN RAISE EXCEPTION 'Exact protected deletion intent required'; END IF;
+  RETURN NULL;
+ END IF;
+ IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'Fixture object is immutable'; END IF;
+ SELECT * INTO s FROM hc_fixture_private.slots WHERE run_id=r.run_id AND bucket=NEW.bucket_id AND path=NEW.name;
+ IF NOT FOUND OR r.phase<>'active' OR r.expires_at<=clock_timestamp() OR s.state<>'pending'
+ OR NEW.owner_id IS DISTINCT FROM r.owner_id::text OR NOT hc_fixture_private.signed(r)
+ OR NOT hc_fixture_private.baseline() OR NEW.id IS NULL OR NEW.version IS NULL
+ OR (length(NEW.version)>256 OR NEW.version !~ '^[A-Za-z0-9._:-]+$') OR NEW.archived_at IS NOT NULL
+ OR NEW.is_delete_marker IS DISTINCT FROM false OR NEW.is_versioned IS DISTINCT FROM false
+ OR NEW.metadata->>'mimetype' IS DISTINCT FROM 'image/jpeg' OR NEW.metadata->>'size' IS DISTINCT FROM '633'
+ THEN RAISE EXCEPTION 'Exact signed fixture upload required'; END IF;
+ UPDATE hc_fixture_private.slots SET object_id=NEW.id,version=NEW.version,state='uploaded'
+ WHERE run_id=r.run_id AND slot=s.slot;
+ RETURN NULL;
+END $f$;
+CREATE TRIGGER hc_fixture_capture AFTER INSERT OR UPDATE OR DELETE ON storage.objects
+ FOR EACH ROW EXECUTE FUNCTION hc_fixture_private.capture_upload();
+
+-- Freeze only the bound synthetic relationship graph. Other accounts and
+-- unrelated records continue through their existing policies.
+CREATE FUNCTION hc_fixture_private.guard_context() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE a jsonb; b jsonb; r hc_fixture_private.runs; j jsonb; s hc_fixture_private.slots;
+ related boolean; exact_row boolean:=false; t text:=TG_TABLE_SCHEMA||'.'||TG_TABLE_NAME;
+BEGIN
+ IF TG_OP<>'INSERT' THEN a:=to_jsonb(OLD); END IF;
+ IF TG_OP<>'DELETE' THEN b:=to_jsonb(NEW); END IF;
+ FOR r IN SELECT * FROM hc_fixture_private.runs LOOP
+  j:=r.ids;
+  related:=coalesce(
+   (a->>'id' IN (j->>'conversation',j->>'dmMessage',j->>'dmLink',j->>'group',j->>'groupMessage',j->>'groupLink')
+    OR b->>'id' IN (j->>'conversation',j->>'dmMessage',j->>'dmLink',j->>'group',j->>'groupMessage',j->>'groupLink'))
+   OR (a->>'conversation_id'=j->>'conversation' OR b->>'conversation_id'=j->>'conversation'
+    OR a->>'group_id'=j->>'group' OR b->>'group_id'=j->>'group')
+   OR (r.owner_id::text IN (a->>'participant_a_id',a->>'participant_b_id',a->>'sender_id',a->>'owner_id',a->>'creator_id',a->>'user_id',
+     b->>'participant_a_id',b->>'participant_b_id',b->>'sender_id',b->>'owner_id',b->>'creator_id',b->>'user_id'))
+   OR (r.peer_id::text IN (a->>'participant_a_id',a->>'participant_b_id',a->>'sender_id',a->>'owner_id',a->>'creator_id',a->>'user_id',
+     b->>'participant_a_id',b->>'participant_b_id',b->>'sender_id',b->>'owner_id',b->>'creator_id',b->>'user_id')),false);
+  IF NOT related THEN CONTINUE; END IF;
+  IF TG_OP='INSERT' AND r.phase='prepared' AND hc_fixture_private.signed(r) THEN
+   exact_row:=CASE t
+    WHEN 'hoop_dm_private.conversations' THEN b->>'id'=j->>'conversation' AND b->>'started_by'=r.owner_id::text
+     AND b->>'participant_a_id'=least(r.owner_id,r.peer_id)::text AND b->>'participant_b_id'=greatest(r.owner_id,r.peer_id)::text
+    WHEN 'hoop_dm_private.messages' THEN b->>'id'=j->>'dmMessage' AND b->>'conversation_id'=j->>'conversation'
+     AND b->>'sender_id'=r.owner_id::text AND b->>'body'=''
+    WHEN 'hoop_dm_private.message_attachments' THEN b->>'id'=j->>'dmLink' AND b->>'message_id'=j->>'dmMessage'
+     AND b->>'conversation_id'=j->>'conversation' AND b->>'sender_id'=r.owner_id::text
+    WHEN 'hoopcheck_private_group.groups' THEN b->>'id'=j->>'group' AND b->>'creator_id'=r.owner_id::text
+    WHEN 'hoopcheck_private_group.members' THEN b->>'group_id'=j->>'group' AND b->>'user_id'=r.owner_id::text AND b->>'role'='owner'
+    WHEN 'hoopcheck_private_group.messages' THEN b->>'id'=j->>'groupMessage' AND b->>'group_id'=j->>'group'
+     AND b->>'sender_id'=r.owner_id::text
+    WHEN 'hoopcheck_private_group.media' THEN b->>'id'=j->>'groupLink' AND b->>'group_id'=j->>'group'
+     AND b->>'message_id'=j->>'groupMessage' AND b->>'owner_id'=r.owner_id::text
+    ELSE false END;
+   IF coalesce(exact_row,false) THEN CONTINUE; END IF;
+  ELSIF TG_OP='UPDATE' AND r.phase='active' AND t='hoopcheck_private_group.media'
+   AND a->>'id'=j->>'groupLink' AND a->>'state'='pending' AND b->>'state'='approved'
+   AND (a-ARRAY['state','object_id','object_version','sha256'])=(b-ARRAY['state','object_id','object_version','sha256']) THEN
+   SELECT * INTO s FROM hc_fixture_private.slots WHERE run_id=r.run_id AND slot=3 AND state='verified';
+   IF FOUND AND b->>'object_id'=s.object_id::text AND b->>'object_version'=s.version
+    AND b->>'sha256'='d7b1230106239b464ccf7038d6b5a1142d9caaebbbc6b05db66fae80ee1c96e7'
+    AND NOT EXISTS(SELECT FROM hc_fixture_private.slots WHERE run_id=r.run_id AND state<>'verified')
+   THEN CONTINUE; END IF;
+  ELSIF TG_OP='DELETE' AND r.phase='rollback' THEN
+   exact_row:=CASE t
+    WHEN 'hoop_dm_private.conversations' THEN a->>'id'=j->>'conversation'
+    WHEN 'hoop_dm_private.messages' THEN a->>'id'=j->>'dmMessage'
+    WHEN 'hoop_dm_private.message_attachments' THEN a->>'id'=j->>'dmLink'
+    WHEN 'hoopcheck_private_group.groups' THEN a->>'id'=j->>'group'
+    WHEN 'hoopcheck_private_group.members' THEN a->>'group_id'=j->>'group' AND a->>'user_id'=r.owner_id::text
+    WHEN 'hoopcheck_private_group.messages' THEN a->>'id'=j->>'groupMessage'
+    WHEN 'hoopcheck_private_group.media' THEN a->>'id'=j->>'groupLink'
+    ELSE false END;
+   IF coalesce(exact_row,false) THEN CONTINUE; END IF;
+  END IF;
+  RAISE EXCEPTION 'Synthetic fixture relationship is frozen';
+ END LOOP;
+ RETURN NULL;
+END $f$;
+CREATE TRIGGER hc_fixture_dm_conversation AFTER INSERT OR UPDATE OR DELETE ON hoop_dm_private.conversations
+ FOR EACH ROW EXECUTE FUNCTION hc_fixture_private.guard_context();
+CREATE TRIGGER hc_fixture_dm_message AFTER INSERT OR UPDATE OR DELETE ON hoop_dm_private.messages
+ FOR EACH ROW EXECUTE FUNCTION hc_fixture_private.guard_context();
+CREATE TRIGGER hc_fixture_dm_attachment AFTER INSERT OR UPDATE OR DELETE ON hoop_dm_private.message_attachments
+ FOR EACH ROW EXECUTE FUNCTION hc_fixture_private.guard_context();
+CREATE TRIGGER hc_fixture_group AFTER INSERT OR UPDATE OR DELETE ON hoopcheck_private_group.groups
+ FOR EACH ROW EXECUTE FUNCTION hc_fixture_private.guard_context();
+CREATE TRIGGER hc_fixture_member AFTER INSERT OR UPDATE OR DELETE ON hoopcheck_private_group.members
+ FOR EACH ROW EXECUTE FUNCTION hc_fixture_private.guard_context();
+CREATE TRIGGER hc_fixture_group_message AFTER INSERT OR UPDATE OR DELETE ON hoopcheck_private_group.messages
+ FOR EACH ROW EXECUTE FUNCTION hc_fixture_private.guard_context();
+CREATE TRIGGER hc_fixture_group_media AFTER INSERT OR UPDATE OR DELETE ON hoopcheck_private_group.media
+ FOR EACH ROW EXECUTE FUNCTION hc_fixture_private.guard_context();
+
+CREATE FUNCTION public.hc_private_fixture_begin(p_run uuid,p_fence uuid,p_signature text) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE r hc_fixture_private.runs; b jsonb; a uuid; peer uuid;
+BEGIN
+ PERFORM hc_fixture_private.lock_run();
+ SELECT * INTO r FROM hc_fixture_private.runs WHERE run_id=p_run AND fence=p_fence FOR UPDATE;
+ IF NOT FOUND OR r.phase<>'prepared' OR r.expires_at<=clock_timestamp()
+ OR p_signature IS NULL OR p_signature !~ '^[a-f0-9]{64}$'
+ OR p_signature IS DISTINCT FROM hc_fixture_private.signature(p_run)
+ OR NOT hc_fixture_private.signed(r) OR NOT hc_fixture_private.baseline()
+ OR NOT hc_fixture_private.clean_context(r) THEN RAISE EXCEPTION 'Signed one-use fixture unavailable'; END IF;
+ b:=r.ids;a:=r.owner_id;peer:=r.peer_id;
+ INSERT INTO hoop_dm_private.conversations(id,participant_a_id,participant_b_id,started_by,status,request_accepted_at)
+ VALUES((b->>'conversation')::uuid,least(a,peer),greatest(a,peer),a,'accepted',clock_timestamp());
+ INSERT INTO hoop_dm_private.messages(id,conversation_id,sender_id,body)
+ VALUES((b->>'dmMessage')::uuid,(b->>'conversation')::uuid,a,'');
+ INSERT INTO hoop_dm_private.message_attachments(id,message_id,conversation_id,sender_id,kind,storage_path,size_bytes)
+ SELECT (b->>'dmLink')::uuid,(b->>'dmMessage')::uuid,(b->>'conversation')::uuid,a,'photo',path,633
+ FROM hc_fixture_private.slots WHERE run_id=p_run AND slot=1;
+ INSERT INTO hoopcheck_private_group.groups(id,name,creator_id) VALUES((b->>'group')::uuid,'Synthetic private-media fixture',a);
+ INSERT INTO hoopcheck_private_group.members(group_id,user_id,role) VALUES((b->>'group')::uuid,a,'owner');
+ INSERT INTO hoopcheck_private_group.messages(group_id,id,sender_id,body)
+ VALUES((b->>'group')::uuid,(b->>'groupMessage')::uuid,a,'Synthetic private-media fixture');
+ INSERT INTO hoopcheck_private_group.media(id,group_id,message_id,owner_id,path,mime,bytes)
+ SELECT (b->>'groupLink')::uuid,(b->>'group')::uuid,(b->>'groupMessage')::uuid,a,path,'image/jpeg',633
+ FROM hc_fixture_private.slots WHERE run_id=p_run AND slot=3;
+ UPDATE hc_fixture_private.runs SET phase='active',started=true WHERE run_id=p_run;
+ RETURN jsonb_build_object('started',true);
+END $f$;
+REVOKE ALL ON FUNCTION public.hc_private_fixture_begin(uuid,uuid,text) FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.hc_private_fixture_begin(uuid,uuid,text) TO authenticated;
+
+-- Only the existing protected service role may attest independently read bytes
+-- or reconcile provider absence. No caller can supply a path to delete.
+CREATE FUNCTION public.hc_private_fixture_control(
+ action text,p_run uuid,p_fence uuid,p_slot integer DEFAULT NULL,p_id uuid DEFAULT NULL,
+ p_version text DEFAULT NULL,p_digest text DEFAULT NULL) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE r hc_fixture_private.runs;s hc_fixture_private.slots;b jsonb;j jsonb;active boolean;
+BEGIN
+ PERFORM hc_fixture_private.lock_run();
+ SELECT * INTO r FROM hc_fixture_private.runs WHERE run_id=p_run AND fence=p_fence FOR UPDATE;
+ IF NOT FOUND THEN RAISE EXCEPTION 'Fixture binding unavailable'; END IF;
+ IF action='manifest' THEN
+  SELECT jsonb_agg(jsonb_build_object('slot',slot,'bucket',bucket,'path',path,'kind',kind,
+   'id',object_id,'version',version,'state',state) ORDER BY slot) INTO j
+   FROM hc_fixture_private.slots WHERE run_id=p_run;
+  RETURN jsonb_build_object('phase',r.phase,'slots',j);
+ ELSIF action='hold' THEN
+  IF to_regclass('hc_media_qual_private.permit') IS NOT NULL THEN
+   EXECUTE 'SELECT EXISTS(SELECT FROM hc_media_qual_private.permit WHERE phase<>''retired'')' INTO active;
+   IF active THEN RAISE EXCEPTION 'Cleanup permit must be retired first'; END IF;
+  END IF;
+  IF r.phase='retired' THEN RETURN jsonb_build_object('phase','retired'); END IF;
+  UPDATE hc_fixture_private.runs SET phase='rollback' WHERE run_id=p_run;
+  RETURN jsonb_build_object('phase','rollback');
+ END IF;
+ IF action IN ('record','intent','absent') THEN
+  SELECT * INTO s FROM hc_fixture_private.slots WHERE run_id=p_run AND slot=p_slot FOR UPDATE;
+  IF NOT FOUND OR p_id IS NULL OR p_version IS NULL OR (length(p_version)>256 OR p_version !~ '^[A-Za-z0-9._:-]+$')
+  OR (s.object_id,s.version) IS DISTINCT FROM (p_id,p_version)
+  THEN RAISE EXCEPTION 'Exact fixture object required'; END IF;
+ END IF;
+ IF action='record' THEN
+  IF r.phase<>'active' OR r.expires_at<=clock_timestamp() OR NOT hc_fixture_private.baseline()
+  OR s.state<>'uploaded' OR p_digest IS DISTINCT FROM 'd7b1230106239b464ccf7038d6b5a1142d9caaebbbc6b05db66fae80ee1c96e7'
+  OR NOT EXISTS(SELECT FROM storage.objects o WHERE o.id=p_id AND o.version=p_version
+   AND o.bucket_id=s.bucket AND o.name=s.path AND o.owner_id=r.owner_id::text
+   AND o.archived_at IS NULL AND o.is_delete_marker IS FALSE AND o.is_versioned IS FALSE)
+  THEN RAISE EXCEPTION 'Verified exact fixture required'; END IF;
+  UPDATE hc_fixture_private.slots SET state='verified' WHERE run_id=p_run AND slot=p_slot;
+  IF NOT EXISTS(SELECT FROM hc_fixture_private.slots WHERE run_id=p_run AND state<>'verified') THEN
+   SELECT * INTO s FROM hc_fixture_private.slots WHERE run_id=p_run AND slot=3;
+   UPDATE hoopcheck_private_group.media SET state='approved',object_id=s.object_id,
+    object_version=s.version,sha256=p_digest WHERE id=(r.ids->>'groupLink')::uuid
+    AND owner_id=r.owner_id AND path=s.path AND state='pending';
+   IF NOT FOUND THEN RAISE EXCEPTION 'Group fixture binding changed'; END IF;
+   UPDATE hc_fixture_private.runs SET phase='sealed' WHERE run_id=p_run;
+  END IF;
+  RETURN jsonb_build_object('recorded',true);
+ ELSIF action='intent' THEN
+  IF to_regclass('hc_media_qual_private.permit') IS NOT NULL THEN
+   EXECUTE 'SELECT EXISTS(SELECT FROM hc_media_qual_private.permit WHERE phase<>''retired'')' INTO active;
+   IF active THEN RAISE EXCEPTION 'Cleanup permit must be retired first'; END IF;
+  END IF;
+  IF r.phase<>'rollback' OR s.state NOT IN ('uploaded','verified') OR NOT EXISTS(
+   SELECT FROM storage.objects o WHERE o.id=p_id AND o.version=p_version AND o.bucket_id=s.bucket
+    AND o.name=s.path AND o.owner_id=r.owner_id::text AND o.is_versioned IS FALSE
+    AND o.archived_at IS NULL AND o.is_delete_marker IS FALSE)
+  THEN RAISE EXCEPTION 'Exact rollback object required'; END IF;
+  UPDATE hc_fixture_private.slots SET state='deleting' WHERE run_id=p_run AND slot=p_slot;
+  RETURN jsonb_build_object('intent',true);
+ ELSIF action='absent' THEN
+  IF r.phase<>'rollback' OR s.state NOT IN ('uploaded','verified','deleting') OR p_digest IS DISTINCT FROM 'independent-storage-absence'
+  OR EXISTS(SELECT FROM storage.objects o WHERE o.bucket_id=s.bucket AND o.name=s.path)
+  THEN RAISE EXCEPTION 'Independent absence required'; END IF;
+  UPDATE hc_fixture_private.slots SET state='absent' WHERE run_id=p_run AND slot=p_slot;
+  RETURN jsonb_build_object('absent',true);
+ ELSIF action='retire' THEN
+  IF r.phase<>'rollback' OR EXISTS(SELECT FROM hc_fixture_private.slots WHERE run_id=p_run
+    AND state NOT IN ('pending','absent'))
+  OR EXISTS(SELECT FROM storage.objects o WHERE o.bucket_id IN ('hoop-dm-media','hoopchat-group-private')
+   AND (o.owner_id IN (r.owner_id::text,r.peer_id::text) OR EXISTS(SELECT FROM hc_fixture_private.slots x
+    WHERE x.run_id=p_run AND x.bucket=o.bucket_id AND x.path=o.name)))
+  THEN RAISE EXCEPTION 'Fixture absence required'; END IF;
+  IF r.started THEN PERFORM hc_fixture_private.remove_rows(r); END IF;
+  UPDATE hc_fixture_private.runs SET phase='retired' WHERE run_id=p_run;
+  IF NOT EXISTS(SELECT FROM pg_proc p CROSS JOIN hc_fixture_private.installation i
+   WHERE p.oid='public.hc_private_fixture_control(text,uuid,uuid,integer,uuid,text,text)'::regprocedure
+   AND (md5(pg_get_functiondef(p.oid))||':'||coalesce(p.proacl::text,'')||':'||p.proowner::text)
+    =i.functions->>p.oid::text) THEN RAISE EXCEPTION 'Fixture control drift'; END IF;
+  REVOKE EXECUTE ON FUNCTION public.hc_private_fixture_control(text,uuid,uuid,integer,uuid,text,text) FROM service_role;
+  UPDATE hc_fixture_private.installation i SET functions=jsonb_set(i.functions,ARRAY[p.oid::text],
+   to_jsonb(md5(pg_get_functiondef(p.oid))||':'||coalesce(p.proacl::text,'')||':'||p.proowner::text))
+   FROM pg_proc p WHERE p.oid='public.hc_private_fixture_control(text,uuid,uuid,integer,uuid,text,text)'::regprocedure;
+  RETURN jsonb_build_object('retired',true);
+ END IF;
+ RAISE EXCEPTION 'Unsupported fixture action';
+END $f$;
+REVOKE ALL ON FUNCTION public.hc_private_fixture_control(text,uuid,uuid,integer,uuid,text,text)
+ FROM PUBLIC,anon,authenticated,service_role;
+GRANT EXECUTE ON FUNCTION public.hc_private_fixture_control(text,uuid,uuid,integer,uuid,text,text) TO service_role;
+
+-- Remove only a unique, locked, exactly identified synthetic row. Refuse every
+-- inbound FK reference, including CASCADE and SET NULL, before deletion.
+CREATE FUNCTION hc_fixture_private.delete_exact(t regclass,k jsonb) RETURNS void
+LANGUAGE plpgsql SET search_path='' AS $f$
+DECLARE row_data jsonb; f record; predicate text; referenced boolean;
+BEGIN
+ EXECUTE format('SELECT to_jsonb(x) FROM %s x WHERE to_jsonb(x) @> $1 FOR UPDATE',t)
+  INTO STRICT row_data USING k;
+ FOR f IN SELECT oid,conrelid,conkey,confkey FROM pg_constraint
+  WHERE contype='f' AND confrelid=t LOOP
+  SELECT string_agg(format('c.%I=p.%I',ca.attname,pa.attname),' AND ' ORDER BY z.n)
+  INTO predicate FROM unnest(f.conkey,f.confkey) WITH ORDINALITY z(c,p,n)
+  JOIN pg_attribute ca ON ca.attrelid=f.conrelid AND ca.attnum=z.c
+  JOIN pg_attribute pa ON pa.attrelid=t AND pa.attnum=z.p;
+  IF predicate IS NULL THEN RAISE EXCEPTION 'Unsupported fixture reference'; END IF;
+  EXECUTE format('SELECT EXISTS(SELECT FROM %s c CROSS JOIN jsonb_populate_record(NULL::%s,$1) p WHERE %s)',
+   f.conrelid::regclass,t,predicate) INTO referenced USING row_data;
+  IF referenced THEN RAISE EXCEPTION 'Unexpected fixture reference'; END IF;
+ END LOOP;
+ EXECUTE format('DELETE FROM %s x WHERE to_jsonb(x) @> $1',t) USING row_data;
+END $f$;
+CREATE FUNCTION hc_fixture_private.remove_rows(r hc_fixture_private.runs) RETURNS void
+LANGUAGE plpgsql SET search_path='' AS $f$
+DECLARE b jsonb:=r.ids; active boolean; dp text; gp text;
+BEGIN
+ IF to_regclass('hc_media_qual_private.permit') IS NOT NULL THEN
+  EXECUTE 'SELECT EXISTS(SELECT FROM hc_media_qual_private.permit WHERE phase<>''retired'')' INTO active;
+  IF active THEN RAISE EXCEPTION 'Cleanup permit must be retired first'; END IF;
+ END IF;
+ SELECT path INTO dp FROM hc_fixture_private.slots WHERE run_id=r.run_id AND slot=1;
+ SELECT path INTO gp FROM hc_fixture_private.slots WHERE run_id=r.run_id AND slot=3;
+ PERFORM hc_fixture_private.delete_exact('hoopcheck_private_group.media'::regclass,
+  jsonb_build_object('id',b->>'groupLink','group_id',b->>'group','message_id',b->>'groupMessage',
+   'owner_id',r.owner_id,'path',gp,'mime','image/jpeg','bytes',633));
+ PERFORM hc_fixture_private.delete_exact('hoop_dm_private.message_attachments'::regclass,
+  jsonb_build_object('id',b->>'dmLink','message_id',b->>'dmMessage','conversation_id',b->>'conversation',
+   'sender_id',r.owner_id,'storage_path',dp,'rendition_path',NULL));
+ PERFORM hc_fixture_private.delete_exact('hoopcheck_private_group.messages'::regclass,
+  jsonb_build_object('group_id',b->>'group','id',b->>'groupMessage','sender_id',r.owner_id,
+   'body','Synthetic private-media fixture'));
+ PERFORM hc_fixture_private.delete_exact('hoop_dm_private.messages'::regclass,
+  jsonb_build_object('id',b->>'dmMessage','conversation_id',b->>'conversation','sender_id',r.owner_id,
+   'body',''));
+ PERFORM hc_fixture_private.delete_exact('hoopcheck_private_group.members'::regclass,
+  jsonb_build_object('group_id',b->>'group','user_id',r.owner_id,'role','owner'));
+ PERFORM hc_fixture_private.delete_exact('hoopcheck_private_group.groups'::regclass,
+  jsonb_build_object('id',b->>'group','creator_id',r.owner_id,'name','Synthetic private-media fixture'));
+ PERFORM hc_fixture_private.delete_exact('hoop_dm_private.conversations'::regclass,
+  jsonb_build_object('id',b->>'conversation','started_by',r.owner_id,
+   'participant_a_id',least(r.owner_id,r.peer_id),'participant_b_id',greatest(r.owner_id,r.peer_id),
+   'status','accepted'));
+END $f$;
+CREATE FUNCTION hc_fixture_private.policy_state() RETURNS jsonb
+LANGUAGE sql STABLE SET search_path='' AS $f$
+ SELECT jsonb_agg(jsonb_build_object('name',polname,'cmd',polcmd::text,'roles',polroles,
+  'permissive',polpermissive,'using',pg_get_expr(polqual,polrelid),
+  'check',pg_get_expr(polwithcheck,polrelid)) ORDER BY polname)
+ FROM pg_policy WHERE polrelid='storage.objects'::regclass AND polname IN
+  ('private_group_media_upload_gate','hoop_dm_media_emergency_hold','hc_fixture_exact_insert')
+$f$;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA hc_fixture_private FROM PUBLIC,anon,authenticated,service_role;
+UPDATE hc_fixture_private.installation SET
+ policies=hc_fixture_private.policy_state(),
+ insert_gate=(SELECT pg_get_expr(polwithcheck,polrelid) FROM pg_policy
+  WHERE polrelid='storage.objects'::regclass AND polname='hc_fixture_exact_insert'),
+ hooks=(SELECT jsonb_object_agg(tgrelid::regclass::text||':'||tgname,pg_get_triggerdef(oid))
+  FROM pg_trigger WHERE tgfoid='hc_fixture_private.guard_context()'::regprocedure AND NOT tgisinternal),
+ capture_trigger=(SELECT pg_get_triggerdef(oid) FROM pg_trigger
+  WHERE tgrelid='storage.objects'::regclass AND tgname='hc_fixture_capture'),
+ functions=(
+ SELECT jsonb_object_agg(p.oid::text,
+  md5(pg_get_functiondef(p.oid))||':'||coalesce(p.proacl::text,'')||':'||p.proowner::text)
+ FROM pg_proc p WHERE p.pronamespace='hc_fixture_private'::regnamespace OR p.oid IN (
+  'public.hc_private_fixture_begin(uuid,uuid,text)'::regprocedure,
+  'public.hc_private_fixture_control(text,uuid,uuid,integer,uuid,text,text)'::regprocedure,
+  'public.hc_private_fixture_upload_ok(text,text,text)'::regprocedure,
+  'hc_fixture_private.capture_upload()'::regprocedure, 'hc_fixture_private.guard_context()'::regprocedure)
+);
+ROLLBACK;
