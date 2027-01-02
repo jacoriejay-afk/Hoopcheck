@@ -3,8 +3,8 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 
 const pins = {
-  "permit-review-only.sql": "00479cb5d58b93d403b1b2549c157c1363426b5550f4daa0d1f73fb1d231290f",
-  "uninstall-review-only.sql": "8a097e0e99111e1b897364202cb30c4623fab89881fad0aa798a276aa2baa894",
+  "permit-review-only.sql": "a13253b50a70a412d3d496624344255f4259d2fb6defcf158a35bf6f54bd8782",
+  "uninstall-review-only.sql": "a1e637d603dcf30e768f452d79aa9f84ee4d0031e792237e9abf3031374f4f06",
 };
 const fail = () => { throw new Error("Invalid reviewed fixture materialization"); };
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;

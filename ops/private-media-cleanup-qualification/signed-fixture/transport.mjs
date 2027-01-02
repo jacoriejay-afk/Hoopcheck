@@ -100,7 +100,7 @@ export function createSignedFixture(options) {
   }
   // Also callable after an interrupted run with the same protected binding.
   // Uncertain identity or an open #2071 permit leaves the journal held.
-  async function rollback() {
+  async function rollback(afterObjects=null) {
     const h = await control("hold");
     if (h.phase === "retired") return;
     requireProof(h.phase === "rollback");
@@ -118,6 +118,7 @@ export function createSignedFixture(options) {
       requireProof((await list(s)).length === 0);
       requireProof((await control("absent", s, "independent-storage-absence")).absent === true);
     }
+    if(afterObjects) await afterObjects();
     requireProof((await control("retire")).retired === true);
   }
   async function run(qualify) {

@@ -18,7 +18,11 @@ session for the synthetic owner. The SQL checks the signed user and exact
 paths. The credential remains server-side. No password, MFA secret, access
 token, signing key or provider credential is logged or persisted by the
 coordinator. The private database journal retains synthetic identifiers and
-profile snapshots for guarded recovery.
+profile snapshots for guarded recovery. The requested coordinator mode is
+checked against its operator-bound mode on every call. Retirement snapshots
+session, factor and refresh-token IDs, fences token writers, removes only
+exact orphan tokens for the synthetic accounts, and independently reads back
+refresh-token and MFA descendants before completing.
 
 Review the exact merged revision and generated SQL hashes before any use.
 The #2073 version binding and dormant #2071 installation must be separately
@@ -135,9 +139,43 @@ The coordinator attempts rollback on ordinary failure. An interrupted job,
 ambiguous Auth response, unexpected reference, or open #2071 permit may leave a
 held journal. Never retry qualification. Preserve the journal. Independently
 verify the old workflow has stopped and writers and transactions have drained.
-If #2071 is held, use its reviewed recovery SQL for the exact binding and
-independently reconcile storage before retiring its permit. Do not force
-deletion or bypass a reviewer.
+If #2071 is held, it cannot qualify again. The reviewed abort path is a
+separate recovery operation. It cannot create a PASS or change qualification
+receipts to verified. First stop the original protected workflows, revoke the
+#2071 grant through the exact recovery SQL, and independently verify writer
+drain. Bind a fresh recovery coordinator as described below, leaving its
+protected approval pending. Then authorize the abort for that exact
+coordinator with the independently reviewed drain evidence hash.
+
+~~~bash
+node "$provider/prepare-operator-sql.mjs" recover > "$work/qual-recover.sql"
+node "$provider/prepare-operator-sql.mjs" abort > "$work/qual-abort.sql"
+sha256sum "$work"/qual-{recover,abort}.sql
+# Compare both hashes against independent approvals before executing.
+printf '%s %s\n' "${HC_APPROVED_QUAL_RECOVER_SHA256:?}" "$work/qual-recover.sql" | sha256sum --check --status
+printf '%s %s\n' "${HC_APPROVED_QUAL_ABORT_SHA256:?}" "$work/qual-abort.sql" | sha256sum --check --status
+PGSERVICE="$HC_TEST_PGSERVICE" psql -X -v ON_ERROR_STOP=1 "${bindings[@]}" --file="$work/qual-recover.sql"
+~~~
+
+After binding the fresh recovery run, verify its protected approval is still
+pending, the previous run has stopped, and all conflicting writers and open
+transactions have drained. Use the approved evidence for this exact run.
+The abort window is ten minutes. Approve only the bound recovery workflow
+after the abort transaction succeeds.
+
+~~~bash
+: "${HC_RECOVERY_RUN:?}" "${HC_ABORT_DRAIN_SHA256:?}"
+PGSERVICE="$HC_TEST_PGSERVICE" psql -X -v ON_ERROR_STOP=1 "${bindings[@]}" \
+  -v "coordinator_run=$HC_RECOVERY_RUN" -v "abort_drain_sha256=$HC_ABORT_DRAIN_SHA256" \
+  --file="$work/qual-abort.sql"
+~~~
+
+The coordinator removes only journaled exact versions, checks independent
+Storage absence and records the fixture receipts. The abort closes only after
+those receipts and catalog absence agree. It then retires the fixture and
+synthetic accounts. The terminal state is aborted and cannot qualify. If the
+window expires, stop and obtain a fresh reviewed recovery binding and drain
+proof. Never force deletion or bypass a reviewer.
 
 Under a fresh protected recovery approval, dispatch the coordinator with
 mode `recovery` and the same request. Bind its new first-attempt run ID only

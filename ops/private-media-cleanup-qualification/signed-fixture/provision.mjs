@@ -51,7 +51,7 @@ async function main() {
   const control=async(action,{uid=null,role=null,profile=false,binding=null}={})=>{
     const {data,error}=await admin.rpc("hc_private_fixture_operator",{
       action,p_run:r.run,p_fence:r.fence,p_revision:r.revision,p_github:r.githubRun,
-      p_coordinator:r.coordinator,p_uid:uid,p_role:role,p_profile:profile,p_binding:binding});
+      p_coordinator:r.coordinator,p_mode:r.mode,p_uid:uid,p_role:role,p_profile:profile,p_binding:binding});
     proof(!error && data && typeof data==="object");return data;
   };
   const retire=async()=>{
@@ -61,7 +61,10 @@ async function main() {
       if(state.fixturePhase && state.fixturePhase!=="retired") {
         const {binding}=await control("binding");
         proof(binding?.run===r.run && binding?.fence===r.fence);
-        await createSignedFixture({binding,projectOrigin:origin,serviceKey:key}).rollback();
+        const cleanup=await control("cleanup-state");
+        proof(!cleanup.held);
+        await createSignedFixture({binding,projectOrigin:origin,serviceKey:key}).rollback(
+          cleanup.aborting ? async()=>proof((await control("abort-finish")).aborted===true) : null);
       }
       await control("arm-retirement");state=await control("status");
     }
