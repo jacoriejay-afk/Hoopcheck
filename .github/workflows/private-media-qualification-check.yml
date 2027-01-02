@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'ops/private-media-cleanup-qualification/**'
+      - 'supabase/candidates/hoopchat_private_group_media_integrity_review_only.sql'
       - '.github/workflows/private-media-qualification*.yml'
 permissions:
   contents: read
@@ -21,4 +22,5 @@ jobs:
         run: |
           node --test ops/private-media-cleanup-qualification/runner.test.mjs \
             ops/private-media-cleanup-qualification/provider/adapter.test.mjs \
-            ops/private-media-cleanup-qualification/provider/control.test.mjs
+            ops/private-media-cleanup-qualification/provider/control.test.mjs \
+            ops/private-media-cleanup-qualification/provider/version-install.test.mjs
