@@ -1,6 +1,30 @@
 import {qualifyWithAdapter} from "../qualification-core.mjs";
 import {TEST_ORIGIN,FUNCTION_PATH,validPins} from "./public-contract.mjs";
 export {TEST_ORIGIN,FUNCTION_PATH,validPins};
+// Never emit configuration values. These fixed labels distinguish setup failures
+// while preserving the exact Test endpoint and database restrictions.
+const connectStages=new Set(["connect_env_read","connect_api_origin","connect_service_key",
+ "connect_db_missing","connect_db_url","connect_db_target","connect_db_options","connect_driver"]);
+function heldConnect(stage){throw Error(stage);}
+export function checkedConnectionConfig(read){
+ const env=name=>{try{return read(name);}catch{heldConnect("connect_env_read");}};
+ if(env("SUPABASE_URL")!==TEST_ORIGIN)heldConnect("connect_api_origin");
+ const key=env("SUPABASE_SERVICE_ROLE_KEY");
+ if(typeof key!=="string"||key.length<24)heldConnect("connect_service_key");
+ const dbUrl=env("SUPABASE_DB_URL");
+ if(typeof dbUrl!=="string"||!dbUrl)heldConnect("connect_db_missing");
+ let u;try{u=new URL(dbUrl);}catch{heldConnect("connect_db_url");}
+ let target=false;
+ try{target=["postgres:","postgresql:"].includes(u.protocol)&&u.pathname==="/postgres"&&!!u.password&&
+  ((u.hostname==="db.oibsppyngtbfaitlxlvl.supabase.co"&&decodeURIComponent(u.username)==="postgres")||
+   (u.hostname.endsWith(".pooler.supabase.com")&&decodeURIComponent(u.username)==="postgres.oibsppyngtbfaitlxlvl"))&&
+  ["","5432","6543"].includes(u.port);}catch{}
+ if(!target)heldConnect("connect_db_target");
+ if(![...u.searchParams.keys()].every(k=>k==="sslmode")||
+  (u.searchParams.has("sslmode")&&!["require","verify-full"].includes(u.searchParams.get("sslmode"))))
+  heldConnect("connect_db_options");
+ return {key,dbUrl};
+}
 const uid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const fixture=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 function need(value){if(!value) throw Error("Qualification held");}
@@ -95,8 +119,8 @@ export function signedHandler(pins,connect,now=Date.now,report=reportHeld){
    await runtime.finish(permit,actor,"cleaned");
    claimedRow=null;
    return reply(origin,200,{status:"qualified_and_cleaned"});
-  }catch{
-   note(stage);
+  }catch(error){
+   note(stage==="connect" && error instanceof Error && connectStages.has(error.message)?error.message:stage);
    // A lost response or unexpected error never licenses a second run. Leave a
    // durable held/running marker and require exact recovery outside this route.
    if(claimedRow&&actor&&runtime)try{await runtime.holdClaim(claimedRow,actor,pins)}catch{note("hold_claim_failed")}
