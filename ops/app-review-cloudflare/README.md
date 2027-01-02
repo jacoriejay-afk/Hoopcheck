@@ -1,0 +1,64 @@
+# Cloudflare App Review source candidate
+
+This port preserves the eight-route contract from the reviewed Vercel source.
+The Vercel candidate and native planner remain available unchanged. The
+Cloudflare candidate is unreviewed and has no approved Worker or native pin.
+
+## Source layout
+
+The materializer derives an external source tree from an exact clean Git
+revision using the existing protected-source materializer. Its standalone
+Worker entry dispatches only the eight reviewed paths and methods to the
+existing handlers. It does not expose the Next application or an ordinary
+fallback. The handlers retain signed Auth, MFA, owner, lease, proof, Sandbox
+and transaction checks. CAPTCHA remains the sole pre-login route.
+
+The Worker uses the Cloudflare version metadata binding and a source-owned
+account/subdomain identity. It accepts only the matching version URL.
+Stable worker aliases, custom domains, query strings and other versions are
+rejected. The account ID and subdomain ownership require independent external
+verification. No identity is currently pinned. Runtime scope uses
+AsyncLocalStorage to keep concurrent requests separate.
+
+Apple's public trust roots are embedded from exact Git-pinned certificate
+files. Apple verification still uses the original server library and its
+online verification. Provider secrets belong only in Worker secret bindings.
+No secrets, credentials or account access are included in this source.
+
+The native planner requires the exact Cloudflare manifest, account,
+version ID, origin, security review and hosting evidence. Both approved pins
+are null. The generated manifest always denies deployment authorization.
+
+## Offline checks
+
+```sh
+node --experimental-strip-types --test ops/app-review-cloudflare/port.test.mjs
+```
+
+After committing the source, the materializer can produce a source-only
+artifact in a new directory outside the checkout.
+
+```sh
+node ops/app-review-cloudflare/materialize.mjs SOURCE NEW_OUTPUT EXACT_COMMIT
+```
+
+It does not install packages, bundle, build, upload, deploy, configure
+secrets, access Test or submit to Apple. The generated package has no scripts.
+The default null identity makes the Worker reject all requests.
+
+## Remaining verification
+
+Before any deployment, independently review the exact port and its generated
+manifest. Confirm the dedicated Cloudflare account remains on Workers Free,
+with no paid products or automatic upgrades, and verify incremental Supabase
+and Apple-related costs. Workers Free has a 10 ms CPU limit and 100,000 daily
+requests across the account. The existing Apple verification, Node crypto,
+network and dependency behavior require a real Workers runtime check. Free
+hosting alone does not prove end-to-end $0 cost or sufficient CPU.
+
+After separate authorization, verify the runtime against the exact version
+URL, actual secret bindings, denied aliases, signed QA Player, Home/Feed,
+membership and Sandbox receipt handling. Configuration or secret changes can
+create a new version and require a new pin. The native overlay, iPhone build,
+Test qualification, restoration and App Store submission remain held until
+their existing checks pass.

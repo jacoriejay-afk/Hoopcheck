@@ -1,0 +1,10 @@
+{
+  "name": "hoopcheck-review-gateway",
+  "main": "cloudflare-review-worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "nodejs_compat_populate_process_env", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": true,
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  "observability": { "enabled": false }
+}

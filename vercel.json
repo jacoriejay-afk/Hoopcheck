@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "review/app-review-public-gateway-20270102": false,
+      "review/app-review-cloudflare-source-20270102": false,
       "review/reel-production-pilot-rehearsal-20270102": false,
       "review/media-production-cutover-preflight-20270102": false,
       "review/deletion-held-connection-diagnostics-20270102": false,
