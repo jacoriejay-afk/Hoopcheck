@@ -23,4 +23,5 @@ jobs:
           node --test ops/private-media-cleanup-qualification/runner.test.mjs \
             ops/private-media-cleanup-qualification/provider/adapter.test.mjs \
             ops/private-media-cleanup-qualification/provider/control.test.mjs \
-            ops/private-media-cleanup-qualification/provider/version-install.test.mjs
+            ops/private-media-cleanup-qualification/provider/version-install.test.mjs \
+            ops/private-media-cleanup-qualification/provider/signed-fixture.test.mjs
