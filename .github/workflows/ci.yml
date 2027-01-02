@@ -657,6 +657,14 @@ jobs:
           createdb -h 127.0.0.1 -U postgres hoopcheck_hoopdata_budget_test
           psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U postgres -d hoopcheck_hoopdata_budget_test -f supabase/tests/hoopdata_provider_budget_isolated.sql -f supabase/tests/hoopdata_manager_intake_isolated.sql
 
+      - name: Verify bounded Reel delivery in isolated PostgreSQL
+        timeout-minutes: 3
+        env:
+          PGPASSWORD: postgres
+        run: |
+          node --test lib/hoopreels/bounded-delivery.test.mjs
+          node scripts/test-reel-bounded-delivery-postgres.mjs
+
       - name: Rehearse Reel pilot switch and rollback in isolated PostgreSQL
         timeout-minutes: 3
         env:
