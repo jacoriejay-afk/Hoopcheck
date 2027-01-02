@@ -262,7 +262,34 @@ BEGIN
  WHERE run_id=r.run_id AND slot=s.slot;
  RETURN NULL;
 END $f$;
-CREATE TRIGGER hc_fixture_capture AFTER INSERT OR UPDATE OR DELETE ON storage.objects
+-- Storage can INSERT a provisional row in a transaction that is rolled back
+-- solely to check RLS. Fence writers immediately, but validate and capture
+-- final object metadata only at commit. A rolled-back probe never consumes a slot.
+CREATE FUNCTION hc_fixture_private.fence_upload() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+DECLARE r hc_fixture_private.runs; s hc_fixture_private.slots;
+BEGIN
+ IF NEW.bucket_id NOT IN ('hoop-dm-media','hoopchat-group-private') THEN RETURN NULL; END IF;
+ PERFORM hc_fixture_private.lock_writer();
+ IF NOT EXISTS(SELECT FROM hc_fixture_private.runs x WHERE x.owner_id::text=NEW.owner_id
+  OR EXISTS(SELECT FROM hc_fixture_private.slots y WHERE y.run_id=x.run_id
+   AND y.bucket=NEW.bucket_id AND y.path=NEW.name)) THEN RETURN NULL; END IF;
+ SELECT * INTO STRICT r FROM hc_fixture_private.runs x WHERE x.owner_id::text=NEW.owner_id
+  OR EXISTS(SELECT FROM hc_fixture_private.slots y WHERE y.run_id=x.run_id
+   AND y.bucket=NEW.bucket_id AND y.path=NEW.name) FOR UPDATE;
+ SELECT * INTO s FROM hc_fixture_private.slots WHERE run_id=r.run_id
+  AND bucket=NEW.bucket_id AND path=NEW.name;
+ IF NOT FOUND OR r.phase<>'active' OR r.expires_at<=clock_timestamp() OR s.state<>'pending'
+ OR NEW.owner_id IS DISTINCT FROM r.owner_id::text
+ OR NOT hc_fixture_private.signed(r) OR NOT hc_fixture_private.baseline()
+ THEN RAISE EXCEPTION 'Exact signed fixture upload required'; END IF;
+ RETURN NULL;
+END $f$;
+CREATE TRIGGER hc_fixture_insert_fence AFTER INSERT ON storage.objects
+ FOR EACH ROW EXECUTE FUNCTION hc_fixture_private.fence_upload();
+CREATE CONSTRAINT TRIGGER hc_fixture_capture AFTER INSERT ON storage.objects
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hc_fixture_private.capture_upload();
+CREATE TRIGGER hc_fixture_mutation AFTER UPDATE OR DELETE ON storage.objects
  FOR EACH ROW EXECUTE FUNCTION hc_fixture_private.capture_upload();
 
 -- Freeze only the bound synthetic relationship graph. Other accounts and
@@ -880,7 +907,9 @@ UPDATE hc_fixture_private.installation SET
  insert_gate=(SELECT pg_get_expr(polwithcheck,polrelid) FROM pg_policy
   WHERE polrelid='storage.objects'::regclass AND polname='hc_fixture_exact_insert'),
  hooks=(SELECT jsonb_object_agg(tgrelid::regclass::text||':'||tgname,pg_get_triggerdef(oid))
-  FROM pg_trigger WHERE tgfoid='hc_fixture_private.guard_context()'::regprocedure AND NOT tgisinternal),
+  FROM pg_trigger WHERE NOT tgisinternal AND
+   (tgfoid='hc_fixture_private.guard_context()'::regprocedure OR
+    (tgrelid='storage.objects'::regclass AND tgname IN ('hc_fixture_insert_fence','hc_fixture_mutation')))),
  capture_trigger=(SELECT pg_get_triggerdef(oid) FROM pg_trigger
   WHERE tgrelid='storage.objects'::regclass AND tgname='hc_fixture_capture'),
  functions=(

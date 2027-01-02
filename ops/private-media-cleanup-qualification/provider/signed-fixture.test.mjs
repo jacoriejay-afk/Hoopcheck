@@ -237,6 +237,18 @@ test("partial fixture rollback refuses unexpected references and preserves unrel
    "SELECT public.hc_private_fixture_control($1,$2,$3,$4,$5,$6,$7)",
    [action,binding.run,binding.fence,s?.slot??null,s?.id??null,s?.version??null,digest]);
   const s=(await control("manifest")).slots[0];
+  // Storage's RLS probe inserts a provisional row and rolls its transaction
+  // back. It must pass the fence without consuming the durable object slot.
+  await db.exec("BEGIN");
+  await db.query("INSERT INTO storage.objects(id,bucket_id,name,owner_id,version,metadata) VALUES($1,$2,$3,$4,'probe',NULL)",
+   [id(49),s.bucket,s.path,binding.owner]);
+  await db.exec("ROLLBACK");
+  assert.equal((await control("manifest")).slots[0].state,"pending");
+  // A durable row with incomplete metadata must still fail at commit.
+  await assert.rejects(db.query("INSERT INTO storage.objects(id,bucket_id,name,owner_id,version,metadata) VALUES($1,$2,$3,$4,'bad',NULL)",
+   [id(49),s.bucket,s.path,binding.owner]));
+  await assert.rejects(db.query("INSERT INTO storage.objects(id,bucket_id,name,owner_id,version,metadata) VALUES($1,$2,$3,$4,'probe',NULL)",
+   [id(49),s.bucket,s.path,binding.peer]));
   await db.query("INSERT INTO storage.objects(id,bucket_id,name,owner_id,version,metadata) VALUES($1,$2,$3,$4,'v1',$5)",
    [id(50),s.bucket,s.path,binding.owner,JSON.stringify({mimetype:"image/jpeg",size:633})]);
   const uploaded=(await control("manifest")).slots[0];
