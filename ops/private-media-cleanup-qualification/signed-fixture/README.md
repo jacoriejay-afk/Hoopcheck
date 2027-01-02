@@ -202,3 +202,43 @@ journal. Verify the original policies and disabled media gates, remove any
 temporary operator permissions, and explicitly release Test to Dot. Hold on
 any mismatch. No production activation, web deployment, native build, OTA,
 App Store submission or spending is authorized by this procedure.
+
+## Retired journal preservation and reinstallation
+
+The fresh installer deliberately refuses occupied schema names. The separate
+`archive-retired-review-only.sql` is a one-use, Test-cluster-bound procedure
+for the observed retired installation. It requires the **historical** run,
+fence, revision and GitHub run binding, an exact catalog fingerprint, retired
+accounts and permits, empty synthetic storage and Auth descendants, restored
+policies, and disabled media. It takes the existing writer lock and bounded
+DDL locks. It moves both private schemas without deleting journal rows,
+moves the retired public cleanup function into the private archive, removes
+only the eight fingerprinted external cleanup hooks, and makes the archived
+tables read-only. Row-set hashes are checked before commit. Any mismatch
+rolls back the transaction. The archive is not qualification evidence.
+
+After independent review and fresh exclusive Test authorization, materialize
+the archive with the historical four-field request using
+`node signed-fixture/materialize.mjs archive "$HC_HISTORICAL_REQUEST_FILE"`.
+Review and independently approve the generated hash before execution. Never
+substitute the new run binding. Separately install the reviewed #2073
+prerequisite, then the fresh fixture and #2071 through their existing protected
+procedures. Verify archive row hashes, revoked grants, disabled gates, and
+absence of active permits before any provisioning. If a step fails, preserve
+the archive and hold for reviewed recovery. Never rename it over a live
+installation or use CASCADE. No workflow is dispatched by materialization.
+
+## Storage writer context
+
+The proposed final-write guard models the elevated Storage transaction in
+[the reviewed upstream source](https://github.com/supabase/storage/blob/0859f82c20919b14050947c7f89c9550371f4434/src/storage/uploader.ts).
+That source calls the caller-policy probe before the elevated write. The
+caller-facing policy still requires the genuine bound AAL2 JWT. The elevated
+path separately requires the trusted database login and role, upload
+operation, exact synthetic identity and verified TOTP session. A rolled-back
+probe cannot consume a slot, and a deferred check rejects incomplete durable
+inserts. This is an offline model. Before any protected installation or run,
+independently establish that the deployed Storage version and configuration
+implement that exact caller recheck, operation and database role boundary.
+If this cannot be established, hold. Do not loosen the guard or infer a
+successful qualification from upstream source or CI alone.

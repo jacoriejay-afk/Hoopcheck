@@ -97,12 +97,18 @@ LANGUAGE sql STABLE SET search_path='' AS $f$
  AND EXISTS(SELECT FROM auth.users u JOIN public.profiles p ON p.id=u.id
   WHERE u.id=r.owner_id AND u.email='hc-private-media-'||r.run_id::text||'@example.test'
   AND u.raw_app_meta_data->>'hc_fixture_run'=r.run_id::text
+  AND u.raw_app_meta_data->>'hc_fixture_fence'=r.fence::text
+  AND u.role='authenticated' AND coalesce(u.is_anonymous,false)=false AND u.deleted_at IS NULL
+  AND (u.banned_until IS NULL OR u.banned_until<=clock_timestamp())
   AND u.raw_app_meta_data->>'hc_fixture_role'='owner'
   AND u.email_confirmed_at IS NOT NULL AND u.created_at>clock_timestamp()-interval '1 hour'
   AND p.is_adult IS TRUE AND p.moderation_status='normal')
  AND EXISTS(SELECT FROM auth.users u JOIN public.profiles p ON p.id=u.id
   WHERE u.id=r.peer_id AND u.email='hc-private-media-peer-'||r.run_id::text||'@example.test'
   AND u.raw_app_meta_data->>'hc_fixture_run'=r.run_id::text
+  AND u.raw_app_meta_data->>'hc_fixture_fence'=r.fence::text
+  AND u.role='authenticated' AND coalesce(u.is_anonymous,false)=false AND u.deleted_at IS NULL
+  AND (u.banned_until IS NULL OR u.banned_until<=clock_timestamp())
   AND u.raw_app_meta_data->>'hc_fixture_role'='peer'
   AND u.email_confirmed_at IS NOT NULL AND u.created_at>clock_timestamp()-interval '1 hour'
   AND p.is_adult IS TRUE AND p.moderation_status='normal')
@@ -115,6 +121,26 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $f$
  AND public.confirm_active_account_session() IS TRUE
  AND hoopcheck_security.mfa_satisfied() IS TRUE
  AND hc_fixture_private.identities(r),false)
+$f$;
+-- The Storage final write runs in an elevated context. The caller-policy
+-- probe is still required by the reviewed Storage implementation. Never
+-- accept this path in the caller's RLS predicate or for arbitrary sessions.
+CREATE FUNCTION hc_fixture_private.storage_writer(r hc_fixture_private.runs) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $f$
+ SELECT coalesce(session_user IN ('postgres','supabase_storage_admin')
+  AND current_setting('role',true) IN ('postgres','supabase_storage_admin')
+  AND current_setting('storage.operation',true)='storage.object.upload'
+  AND hc_fixture_private.identities(r)
+  AND NOT EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts WHERE owner_id IN (r.owner_id,r.peer_id))
+  AND EXISTS(SELECT FROM auth.sessions s JOIN auth.mfa_factors f ON f.id=s.factor_id AND f.user_id=s.user_id
+   JOIN auth.mfa_amr_claims a ON a.session_id=s.id
+   WHERE s.id=r.session_id AND s.user_id=r.owner_id AND s.aal::text='aal2'
+    AND s.oauth_client_id IS NULL AND (s.not_after IS NULL OR s.not_after>clock_timestamp())
+    AND f.status::text='verified' AND f.factor_type::text='totp' AND a.authentication_method::text='totp'),false)
+$f$;
+CREATE FUNCTION hc_fixture_private.upload_authorized(r hc_fixture_private.runs) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $f$
+ SELECT hc_fixture_private.signed(r) OR hc_fixture_private.storage_writer(r)
 $f$;
 CREATE FUNCTION hc_fixture_private.clean_context(r hc_fixture_private.runs) RETURNS boolean
 LANGUAGE sql STABLE SET search_path='' AS $f$
@@ -252,12 +278,12 @@ BEGIN
  IF TG_OP<>'INSERT' THEN RAISE EXCEPTION 'Fixture object is immutable'; END IF;
  SELECT * INTO s FROM hc_fixture_private.slots WHERE run_id=r.run_id AND bucket=NEW.bucket_id AND path=NEW.name;
  IF NOT FOUND OR r.phase<>'active' OR r.expires_at<=clock_timestamp() OR s.state<>'pending'
- OR NEW.owner_id IS DISTINCT FROM r.owner_id::text OR NOT hc_fixture_private.signed(r)
+ OR NEW.owner_id IS DISTINCT FROM r.owner_id::text OR NOT hc_fixture_private.upload_authorized(r)
  OR NOT hc_fixture_private.baseline() OR NEW.id IS NULL OR NEW.version IS NULL
  OR (length(NEW.version)>256 OR NEW.version !~ '^[A-Za-z0-9._:-]+$') OR NEW.archived_at IS NOT NULL
  OR NEW.is_delete_marker IS DISTINCT FROM false OR NEW.is_versioned IS DISTINCT FROM false
- OR NEW.metadata->>'mimetype' IS DISTINCT FROM 'image/jpeg' OR NEW.metadata->>'size' IS DISTINCT FROM '633'
  THEN RAISE EXCEPTION 'Exact signed fixture upload required'; END IF;
+ IF NEW.metadata->>'mimetype' IS DISTINCT FROM 'image/jpeg' OR NEW.metadata->>'size' IS DISTINCT FROM '633' THEN RETURN NULL; END IF;
  UPDATE hc_fixture_private.slots SET object_id=NEW.id,version=NEW.version,state='uploaded'
  WHERE run_id=r.run_id AND slot=s.slot;
  RETURN NULL;
@@ -281,16 +307,29 @@ BEGIN
   AND bucket=NEW.bucket_id AND path=NEW.name;
  IF NOT FOUND OR r.phase<>'active' OR r.expires_at<=clock_timestamp() OR s.state<>'pending'
  OR NEW.owner_id IS DISTINCT FROM r.owner_id::text
- OR NOT hc_fixture_private.signed(r) OR NOT hc_fixture_private.baseline()
+ OR NOT hc_fixture_private.upload_authorized(r) OR NOT hc_fixture_private.baseline()
  THEN RAISE EXCEPTION 'Exact signed fixture upload required'; END IF;
  RETURN NULL;
 END $f$;
-CREATE TRIGGER hc_fixture_insert_fence AFTER INSERT ON storage.objects
+CREATE TRIGGER hc_fixture_a_insert_fence AFTER INSERT ON storage.objects
  FOR EACH ROW EXECUTE FUNCTION hc_fixture_private.fence_upload();
-CREATE CONSTRAINT TRIGGER hc_fixture_capture AFTER INSERT ON storage.objects
- DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hc_fixture_private.capture_upload();
-CREATE TRIGGER hc_fixture_mutation AFTER UPDATE OR DELETE ON storage.objects
+CREATE TRIGGER hc_fixture_capture AFTER INSERT OR UPDATE OR DELETE ON storage.objects
  FOR EACH ROW EXECUTE FUNCTION hc_fixture_private.capture_upload();
+CREATE FUNCTION hc_fixture_private.commit_upload() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $f$
+BEGIN
+ IF NEW.bucket_id NOT IN ('hoop-dm-media','hoopchat-group-private') THEN RETURN NULL; END IF;
+ IF EXISTS(SELECT FROM hc_fixture_private.runs r WHERE r.owner_id::text=NEW.owner_id
+  OR EXISTS(SELECT FROM hc_fixture_private.slots s WHERE s.run_id=r.run_id AND s.bucket=NEW.bucket_id AND s.path=NEW.name))
+ AND NOT EXISTS(SELECT FROM hc_fixture_private.slots s JOIN storage.objects o
+   ON o.id=s.object_id AND o.version=s.version AND o.bucket_id=s.bucket AND o.name=s.path
+   WHERE s.bucket=NEW.bucket_id AND s.path=NEW.name AND s.object_id=NEW.id AND s.version=NEW.version
+    AND s.state IN ('uploaded','verified','deleting','absent')) THEN
+  RAISE EXCEPTION 'Durable fixture insert lacks exact capture'; END IF;
+ RETURN NULL;
+END $f$;
+CREATE CONSTRAINT TRIGGER hc_fixture_commit AFTER INSERT ON storage.objects
+ DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION hc_fixture_private.commit_upload();
 
 -- Freeze only the bound synthetic relationship graph. Other accounts and
 -- unrelated records continue through their existing policies.
@@ -909,7 +948,7 @@ UPDATE hc_fixture_private.installation SET
  hooks=(SELECT jsonb_object_agg(tgrelid::regclass::text||':'||tgname,pg_get_triggerdef(oid))
   FROM pg_trigger WHERE NOT tgisinternal AND
    (tgfoid='hc_fixture_private.guard_context()'::regprocedure OR
-    (tgrelid='storage.objects'::regclass AND tgname IN ('hc_fixture_insert_fence','hc_fixture_mutation')))),
+    (tgrelid='storage.objects'::regclass AND tgname IN ('hc_fixture_a_insert_fence','hc_fixture_commit')))),
  capture_trigger=(SELECT pg_get_triggerdef(oid) FROM pg_trigger
   WHERE tgrelid='storage.objects'::regclass AND tgname='hc_fixture_capture'),
  functions=(

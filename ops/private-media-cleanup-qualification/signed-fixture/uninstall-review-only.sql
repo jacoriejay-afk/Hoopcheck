@@ -54,7 +54,7 @@ BEGIN
  SELECT jsonb_object_agg(tgrelid::regclass::text||':'||tgname,pg_get_triggerdef(oid)) INTO hooks_now
  FROM pg_trigger WHERE NOT tgisinternal AND tgenabled IN ('O','A') AND
   (tgfoid=to_regprocedure('hc_fixture_private.guard_context()') OR
-   (tgrelid='storage.objects'::regclass AND tgname IN ('hc_fixture_insert_fence','hc_fixture_mutation')));
+   (tgrelid='storage.objects'::regclass AND tgname IN ('hc_fixture_a_insert_fence','hc_fixture_commit')));
  IF hc_fixture_private.policy_state() IS DISTINCT FROM i.policies OR hooks_now IS DISTINCT FROM i.hooks
  OR gate IS DISTINCT FROM i.installed_gate OR dm IS DISTINCT FROM i.installed_dm_gate OR ins IS DISTINCT FROM i.insert_gate
  OR trig IS DISTINCT FROM i.capture_trigger OR i.functions IS NULL
@@ -79,8 +79,8 @@ DROP TRIGGER hc_fixture_group_message ON hoopcheck_private_group.messages;
 DROP TRIGGER hc_fixture_group_media ON hoopcheck_private_group.media;
 DROP POLICY hc_fixture_exact_insert ON storage.objects;
 DROP TRIGGER hc_fixture_capture ON storage.objects;
-DROP TRIGGER hc_fixture_insert_fence ON storage.objects;
-DROP TRIGGER hc_fixture_mutation ON storage.objects;
+DROP TRIGGER hc_fixture_a_insert_fence ON storage.objects;
+DROP TRIGGER hc_fixture_commit ON storage.objects;
 DROP FUNCTION public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,text,uuid,text,boolean,jsonb);
 DROP FUNCTION public.hc_private_fixture_begin(uuid,uuid,text);
 DROP FUNCTION public.hc_private_fixture_control(text,uuid,uuid,integer,uuid,text,text);
