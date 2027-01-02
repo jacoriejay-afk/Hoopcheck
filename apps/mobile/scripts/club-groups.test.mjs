@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createClient } from '@supabase/supabase-js';
-import { readClubGroups, readJoinedClubGroups, readClubGroupAccess, readClubGroupPosts, readGroupComments, clubGroupAction, signedGroupImage } from '../src/native/clubGroups.ts';
+import { readClubGroups, readJoinedClubGroups, readClubGroupAccess, readClubGroupPosts, readClubGroupPage, readGroupComments, readClubCommentPage, clubGroupAction, signedGroupImage } from '../src/native/clubGroups.ts';
 const id=n=>`11111111-1111-4111-8111-${String(n).padStart(12,'0')}`;
 const client=request=>createClient('https://fixture.supabase.co','key',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},global:{fetch:request}});
 test('club directory preserves canonical groups, bounded sanitized search and stable lookahead pages',async()=>{
@@ -24,9 +24,49 @@ test('private posts keep group/status filters, pinned ordering, public authors a
  assert.equal(call.searchParams.get('team_id'),`eq.${id(1)}`);assert.equal(call.searchParams.get('status'),'eq.published');assert.equal(call.searchParams.get('order'),'is_pinned.desc,created_at.desc,id.desc');assert.equal(call.searchParams.get('offset'),'24');assert.equal(call.searchParams.get('limit'),'25');assert.equal(call.searchParams.has('expires_at'),false);assert.ok(!/email|avatar|subscription/.test(call.searchParams.get('select')));
  await assert.rejects(readClubGroupPosts(client(async()=>Response.json([{...rows[0],team_id:id(2)}])),id(1)));
 });
+test('shared club comments retain normal history and pagination when the parent is older',async()=>{
+ const post=n=>({id:id(n),team_id:id(1),author_id:id(30),body:'Post',profiles:null});
+ const calls=[];const db=client(async input=>{
+  const url=new URL(String(input)),query=url.searchParams;calls.push(query);
+  if(query.has('id'))return Response.json([post(300)]);
+  return Response.json(Array.from({length:25},(_,n)=>post(100+Number(query.get('offset'))+n)));
+ });
+ const first=await readClubGroupPage(db,id(1),0,id(300));
+ assert.equal(first.posts[0].id,id(300));assert.equal(first.posts.length,25);assert.equal(first.more,true);
+ assert.equal(calls[0].has('id'),false);assert.equal(calls[1].get('id'),`eq.${id(300)}`);
+ const next=await readClubGroupPage(db,id(1),1,id(300));
+ assert.equal(next.posts[0].id,id(124));assert.equal(next.more,true);assert.equal(calls.length,3);
+});
+test('shared post lookup failure or a parent already in history does not block browsing',async()=>{
+ const row={id:id(100),team_id:id(1),author_id:id(30),body:'Post',profiles:null};
+ let calls=0;const db=client(async input=>{calls++;return new URL(String(input)).searchParams.has('id')?Response.json({message:'unavailable'},{status:403}):Response.json([row]);});
+ assert.deepEqual((await readClubGroupPage(db,id(1),0,id(100))).posts,[row]);assert.equal(calls,1);
+ assert.deepEqual((await readClubGroupPage(db,id(1),0,id(300))).posts,[row]);assert.equal(calls,3);
+});
 test('comments retain exact authorized post and bounded deterministic paging',async()=>{
  let url;const db=client(async input=>{url=new URL(String(input));return Response.json([{id:id(9),post_id:id(100),body:'Reply',author_id:id(30),created_at:'2026-11-18T12:00:00Z',profiles:[{display_name:'Member'}]}]);});
  const result=await readGroupComments(db,id(100),2);assert.equal(result.comments[0].profiles.display_name,'Member');assert.equal(url.searchParams.get('post_id'),`eq.${id(100)}`);assert.equal(url.searchParams.get('offset'),'100');assert.equal(url.searchParams.get('limit'),'51');assert.equal(url.searchParams.get('order'),'created_at.asc,id.asc');
+});
+test('a shared comment appears alongside paginated comments without hiding the thread',async()=>{
+ const row=n=>({id:id(n),post_id:id(100),body:`Comment ${n}`,author_id:id(30),created_at:'2026-11-18T12:00:00Z',profiles:null});
+ const calls=[];const db=client(async(input,options)=>{
+  const url=new URL(String(input));calls.push(url);
+  if(url.pathname.includes('/rpc/')){assert.deepEqual(JSON.parse(options.body),{p_post:id(100),p_comment:id(300)});return Response.json([row(300)]);}
+  return Response.json(Array.from({length:51},(_,n)=>row(101+Number(url.searchParams.get('offset'))+n)));
+ });
+ const first=await readClubCommentPage(db,id(100),0,id(300));
+ assert.equal(first.comments[0].id,id(300));assert.equal(first.comments.length,51);assert.equal(first.more,true);
+ const next=await readClubCommentPage(db,id(100),1,id(300));
+ assert.equal(next.comments[0].id,id(151));assert.equal(calls.length,3);
+});
+test('a failed or mismatched shared comment lookup leaves the normal thread intact',async()=>{
+ const row={id:id(101),post_id:id(100),body:'Comment',author_id:id(30),created_at:'',profiles:null};
+ let rpc=0;const db=client(async input=>{
+  if(new URL(String(input)).pathname.includes('/rpc/')){rpc++;return Response.json([{...row,id:id(300),post_id:id(999)}]);}
+  return Response.json([row]);
+ });
+ assert.deepEqual((await readClubCommentPage(db,id(100),0,id(101))).comments,[row]);assert.equal(rpc,0);
+ assert.deepEqual((await readClubCommentPage(db,id(100),0,id(300))).comments,[row]);assert.equal(rpc,1);
 });
 test('all group mutations retain server authorization/moderation and fail closed',async()=>{
  const calls=[];const fetcher=async(url,options)=>{calls.push({url,options});return Response.json({ok:true});};

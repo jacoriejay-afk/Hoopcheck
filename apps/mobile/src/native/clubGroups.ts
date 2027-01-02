@@ -1,5 +1,6 @@
 import type { NativeTextFormFetch } from "./firstPartyJsonTypes.ts";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { exactClubComment } from "../../../../lib/social/club-comment-link.ts";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const pageSize = 24;
 export function verifiedGroupCount(value: unknown): number | null {
@@ -74,6 +75,19 @@ export async function readClubGroupPosts(client: SupabaseClient, teamId: string,
     return { posts: rows.slice(0, pageSize).map(row => ({ ...row, profiles: Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles })), more: rows.length > pageSize };
   } finally { timer.clear(); }
 }
+// A shared comment opens its parent post alongside the normal group history.
+// Keep the history's pagination independent of the exact-post lookup.
+export async function readClubGroupPage(client: SupabaseClient, teamId: string, page = 0, sharedPost?: string) {
+  const history = await readClubGroupPosts(client, teamId, page);
+  if (page !== 0 || !sharedPost || history.posts.some(post => post.id === sharedPost)) return history;
+  try {
+    const exact = await readClubGroupPosts(client, teamId, 0, sharedPost);
+    return { ...history, posts: [...exact.posts, ...history.posts] };
+  } catch {
+    // An unavailable shared post must not prevent browsing the group history.
+    return history;
+  }
+}
 export async function readGroupComments(client: SupabaseClient, postId: string, page = 0) {
   validId(postId);
   if (!Number.isSafeInteger(page) || page < 0 || page > 10000) throw new Error("Invalid comment page");
@@ -85,6 +99,19 @@ export async function readGroupComments(client: SupabaseClient, postId: string, 
     const rows = (result.data ?? []) as unknown as GroupComment[];
     if (rows.some(row => !uuid.test(row.id) || row.post_id !== postId || typeof row.body !== "string")) throw new Error("Invalid group comments");
     return { comments: rows.slice(0, 50).map(row => ({ ...row, profiles: Array.isArray(row.profiles) ? row.profiles[0] ?? null : row.profiles })), more: rows.length > 50 };
+  } finally { timer.clear(); }
+}
+export async function readClubCommentPage(client: SupabaseClient, postId: string, page = 0, sharedComment?: string) {
+  const history = await readGroupComments(client, postId, page);
+  if (page !== 0 || !sharedComment || history.comments.some(comment => comment.id === sharedComment)) return history;
+  validId(sharedComment);
+  const timer = deadline();
+  try {
+    const result = await client.rpc("clubgroup_exact_comment", { p_post: postId, p_comment: sharedComment }).abortSignal(timer.signal);
+    const row = result.error ? null : exactClubComment(result.data, postId, sharedComment);
+    return row ? { ...history, comments: [{ ...row, author_id: "", created_at: "", profiles: null }, ...history.comments] } : history;
+  } catch {
+    return history;
   } finally { timer.clear(); }
 }
 export type GroupAction = "join" | "leave" | "create_post" | "comment" | "report_post" | "pin_post" | "remove_post";
