@@ -35,3 +35,10 @@ run failed. An independent protected operator must resolve the exact identity
 and creation timestamp from that marker, verify the full cleanup prerequisites,
 and use the reviewed cleanup procedure. Never retry issuance or delete by email
 alone. The intent is not evidence that creation or cleanup succeeded.
+
+### Unconfirmed route shutdown
+
+The runner holds the viewer session, follow edge and grant if the route process
+group cannot be confirmed stopped. Preserve the logged exact synthetic binding
+for protected recovery. Confirm shutdown and reconcile the viewer and allowance
+before retiring the fixture. Exact owner-lease restoration is still attempted.
