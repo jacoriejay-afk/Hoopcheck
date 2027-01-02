@@ -16,6 +16,23 @@ function marker(p){
   " AND u.raw_app_meta_data->>'hc_ordinary_queue_run'='"+p.run_id+"'"+
   " AND u.raw_app_meta_data->>'hc_ordinary_queue_sha'='"+p.sha+"'";
 }
+// The signed path has no standing admin role. Its exact private permit binds
+// the operator and session; the isolated RPC checks the real signed JWT.
+function signedScope(p,success=false){
+ if(!p.session_id) return "true";
+ need(/^[1-9][0-9]{5,}$/.test(p.run_id) && /^[a-f0-9]{40}$/.test(p.sha)
+  && /^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(p.browser_origin));
+ return "EXISTS(SELECT FROM hoopcheck_deletion_private.signed_queue_qualification_permit p"+
+  " WHERE p.run_id='"+p.run_id+"' AND p.sha='"+p.sha+"' AND p.browser_origin='"+p.browser_origin+"'"+
+  " AND p.fixture_id="+q(p.fixture_id)+" AND p.owner_id="+q(p.owner_id)+" AND p.request_id="+q(p.request_id)+
+  " AND p.operator_id="+q(p.operator_id)+" AND p.claimed_session_id="+q(p.session_id)+" AND p.state='running'"+
+  (success?" AND p.approval_succeeded_at IS NOT NULL":"")+")"+
+  " AND NOT EXISTS(SELECT FROM public.admin_roles WHERE user_id="+q(p.operator_id)+")";
+}
+function operatorScope(p){
+ return p.session_id?signedScope(p):
+  "EXISTS(SELECT FROM public.admin_roles WHERE user_id="+q(p.operator_id)+" AND trim(lower(role))='admin')";
+}
 function gates(){
  return [
   "IF current_user IS DISTINCT FROM 'postgres'",
@@ -41,7 +58,7 @@ export function preflightSql(p){
   "DO $guard$ BEGIN\n"+gates()+"\n"+
   "IF EXISTS(SELECT FROM pg_catalog.pg_stat_activity WHERE pid<>pg_backend_pid() AND backend_type='client backend' AND xact_start IS NOT NULL)"+
   " OR EXISTS(SELECT FROM auth.users WHERE id="+q(p.owner_id)+" OR lower(email)='"+email(p)+"')"+
-  " OR NOT EXISTS(SELECT FROM public.admin_roles WHERE user_id="+q(p.operator_id)+" AND trim(lower(role))='admin')"+
+  " OR NOT ("+operatorScope(p)+")"+
   " OR EXISTS(SELECT FROM pg_catalog.pg_locks WHERE pid<>pg_backend_pid() AND granted AND locktype='relation' AND mode IN ('RowExclusiveLock','ShareRowExclusiveLock','ExclusiveLock','AccessExclusiveLock'))"+
   " OR EXISTS(SELECT FROM public.account_deletion_requests WHERE id="+q(p.request_id)+" OR user_id="+q(p.owner_id)+")"+
   " THEN RAISE EXCEPTION 'Test lane or synthetic identity held'; END IF;\nEND $guard$;\n"+
@@ -53,7 +70,7 @@ export function seedSql(p){
   "DO $seed$ BEGIN\n"+gates()+"\n"+lock()+"\n"+
   "IF NOT EXISTS(SELECT FROM auth.users u WHERE "+marker(p)+")"+
   " OR EXISTS(SELECT FROM public.admin_roles WHERE user_id="+q(p.owner_id)+")"+
-  " OR NOT EXISTS(SELECT FROM public.admin_roles WHERE user_id="+q(p.operator_id)+" AND trim(lower(role))='admin')"+
+  " OR NOT ("+operatorScope(p)+")"+
   " OR EXISTS(SELECT FROM pg_catalog.pg_locks WHERE pid<>pg_backend_pid() AND granted AND locktype='relation' AND mode IN ('RowExclusiveLock','ShareRowExclusiveLock','ExclusiveLock','AccessExclusiveLock'))"+
   " OR EXISTS(SELECT FROM public.account_deletion_requests WHERE id="+q(p.request_id)+" OR user_id="+q(p.owner_id)+")"+
   " OR NOT coalesce(hoopcheck_deletion_private.zero_financial_subject_clear("+q(p.owner_id)+"),false)"+
@@ -65,7 +82,7 @@ export function seedSql(p){
 export function verifySql(p){
  return "BEGIN; SET LOCAL search_path=''; SET LOCAL lock_timeout='4s'; SET LOCAL statement_timeout='30s';\n"+
   "DO $verify$ BEGIN\n"+gates()+"\n"+
-  "IF NOT EXISTS(SELECT FROM auth.users u WHERE "+marker(p)+")"+
+  "IF NOT ("+signedScope(p,true)+") OR NOT EXISTS(SELECT FROM auth.users u WHERE "+marker(p)+")"+
   " OR NOT EXISTS(SELECT FROM public.account_deletion_requests r JOIN hoopcheck_deletion_private.worker_state w ON w.request_id=r.id"+
   " WHERE r.id="+q(p.request_id)+" AND r.user_id="+q(p.owner_id)+" AND r.status='pending'"+
   " AND w.next_step=1 AND w.fence IS NULL AND w.lease_until IS NULL AND w.approved_at IS NOT NULL"+
@@ -78,7 +95,7 @@ export function cleanupSql(p){
  // Inspect every reviewed FK before deleting anything, including CASCADE edges.
  return "BEGIN; SET LOCAL search_path=''; SET LOCAL lock_timeout='4s'; SET LOCAL statement_timeout='30s';\n"+
   "DO $cleanup$ DECLARE edge record; linked boolean; n integer; BEGIN\n"+gates()+"\n"+lock()+"\n"+
-  "IF NOT EXISTS(SELECT FROM auth.users u WHERE "+marker(p)+")"+
+  "IF NOT ("+signedScope(p)+") OR NOT EXISTS(SELECT FROM auth.users u WHERE "+marker(p)+")"+
   " OR EXISTS(SELECT FROM hoopcheck_deletion_private.frozen_accounts WHERE owner_id="+q(p.owner_id)+")"+
   " OR NOT coalesce(hoopcheck_deletion_private.zero_financial_subject_clear("+q(p.owner_id)+"),false)"+
   " OR NOT coalesce(hoopcheck_deletion_private.known_shared_cascade_clear("+q(p.owner_id)+"),false)"+

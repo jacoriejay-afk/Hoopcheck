@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {signedHandler,TEST_ORIGIN,FUNCTION_PATH,verifiedOperator} from "./handler.mjs";
+import {signedHandler,TEST_ORIGIN,FUNCTION_PATH,verifiedOperator,checkedPermit} from "./handler.mjs";
 import {pins as dormant} from "./pins.mjs";
 const pins={browserOrigin:"https://isolated-review-test.vercel.app",sourceSha:"a".repeat(40)};
 const now=Date.parse("2027-01-01T12:00:00Z");
@@ -81,4 +81,12 @@ test("a claim that expires before local validation is held without creating a fi
  const handler=signedHandler(pins,m.connect,()=>++reads===1?now:now+300000);
  assert.equal((await handler(req())).status,409);
  assert.deepEqual(m.calls,["verify","claim","hold","close"]);
+});
+
+test("checked permit carries only the verified session and pinned origin",()=>{
+ const actor=verifiedOperator(jwt(claims),user,now);
+ const scoped=checkedPermit(permit,actor,pins,now);
+ assert.equal(scoped.session_id,session);
+ assert.equal(scoped.browser_origin,pins.browserOrigin);
+ assert.throws(()=>checkedPermit({...permit,claimed_session_id:user.id},actor,pins,now));
 });

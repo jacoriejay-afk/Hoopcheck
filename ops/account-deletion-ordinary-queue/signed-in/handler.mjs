@@ -32,7 +32,8 @@ export function checkedPermit(p,operator,pins,now=Date.now()){
  // All interpolated SQL identifiers/marker fields are derived solely from the
  // private, locked, validated permit, never the HTTP payload.
  return Object.freeze({run_id:p.run_id,sha:p.sha,fixture_id:p.fixture_id,
-  owner_id:p.owner_id,request_id:p.request_id,operator_id:p.operator_id,expires_utc:p.expires_utc});
+  owner_id:p.owner_id,request_id:p.request_id,operator_id:p.operator_id,expires_utc:p.expires_utc,
+  session_id:operator.sessionId,browser_origin:p.browser_origin});
 }
 function reply(origin,status,body){
  const headers={"Cache-Control":"no-store","Content-Type":"application/json","Vary":"Origin",
@@ -74,7 +75,7 @@ export function signedHandler(pins,connect,now=Date.now){
    const token=auth.slice(7);
    const user=await runtime.verifyBearer(token);
    actor=verifiedOperator(token,user,now());
-   // The adapter atomically checks exact Test cluster, live admin + MFA + fresh
+   // The adapter atomically checks exact Test cluster, live operator + MFA + fresh
    // session, exclusive one-use permit and expiry before changing state.
    const row=await runtime.claim(actor,pins);
    if(!row)return reply(origin,403,{status:"held"});
