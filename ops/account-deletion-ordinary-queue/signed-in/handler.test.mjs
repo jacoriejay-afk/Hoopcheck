@@ -104,3 +104,31 @@ test("diagnostic failure cannot interrupt a held response",async()=>{
  const handler=signedHandler(pins,async()=>{throw Error("private");},()=>now,()=>{throw Error("logger");});
  assert.equal((await handler(req())).status,409);
 });
+
+import {checkedConnectionConfig} from "./handler.mjs";
+test("connection setup reports only fixed failure stages and preserves Test restrictions",async()=>{
+ const direct="postgresql://postgres:example-password@db.oibsppyngtbfaitlxlvl.supabase.co:5432/postgres";
+ const pool="postgres://postgres.oibsppyngtbfaitlxlvl:example-password@region.pooler.supabase.com:6543/postgres?sslmode=require";
+ const env={SUPABASE_URL:TEST_ORIGIN,SUPABASE_SERVICE_ROLE_KEY:"example-service-key-000000000",SUPABASE_DB_URL:direct};
+ const check=patch=>checkedConnectionConfig(name=>({...env,...patch})[name]);
+ assert.equal(check({}).dbUrl,direct);
+ assert.equal(check({SUPABASE_DB_URL:pool}).dbUrl,pool);
+ for(const [patch,stage] of [
+  [{SUPABASE_URL:"https://other.supabase.co"},"connect_api_origin"],
+  [{SUPABASE_SERVICE_ROLE_KEY:"secret"},"connect_service_key"],
+  [{SUPABASE_DB_URL:""},"connect_db_missing"],
+  [{SUPABASE_DB_URL:"secret-invalid"},"connect_db_url"],
+  [{SUPABASE_DB_URL:direct.replace("oibsppyngtbfaitlxlvl","other")},"connect_db_target"],
+  [{SUPABASE_DB_URL:pool+"&options=secret"},"connect_db_options"],
+  [{SUPABASE_DB_URL:direct+"?sslmode=disable"},"connect_db_options"]
+ ]){
+  assert.throws(()=>check(patch),new RegExp("^Error: "+stage+"$"));
+  const stages=[];
+  assert.equal((await signedHandler(pins,async()=>check(patch),()=>now,s=>stages.push(s))(req())).status,409);
+  assert.deepEqual(stages,[stage]);
+ }
+ assert.throws(()=>checkedConnectionConfig(()=>{throw Error("private-value")}),/^Error: connect_env_read$/);
+ const stages=[];
+ assert.equal((await signedHandler(pins,async()=>{throw Error("private-value")},()=>now,s=>stages.push(s))(req())).status,409);
+ assert.deepEqual(stages,["connect"]);
+});

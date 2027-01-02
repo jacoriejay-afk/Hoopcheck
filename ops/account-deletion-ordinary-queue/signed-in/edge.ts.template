@@ -1,28 +1,16 @@
 // Source-only candidate. Never copy into an auto-deployed functions directory.
 // Supabase supplies these credentials directly to the Test Edge runtime.
 import postgres from "npm:postgres@3.4.7";
-import {signedHandler,TEST_ORIGIN} from "./handler.mjs";
+import {signedHandler,TEST_ORIGIN,checkedConnectionConfig} from "./handler.mjs";
 import {pins} from "./pins.mjs";
-const ref="oibsppyngtbfaitlxlvl";
 const system="7720368535670470033";
 function need(ok:unknown): asserts ok { if(!ok) throw Error("Qualification held"); }
-function defaultDbUrl(value:string){
- const u=new URL(value);
- need(["postgres:","postgresql:"].includes(u.protocol)&&u.pathname==="/postgres"&&!!u.password&&
-  ((u.hostname==="db."+ref+".supabase.co"&&decodeURIComponent(u.username)==="postgres")||
-   (u.hostname.endsWith(".pooler.supabase.com")&&decodeURIComponent(u.username)==="postgres."+ref))&&
-  ["","5432","6543"].includes(u.port)&&
-  [...u.searchParams.keys()].every(k=>k==="sslmode")&&
-  (!u.searchParams.has("sslmode")||["require","verify-full"].includes(u.searchParams.get("sslmode")!)));
- return value;
-}
 async function connect(){
- need(Deno.env.get("SUPABASE_URL")===TEST_ORIGIN);
- const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
- need(typeof key==="string"&&key.length>=24);
- const db=postgres(defaultDbUrl(Deno.env.get("SUPABASE_DB_URL")??""),{
-  ssl:"require",max:1,prepare:false,connect_timeout:10,idle_timeout:5
- });
+ const {key,dbUrl}=checkedConnectionConfig((name:string)=>Deno.env.get(name));
+ need(typeof key==="string"&&typeof dbUrl==="string");
+ let db:ReturnType<typeof postgres>;
+ try{db=postgres(dbUrl,{ssl:"require",max:1,prepare:false,connect_timeout:10,idle_timeout:5});}
+ catch{throw Error("connect_driver");}
  async function http(path:string,method="GET",body?:unknown,token=key){
   return fetch(TEST_ORIGIN+path,{method,redirect:"error",signal:AbortSignal.timeout(15000),
    headers:{apikey:key!,Authorization:"Bearer "+token,"Content-Type":"application/json"},

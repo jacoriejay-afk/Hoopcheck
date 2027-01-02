@@ -131,3 +131,17 @@ dropping the permit table during reviewed uninstall.
 All changes are source-only. Independent review must cover the exact head and
 the SQL, Edge and materializer pins. Do not install, deploy, qualify or change
 production until separately authorized and Dot explicitly releases Test.
+
+## Connection setup diagnostics
+
+The previous isolated request stopped before permit claim at connection setup.
+The hosted environment values were not captured, so the specific failing
+condition remains unknown. The runner now reports a fixed setup stage for
+environment access, API origin, service key, database URL presence, parsing,
+target, options, or driver initialization. It never logs the values or
+underlying exceptions. The same Test project, database target, TLS and
+authorization restrictions remain in force.
+
+This is source-only. Review the exact new pins and obtain a separately
+authorized protected preview and fresh exclusive Test release before any
+further single qualification. Do not retry an earlier permit.
