@@ -73,16 +73,21 @@ tests are disconnected; they are not live Auth, Deno, SQL or cleanup proof.
 No qualification, installation, hosted deployment, fee or production switch
 change is authorized by this PR.
 
-## Atomic synthetic Auth and profile cleanup
+## Atomic synthetic Auth cleanup
 
-The synthetic signup supplies explicitly marked test-only fan profile fields required by the signup trigger. The review-only SQL includes a narrowly scoped Auth DELETE trigger. For an
-enrolled synthetic identity it rechecks the running permit, exact provenance,
-financial and shared guards in the DELETE transaction. It permits only the exact marked synthetic fan profile after checking its inbound references and DM activity. It rejects
-sessions, admin roles and unknown referencing rows. Only the expected email
-identity may cascade, and its inbound foreign-key shape must be empty.
+The qualification creates only a strictly marked synthetic Auth account and
+sends no user metadata. The target Test project has no signup profile-creation
+trigger, and its `profiles_id_fkey` is NO ACTION. The disposable fixture
+models those exact facts. The Auth DELETE trigger rejects any profile for the
+synthetic identity and rejects financial or unexpected references in the
+DELETE transaction. It permits only the exact email identity cascade. No FK or
+signup trigger is changed.
+
 Ordinary accounts are unaffected. The trigger and permit table require separate
-reviewed installation and removal in Test only. The disposable PostgreSQL CI
-fixture checks rejection of financial and unexpected references.
+reviewed installation and removal in Test only. Disposable PostgreSQL CI checks
+financial references, unexpected references, the no-profile path, and the
+NO ACTION constraint.
+
 
 If local validation fails after the atomic claim, the handler attempts to
 hold that exact claimed row using its operator, session, source and origin.
@@ -104,3 +109,36 @@ The manifest explicitly withholds deployment and installation authorization.
 The focused PR check uses a synthetic origin without contacting it and checks
 the assembled Edge entry point with Deno. This does not prove hosted runtime,
 Auth, SQL installation, or qualification.
+
+## Temporary operator role and recovery
+
+The existing signed RPC requires a real admin and the Test baseline had no
+admin-role rows. A separate review-only, rollback-only operator script now
+records the exact inserted role row's transaction ID in the private permit.
+The Edge claim requires that same live row. No account identifier or email is
+included in this source. This change requires fresh independent review of the
+exact head, including the changed permit and Edge pins.
+
+After an explicit exclusive Test handoff and separately authorized installation,
+an authorized operator must resolve the owner's confirmed Test email to exactly
+one verified Auth ID, privately. Bind that ID to a newly armed, reviewed permit
+with the exact run, SHA and origin. The grant script requires the Test cluster,
+an empty role baseline, both deletion gates off, no conflicting checked permits,
+leases or open transactions. It refuses existing role rows. The script ends in
+ROLLBACK. Only an independently reviewed and expressly authorized ephemeral
+copy may replace its terminal ROLLBACK with COMMIT. Keep inputs out of source,
+logs and chat. Record the grant readback in the protected run record.
+
+Run the same script with mode revoke after the single qualification. It deletes
+only the exact user, role and recorded row transaction ID and records revocation
+in the same transaction. It permits recovery from armed, held or cleaned states.
+A running permit requires exact fixture recovery first. If the grant response is
+lost, inspect the private journal and role row before any action. Never regrant
+or delete by user ID alone. A changed row or uncertain state requires independent
+recovery. Permit expiry does not itself revoke an admin role. The operator must
+verify the exact role is gone and all other roles are preserved before removing
+the permit or releasing Test. Do not release Test with unresolved access.
+
+The role script is review-only and is never executed by the materializer or
+Edge. Disposable PostgreSQL checks exercise its grant and revocation lifecycle.
+No Test access, installation or qualification is authorized by source merge.

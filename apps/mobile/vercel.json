@@ -3,6 +3,11 @@
   "git": {
     "deploymentEnabled": {
       "review/feed-notice-reply-recipient-pin-20270102": false,
+      "review/deletion-temporary-operator-role-20270102": false,
+      "review/test-group-version-binding-20270102": false,
+      "fix/private-media-linked-fixture-provisioning": false,
+      "fix/deletion-auth-only-test-schema-20270102": false,
+      "review/private-media-linked-fixture-proof-20270101": false,
       "review/production-push-scheduler-held-20270102": false,
       "fix/deletion-synthetic-signup-guard-20270101": false,
       "review/deletion-signed-queue-materializer-20270101": false,

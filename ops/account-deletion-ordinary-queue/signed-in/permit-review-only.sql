@@ -25,6 +25,9 @@ CREATE TABLE hoopcheck_deletion_private.signed_queue_qualification_permit(
   claimed_at timestamptz,
   claimed_session_id uuid,
   finished_at timestamptz,
+  -- Exact temporary role provenance for independently reviewed operator recovery.
+  role_grant_xid text CHECK(role_grant_xid IS NULL OR role_grant_xid ~ '^[0-9]+$'),
+  role_revoked_at timestamptz CHECK(role_revoked_at IS NULL OR role_grant_xid IS NOT NULL),
   state text NOT NULL DEFAULT 'armed' CHECK(state IN ('armed','running','held','cleaned')),
   CHECK(expires_utc>issued_at AND expires_utc<=issued_at+interval '5 minutes'),
   CHECK(fixture_id<>owner_id AND fixture_id<>request_id AND fixture_id<>operator_id
@@ -65,44 +68,17 @@ BEGIN
      OR EXISTS(SELECT FROM public.admin_roles WHERE user_id=OLD.id)
   THEN RAISE EXCEPTION 'Synthetic Auth deletion held' USING ERRCODE='42501'; END IF;
 
-  -- Signup creates a profile. Permit only this exact synthetic fan profile,
-  -- and hold every retained relationship before the Auth cascade can run.
+  -- Auth-only synthetic identity. This Test project has no signup profile
+  -- trigger, but fail closed if a profile appears for any reason.
   LOCK TABLE public.profiles IN SHARE MODE NOWAIT;
-  IF OLD.raw_user_meta_data->>'username' IS DISTINCT FROM 'q'||left(replace(permit.fixture_id::text,'-',''),19)
-     OR OLD.raw_user_meta_data->>'terms_version' IS DISTINCT FROM 'synthetic-qualification-only'
-     OR NOT EXISTS(SELECT FROM public.profiles p WHERE p.id=OLD.id
-       AND p.username='q'||left(replace(permit.fixture_id::text,'-',''),19)
-       AND p.account_type::text='fan' AND p.terms_version='synthetic-qualification-only'
-       AND p.birthdate='1990-01-01'::date AND p.gender::text='prefer_not_to_say' AND p.agreed_to_terms)
-  THEN RAISE EXCEPTION 'Synthetic profile scope held' USING ERRCODE='42501'; END IF;
-  LOCK TABLE hoop_dm_private.conversations,hoop_dm_private.messages IN SHARE ROW EXCLUSIVE MODE NOWAIT;
-  IF EXISTS(SELECT FROM hoop_dm_private.conversations
-       WHERE OLD.id IN (participant_a_id,participant_b_id,started_by,last_message_sender_id))
-     OR EXISTS(SELECT FROM hoop_dm_private.messages WHERE sender_id=OLD.id)
-  THEN RAISE EXCEPTION 'Synthetic profile has shared messages' USING ERRCODE='42501'; END IF;
-  FOR edge IN
-    SELECT k.conrelid AS child,k.convalidated,cardinality(k.conkey) AS child_count,
-      cardinality(k.confkey) AS parent_count,ca.attname AS child_col,pa.attname AS parent_col
-    FROM pg_catalog.pg_constraint k
-    LEFT JOIN pg_catalog.pg_attribute ca ON ca.attrelid=k.conrelid AND ca.attnum=k.conkey[1]
-    LEFT JOIN pg_catalog.pg_attribute pa ON pa.attrelid=k.confrelid AND pa.attnum=k.confkey[1]
-    WHERE k.contype='f' AND k.confrelid='public.profiles'::regclass
-  LOOP
-    IF NOT edge.convalidated OR edge.child_count<>1 OR edge.parent_count<>1
-       OR edge.parent_col IS DISTINCT FROM 'id'
-    THEN RAISE EXCEPTION 'Synthetic profile reference shape held' USING ERRCODE='42501'; END IF;
-    EXECUTE format('LOCK TABLE %s IN SHARE ROW EXCLUSIVE MODE NOWAIT',edge.child::regclass);
-    EXECUTE format('SELECT EXISTS(SELECT FROM %s WHERE %I=$1)',edge.child::regclass,edge.child_col)
-      INTO linked USING OLD.id;
-    IF linked THEN RAISE EXCEPTION 'Synthetic profile has retained references' USING ERRCODE='42501'; END IF;
-  END LOOP;
-  IF NOT coalesce(hoopcheck_deletion_private.zero_financial_subject_clear(OLD.id),false)
+  IF EXISTS(SELECT FROM public.profiles WHERE id=OLD.id)
+     OR NOT coalesce(hoopcheck_deletion_private.zero_financial_subject_clear(OLD.id),false)
      OR NOT coalesce(hoopcheck_deletion_private.known_shared_cascade_clear(OLD.id),false)
      OR NOT coalesce(hoopcheck_deletion_private.volume01_reward_owner_rows_absent(OLD.id),false)
   THEN RAISE EXCEPTION 'Synthetic Auth records retained' USING ERRCODE='42501'; END IF;
 
   -- The parent DELETE already locks auth.users. Reject every referencing row
-  -- except the checked signup profile and email identity. Unknown rows hold.
+  -- except the one email identity created by GoTrue. Unknown rows hold.
   FOR edge IN
     SELECT k.conrelid AS child, k.confdeltype,
       array_agg(ca.attname::text ORDER BY i) AS child_cols,
@@ -115,9 +91,6 @@ BEGIN
     WHERE k.contype='f' AND k.confrelid='auth.users'::regclass
     GROUP BY k.oid,k.conrelid,k.confdeltype
   LOOP
-    IF edge.child='public.profiles'::regclass AND edge.confdeltype='c'
-       AND edge.child_cols=ARRAY['id']::text[] AND edge.parent_cols=ARRAY['id']::text[]
-    THEN CONTINUE; END IF;
     IF edge.child='auth.identities'::regclass AND edge.confdeltype='c'
        AND edge.child_cols=ARRAY['user_id']::text[] AND edge.parent_cols=ARRAY['id']::text[]
     THEN

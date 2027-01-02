@@ -63,7 +63,9 @@ async function connect(){
       AND current_user='postgres'
       AND (SELECT system_identifier::text FROM pg_catalog.pg_control_system())=${system}
       AND ${actor.authAt}::numeric BETWEEN extract(epoch FROM clock_timestamp())-300 AND extract(epoch FROM clock_timestamp())+5
-      AND EXISTS(SELECT FROM public.admin_roles ar WHERE ar.user_id=p.operator_id AND trim(lower(ar.role))='admin')
+      AND p.role_grant_xid IS NOT NULL AND p.role_revoked_at IS NULL
+      AND EXISTS(SELECT FROM public.admin_roles ar WHERE ar.user_id=p.operator_id
+        AND ar.role='admin' AND ar.xmin::text=p.role_grant_xid)
       AND EXISTS(SELECT FROM auth.sessions s JOIN auth.users u ON u.id=s.user_id
         WHERE s.id=${actor.sessionId}::uuid AND s.user_id=p.operator_id AND u.role='authenticated'
         AND (s.not_after IS NULL OR s.not_after>clock_timestamp())

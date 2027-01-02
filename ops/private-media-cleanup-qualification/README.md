@@ -34,6 +34,10 @@ verified before any credential is used. Supply the run UUID and non-secret
 fence UUID as dispatch inputs. The
 operator records exclusive ownership in the permit only after verifying the
 handoff. Creating the prepared permit freezes catalog and attachment writes.
+The SQL also checks the group media object-version column before installation.
+The linked group fixture must match its exact object ID and version, and the
+DM and group relationships must be restricted to the matching synthetic
+accounts. See PROVISIONING-REVIEW.md for the held prerequisites.
 After that transaction commits, the protected operator must independently
 confirm that pre-existing provider writers have drained and record the evidence
 hash while moving the permit to ready. The SQL enforces this ordering. No

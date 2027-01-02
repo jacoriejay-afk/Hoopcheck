@@ -10,7 +10,6 @@ const hashes=[
 function need(ok){if(!ok) throw Error("Exact protected ordinary queue qualification held");}
 function q(id){need(uuid.test(id));return "'"+id+"'::uuid";}
 function email(p){return "ordinary-queue+"+p.fixture_id+"@example.invalid";}
-function fixtureUsername(p){need(uuid.test(p.fixture_id));return "q"+p.fixture_id.replace(/-/g,"").slice(0,19);}
 function marker(p){
  return "u.id="+q(p.owner_id)+" AND lower(u.email)='"+email(p)+"'"+
   " AND u.raw_app_meta_data->>'hc_ordinary_queue_fixture'='"+p.fixture_id+"'"+
@@ -125,9 +124,7 @@ function exactUser(u,p){
  return u?.id===p.owner_id && u?.email?.toLowerCase()===email(p)
   && u?.role==="authenticated" && u?.app_metadata?.hc_ordinary_queue_fixture===p.fixture_id
   && u?.app_metadata?.hc_ordinary_queue_run===p.run_id
-  && u?.app_metadata?.hc_ordinary_queue_sha===p.sha
-  && u?.user_metadata?.username===fixtureUsername(p)
-  && u?.user_metadata?.terms_version==="synthetic-qualification-only";
+  && u?.app_metadata?.hc_ordinary_queue_sha===p.sha;
 }
 
 export async function qualifyWithAdapter(p,{query,password,request,signedApprove,fixtureLookup}){
@@ -137,10 +134,7 @@ export async function qualifyWithAdapter(p,{query,password,request,signedApprove
   createAttempted=true;
   const created=await request("/auth/v1/admin/users","POST",{
    id:p.owner_id,email:email(p),password:password(),email_confirm:true,
-   role:"authenticated",app_metadata:{hc_ordinary_queue_fixture:p.fixture_id,hc_ordinary_queue_run:p.run_id,hc_ordinary_queue_sha:p.sha},
-   // Explicitly synthetic Test signup fields required by handle_new_user.
-   user_metadata:{account_type:"fan",username:fixtureUsername(p),birthdate:"1990-01-01",gender:"prefer_not_to_say",
-    agreed_to_terms:true,terms_accepted_at:new Date().toISOString(),terms_version:"synthetic-qualification-only"}
+   role:"authenticated",app_metadata:{hc_ordinary_queue_fixture:p.fixture_id,hc_ordinary_queue_run:p.run_id,hc_ordinary_queue_sha:p.sha}
   });
   need(exactUser(created.user??created,p));
   await query(seedSql(p));seeded=true;
