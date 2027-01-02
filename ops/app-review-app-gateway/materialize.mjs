@@ -89,7 +89,9 @@ export function materialize(sourceDir, outputDir, revision) {
     if (!lstatSync(file).isFile() || blob(readFileSync(file)) !== pin) return fail();
   }
   const own = readFileSync(fileURLToPath(import.meta.url));
-  if (blob(own) !== blob(readFileSync(join(source,"ops/app-review-app-gateway/materialize.mjs")))) return fail();
+  const ownPath = "ops/app-review-app-gateway/materialize.mjs";
+  if (git(["rev-parse",revision+":"+ownPath]) !== blob(own) ||
+      blob(own) !== blob(readFileSync(join(source,ownPath)))) return fail();
   const staging = mkdtempSync(join(dirname(output), ".review-gateway-"));
   const artifact = join(staging, "artifact");
   try {
