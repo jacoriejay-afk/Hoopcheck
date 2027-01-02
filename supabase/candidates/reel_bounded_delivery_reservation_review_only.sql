@@ -72,7 +72,7 @@ BEGIN
  OR hoopcheck_reel_submission_private.storage_outputs_current(p_post) IS NOT TRUE THEN RETURN NULL; END IF;
  IF p_kind='video' THEN n:=w.video_bytes; sha:=w.video_sha256; ver:=w.video_version;
  ELSE n:=w.thumbnail_bytes; sha:=w.thumbnail_sha256; ver:=w.thumbnail_version; END IF;
- IF n IS NULL OR n<1 OR n>CASE WHEN p_kind='video' THEN 52428800 ELSE 750000 END
+ IF n IS NULL OR n<1 OR n>(CASE WHEN p_kind='video' THEN 52428800 ELSE 750000 END)
  OR sha IS NULL OR sha !~ '^[0-9a-f]{64}$' OR ver IS NULL OR length(ver) NOT BETWEEN 1 AND 1024
  THEN RETURN NULL; END IF;
  cost:=2*n;
