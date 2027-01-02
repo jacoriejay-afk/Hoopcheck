@@ -574,7 +574,8 @@
       "review/deletion-signed-in-qualification-20270101": false,
       "review/private-media-signed-fixture-20270102": false,
       "review/private-media-fixture-coordinator-20270102": false,
-      "review/private-media-abort-recovery-20270102": false
+      "review/private-media-abort-recovery-20270102": false,
+      "review/app-authenticated-review-gateway-20270102": false
     }
   }
 }
