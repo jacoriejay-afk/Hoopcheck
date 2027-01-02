@@ -20,8 +20,14 @@ CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
 CREATE SCHEMA extensions; CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
 CREATE SCHEMA auth; CREATE SCHEMA storage; CREATE SCHEMA hoop_dm_private;
 CREATE SCHEMA hoopcheck_private_group; CREATE SCHEMA hoopcheck_security;
-CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,raw_app_meta_data jsonb,email_confirmed_at timestamptz,created_at timestamptz);
-CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users);
+CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,raw_app_meta_data jsonb,email_confirmed_at timestamptz,created_at timestamptz,role text DEFAULT 'authenticated',deleted_at timestamptz,banned_until timestamptz);
+CREATE TABLE auth.identities(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users ON DELETE CASCADE,provider text,identity_data jsonb,email text);
+CREATE TABLE auth.sessions(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users ON DELETE CASCADE);
+CREATE TABLE auth.mfa_factors(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users ON DELETE CASCADE,factor_type text);
+CREATE TABLE auth.one_time_tokens(id uuid PRIMARY KEY,user_id uuid REFERENCES auth.users ON DELETE CASCADE);
+CREATE TABLE auth.refresh_tokens(id uuid PRIMARY KEY,session_id uuid REFERENCES auth.sessions ON DELETE CASCADE);
+CREATE TABLE auth.mfa_amr_claims(id uuid PRIMARY KEY,session_id uuid REFERENCES auth.sessions ON DELETE CASCADE);
+CREATE TABLE auth.mfa_challenges(id uuid PRIMARY KEY,factor_id uuid REFERENCES auth.mfa_factors ON DELETE CASCADE);
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.uid',true),'')::uuid $$;
 CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.jwt',true),'')::jsonb $$;
 CREATE FUNCTION public.confirm_active_account_session() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT true $$;
@@ -56,10 +62,25 @@ test("signed four-object fixture fences writes, binds identity, and restores the
   await db.exec(baseline);
   await db.exec(localize(await read("permit-review-only.sql")));
   const prepare = b => scalar(db,"SELECT hc_fixture_private.prepare($1::jsonb)",[JSON.stringify(b)]);
+  const account=(action,uid=null,role=null,profile=false)=>scalar(db,
+   "SELECT hc_fixture_private.account_control($1,$2,$3,$4,$5,$6,$7,$8)",
+   [action,binding.run,binding.fence,binding.revision,binding.githubRun,uid,role,profile]);
+  await account("reserve");
+  await db.query("SELECT hc_fixture_private.bind_coordinator($1,$2,$3,$4,'456','provision')",
+   [binding.run,binding.fence,binding.revision,binding.githubRun]);
+  const operator=async(action,coordinator="456")=>{
+   await db.exec("SET ROLE service_role");
+   try{return await scalar(db,"SELECT public.hc_private_fixture_operator($1,$2,$3,$4,$5,$6)",
+    [action,binding.run,binding.fence,binding.revision,binding.githubRun,coordinator]);}
+   finally{await db.exec("RESET ROLE");}
+  };
+  await assert.rejects(operator("start","457"));
+  assert.equal((await operator("start")).started,true);
+  await assert.rejects(operator("start"));
   for (const [user,role,email] of [[binding.owner,"owner",`hc-private-media-${binding.run}@example.test`],
     [binding.peer,"peer",`hc-private-media-peer-${binding.run}@example.test`]]) {
-   await db.query("INSERT INTO auth.users VALUES($1,$2,$3,now(),now())",[user,email,JSON.stringify({hc_fixture_run:binding.run,hc_fixture_role:role})]);
-   await db.query("INSERT INTO public.profiles VALUES($1,true,'normal')",[user]);
+   await db.query("INSERT INTO auth.users(id,email,raw_app_meta_data,email_confirmed_at,created_at) VALUES($1,$2,$3,now(),now())",[user,email,JSON.stringify({hc_fixture_run:binding.run,hc_fixture_fence:binding.fence,hc_fixture_role:role})]);
+   await account("adopt",user,role,true);
   }
   await db.query("INSERT INTO auth.sessions VALUES($1,$2)",[binding.session,binding.owner]);
   await assert.rejects(prepare({...binding,owner:binding.peer}));
@@ -130,6 +151,7 @@ test("signed four-object fixture fences writes, binds identity, and restores the
   }
   assert.equal((await cleanup("verify")).includesOrphans,true);
   assert.equal((await cleanup("close")).retired,true);
+  assert.equal((await operator("qualification")).complete,true);
   await control("hold");
   for (const s of (await control("manifest")).slots) {
    await assert.rejects(control("absent",s.slot,s.id,s.version,"bad"));
@@ -137,10 +159,32 @@ test("signed four-object fixture fences writes, binds identity, and restores the
   }
   await control("retire");
   assert.equal(await scalar(db,"SELECT has_function_privilege('service_role','public.hc_private_fixture_control(text,uuid,uuid,integer,uuid,text,text)','EXECUTE')"),false);
-  assert.equal((await control("manifest")).phase,"retired");
+  assert.equal(await scalar(db,"SELECT phase FROM hc_fixture_private.runs"),"retired");
+  assert.equal(await scalar(db,"SELECT signing_key IS NULL FROM hc_fixture_private.installation"),true);
+  assert.equal(await scalar(db,"SELECT has_function_privilege('authenticated','public.hc_private_fixture_begin(uuid,uuid,text)','EXECUTE')"),false);
   assert.equal(await scalar(db,"SELECT count(*)::int FROM hoop_dm_private.conversations"),0);
   assert.equal(await scalar(db,"SELECT count(*)::int FROM hoopcheck_private_group.groups"),0);
   assert.equal(await scalar(db,"SELECT count(*)::int FROM auth.users"),2);
+  await account("arm-retirement");
+  await db.query("INSERT INTO auth.identities VALUES($1,$2,'email',$3,$4)",
+   [id(70),binding.owner,JSON.stringify({email:`hc-private-media-${binding.run}@example.test`}),`hc-private-media-${binding.run}@example.test`]);
+  await db.query("INSERT INTO auth.mfa_factors VALUES($1,$2,'totp')",[id(71),binding.owner]);
+  await db.query("INSERT INTO auth.mfa_challenges VALUES($1,$2)",[id(72),id(71)]);
+  await db.query("INSERT INTO auth.refresh_tokens VALUES($1,$2)",[id(73),binding.session]);
+  await db.query("INSERT INTO auth.mfa_amr_claims VALUES($1,$2)",[id(74),binding.session]);
+  await db.query("UPDATE auth.identities SET provider='unexpected' WHERE id=$1",[id(70)]);
+  await assert.rejects(db.query("DELETE FROM auth.users WHERE id=$1",[binding.owner]));
+  await db.query("UPDATE auth.identities SET provider='email' WHERE id=$1",[id(70)]);
+  await db.exec("CREATE TABLE public.unexpected_auth_ref(id uuid REFERENCES auth.users(id) ON DELETE CASCADE)");
+  await db.query("INSERT INTO public.unexpected_auth_ref VALUES($1)",[binding.owner]);
+  await assert.rejects(db.query("DELETE FROM auth.users WHERE id=$1",[binding.owner]));
+  await db.exec("DELETE FROM public.unexpected_auth_ref");
+  await db.query("DELETE FROM auth.users WHERE id IN ($1,$2)",[binding.owner,binding.peer]);
+  assert.equal((await operator("finish")).retired,true);
+  assert.equal(await scalar(db,"SELECT has_function_privilege('service_role','public.hc_private_fixture_operator(text,uuid,uuid,text,text,text,uuid,text,boolean,jsonb)','EXECUTE')"),false);
+  assert.equal(await scalar(db,"SELECT count(*)::int FROM auth.identities"),0);
+  assert.equal(await scalar(db,"SELECT count(*)::int FROM auth.mfa_factors"),0);
+  assert.equal(await scalar(db,"SELECT count(*)::int FROM auth.refresh_tokens"),0);
   const uninstall=(await read("uninstall-review-only.sql")).replace(
    /SELECT set_config\('hc_fixture.run', :'run_id', true\) AS ignored \\gset/,
    `SELECT set_config('hc_fixture.run', '${binding.run}', true);`).replace(
@@ -158,10 +202,14 @@ test("partial fixture rollback refuses unexpected references and preserves unrel
  try {
   await db.exec(baseline);
   await db.exec(localize(await read("permit-review-only.sql")));
+  const account=(action,uid=null,role=null,profile=false)=>scalar(db,
+   "SELECT hc_fixture_private.account_control($1,$2,$3,$4,$5,$6,$7,$8)",
+   [action,binding.run,binding.fence,binding.revision,binding.githubRun,uid,role,profile]);
+  await account("reserve");
   for(const [user,role,email] of [[binding.owner,"owner",`hc-private-media-${binding.run}@example.test`],
     [binding.peer,"peer",`hc-private-media-peer-${binding.run}@example.test`]]) {
-   await db.query("INSERT INTO auth.users VALUES($1,$2,$3,now(),now())",[user,email,JSON.stringify({hc_fixture_run:binding.run,hc_fixture_role:role})]);
-   await db.query("INSERT INTO public.profiles VALUES($1,true,'normal')",[user]);
+   await db.query("INSERT INTO auth.users(id,email,raw_app_meta_data,email_confirmed_at,created_at) VALUES($1,$2,$3,now(),now())",[user,email,JSON.stringify({hc_fixture_run:binding.run,hc_fixture_fence:binding.fence,hc_fixture_role:role})]);
+   await account("adopt",user,role,true);
   }
   await db.query("INSERT INTO auth.sessions VALUES($1,$2)",[binding.session,binding.owner]);
   await db.query("SELECT set_config('test.uid',$1,false),set_config('test.jwt',$2,false)",
@@ -187,5 +235,45 @@ test("partial fixture rollback refuses unexpected references and preserves unrel
   await db.exec("DELETE FROM public.unexpected_ref");
   await control("retire");
   assert.equal(await scalar(db,"SELECT count(*)::int FROM auth.users"),2);
+  await account("arm-retirement");
+  await db.query("DELETE FROM auth.users WHERE id IN ($1,$2)",[binding.owner,binding.peer]);
+  await account("finish");
  } finally {await db.close();}
+});
+
+test("materialization pins both SQL files and rejects altered bindings",async()=>{
+ const {execFile}=await import("node:child_process");
+ const {promisify}=await import("node:util");
+ const {mkdtemp,writeFile,rm}=await import("node:fs/promises");
+ const {tmpdir}=await import("node:os");
+ const {join}=await import("node:path");
+ const {fileURLToPath}=await import("node:url");
+ const run=promisify(execFile), script=fileURLToPath(new URL("materialize.mjs",dir));
+ const temp=await mkdtemp(join(tmpdir(),"hc-fixture-materialize-"));
+ try {
+  const request=join(temp,"request.json"), full=join(temp,"binding.json");
+  await writeFile(request,JSON.stringify({run:binding.run,fence:binding.fence,revision:binding.revision,githubRun:binding.githubRun}));
+  await writeFile(full,JSON.stringify(binding));
+  for(const [mode,file,coordinator] of [["install",null],["uninstall",request],["prepare",full],
+    ["reserve",request],["bind-provision",request,"456"],["bind-recovery",request,"457"]]) {
+   const {stdout}=await run(process.execPath,[script,mode,...(file?[file]:[]),...(coordinator?[coordinator]:[])],{maxBuffer:1024*1024});
+   assert.match(stdout,/COMMIT;\s*$/);
+   assert.doesNotMatch(stdout,/\\gset/);
+   if(mode==="uninstall") {assert.ok(stdout.includes(binding.run)); assert.ok(stdout.includes(binding.revision));}
+  }
+  await writeFile(request,JSON.stringify({run:"invalid",fence:binding.fence,revision:binding.revision,githubRun:binding.githubRun}));
+  await assert.rejects(run(process.execPath,[script,"uninstall",request]));
+ } finally {await rm(temp,{recursive:true,force:true});}
+});
+test("writer fence precedes permit inspection and TOTP matches the RFC vector",async()=>{
+ const sql=await read("permit-review-only.sql");
+ for(const name of ["capture_upload","guard_context","guard_auth_delete"]) {
+  const body=sql.split("CREATE FUNCTION hc_fixture_private."+name+"(")[1]?.split("END $f$;")[0];
+  assert.ok(body, name);
+  assert.ok(body.includes("PERFORM hc_fixture_private.lock_writer()"),name);
+ }
+ assert.match(sql,/pg_advisory_xact_lock_shared\(781240,92\)/);
+ assert.match(sql,/pg_advisory_xact_lock\(781240,92\)/);
+ const {totp}=await import("../signed-fixture/provision.mjs");
+ assert.equal(totp("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",59000),"287082");
 });

@@ -47,8 +47,9 @@ function clients({ projectOrigin, serviceKey, publicKey, accessToken, fetchImpl 
   const admin = createClient(origin, serviceKey, options);
   if (!accessToken) return { admin };
   const signed = decode(accessToken), pub = decode(publicKey);
-  requireProof(signed.role === "authenticated" && signed.ref === project &&
-    signed.aal === "aal2" && pub.role === "anon" && pub.ref === project);
+  requireProof(signed.role === "authenticated" && signed.iss === origin + "/auth/v1" &&
+    signed.aal === "aal2" && pub.ref === project &&
+    (pub.role === "anon" || (publicKey === serviceKey && pub.role === "service_role")));
   const user = createClient(origin, publicKey, { ...options, global: {
     fetch: scopedFetch, headers: { Authorization: `Bearer ${accessToken}` } } });
   return { admin, user, claims: signed };
