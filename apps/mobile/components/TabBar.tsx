@@ -39,6 +39,9 @@ import { useMainDockPreference } from "../src/native/use-main-dock-preference";
 type DockIconName=ComponentProps<typeof Ionicons>["name"];
 
 const settleEase="ease-out" as const;
+function dockNavigationTime() {
+  return typeof performance!=="undefined"&&typeof performance.now==="function"?performance.now():Date.now();
+}
 function DockGlyph({ icon, active, current, reduced, quiet, ink }: {
   icon: DockIconName; active: DockIconName; current: boolean; reduced: boolean; quiet: string; ink: string;
 }) {
@@ -95,6 +98,16 @@ export const TabBar=memo(function TabBar(){
     return ()=>{show.remove();hide.remove();};
   },[]);
   const quickClose = useRef<SheetCloseHandle>(null);
+  const pendingDockNavigation = useRef<{path:string;target:string;time:number}|null>(null);
+  useLayoutEffect(()=>{pendingDockNavigation.current=null;},[path]);
+  function navigateDock(target:string, action:()=>void) {
+    const now=dockNavigationTime();
+    const pending=pendingDockNavigation.current;
+    if(pending?.path===path&&pending.target===target&&now>=pending.time&&now-pending.time<750)return;
+    pendingDockNavigation.current={path,target,time:now};
+    try { haptic("tab"); action(); }
+    catch(error){pendingDockNavigation.current=null;throw error;}
+  }
   const quickContext = useRef(activeQuick);
   const pendingQuick = useRef<{sheet:NonNullable<typeof quick>;href:Href}|null>(null);
   useLayoutEffect(()=>{
@@ -153,14 +166,13 @@ export const TabBar=memo(function TabBar(){
             onAccessibilityAction={event=>{if(!pendingQuick.current&&event.nativeEvent.actionName==="quickCourt"&&account&&!offline&&!loading&&item.id!=="camera")setQuick({owner:account.user.id,path,id:item.id});}}
             delayLongPress={330} onLongPress={item.id!=="camera"&&account&&!offline&&!loading?()=>{if(pendingQuick.current)return;haptic("tab");setQuick({owner:account.user.id,path,id:item.id});}:undefined}
             onPress={()=>{
-              if(item.id==="camera"&&cameraUpgrade){haptic("tab");router.push("/membership");return;}
+              if(item.id==="camera"&&cameraUpgrade){navigateDock("/membership",()=>router.push("/membership"));return;}
               if(path===mainDockRoutes[item.id]){
                 if(item.id==="feed"&&Platform.OS!=="web"&&!loading&&account?.features.canReadHoopFeed===true&&security.phase==="ready"&&security.owner===account.user.id&&feedDockRetap.emit(account.user.id))haptic("tab");
                 return;
               }
-              haptic("tab");
-              if(item.id==="camera")router.navigate({pathname:mainDockRoutes.camera,params:{capture:"1"}});
-              else router.navigate(mainDockRoutes[item.id]);
+              if(item.id==="camera")navigateDock(mainDockRoutes.camera,()=>router.navigate({pathname:mainDockRoutes.camera,params:{capture:"1"}}));
+              else navigateDock(mainDockRoutes[item.id],()=>router.navigate(mainDockRoutes[item.id]));
             }}
             android_ripple={android?{color:theme.glassBrandTint,borderless:false}:undefined}
             style={({pressed})=>({flex:1,minWidth:0,minHeight:54,paddingVertical:android?3:0,alignItems:"center",justifyContent:"center",borderRadius:24,overflow:android?"hidden":"visible",opacity:pressed&&!android ? (Platform.OS === "ios" ? .85 : .75) : 1})}>

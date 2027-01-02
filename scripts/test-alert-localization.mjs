@@ -18,8 +18,8 @@ test("localized alerts retain filter IDs and original content",()=>{
  const read=p=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
  const web=read("app/notifications/page.tsx"),native=read("apps/mobile/app/notifications.tsx");
  assert.ok(web.includes("setFilter(key)")&&native.includes("setFilter(value)"));
- assert.match(web,/n.target_type==="private_group_event"\?privateGroupNoticeCopy\(language\):null/);
- assert.match(native,/item.target_type==="private_group_event"\?privateGroupNoticeCopy\(language\):null/);
+ assert.match(web,/n.target_type==="private_group_event"\?privateGroupNoticeCopy\(language\):n.notification_type==="feed_post_check"\?feedCheckAlertCopy\(language\):feedCommentNoticeCopy\(language,n\)/);
+ assert.match(native,/item.target_type==="private_group_event"\?privateGroupNoticeCopy\(language\):item.notification_type==="feed_post_check"\?feedCheckAlertCopy\(language\):feedCommentNoticeCopy\(language,item\)/);
  assert.match(web,/\{noticeWords\?\.title\?\?n.title\}/);
  assert.match(web,/\{noticeWords\?\.body\?\?n.body\}/);
  assert.match(native,/\{noticeWords\?\.title\?\?item.title\}/);
