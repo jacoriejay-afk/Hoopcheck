@@ -3,6 +3,7 @@
   "git": {
     "deploymentEnabled": {
       "review/reel-shutdown-retirement-20270102": false,
+      "review/deletion-transaction-scoped-approval-20270102": false,
       "review/media-runner-safety-20270102": false,
       "review/feed-notice-reply-recipient-pin-20270102": false,
       "review/deletion-temporary-operator-role-20270102": false,

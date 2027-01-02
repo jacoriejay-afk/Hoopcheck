@@ -2,7 +2,7 @@
 import {readFileSync} from "node:fs";
 import {resolve} from "node:path";
 import {preflightSql,seedSql,verifySql,cleanupSql} from "./runner.mjs";
-import {emitOperatorRoleFixture} from "./operator-role-fixture.pg17.mjs";
+import {emitSignedApprovalFixture} from "./signed-approval-fixture.pg17.mjs";
 if(process.env.GITHUB_ACTIONS!=="true" || process.env.HC_DISPOSABLE_QUEUE_FIXTURE!=="true"
  || process.env.PGHOST!=="127.0.0.1" || process.env.PGDATABASE!=="hc_ordinary_queue_fixture"
  || !/^[0-9]+$/.test(process.argv[2]??"")) throw Error("Disposable fixture required");
@@ -43,7 +43,7 @@ const candidate=read("ops/account-deletion-ordinary-queue/signed-in/permit-revie
 if(!candidate.startsWith("-- This is a disconnected review candidate") || !candidate.endsWith("ROLLBACK;\n")) throw Error("Permit candidate changed");
 // Materialize only in the disposable local PostgreSQL service.
 console.log(candidate.replaceAll("'7720368535670470033'","'"+process.argv[2]+"'").replace(/ROLLBACK;\s*$/,"COMMIT;"));
-emitOperatorRoleFixture(read,process.argv[2]);
+
 console.log("ALTER TABLE auth.identities ADD COLUMN provider text NOT NULL DEFAULT 'email';"+
  " CREATE TABLE retirement_fixture.synthetic_reference(user_id uuid REFERENCES auth.users(id) ON DELETE CASCADE);");
 console.log("INSERT INTO hoopcheck_deletion_private.signed_queue_qualification_permit"+
@@ -80,3 +80,5 @@ console.log("INSERT INTO auth.identities(user_id) VALUES('"+p.owner_id+"');"+
 console.log("DELETE FROM auth.users WHERE id='"+p.owner_id+"';");
 console.log("SELECT set_config('request.jwt.claims','',false);");
 console.log(adjust(preflightSql(p)));
+
+emitSignedApprovalFixture(p,{preflightSql,seedSql,verifySql,cleanupSql},adjust);

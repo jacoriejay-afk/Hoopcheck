@@ -35,3 +35,14 @@ test("SQL keeps gates off and cleanup is limited to an unclaimed tagged specimen
  assert.match(cleanupSql(p),/DELETE FROM public.account_deletion_requests WHERE id=/);
  assert.doesNotMatch(cleanupSql(p),/DELETE FROM auth|DELETE FROM public\.profiles/);
 });
+
+test("signed SQL binds the exact permit without a standing admin",()=>{
+ const signed={...p,session_id:"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",browser_origin:"https://isolated-review-test.vercel.app"};
+ for(const sql of [preflightSql(signed),seedSql(signed),verifySql(signed),cleanupSql(signed)]) {
+  assert.match(sql,/signed_queue_qualification_permit/);
+  assert.match(sql,/claimed_session_id='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'/);
+  assert.match(sql,/NOT EXISTS\(SELECT FROM public.admin_roles WHERE user_id=/);
+ }
+ assert.match(verifySql(signed),/approval_succeeded_at IS NOT NULL/);
+ assert.throws(()=>seedSql({...signed,browser_origin:"https://bad.example/';--"}));
+});
