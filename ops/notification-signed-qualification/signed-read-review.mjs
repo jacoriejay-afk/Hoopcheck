@@ -19,7 +19,11 @@ export async function qualifySignedRead({project,anonKey,actors,notice,fetchImpl
  const A=actors.find(a=>a.slot==='A'),B=actors.find(a=>a.slot==='B'),C=actors.find(a=>a.slot==='C');if(!A||!B||!C)throw Error('fixture roles invalid');
  safeId(notice.id);safeId(notice.target);
  const typeMap={dm2_message:'dm2_conversation',dm2_request:'dm2_conversation',new_follower:'follow_event',feed_post_check:'feed_post',feed_post_comment:'feed_post',feed_post_reply:'feed_post'};
- if(notice.owner!==B.owner||!Object.hasOwn(typeMap,notice.type)||notice.targetType!==typeMap[notice.type])throw Error('fixture notice scope invalid');
+ // The exact Feed receipt broker pins A->B comment, then B->A reply.
+ // Do not relabel trusted actor slots or accept a caller-chosen recipient.
+ const recipient=notice.type==='feed_post_reply'?A:B;
+ const foreignActors=recipient===A?[B,C]:[A,C];
+ if(notice.owner!==recipient.owner||!Object.hasOwn(typeMap,notice.type)||notice.targetType!==typeMap[notice.type])throw Error('fixture notice scope invalid');
  const request=async(actor,path,method='GET',body,extra={})=>{
    validateActor(actor,now);const url=new URL(path,origin);
    if(url.origin!==origin||!(url.pathname==='/auth/v1/user'||url.pathname==='/rest/v1/notifications'))throw Error('signed route invalid');
@@ -29,23 +33,23 @@ export async function qualifySignedRead({project,anonKey,actors,notice,fetchImpl
  };
  for(const actor of [A,B,C]){const r=await request(actor,'/auth/v1/user');const u=await getJson(r);if(u.id!==actor.owner)throw Error('Auth user binding mismatch');}
  const selection='id,target_type,target_id,notification_type,title,body,read_at,created_at';
- const path='/rest/v1/notifications?'+new URLSearchParams({select:selection,id:'eq.'+notice.id,user_id:'eq.'+B.owner});
- const visible=await getJson(await request(B,path));
+ const path='/rest/v1/notifications?'+new URLSearchParams({select:selection,id:'eq.'+notice.id,user_id:'eq.'+recipient.owner});
+ const visible=await getJson(await request(recipient,path));
  assert.ok(Array.isArray(visible)&&visible.length===1,'recipient visibility failed');
  const row=visible[0];
  if(row.id!==notice.id||row.target_id!==notice.target||row.notification_type!==notice.type||row.target_type!==notice.targetType||row.read_at!==null)throw Error('recipient source parity failed');
- for(const actor of [A,C]){const rows=await getJson(await request(actor,path));if(!Array.isArray(rows)||rows.length!==0)throw Error('foreign notification visible');}
+ for(const actor of foreignActors){const rows=await getJson(await request(actor,path));if(!Array.isArray(rows)||rows.length!==0)throw Error('foreign notification visible');}
  const count=async()=>{
-   const p='/rest/v1/notifications?'+new URLSearchParams({select:'id',user_id:'eq.'+B.owner,read_at:'is.null'});
-   const r=await request(B,p,'HEAD',undefined,{Prefer:'count=exact'});
+   const p='/rest/v1/notifications?'+new URLSearchParams({select:'id',user_id:'eq.'+recipient.owner,read_at:'is.null'});
+   const r=await request(recipient,p,'HEAD',undefined,{Prefer:'count=exact'});
    const h=r.headers.get('content-range');if(!h||!/^.*\/\d+$/.test(h))throw Error('unread count unavailable');const n=Number(h.split('/').at(-1));if(!Number.isSafeInteger(n)||n<0)throw Error('unread count invalid');return n;
  };
  const before=await count();if(before<1)throw Error('unread baseline missing');
- const patch='/rest/v1/notifications?'+new URLSearchParams({select:'id',user_id:'eq.'+B.owner,id:'eq.'+notice.id,read_at:'is.null'});
+ const patch='/rest/v1/notifications?'+new URLSearchParams({select:'id',user_id:'eq.'+recipient.owner,id:'eq.'+notice.id,read_at:'is.null'});
  // Only the recipient can mark this exact synthetic unread row. Never retry unknown writes.
- const updated=await getJson(await request(B,patch,'PATCH',{read_at:new Date(now()).toISOString()},{Prefer:'return=representation'}));
+ const updated=await getJson(await request(recipient,patch,'PATCH',{read_at:new Date(now()).toISOString()},{Prefer:'return=representation'}));
  if(!Array.isArray(updated)||updated.length!==1||updated[0].id!==notice.id)throw Error('mark-read parity failed');
  if(await count()!==before-1)throw Error('unread decrement mismatch');
- const reread=await getJson(await request(B,path));if(!Array.isArray(reread)||reread.length!==1||reread[0].read_at===null)throw Error('readback failed');
+ const reread=await getJson(await request(recipient,path));if(!Array.isArray(reread)||reread.length!==1||reread[0].read_at===null)throw Error('readback failed');
  return Object.freeze({recipient:true,foreignDenied:2,unreadDecrement:true,markRead:true});
 }

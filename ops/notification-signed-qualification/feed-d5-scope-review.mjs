@@ -23,7 +23,10 @@ export function composeFeedD5ScopeReview(m,phase) {
   const mapping={feed_post_check:'hoopfeed_check_alert_private.source',feed_post_comment:'hoopfeed_comment_alert_private.source',feed_post_reply:'hoopfeed_comment_alert_private.source'};
   for(const n of m.notices){exact(n,['id','owner','type','sourceId']);u(n.id);u(n.owner);u(n.sourceId);req(Object.hasOwn(mapping,n.type)&&[a.owner,b.owner].includes(n.owner));if(n.type==='feed_post_check')req(n.owner===b.owner&&m.checks.includes(n.sourceId));}
   distinct(m.notices.map(n=>n.id));distinct(m.notices.map(n=>n.sourceId));
-  if(phase===read)req(["feed_post_check","feed_post_comment","feed_post_reply"].every(t=>m.notices.some(n=>n.type===t))&&m.installedPolicyPin===null);
+  if(phase===read)req(["feed_post_check","feed_post_comment","feed_post_reply"].every(t=>m.notices.some(n=>n.type===t))&&m.installedPolicyPin===null
+    // Read-phase direction matches the fixed two-phase receipt broker. A
+    // historical restorative operation remains pinned by its actual catalog.
+    &&m.notices.every(n=>n.owner===(n.type==='feed_post_reply'?a.owner:b.owner)));
   if(phase===source)req(m.notices.length===0&&m.installedPolicyPin===null);
   const restore=phase===restoreSource||phase===restoreRead;
   if(restore)md(m.installedPolicyPin);
