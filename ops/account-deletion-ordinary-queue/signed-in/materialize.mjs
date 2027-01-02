@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const pins = Object.freeze({
   "qualification-core.mjs": "aecaeff3470b9e5ad81eca960a016b03757027d8",
-  "signed-in/handler.mjs": "44c1203319179b4283f65c4896e9c1821f8087a8",
+  "signed-in/handler.mjs": "664279a81ef886521d4075dee84b926c6313c6ef",
   "signed-in/edge.ts.template": "2ce49b590bc6a5dd7173cd8e6620c0d03ea08efe",
   "signed-in/operator-panel.tsx.template": "986fdc22d5e335febfa976cb8e9e0095cdcddd12",
   "signed-in/public-contract.mjs": "df80afebc2fd8bf17b5109653656f3c0515b9834",

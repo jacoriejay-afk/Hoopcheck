@@ -42,7 +42,9 @@ function reply(origin,status,body){
   "Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"authorization, apikey, content-type"});
  return new Response(body===null?null:JSON.stringify(body),{status,headers});
 }
-export function signedHandler(pins,connect,now=Date.now){
+// Only fixed stage names are emitted. Never log exceptions, tokens, IDs or payloads.
+function reportHeld(stage){console.warn("ordinary_queue_qualification_held",stage);}
+export function signedHandler(pins,connect,now=Date.now,report=reportHeld){
  return async function handle(req){
   const origin=req.headers.get("Origin");
   if(!validPins(pins)||origin!==pins.browserOrigin||![FUNCTION_PATH,"/ordinary-queue-signed-qualification"].includes(new URL(req.url).pathname))
@@ -69,27 +71,35 @@ export function signedHandler(pins,connect,now=Date.now){
    bytes+=decoder.decode();
   }catch{return reply(origin,400,{status:"held"});}
   if(bytes!=='{"action":"qualify"}')return reply(origin,400,{status:"held"});
-  let runtime, permit, claimedRow, actor;
+  let runtime, permit, claimedRow, actor, stage="connect";
+  const note=stage=>{try{report(stage)}catch{}};
   try{
    runtime=await connect();
    const token=auth.slice(7);
+   stage="verify_bearer";
    const user=await runtime.verifyBearer(token);
+   stage="verify_operator";
    actor=verifiedOperator(token,user,now());
    // The adapter atomically checks exact Test cluster, live operator + MFA + fresh
    // session, exclusive one-use permit and expiry before changing state.
+   stage="claim";
    const row=await runtime.claim(actor,pins);
-   if(!row)return reply(origin,403,{status:"held"});
-   claimedRow=row;permit=checkedPermit(row,actor,pins,now());
+   if(!row){note("claim_denied");return reply(origin,403,{status:"held"});}
+   claimedRow=row;stage="validate_permit";permit=checkedPermit(row,actor,pins,now());
+   stage="qualification";
    const adapter=runtime.qualification(token);
    await qualifyWithAdapter(permit,adapter);
+   stage="verify_absence";
    await runtime.verifyAbsence(permit);
+   stage="finish";
    await runtime.finish(permit,actor,"cleaned");
    claimedRow=null;
    return reply(origin,200,{status:"qualified_and_cleaned"});
   }catch{
+   note(stage);
    // A lost response or unexpected error never licenses a second run. Leave a
    // durable held/running marker and require exact recovery outside this route.
-   if(claimedRow&&actor&&runtime)try{await runtime.holdClaim(claimedRow,actor,pins)}catch{}
+   if(claimedRow&&actor&&runtime)try{await runtime.holdClaim(claimedRow,actor,pins)}catch{note("hold_claim_failed")}
    return reply(origin,409,{status:"held"});
   }finally{
    if(runtime)try{await runtime.close()}catch{}

@@ -90,3 +90,17 @@ test("checked permit carries only the verified session and pinned origin",()=>{
  assert.equal(scoped.browser_origin,pins.browserOrigin);
  assert.throws(()=>checkedPermit({...permit,claimed_session_id:user.id},actor,pins,now));
 });
+
+test("held diagnostics contain only fixed stages and preserve cleanup",async()=>{
+ const stages=[];const secret="sensitive-error-detail";
+ const fail=async()=>{throw Error(secret);};
+ assert.equal((await signedHandler(pins,fail,()=>now,s=>stages.push(s))(req())).status,409);
+ const m=mock({failAbsence:true});
+ assert.equal((await signedHandler(pins,m.connect,()=>now,s=>stages.push(s))(req())).status,409);
+ assert.deepEqual(stages,["connect","verify_absence"]);
+ assert.ok(m.calls.includes("hold"));assert.ok(m.calls.includes("close"));
+});
+test("diagnostic failure cannot interrupt a held response",async()=>{
+ const handler=signedHandler(pins,async()=>{throw Error("private");},()=>now,()=>{throw Error("logger");});
+ assert.equal((await handler(req())).status,409);
+});
