@@ -1,0 +1,34 @@
+// Resolve the launch context before importing the router or any Auth singleton.
+require("react-native-url-polyfill/auto");
+const { Platform, Linking } = require("react-native");
+const policy = require("./review-bootstrap-policy.cjs");
+async function start() {
+  if (Platform.OS === "web") {
+    require("expo-router/entry");
+    return;
+  }
+  try {
+    const store = require("expo-secure-store");
+    const [url, stored] = await Promise.all([
+      Linking.getInitialURL(), store.getItemAsync(policy.REVIEW_MODE_KEY)
+    ]);
+    if (policy.selectReviewLaunch(url, stored) === "review") {
+      require("./src/lib/runtimeEnvironment").selectReviewBeforeImport();
+      if (stored !== policy.REVIEW_MODE_VALUE)
+        await store.setItemAsync(policy.REVIEW_MODE_KEY, policy.REVIEW_MODE_VALUE);
+    }
+  } catch {
+    const React = require("react");
+    const { Text, View } = require("react-native");
+    const { registerRootComponent } = require("expo");
+    function LaunchUnavailable() {
+      return React.createElement(View, { style: { flex: 1, justifyContent: "center", padding: 24 } },
+        React.createElement(Text, { accessibilityRole: "alert" },
+          "HoopCheck could not verify the launch context. Close the app and try again."));
+    }
+    registerRootComponent(LaunchUnavailable);
+    return;
+  }
+  require("expo-router/entry");
+}
+void start();

@@ -1,0 +1,33 @@
+import React, { useState } from "react";
+import { Alert, Modal, Pressable, Text, View } from "react-native";
+import * as SecureStore from "expo-secure-store";
+import { nativeEnvironment } from "./src/lib/runtimeEnvironment";
+import { supabase } from "./src/lib/supabase";
+// The key is deliberately independent of Auth session storage.
+const REVIEW_MODE_KEY = "hoopcheck.review.launch.v1";
+
+export default function ReviewExitControl() {
+  const [closed, setClosed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (!nativeEnvironment().review) return null;
+  async function exit() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await supabase.auth.getSession();
+      if (result.error || result.data.session) throw Error();
+      await SecureStore.deleteItemAsync(REVIEW_MODE_KEY);
+      setClosed(true);
+    } catch {
+      Alert.alert("Review mode", "Sign out of the review account before exiting, then try again.");
+    } finally { setBusy(false); }
+  }
+  return <><Modal visible={closed} animationType="none" onRequestClose={() => {}}>
+    <View accessibilityRole="alert" style={{ flex: 1, justifyContent: "center", padding: 24, backgroundColor: "white" }}>
+      <Text style={{ color: "black" }}>Close and reopen HoopCheck to return to the ordinary sign-in screen.</Text>
+    </View>
+  </Modal><Pressable accessibilityRole="button" disabled={busy} onPress={() => void exit()}
+    style={{ minHeight: 44, justifyContent: "center", padding: 8 }}>
+    <Text>Exit review mode</Text>
+  </Pressable></>;
+}
