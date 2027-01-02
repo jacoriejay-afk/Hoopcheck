@@ -1,7 +1,8 @@
 {
-  "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\"",
+  "ignoreCommand": "test \"$(git log -1 --format=%s)\" = \"Hold Vercel: HoopCheck mobile editorial PR 1486\" || test \"$(git log -1 --format=%s)\" = \"Hold Vercel: bounded Reel reader\"",
   "git": {
     "deploymentEnabled": {
+      "review/reel-bounded-reader-route-20270102": false,
       "fix/club-shared-history-20270102": false,
       "review/reel-bounded-delivery-20270102": false,
       "review/reel-production-pilot-rehearsal-20270102": false,
