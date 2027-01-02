@@ -1,0 +1,45 @@
+{
+  "kind": "cloudflare-review-source-binding",
+  "reviewedSourceCommit": "f3367f3f456281ee7ee3056baa41ff1f00db0641",
+  "sourceReview": {
+    "result": "PASS",
+    "provenance": "Independent review reported by owner",
+    "scope": "source only"
+  },
+  "boundSourceCommit": "5aa82417c5cabfea26aa2e4c9020ce0e651c049a",
+  "boundSourceTree": "e13b8d971ebd4c6f77d3bbc5a21d94d23a549b7a",
+  "manifestSha256": "72d114144658ee775bba879df5e47f1d6bca335fabadadfec2c2eb0877a7b00c",
+  "workerIdentity": {
+    "accountId": "71bc131bd509b896a80dbd0d730ed1af",
+    "subdomain": "jacoriejay"
+  },
+  "artifactFileCount": 598,
+  "routeCount": 8,
+  "hostingEvidence": {
+    "observedOn": "2027-01-02",
+    "cloudflareWorkersPlan": "Free",
+    "cloudflarePaymentMethod": "none",
+    "cloudflareProjects": "none shown",
+    "supabaseOrganizationPlan": "Free",
+    "scope": "Read-only dashboard and plan observations; runtime CPU and end-to-end provider cost not verified"
+  },
+  "runtimeEvidence": {
+    "environment": "Node source execution with network blocked and synthetic read-only fixtures",
+    "signedFixtureReads": [
+      "Home/Feed",
+      "bootstrap",
+      "membership"
+    ],
+    "forgedAppleProofsRejected": 2,
+    "appleTransactionPolicyChecks": 7,
+    "unconfiguredRoutesRejected": 8,
+    "aliasesRejected": 3,
+    "appleTrustRoots": 3,
+    "networkAttempts": 0,
+    "cloudflareRuntimeVerified": false,
+    "genuineAppleReceiptVerified": false
+  },
+  "generationProvenance": "Generated from a local commit with the identical Git tree, then sourceRevision set to the GitHub commit. All artifact files are tree-derived. The materializer uses the revision for source validation and manifest metadata.",
+  "deploymentAuthorized": false,
+  "nativeAuthorized": false
+}
